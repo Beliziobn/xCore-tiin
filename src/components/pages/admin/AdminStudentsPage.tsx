@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Users as UsersIcon, CheckCircle, AlertCircle, FileCheck, FileDown, Trash2 } from 'lucide-react';
+import { Search, Plus, Users as UsersIcon, CheckCircle, AlertCircle, FileCheck, FileDown, Trash2, Pencil } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import type { AdminStudent, AdminSchool, StudentRegistrationData } from '../../../types';
@@ -21,13 +21,14 @@ import {
   countCanonicalStudents,
 } from '../../../utils/networkCounts';
 import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
+import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
 
 interface AdminStudentsPageProps {
   onOpenGetStarted: () => void;
   students: AdminStudent[];
   schools: AdminSchool[];
   onOpenRegisterModal?: () => void;
-  onAddStudentGlobal?: (student: AdminStudent) => void;
+  onAddStudentGlobal?: (student: AdminStudent) => void | Promise<void>;
   isLoggedIn?: boolean;
 }
 
@@ -52,6 +53,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
 
   // Modals state (Matrícula, Consulta, Matriz Analítica & Exclusão)
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<StudentRegistrationData | null>(null);
   const [isMatrixModalOpen, setIsMatrixModalOpen] = useState(false);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isTurmaPdfModalOpen, setIsTurmaPdfModalOpen] = useState(false);
@@ -329,6 +331,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 if (onOpenRegisterModal) {
                   onOpenRegisterModal();
                 } else {
+                  setEditingStudent(null);
                   setIsRegisterModalOpen(true);
                 }
               }}
@@ -407,7 +410,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 Nenhuma unidade escolar encontrada para a pesquisa.
               </div>
             ) : (
-              <div className="w-full overflow-x-clip px-2 sm:px-3 pb-3">
+              <div className="w-full overflow-x-auto px-2 sm:px-3 pb-3">
                 <table className="soft-table w-full border-collapse text-xs">
                   <thead>
                     <tr>
@@ -560,27 +563,26 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 )}
               </div>
 
-              <div className="w-full overflow-x-clip px-2 sm:px-3 pb-3">
+              <div className="w-full overflow-x-auto px-2 sm:px-3 pb-3">
                 <table className="soft-table w-full text-left text-xs">
                   <thead>
                     <tr>
-                      <th className="text-left">Aluno</th>
-                      <th className="text-left">Género</th>
-                      <th className="text-left hidden xl:table-cell">Albinismo</th>
-                      <th className="text-left">Escola</th>
-                      <th className="text-left">Classe</th>
-                      <th className="text-left">Sala e Turma</th>
-                      <th className="text-left">Encarregado</th>
-                      <th className="text-left">Documentação</th>
-                      <th className="text-center">Nota</th>
-                      <th className="text-center">Presença</th>
-                      <th className="text-right">Acção</th>
+                      <th className="text-left whitespace-nowrap">Aluno</th>
+                      <th className="text-left whitespace-nowrap hidden xl:table-cell">Género</th>
+                      <th className="text-left whitespace-nowrap hidden 2xl:table-cell">Albinismo</th>
+                      <th className="text-left whitespace-nowrap">Escola</th>
+                      <th className="text-left whitespace-nowrap">Classe e Turma</th>
+                      <th className="text-left whitespace-nowrap hidden 2xl:table-cell">Encarregado</th>
+                      <th className="text-left whitespace-nowrap">Documentação</th>
+                      <th className="text-center whitespace-nowrap">Nota</th>
+                      <th className="text-center whitespace-nowrap hidden xl:table-cell">Presença</th>
+                      <th className="text-right whitespace-nowrap">Acção</th>
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedStudents.length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="py-12 text-center text-[#6E6E73]">
+                        <td colSpan={10} className="py-12 text-center text-[#6E6E73]">
                           Nenhum aluno registado encontrado para os filtros actuais.
                         </td>
                       </tr>
@@ -597,15 +599,20 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                             }`}
                           >
                             <td className="font-semibold text-[#232529]">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
                                 <UsersIcon className={`w-4 h-4 shrink-0 ${isSelected ? 'text-[#f75142]' : 'text-[#6E6E73]'}`} />
-                                <span>{st.name}</span>
+                                <div className="min-w-0">
+                                  <span className="block truncate max-w-[200px]" title={st.name}>{st.name}</span>
+                                  <span className="xl:hidden text-[11px] font-normal text-[#6E6E73]">
+                                    {st.gender === 'F' ? 'Feminino' : 'Masculino'}
+                                  </span>
+                                </div>
                               </div>
                             </td>
-                            <td className="text-[#383B42] font-medium whitespace-nowrap">
+                            <td className="text-[#383B42] font-medium whitespace-nowrap hidden xl:table-cell">
                               {st.gender === 'F' ? 'Feminino' : 'Masculino'}
                             </td>
-                            <td className="hidden xl:table-cell">
+                            <td className="hidden 2xl:table-cell">
                               <span
                                 className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                                   isAlbino
@@ -616,13 +623,12 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                                 {isAlbino ? 'Sim' : 'Não'}
                               </span>
                             </td>
-                            <td className="text-[#232529] font-medium max-w-[220px] break-words">{st.schoolName}</td>
-                            <td className="font-semibold text-[#232529] whitespace-nowrap">{st.gradeClass}</td>
-                            <td className="text-[#383B42] whitespace-nowrap">
-                              <span className="block">{st.room}</span>
-                              <span className="text-[11px] text-[#6E6E73]">{st.turma}</span>
+                            <td className="text-[#232529] font-medium max-w-[210px] truncate" title={st.schoolName}>{st.schoolName}</td>
+                            <td className="whitespace-nowrap">
+                              <span className="block font-semibold text-[#232529]">{st.gradeClass}</span>
+                              <span className="text-[11px] text-[#6E6E73]">{st.room} · {st.turma}</span>
                             </td>
-                            <td className="text-[#383B42] max-w-xs truncate">{st.guardianName}</td>
+                            <td className="text-[#383B42] max-w-[180px] truncate hidden 2xl:table-cell" title={st.guardianName}>{st.guardianName}</td>
                             <td>
                               {st.hasDocuments ? (
                                 <span className="inline-flex items-center gap-1 text-[#232529] font-semibold bg-[#F2F2F7] px-2.5 py-1 rounded-full whitespace-nowrap">
@@ -636,12 +642,12 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                                 </span>
                               )}
                             </td>
-                            <td className="text-center font-semibold text-[#232529] tabular-nums">
+                            <td className="text-center font-semibold text-[#232529] tabular-nums whitespace-nowrap">
                               {Number.isFinite(Number(st.performanceScore))
                                 ? Number(st.performanceScore).toFixed(1)
                                 : '0.0'}
                             </td>
-                            <td className="text-center font-medium text-[#383B42] tabular-nums">
+                            <td className="text-center font-medium text-[#383B42] tabular-nums whitespace-nowrap hidden xl:table-cell">
                               {Number.isFinite(Number(st.presenceRate))
                                 ? Number(st.presenceRate)
                                 : 0}%
@@ -670,6 +676,20 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                                   className="px-3 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full font-semibold text-[11px] cursor-pointer transition-colors"
                                 >
                                   Ficha
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedStudentId(st.id);
+                                    setEditingStudent(getRegistrationDataFromAdminStudent(st));
+                                    setIsRegisterModalOpen(true);
+                                  }}
+                                  className="px-3 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full font-semibold text-[11px] cursor-pointer transition-colors flex items-center gap-1"
+                                  title="Editar matrícula deste aluno"
+                                >
+                                  <Pencil className="w-3 h-3 text-[#6E6E73]" />
+                                  <span>Editar</span>
                                 </button>
                                 <button
                                   type="button"
@@ -707,78 +727,28 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
       </div>
 
       {/* Modal de Confirmação para Apagar 1 Aluno */}
-      {studentToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#232529]/45 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white w-full max-w-md rounded-[28px] shadow-[0_24px_60px_-20px_rgba(35,37,41,0.32)] ring-1 ring-[#232529]/[0.05] p-6 space-y-4 text-left">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-full bg-[#F2F2F7] text-[#f75142] flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-[#232529]">Apagar Registo do Aluno</h3>
-                <p className="text-xs text-[#6E6E73]">Esta acção remove o registo do sistema e actualiza as estatísticas da escola.</p>
-              </div>
-            </div>
-            <p className="text-xs text-[#383B42] leading-relaxed bg-[#F2F2F7] p-4 rounded-[18px]">
-              Tem a certeza de que deseja apagar o registo de <strong className="text-[#232529]">{studentToDelete.name}</strong>?
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setStudentToDelete(null)}
-                className="px-4 py-2.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold cursor-pointer transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteStudent}
-                className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] cursor-pointer transition-all flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Sim, Apagar</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDestructiveAction
+        isOpen={Boolean(studentToDelete)}
+        onClose={() => setStudentToDelete(null)}
+        onConfirm={handleConfirmDeleteStudent}
+        title="Apagar Registo do Aluno"
+        description={
+          studentToDelete
+            ? `Tem a certeza de que deseja apagar o registo de ${studentToDelete.name}? Esta acção remove o registo do sistema e actualiza as estatísticas da escola.`
+            : ''
+        }
+        confirmLabel="Sim, Apagar"
+      />
 
       {/* Modal de Confirmação para Apagar Todos os Alunos */}
-      {isConfirmClearAllOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#232529]/45 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white w-full max-w-md rounded-[28px] shadow-[0_24px_60px_-20px_rgba(35,37,41,0.32)] ring-1 ring-[#232529]/[0.05] p-6 space-y-4 text-left">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-full bg-[#F2F2F7] text-[#f75142] flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-[#232529]">Apagar Todos os Alunos</h3>
-                <p className="text-xs text-[#6E6E73]">Remove todos os registos de alunos do sistema.</p>
-              </div>
-            </div>
-            <p className="text-xs text-[#383B42] leading-relaxed bg-[#F2F2F7] p-4 rounded-[18px]">
-              Tem a certeza de que deseja apagar <strong>todos os {students.length} alunos registados</strong>? As contagens de alunos nas escolas ficarão a zero.
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsConfirmClearAllOpen(false)}
-                className="px-4 py-2.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold cursor-pointer transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmClearAllStudents}
-                className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] cursor-pointer transition-all flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Sim, Apagar Todos</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDestructiveAction
+        isOpen={isConfirmClearAllOpen}
+        onClose={() => setIsConfirmClearAllOpen(false)}
+        onConfirm={handleConfirmClearAllStudents}
+        title="Apagar Todos os Alunos"
+        description={`Tem a certeza de que deseja apagar todos os ${students.length} alunos registados? As contagens de alunos nas escolas ficarão a zero.`}
+        confirmLabel="Sim, Apagar Todos"
+      />
 
       {/* Student Analytical Matrix Modal */}
       <StudentAnalyticalMatrixModal
@@ -787,11 +757,15 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
         students={consolidatedStudentsForMatrix}
       />
 
-      {/* Student Detail Modal (Somente Consulta e Apagar para o Director Municipal) */}
+      {/* Student Detail Modal (Consulta, Edição e Exclusão para o Administrador) */}
       <StudentDetailModal
         isOpen={isDetailModalOpen}
         onClose={() => setIsDetailModalOpen(false)}
         student={activeStudent ? getRegistrationDataFromAdminStudent(activeStudent) : null}
+        onEdit={(st) => {
+          setEditingStudent(st);
+          setIsRegisterModalOpen(true);
+        }}
         onDelete={(st) => {
           deleteStudent(st.id, st.nomeCompleto || st.name);
           setDetailedStudents(getStoredStudents());
@@ -816,19 +790,27 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
         schoolName={activeStudent?.schoolName || schools[0]?.name || 'Unidade Escolar Municipal'}
       />
 
-      {/* Modal de Matrícula de Aluno (acessível diretamente na sessão do Administrador/DME com escolha livre da escola) */}
+      {/* Modal de Matrícula / Edição de Aluno */}
       <StudentRegistrationModal
         isOpen={isRegisterModalOpen}
-        onClose={() => setIsRegisterModalOpen(false)}
+        onClose={() => {
+          setIsRegisterModalOpen(false);
+          setEditingStudent(null);
+        }}
+        initialData={editingStudent}
         schools={schools}
-        schoolName={schoolFilter !== 'all' ? schoolFilter : schools[0]?.name || ''}
+        schoolName={
+          editingStudent?.escola ||
+          (schoolFilter !== 'all' ? schoolFilter : schools[0]?.name || '')
+        }
         schoolId={
-          schoolFilter !== 'all'
+          editingStudent?.schoolId ||
+          (schoolFilter !== 'all'
             ? resolveCanonicalSchool(schools, { schoolName: schoolFilter })?.id
-            : schools[0]?.id
+            : schools[0]?.id)
         }
         lockSchool={false}
-        onSuccess={(studentData) => {
+        onSuccess={async (studentData) => {
           setDetailedStudents((prev) => [
             studentData,
             ...prev.filter((s) => s.id !== studentData.id),
@@ -841,6 +823,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
             matchedSchool?.name || studentData.escola || schools[0]?.name || 'Unidade Escolar';
           const resolvedSchoolId =
             matchedSchool?.id || studentData.schoolId || schools[0]?.id;
+          const existingAdmin = students.find((s) => s.id === studentData.id);
 
           if (onAddStudentGlobal) {
             const hasDocs =
@@ -856,7 +839,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
               turma: studentData.turma || 'Turma A',
               guardianName: studentData.encarregado || '—',
               location: studentData.endereco || 'Quêssua, Malanje',
-              presenceRate: 97.0,
+              presenceRate: existingAdmin?.presenceRate ?? 97.0,
               hasDocuments: hasDocs,
               documentType: studentData.tipoDocumento || (hasDocs ? 'BI' : 'sem Documento'),
               numeroDocumento: studentData.numeroDocumento,
@@ -866,7 +849,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
               condicaoMatricula: studentData.condicaoMatricula,
               foto: studentData.foto,
               anexoDocumentoNome: studentData.anexoDocumentoNome,
-              performanceScore: 0,
+              performanceScore: existingAdmin?.performanceScore ?? 0,
               schoolName: resolvedSchoolName,
               schoolId: resolvedSchoolId,
               schoolType: studentData.naturezaEscola || 'Pública',
@@ -876,12 +859,13 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 schoolId: resolvedSchoolId,
               },
             };
-            onAddStudentGlobal(adminFormatted);
+            await onAddStudentGlobal(adminFormatted);
           }
           if (schoolFilter !== 'all' && schoolFilter !== resolvedSchoolName) {
             setSchoolFilter(resolvedSchoolName);
           }
           setSelectedStudentId(studentData.id);
+          setEditingStudent(null);
         }}
       />
     </div>

@@ -1,16 +1,4 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ReferenceLine,
-  Cell,
-  LabelList,
-} from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
 import { SigreIcon } from '../ui/SigreIcon';
@@ -27,6 +15,8 @@ export interface PerformanceDataItem {
 
 interface PerformanceBarChartProps {
   data?: PerformanceDataItem[];
+  annualData?: PerformanceDataItem[];
+  subjectsData?: PerformanceDataItem[];
   title?: string;
   badgeText?: string;
   subtitle?: string;
@@ -34,55 +24,63 @@ interface PerformanceBarChartProps {
   onOpenDrillDown?: (period: string) => void;
 }
 
-const DATA_SEMESTRES: PerformanceDataItem[] = [
-  { period: '1º Sem 24', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '2º Sem 24', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '1º Sem 25', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '2º Sem 25', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '1º Sem 26', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '2º Sem 26', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-];
+const SVG_W = 480;
+const SVG_H = 228;
+const PAD_L = 40;
+const PAD_R = 16;
+const PAD_T = 32;
+const PAD_B = 28;
+const PLOT_W = SVG_W - PAD_L - PAD_R;
+const PLOT_H = SVG_H - PAD_T - PAD_B;
 
-const DATA_ANUAL: PerformanceDataItem[] = [
-  { period: '2021', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '2022', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '2023', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '2024', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '2025', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: '2026', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-];
-
-const DATA_DISCIPLINAS: PerformanceDataItem[] = [
-  { period: 'Português', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: 'Matemática', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: 'Ciências', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: 'História', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: 'Geografia', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-  { period: 'E. Visual', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-];
+function roundedTopRectPath(x: number, y: number, w: number, h: number, rTop: number): string {
+  if (h <= 0 || w <= 0) return '';
+  const r = Math.min(rTop, w / 2, h);
+  return [
+    `M ${x} ${y + h}`,
+    `L ${x} ${y + r}`,
+    `Q ${x} ${y} ${x + r} ${y}`,
+    `L ${x + w - r} ${y}`,
+    `Q ${x + w} ${y} ${x + w} ${y + r}`,
+    `L ${x + w} ${y + h}`,
+    'Z',
+  ].join(' ');
+}
 
 export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
   data: externalData,
+  annualData,
+  subjectsData,
   title = 'Relatório de Desempenho',
   badgeText = 'Desempenho',
   subtitle = 'Evolução e aproveitamento por período lectivo',
   targetRate: initialTarget = 80,
   onOpenDrillDown,
 }) => {
-  const [activeRange, setActiveRange] = useState<'Semestres' | 'Anual' | 'Disciplinas'>('Semestres');
+  const availableRanges = useMemo(() => {
+    const ranges: Array<'Período Actual' | 'Anual' | 'Disciplinas'> = [];
+    if (externalData && externalData.length > 0) ranges.push('Período Actual');
+    if (annualData && annualData.length > 0) ranges.push('Anual');
+    if (subjectsData && subjectsData.length > 0) ranges.push('Disciplinas');
+    if (ranges.length === 0) ranges.push('Período Actual');
+    return ranges;
+  }, [externalData, annualData, subjectsData]);
+
+  const [activeRange, setActiveRange] = useState<'Período Actual' | 'Anual' | 'Disciplinas'>('Período Actual');
   const [targetRate, setTargetRate] = useState<number>(initialTarget);
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
-  const currentData = useMemo(() => {
-    if (activeRange === 'Disciplinas') return DATA_DISCIPLINAS;
-    if (activeRange === 'Anual') return DATA_ANUAL;
-    if (externalData && externalData.length > 0 && activeRange === 'Semestres') return externalData;
-    return DATA_SEMESTRES;
-  }, [activeRange, externalData]);
+  const effectiveRange = availableRanges.includes(activeRange) ? activeRange : availableRanges[0];
 
-  // Autonomous calm bar highlight cycle (pauses on hover/click)
+  const currentData = useMemo(() => {
+    if (effectiveRange === 'Disciplinas' && subjectsData?.length) return subjectsData;
+    if (effectiveRange === 'Anual' && annualData?.length) return annualData;
+    if (externalData && externalData.length > 0) return externalData;
+    return [];
+  }, [effectiveRange, externalData, annualData, subjectsData]);
+
   useEffect(() => {
     if (isPaused || currentData.length < 2) return;
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -96,48 +94,63 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
 
   const averageApproval = useMemo(() => {
     if (!currentData.length) return 0;
-    const sum = currentData.reduce((acc, curr) => acc + curr.aprovacao, 0);
+    const sum = currentData.reduce((acc, curr) => acc + (Number(curr.aprovacao) || 0), 0);
     return Math.round(sum / currentData.length);
   }, [currentData]);
 
+  const hasEvaluations = useMemo(() => {
+    if (!currentData.length) return false;
+    return currentData.some(
+      (d) =>
+        (Number(d.aprovacao) || 0) > 0 ||
+        (Number(d.reprovacao) || 0) > 0 ||
+        (Number(d.totalAvaliados) || 0) > 0
+    );
+  }, [currentData]);
+
   const safeIndex = Math.min(selectedIndex, Math.max(0, currentData.length - 1));
+  const focusIdx = hoveredIndex !== null ? hoveredIndex : safeIndex;
   const selectedItem = currentData[safeIndex] || currentData[currentData.length - 1];
 
-  const renderFloatingPill = (props: any) => {
-    const { x, y, width, value, index } = props;
-    const isTarget = hoveredIndex !== null ? hoveredIndex === index : index === safeIndex;
-    if (!isTarget) return null;
+  const groups = useMemo(() => {
+    if (!currentData.length) return [];
+    const n = currentData.length;
+    const step = PLOT_W / n;
+    const apW = Math.min(34, Math.max(16, step * 0.24));
+    const repW = Math.min(26, Math.max(14, step * 0.19));
+    const barGap = 6;
+    const pairW = apW + barGap + repW;
 
-    const pillWidth = 48;
-    const pillHeight = 22;
-    const pillX = x + width / 2 - pillWidth / 2;
-    const pillY = Math.max(2, y - pillHeight - 8);
+    return currentData.map((d, idx) => {
+      const cx = PAD_L + step * (idx + 0.5);
+      const apVal = Math.max(0, Math.min(100, Number(d.aprovacao) || 0));
+      const repVal = Math.max(0, Math.min(100, Number(d.reprovacao) || 0));
+      const apH = apVal > 0 ? Math.max(6, (apVal / 100) * PLOT_H) : 0;
+      const repH = repVal > 0 ? Math.max(6, (repVal / 100) * PLOT_H) : 0;
+      const apX = cx - pairW / 2;
+      const repX = apX + apW + barGap;
+      const baseY = PAD_T + PLOT_H;
+      return {
+        ...d,
+        idx,
+        cx,
+        step,
+        apVal,
+        repVal,
+        apX,
+        apY: baseY - apH,
+        apW,
+        apH,
+        repX,
+        repY: baseY - repH,
+        repW,
+        repH,
+      };
+    });
+  }, [currentData]);
 
-    return (
-      <g className="pointer-events-none">
-        <rect
-          x={pillX}
-          y={pillY}
-          width={pillWidth}
-          height={pillHeight}
-          rx={11}
-          fill="#232529"
-        />
-        <text
-          x={pillX + pillWidth / 2}
-          y={pillY + 14.5}
-          textAnchor="middle"
-          fill="#FFFFFF"
-          fontSize={10.5}
-          fontWeight={600}
-          fontFamily="'Google Sans', ui-sans-serif, system-ui, sans-serif"
-          style={{ fontVariantNumeric: 'tabular-nums' }}
-        >
-          {value}%
-        </text>
-      </g>
-    );
-  };
+  const hoveredGroup = hoveredIndex !== null ? groups[hoveredIndex] : null;
+  const targetY = PAD_T + ((100 - targetRate) / 100) * PLOT_H;
 
   return (
     <motion.div
@@ -146,7 +159,10 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
       transition={{ duration: 0.45, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
       className="bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between relative"
       onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
+      onMouseLeave={() => {
+        setIsPaused(false);
+        setHoveredIndex(null);
+      }}
     >
       <ChartHeader
         title={title}
@@ -154,22 +170,26 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
         subtitle={subtitle}
         highlightMetric={{
           value: `${averageApproval}%`,
-          status: averageApproval >= targetRate ? 'Meta superada' : 'Abaixo da meta',
-          trend: averageApproval >= targetRate ? 'good' : 'down',
+          status: !hasEvaluations ? 'Sem avaliações' : averageApproval >= targetRate ? 'Meta superada' : 'Abaixo da meta',
+          trend: !hasEvaluations ? 'neutral' : averageApproval >= targetRate ? 'good' : 'down',
         }}
-        segmentedControl={{
-          options: ['Semestres', 'Anual', 'Disciplinas'],
-          selected: activeRange,
-          onChange: (val) => {
-            setActiveRange(val as 'Semestres' | 'Anual' | 'Disciplinas');
-            setSelectedIndex(0);
-          },
-        }}
+        segmentedControl={
+          availableRanges.length > 1
+            ? {
+                options: availableRanges,
+                selected: effectiveRange,
+                onChange: (val) => {
+                  setActiveRange(val as 'Período Actual' | 'Anual' | 'Disciplinas');
+                  setSelectedIndex(0);
+                },
+              }
+            : undefined
+        }
       />
 
       {/* Target Adjuster */}
       <div className="flex items-center justify-between gap-2 px-1 mb-1 text-xs">
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-[#6E6E73] font-medium">Meta:</span>
           {[75, 80, 85, 90].map((rate) => (
             <button
@@ -188,151 +208,185 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
         </div>
       </div>
 
-      {/* Bar Chart */}
+      {/* Native SVG Bar Chart */}
       <div className="relative h-60 w-full flex items-center justify-center my-2">
-        <ResponsiveContainer key={activeRange} width="100%" height="100%">
-          <BarChart
-            data={currentData}
-            margin={{ top: 32, right: 12, left: -24, bottom: 0 }}
-            barGap={6}
-            onClick={(state) => {
-              if (state && typeof state.activeTooltipIndex === 'number') {
-                setSelectedIndex(state.activeTooltipIndex);
-                setIsPaused(true);
-              }
-            }}
-            onMouseLeave={() => setHoveredIndex(null)}
-          >
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E8ED" />
+        {!hasEvaluations ? (
+          <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#FBFBFD] px-4 text-center w-full h-full">
+            <SigreIcon name="bar_chart" size={24} className="text-[#6E6E73] mb-1.5" />
+            <span className="text-[13px] font-medium text-[#6E6E73]">
+              Sem avaliações lançadas para este período
+            </span>
+          </div>
+        ) : (
+          <div className="relative w-full h-full">
+            {hoveredGroup && (
+              <div
+                className="absolute top-0 z-10 bg-[#232529] text-white p-2.5 rounded-[16px] shadow-[var(--shadow-soft-hover)] text-xs min-w-[148px] max-w-[190px] pointer-events-none -translate-x-1/2"
+                style={{
+                  left: `${Math.min(76, Math.max(24, (hoveredGroup.cx / SVG_W) * 100))}%`,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1.5 pb-1 border-b border-white/10">
+                  <span className="font-semibold text-white truncate">{hoveredGroup.period}</span>
+                  <span className="text-[11px] text-[#E8E8ED] tabular-nums shrink-0">
+                    Meta {targetRate}%
+                  </span>
+                </div>
+                <div className="space-y-0.5 tabular-nums">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[#E8E8ED]">Aprovação</span>
+                    <span className="font-semibold text-white">{hoveredGroup.apVal}%</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[#E8E8ED]">Reprovação</span>
+                    <span className="font-semibold text-[#f75142]">{hoveredGroup.repVal}%</span>
+                  </div>
+                </div>
+              </div>
+            )}
 
-            <XAxis
-              dataKey="period"
-              tick={({ x, y, payload, index }) => {
-                const isSelected = safeIndex === index;
-                return (
-                  <text
-                    x={x}
-                    y={y + 12}
-                    textAnchor="middle"
-                    fill={isSelected ? '#232529' : '#6E6E73'}
-                    fontSize={11}
-                    fontWeight={isSelected ? 600 : 400}
-                    fontFamily="'Google Sans', ui-sans-serif, system-ui, sans-serif"
-                    className="cursor-pointer transition-colors"
-                  >
-                    {payload.value}
-                  </text>
-                );
-              }}
-              axisLine={false}
-              tickLine={false}
-            />
-
-            <YAxis
-              domain={[0, 100]}
-              ticks={[0, 25, 50, 75, 100]}
-              tick={{
-                fontSize: 10,
-                fill: '#6E6E73',
-                fontWeight: 400,
-                fontFamily: "'Google Sans', ui-sans-serif, system-ui, sans-serif",
-              }}
-              axisLine={false}
-              tickLine={false}
-              unit="%"
-            />
-
-            <Tooltip
-              cursor={{ fill: 'rgba(242, 242, 247, 0.7)', radius: 12 }}
-              content={({ active, payload, label }) => {
-                if (active && payload && payload.length) {
-                  const ap = payload.find((p) => p.dataKey === 'aprovacao')?.value;
-                  const rep = payload.find((p) => p.dataKey === 'reprovacao')?.value;
-                  return (
-                    <div className="bg-[#232529] text-white p-3 rounded-[16px] shadow-[var(--shadow-soft-hover)] text-xs min-w-[160px]">
-                      <div className="flex items-center justify-between gap-3 mb-2 pb-1.5 border-b border-white/10">
-                        <span className="font-semibold text-white">{label}</span>
-                        <span className="text-[10px] text-[#E8E8ED] tabular-nums">
-                          Meta {targetRate}%
-                        </span>
-                      </div>
-                      <div className="space-y-1 tabular-nums">
-                        <div className="flex items-center justify-between gap-4">
-                          <span className="text-[#E8E8ED]">Aprovação</span>
-                          <span className="font-semibold text-white">{ap}%</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-4">
-                          <span className="text-[#E8E8ED]">Reprovação</span>
-                          <span className="font-semibold text-[#f75142]">{rep}%</span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }
-                return null;
-              }}
-            />
-
-            <ReferenceLine
-              y={targetRate}
-              stroke="#6E6E73"
-              strokeDasharray="4 4"
-              strokeWidth={1.25}
-              strokeOpacity={0.75}
-            />
-
-            <Bar
-              name="% Aprovação"
-              dataKey="aprovacao"
-              radius={[10, 10, 4, 4]}
-              maxBarSize={32}
-              isAnimationActive={true}
-              animationDuration={850}
-              animationEasing="ease-out"
-              onMouseEnter={(_, idx) => setHoveredIndex(idx)}
-              onClick={(_, idx) => {
-                setSelectedIndex(idx);
-                setIsPaused(true);
-              }}
+            <svg
+              className="w-full h-full overflow-visible"
+              viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+              role="img"
+              aria-label={`${title}: ${averageApproval}% média de aprovação`}
             >
-              <LabelList dataKey="aprovacao" content={renderFloatingPill} />
-              {currentData.map((_, idx) => {
-                const isSelected = safeIndex === idx;
+              {/* Horizontal Gridlines & Y Ticks */}
+              {[0, 25, 50, 75, 100].map((tick) => {
+                const y = PAD_T + ((100 - tick) / 100) * PLOT_H;
                 return (
-                  <Cell
-                    key={`approval-cell-${idx}`}
-                    fill={isSelected ? '#232529' : '#383B42'}
-                    className="transition-all duration-300 cursor-pointer"
-                    style={{ opacity: isSelected ? 1 : 0.72 }}
-                  />
+                  <g key={tick}>
+                    <line
+                      x1={PAD_L}
+                      y1={y}
+                      x2={SVG_W - PAD_R}
+                      y2={y}
+                      stroke="#E8E8ED"
+                      strokeWidth={1}
+                      strokeDasharray={tick === 0 ? undefined : '3 3'}
+                    />
+                    <text
+                      x={PAD_L - 8}
+                      y={y + 4}
+                      textAnchor="end"
+                      fill="#6E6E73"
+                      fontSize={11}
+                    >
+                      {tick}%
+                    </text>
+                  </g>
                 );
               })}
-            </Bar>
 
-            <Bar
-              name="% Reprovação"
-              dataKey="reprovacao"
-              fill="#f75142"
-              radius={[10, 10, 4, 4]}
-              maxBarSize={24}
-              isAnimationActive={true}
-              animationDuration={950}
-              animationEasing="ease-out"
-              onMouseEnter={(_, idx) => setHoveredIndex(idx)}
-              onClick={(_, idx) => {
-                setSelectedIndex(idx);
-                setIsPaused(true);
-              }}
-            />
-          </BarChart>
-        </ResponsiveContainer>
+              {/* Target Reference Line */}
+              <line
+                x1={PAD_L}
+                y1={targetY}
+                x2={SVG_W - PAD_R}
+                y2={targetY}
+                stroke="#6E6E73"
+                strokeDasharray="4 4"
+                strokeWidth={1.25}
+                strokeOpacity={0.8}
+              />
+
+              {/* Grouped Bars */}
+              {groups.map((g) => {
+                const isSelected = safeIndex === g.idx;
+                const isFocused = focusIdx === g.idx;
+                const apPath = roundedTopRectPath(g.apX, g.apY, g.apW, g.apH, 8);
+                const repPath = roundedTopRectPath(g.repX, g.repY, g.repW, g.repH, 8);
+                const pillW = 46;
+                const pillH = 21;
+                const pillX = Math.max(PAD_L, Math.min(SVG_W - PAD_R - pillW, g.apX + g.apW / 2 - pillW / 2));
+                const pillY = Math.max(2, g.apY - pillH - 6);
+
+                return (
+                  <g
+                    key={`${g.period}-${g.idx}`}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredIndex(g.idx)}
+                    onClick={() => {
+                      setSelectedIndex(g.idx);
+                      setIsPaused(true);
+                    }}
+                  >
+                    {/* Subtle hover band */}
+                    <rect
+                      x={g.cx - g.step * 0.42}
+                      y={PAD_T}
+                      width={g.step * 0.84}
+                      height={PLOT_H}
+                      rx={12}
+                      fill={isFocused ? 'rgba(242, 242, 247, 0.7)' : 'transparent'}
+                      className="transition-colors duration-200"
+                    />
+
+                    {apPath && (
+                      <path
+                        d={apPath}
+                        fill={isSelected ? '#232529' : '#383B42'}
+                        style={{ opacity: isFocused || isSelected ? 1 : 0.75 }}
+                        className="transition-all duration-300"
+                      />
+                    )}
+                    {repPath && (
+                      <path
+                        d={repPath}
+                        fill="#f75142"
+                        style={{ opacity: isFocused || isSelected ? 1 : 0.85 }}
+                        className="transition-all duration-300"
+                      />
+                    )}
+
+                    {/* Floating Pill above focused Approval Bar */}
+                    {isFocused && (
+                      <g className="pointer-events-none">
+                        <rect
+                          x={pillX}
+                          y={pillY}
+                          width={pillW}
+                          height={pillH}
+                          rx={10.5}
+                          fill="#232529"
+                        />
+                        <text
+                          x={pillX + pillW / 2}
+                          y={pillY + 14}
+                          textAnchor="middle"
+                          fill="#FFFFFF"
+                          fontSize={11}
+                          fontWeight={600}
+                        >
+                          {g.apVal}%
+                        </text>
+                      </g>
+                    )}
+
+                    {/* X Axis Period Label */}
+                    <text
+                      x={g.cx}
+                      y={SVG_H - 6}
+                      textAnchor="middle"
+                      fill={isSelected ? '#232529' : '#6E6E73'}
+                      fontSize={11}
+                      fontWeight={isSelected ? 600 : 400}
+                    >
+                      {g.period}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        )}
       </div>
 
       {/* Selected Period Summary */}
-      {selectedItem && (
+      {selectedItem && hasEvaluations && (
         <AnimatePresence mode="wait">
           <motion.div
-            key={`${activeRange}-${selectedItem.period}`}
+            key={`${effectiveRange}-${selectedItem.period}`}
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
@@ -387,5 +441,3 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
     </motion.div>
   );
 };
-
-

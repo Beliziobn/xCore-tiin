@@ -6,7 +6,12 @@ import {
   getSwrCache,
   setSwrCache,
   invalidateSwrTable,
+  upsertSwrRecord,
+  deleteSwrRecord,
+  dedupeInFlight,
+  shouldAcceptReadForScope,
 } from './swrCache';
+import { trackSupabaseQuery, estimateBytes } from './perfMonitor';
 
 export { isSupabaseConfigured };
 
@@ -25,6 +30,8 @@ export interface SupabasePageOptions {
   lightweight?: boolean;
   orderField?: string;
   orderDirection?: 'asc' | 'desc';
+  signal?: AbortSignal;
+  select?: string;
 }
 
 export interface SupabasePageResult<T> {
@@ -81,6 +88,8 @@ const COLLECTION_TO_TABLE: Record<string, string> = {
   meeting_signals: 'meeting_signals',
   meeting_chat: 'meeting_chat',
   system_health: 'system_health',
+  notificacoes_operacionais: 'notificacoes_operacionais',
+  operational_notifications: 'notificacoes_operacionais',
 };
 
 const FIELD_TO_COLUMN_BY_TABLE: Record<string, Record<string, string>> = {
@@ -280,6 +289,18 @@ const FIELD_TO_COLUMN_BY_TABLE: Record<string, Record<string, string>> = {
     periodo: 'periodo',
     anoLectivo: 'ano_lectivo',
     status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  notificacoes_operacionais: {
+    id: 'id',
+    userId: 'user_id',
+    roleDestino: 'role_destino',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    tipo: 'tipo',
+    entidadeId: 'entidade_id',
+    lida: 'lida',
     updatedAt: 'updated_at',
     _updatedAt: 'updated_at_ms',
   },
@@ -784,30 +805,35 @@ export function extractSupabaseRecord<T = any>(row: any): T | null {
     const base: Record<string, any> = { ...row.data };
     // Sincronizar colunas tipadas do Postgres de volta no objeto JS para que
     // edições diretas nas colunas nunca fiquem invisíveis na UI.
-    base.id = base.id || row.id;
-    if (row.status != null && (base.status == null || base.status === '')) base.status = row.status;
-    if (row.email != null && !base.email) base.email = row.email;
-    if (row.school_id != null && !base.schoolId) base.schoolId = row.school_id;
-    if (row.escola_id != null && !base.escolaId) base.escolaId = row.escola_id;
-    if (row.school_name != null && !base.schoolName) base.schoolName = row.school_name;
-    if (row.nome_escola != null && !base.nomeEscola) base.nomeEscola = row.nome_escola;
-    if (row.escola != null && !base.escola) base.escola = row.escola;
-    if (row.teacher_id != null && !base.teacherId) base.teacherId = row.teacher_id;
-    if (row.student_id != null && !base.studentId) base.studentId = row.student_id;
-    if (row.turma_id != null && !base.turmaId) base.turmaId = row.turma_id;
-    if (row.turma != null && !base.turma) base.turma = row.turma;
-    if (row.classe != null && !base.classe) base.classe = row.classe;
-    if (row.periodo != null && !base.periodo) base.periodo = row.periodo;
-    if (row.disciplina != null && !base.disciplina) base.disciplina = row.disciplina;
-    if (row.trimestre != null && !base.trimestre) base.trimestre = row.trimestre;
+    base.id = row.id || base.id;
+    if (row.name != null && String(row.name).trim() !== '') base.name = row.name;
+    if (row.codigo_sige != null && String(row.codigo_sige).trim() !== '') base.codigoSIGE = row.codigo_sige;
+    if (row.bi_nif != null && String(row.bi_nif).trim() !== '') base.biNif = row.bi_nif;
+    if (row.bi != null && String(row.bi).trim() !== '') base.bi = row.bi;
+    if (row.numero_documento != null && String(row.numero_documento).trim() !== '') base.numeroDocumento = row.numero_documento;
+    if (row.status != null && String(row.status).trim() !== '') base.status = row.status;
+    if (row.email != null && String(row.email).trim() !== '') base.email = row.email;
+    if (row.school_id != null && String(row.school_id).trim() !== '') base.schoolId = row.school_id;
+    if (row.escola_id != null && String(row.escola_id).trim() !== '') base.escolaId = row.escola_id;
+    if (row.school_name != null && String(row.school_name).trim() !== '') base.schoolName = row.school_name;
+    if (row.nome_escola != null && String(row.nome_escola).trim() !== '') base.nomeEscola = row.nome_escola;
+    if (row.escola != null && String(row.escola).trim() !== '') base.escola = row.escola;
+    if (row.teacher_id != null && String(row.teacher_id).trim() !== '') base.teacherId = row.teacher_id;
+    if (row.student_id != null && String(row.student_id).trim() !== '') base.studentId = row.student_id;
+    if (row.turma_id != null && String(row.turma_id).trim() !== '') base.turmaId = row.turma_id;
+    if (row.turma != null && String(row.turma).trim() !== '') base.turma = row.turma;
+    if (row.classe != null && String(row.classe).trim() !== '') base.classe = row.classe;
+    if (row.periodo != null && String(row.periodo).trim() !== '') base.periodo = row.periodo;
+    if (row.disciplina != null && String(row.disciplina).trim() !== '') base.disciplina = row.disciplina;
+    if (row.trimestre != null && String(row.trimestre).trim() !== '') base.trimestre = row.trimestre;
     if (row.mac != null && base.mac == null) base.mac = Number(row.mac);
     if (row.npt != null && base.npt == null) base.npt = Number(row.npt);
     if (row.mt != null && base.mt == null) base.mt = Number(row.mt);
     if (row.mfd != null && base.mfd == null) base.mfd = Number(row.mfd);
     if (row.perfil != null && !base.perfil) base.perfil = row.perfil;
     if (row.app_type != null && !base.type) base.type = row.app_type;
-    if (row.updated_at != null && !base.updatedAt) base.updatedAt = row.updated_at;
-    if (row.updated_at_ms != null && !base._updatedAt) base._updatedAt = Number(row.updated_at_ms);
+    if (row.updated_at != null) base.updatedAt = row.updated_at;
+    if (row.updated_at_ms != null) base._updatedAt = Number(row.updated_at_ms);
     return base as T;
   }
   return row as T;
@@ -856,7 +882,7 @@ export async function supabaseGetDoc<T = any>(colName: string, docId: string): P
   if (!client || !docId) return null;
   const table = resolveSupabaseTable(colName);
   try {
-    const { data, error } = await client.from(table).select('*').eq('id', docId).maybeSingle();
+    const { data, error } = await client.from(table).select('id, data, updated_at').eq('id', docId).maybeSingle();
     if (error || !data) return null;
     return extractSupabaseRecord<T>(data);
   } catch {
@@ -880,8 +906,9 @@ export async function supabaseDocExists(colName: string, docId: string): Promise
   }
 }
 
-export interface SupabaseWriteResult {
+export interface SupabaseWriteResult<T = any> {
   ok: boolean;
+  data?: T | null;
   error?: string;
   code?: string;
   details?: string;
@@ -1094,12 +1121,23 @@ async function executeRowWriteWithSchemaRecovery(
   let triedStatusFallback = false;
 
   for (let schemaAttempt = 0; schemaAttempt < 8; schemaAttempt++) {
-    // Gravação directa e enxuta (return=minimal sem .select('*') no final)
-    // tanto para upsert quanto para update (workingRow já contém o registo mesclado).
-    const { error } = await client.from(table).upsert(workingRow, { onConflict: 'id' });
-    const result: { data?: any; error?: any } = { data: workingRow, error };
+    // Confirmação real pelo servidor via .select().single(): garante que 0 linhas / bloqueios RLS nunca passam em silêncio
+    const { data: returnedRow, error } = await client
+      .from(table)
+      .upsert(workingRow, { onConflict: 'id' })
+      .select()
+      .single();
+    const result: { data?: any; error?: any } = { data: returnedRow ?? null, error };
 
     if (!result.error) {
+      if (!result.data) {
+        return {
+          error: {
+            code: 'NO_ROWS_CONFIRMED',
+            message: `O servidor Supabase não devolveu o registo gravado em "${table}/${cleanId}". Verifique as políticas RLS.`,
+          },
+        };
+      }
       return result;
     }
 
@@ -1297,8 +1335,13 @@ export async function supabaseSetDocDetailed(
     try {
       const res = await executeRowWriteWithSchemaRecovery(client, table, cleanId, row, 'upsert');
       if (!res.error) {
-        invalidateSwrTable(table);
-        return { ok: true };
+        const confirmedRecord = extractSupabaseRecord(res.data);
+        if (confirmedRecord && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
+          upsertSwrRecord(table, confirmedRecord);
+        } else {
+          invalidateSwrTable(table);
+        }
+        return { ok: true, data: confirmedRecord };
       }
       lastError = res.error;
       if (AUXILIARY_TELEMETRY_TABLES.has(table) && isUpdatedAtMsTriggerError(res.error)) {
@@ -1361,7 +1404,8 @@ export async function supabaseSetDoc(
 export async function supabaseUpdateDoc<T = any>(
   colName: string,
   docId: string,
-  patch: Record<string, any>
+  patch: Record<string, any>,
+  options?: { existingRecord?: Record<string, any>; skipRefetch?: boolean }
 ): Promise<{ ok: boolean; data?: T | null; error?: string; code?: string; details?: string; queued?: boolean; offline?: boolean }> {
   const cleanId = sanitizeCleanDocId(docId);
   const table = resolveSupabaseTable(colName);
@@ -1385,10 +1429,13 @@ export async function supabaseUpdateDoc<T = any>(
     };
   }
 
-  let existing: Record<string, any> = {};
-  try {
-    existing = (await supabaseGetDoc<Record<string, any>>(colName, cleanId)) || {};
-  } catch {}
+  let existing: Record<string, any> = options?.existingRecord ? { ...options.existingRecord } : {};
+  const hasFullCallerRecord = Boolean(options?.skipRefetch || options?.existingRecord);
+  if (!hasFullCallerRecord) {
+    try {
+      existing = (await supabaseGetDoc<Record<string, any>>(colName, cleanId)) || {};
+    } catch {}
+  }
   const merged = {
     ...existing,
     ...safePatch,
@@ -1403,8 +1450,13 @@ export async function supabaseUpdateDoc<T = any>(
     try {
       const res = await executeRowWriteWithSchemaRecovery(client, table, cleanId, row, 'update');
       if (!res.error) {
-        invalidateSwrTable(table);
-        return { ok: true, data: extractSupabaseRecord<T>(res.data) };
+        const confirmedRecord = extractSupabaseRecord<T>(res.data);
+        if (confirmedRecord && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
+          upsertSwrRecord(table, confirmedRecord as Record<string, any>);
+        } else {
+          invalidateSwrTable(table);
+        }
+        return { ok: true, data: confirmedRecord };
       }
       lastError = res.error;
       if (isTransientNetworkError(res.error) && attempt < RETRY_BACKOFF_MS.length) {
@@ -1495,7 +1547,7 @@ export async function supabaseDeleteConfirmed(
             // Tombstone best-effort após DELETE confirmado no Supabase
           }
         }
-        invalidateSwrTable(table);
+        deleteSwrRecord(table, cleanId);
         return { ok: true };
       }
       lastError = error;
@@ -1796,7 +1848,7 @@ export async function supabaseFetchCollectionCount(
   if (!client) return 0;
   const table = resolveSupabaseTable(colName);
   try {
-    let q = client.from(table).select('*', { count: 'exact', head: true });
+    let q = client.from(table).select('id', { count: 'exact', head: true });
     if (filters && filters.length > 0) {
       for (const f of filters) {
         q = applySupabaseFilter(q, table, f);
@@ -1827,8 +1879,13 @@ export async function supabaseFetchCollectionPage<T = any>(
   const orderCol = getOrderColumn(table, options?.orderField);
   const ascending = options?.orderDirection === 'asc';
 
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   try {
-    let q = client.from(table).select('*');
+    const selectCols = options?.select || 'id, data, updated_at';
+    let q = client.from(table).select(selectCols);
+    if (options?.signal) {
+      q = (q as any).abortSignal(options.signal);
+    }
     if (options?.filters && options.filters.length > 0) {
       for (const f of options.filters) {
         q = applySupabaseFilter(q, table, f);
@@ -1843,11 +1900,16 @@ export async function supabaseFetchCollectionPage<T = any>(
     }
     q = q.order(orderCol, { ascending }).range(offset, offset + pageSize);
     const { data, error } = await q;
+    const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
     if (error) {
+      if (options?.signal?.aborted) {
+        return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
+      }
       console.warn(`[Supabase] Erro ao listar ${table}:`, error.message);
       return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
     }
     const rows = Array.isArray(data) ? data : [];
+    trackSupabaseQuery(`page:${table}`, elapsed, estimateBytes(rows));
     const hasMore = rows.length > pageSize;
     const sliced = hasMore ? rows.slice(0, pageSize) : rows;
     const rawItems = sliced.map((r) => extractSupabaseRecord<T>(r)).filter(Boolean) as T[];
@@ -1877,6 +1939,7 @@ export interface FetchAllRowsOptions<T = any> {
    */
   firstChunkSize?: number;
   onFirstChunk?: (firstItems: T[]) => void;
+  signal?: AbortSignal;
 }
 
 /**
@@ -1894,7 +1957,7 @@ export async function fetchAllRows<T = any>(
   const pageSize = Math.min(Math.max(options?.pageSize ?? 1000, 1), 1000);
   const maxItems =
     typeof options?.maxItems === 'number' && options.maxItems > 0 ? options.maxItems : Infinity;
-  const selectCols = options?.select || '*';
+  const selectCols = options?.select || 'id, data, updated_at';
   const orderCol = options?.orderField
     ? getOrderColumn(table, options.orderField)
     : selectCols === 'id'
@@ -1907,72 +1970,99 @@ export async function fetchAllRows<T = any>(
       ? Math.min(Math.max(options.firstChunkSize ?? 30, 10), pageSize)
       : null;
 
-  const seenIds = new Set<string>();
-  const allItems: T[] = [];
-  let from = 0;
-  let chunkIndex = 0;
+  const execFetchAll = async (): Promise<T[]> => {
+    const queryStartedWall = Date.now();
+    const queryStartedPerf = typeof performance !== 'undefined' ? performance.now() : queryStartedWall;
+    const seenIds = new Set<string>();
+    const allItems: T[] = [];
+    let from = 0;
+    let chunkIndex = 0;
 
-  try {
-    while (allItems.length < maxItems) {
-      const remaining = Number.isFinite(maxItems) ? maxItems - allItems.length : pageSize;
-      const targetBatch = chunkIndex === 0 && progressiveFirstSize ? progressiveFirstSize : pageSize;
-      const batchLen = Math.min(targetBatch, remaining);
-      const to = from + batchLen - 1;
+    try {
+      while (allItems.length < maxItems) {
+        if (options?.signal?.aborted) break;
+        const remaining = Number.isFinite(maxItems) ? maxItems - allItems.length : pageSize;
+        const targetBatch = chunkIndex === 0 && progressiveFirstSize ? progressiveFirstSize : pageSize;
+        const batchLen = Math.min(targetBatch, remaining);
+        const to = from + batchLen - 1;
 
-      let q = client.from(table).select(selectCols);
-      if (options?.filters && options.filters.length > 0) {
-        for (const f of options.filters) {
-          q = applySupabaseFilter(q, table, f);
+        let q = client.from(table).select(selectCols);
+        if (options?.signal) {
+          q = (q as any).abortSignal(options.signal);
         }
-      }
-      q = q.order(orderCol, { ascending });
-      if (orderCol !== 'id') {
-        q = q.order('id', { ascending: true });
-      }
-      q = q.range(from, to);
-
-      const { data, error } = await q;
-      if (error || !Array.isArray(data)) {
-        if (error) {
-          console.warn(`[Supabase] Falha na paginação de ${table} (${from}-${to}):`, error.message);
-        }
-        break;
-      }
-
-      for (const rawRow of data) {
-        const recordId = String((rawRow as any)?.id || (rawRow as any)?.data?.id || '');
-        if (recordId) {
-          if (seenIds.has(recordId)) continue;
-          seenIds.add(recordId);
-        }
-        if (selectCols === 'id') {
-          allItems.push({ id: recordId } as T);
-        } else {
-          const parsed = extractSupabaseRecord<T>(rawRow);
-          if (parsed) {
-            allItems.push(useLightProjection ? stripHeavyFieldsForList(parsed) : parsed);
+        if (options?.filters && options.filters.length > 0) {
+          for (const f of options.filters) {
+            q = applySupabaseFilter(q, table, f);
           }
         }
-        if (allItems.length >= maxItems) break;
-      }
+        q = q.order(orderCol, { ascending });
+        if (orderCol !== 'id') {
+          q = q.order('id', { ascending: true });
+        }
+        q = q.range(from, to);
 
-      if (chunkIndex === 0 && progressiveFirstSize && options?.onFirstChunk && allItems.length > 0) {
-        try {
-          options.onFirstChunk([...allItems]);
-        } catch {}
-      }
+        const { data, error } = await q;
+        if (error || !Array.isArray(data)) {
+          if (error && !options?.signal?.aborted) {
+            console.warn(`[Supabase] Falha na paginação de ${table} (${from}-${to}):`, error.message);
+          }
+          break;
+        }
 
-      chunkIndex++;
-      if (data.length < batchLen) {
-        break;
+        for (const rawRow of data) {
+          const recordId = String((rawRow as any)?.id || (rawRow as any)?.data?.id || '');
+          if (recordId) {
+            if (seenIds.has(recordId)) continue;
+            seenIds.add(recordId);
+          }
+          if (selectCols === 'id') {
+            allItems.push({ id: recordId } as T);
+          } else {
+            const parsed = extractSupabaseRecord<T>(rawRow);
+            if (parsed) {
+              allItems.push(useLightProjection ? stripHeavyFieldsForList(parsed) : parsed);
+            }
+          }
+          if (allItems.length >= maxItems) break;
+        }
+
+        if (chunkIndex === 0 && progressiveFirstSize && options?.onFirstChunk && allItems.length > 0) {
+          try {
+            if (shouldAcceptReadForScope(table, queryStartedWall)) {
+              options.onFirstChunk([...allItems]);
+            }
+          } catch {}
+        }
+
+        chunkIndex++;
+        if (data.length < batchLen) {
+          break;
+        }
+        from += data.length;
       }
-      from += data.length;
+    } catch (err) {
+      if (!options?.signal?.aborted) {
+        console.warn(`[Supabase] Erro ao paginar ${table}:`, err);
+      }
     }
-  } catch (err) {
-    console.warn(`[Supabase] Erro ao paginar ${table}:`, err);
-  }
 
-  return allItems;
+    const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - queryStartedPerf;
+    trackSupabaseQuery(`fetchAll:${table}`, elapsed, estimateBytes(allItems));
+    return allItems;
+  };
+
+  if (options?.signal || options?.onFirstChunk) {
+    return execFetchAll();
+  }
+  const dedupeKey = `fetchAll::${buildSwrKey(table, {
+    selectCols,
+    pageSize,
+    maxItems: Number.isFinite(maxItems) ? maxItems : 'inf',
+    orderCol,
+    ascending,
+    filters: options?.filters,
+  })}`;
+  return dedupeInFlight(dedupeKey, execFetchAll);
 }
 
 export async function supabaseFetchCollectionPaginated<T = any>(
@@ -1998,7 +2088,7 @@ export async function supabaseFetchCollectionPaginated<T = any>(
  * Intervalo padrão de fallback de segurança em segundo plano (60 segundos enquanto o separador estiver visível).
  * Evita tempestades de requisições durante edição de formulários; só dispara quando necessário.
  */
-export const SUPABASE_FALLBACK_POLL_MS = 60_000;
+export const SUPABASE_FALLBACK_POLL_MS = 180_000;
 
 const LIGHTWEIGHT_LIST_TABLES = new Set([
   'students',
@@ -2455,6 +2545,73 @@ export async function supabaseIncrementDashboardStats(deltas: Record<string, num
   }
 }
 
+export interface SigreBadgeCounts {
+  escolas: number;
+  directores: number;
+  professores: number;
+  alunos: number;
+  homologacoes_pendentes: number;
+  servicos_pendentes: number;
+}
+
+let badgeCountsRpcUnavailable = false;
+let cachedBadgeCounts: { value: SigreBadgeCounts; expiresAt: number } | null = null;
+let inFlightBadgeCounts: Promise<SigreBadgeCounts | null> | null = null;
+
+export function invalidateBadgeCountsCache(): void {
+  cachedBadgeCounts = null;
+}
+
+export async function supabaseFetchBadgeCounts(force: boolean = false): Promise<SigreBadgeCounts | null> {
+  if (badgeCountsRpcUnavailable) return null;
+  if (!force && cachedBadgeCounts && cachedBadgeCounts.expiresAt > Date.now()) {
+    return cachedBadgeCounts.value;
+  }
+  if (inFlightBadgeCounts) return inFlightBadgeCounts;
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  inFlightBadgeCounts = (async () => {
+    try {
+      const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const { data, error } = await client.rpc('get_sigre_badge_counts');
+      if (error) {
+        const msg = String(error.message || '').toLowerCase();
+        const code = String(error.code || '');
+        if (
+          code === 'PGRST202' ||
+          code === '42883' ||
+          msg.includes('could not find the function') ||
+          msg.includes('does not exist') ||
+          msg.includes('404')
+        ) {
+          badgeCountsRpcUnavailable = true;
+        }
+        return null;
+      }
+      if (!data || typeof data !== 'object') return null;
+      const counts: SigreBadgeCounts = {
+        escolas: Number((data as any).escolas || 0),
+        directores: Number((data as any).directores || 0),
+        professores: Number((data as any).professores || 0),
+        alunos: Number((data as any).alunos || 0),
+        homologacoes_pendentes: Number((data as any).homologacoes_pendentes || 0),
+        servicos_pendentes: Number((data as any).servicos_pendentes || 0),
+      };
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
+      trackSupabaseQuery('rpc:get_sigre_badge_counts', elapsed, 256);
+      cachedBadgeCounts = { value: counts, expiresAt: Date.now() + 30_000 };
+      return counts;
+    } catch {
+      return null;
+    } finally {
+      inFlightBadgeCounts = null;
+    }
+  })();
+
+  return inFlightBadgeCounts;
+}
+
 export async function supabaseLookupByEmail(
   table: string,
   emailCols: string[],
@@ -2464,7 +2621,7 @@ export async function supabaseLookupByEmail(
   if (!client || !cleanEmail) return [];
   try {
     const orExpr = emailCols.map((col) => `${col}.ilike.${cleanEmail}`).join(',');
-    const { data, error } = await client.from(table).select('*').or(orExpr).limit(5);
+    const { data, error } = await client.from(table).select('id, data, updated_at').or(orExpr).limit(5);
     if (error || !Array.isArray(data)) return [];
     return data.map((r) => extractSupabaseRecord(r)).filter(Boolean);
   } catch {
@@ -2612,7 +2769,7 @@ export function subscribeSigreGlobalRealtime(
  */
 export function attachWindowFocusRevalidation(
   onRevalidate: () => void,
-  minIntervalMs: number = 15_000,
+  minIntervalMs: number = 45_000,
   debounceMs: number = 2_500
 ): () => void {
   if (typeof window === 'undefined' && typeof document === 'undefined') {

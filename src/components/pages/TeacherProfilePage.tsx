@@ -6,6 +6,7 @@ import { ProfileOptionsSection, UserProfileData, ProfileModalType } from '../pro
 import { AccessDeniedGuard } from '../common/AccessDeniedGuard';
 import { syncUpdatedUserProfileAcrossSystem } from '../../utils/authApprovalStorage';
 import { TeacherCompleteProfileCard } from '../profile/TeacherCompleteProfileCard';
+import { VerifiedBadge, getVerificationStatus } from '../ui/VerifiedBadge';
 import type { UserAccount } from '../../types';
 
 interface TeacherProfilePageProps {
@@ -59,6 +60,22 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
   const [activeTab, setActiveTab] = useState<'visao-geral' | 'configuracoes'>(initialTab || 'visao-geral');
   const [selectedDay, setSelectedDay] = useState('Segunda-feira');
   const [activeModal, setActiveModal] = useState<ProfileModalType>(null);
+  const [verificationTick, setVerificationTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setVerificationTick((t) => t + 1);
+    window.addEventListener('ucore-teachers-updated', bump);
+    window.addEventListener('sigre-data-synced', bump);
+    return () => {
+      window.removeEventListener('ucore-teachers-updated', bump);
+      window.removeEventListener('sigre-data-synced', bump);
+    };
+  }, []);
+
+  const teacherVerification = React.useMemo(
+    () => (currentUser ? getVerificationStatus(currentUser) : getVerificationStatus(teacher)),
+    [currentUser, teacher, verificationTick]
+  );
 
   useEffect(() => {
     if (initialTab) {
@@ -229,28 +246,28 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
   ];
 
   return (
-    <main id="teacher-profile-page" className="teacher-profile w-full min-h-screen bg-[#f7f5f4] pb-24 font-sans">
+    <main id="teacher-profile-page" className="teacher-profile w-full min-h-screen bg-[#F2F2F7] pb-24 font-sans">
       <div className="w-full max-w-[1180px] mx-auto px-3.5 sm:px-6 pt-5 sm:pt-8 pb-16 relative">
         {/* Profile Toolbar */}
         <div className="profile-toolbar flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 mb-6">
           <button
             type="button"
             onClick={onBackToStats}
-            className="back-button inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-[#f75142] bg-white hover:bg-slate-50 border border-[#e2e8ef] px-4 py-2.5 min-h-[40px] rounded-xl transition-all shadow-2xs cursor-pointer self-start"
+            className="back-button inline-flex items-center gap-2 text-xs font-semibold text-[#383B42] hover:text-[#f75142] bg-white hover:bg-[#FBFBFD] ring-1 ring-[#E8E8ED] px-4 py-2.5 min-h-[40px] rounded-full transition-all shadow-2xs cursor-pointer self-start"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Voltar ao painel</span>
           </button>
 
-          {/* Center Tabs: Visão Geral | Configurações */}
-          <div className="flex items-center bg-white p-1 rounded-xl border border-[#e2e8ef] shadow-2xs w-full sm:w-auto">
+          {/* Center Tabs */}
+          <div className="flex items-center bg-[#E8E8ED]/70 p-1 rounded-full w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setActiveTab('visao-geral')}
-              className={`flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[38px] rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center ${
+              className={`flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[38px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center ${
                 activeTab === 'visao-geral'
-                  ? 'bg-[#f75142] text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#232529] shadow-2xs'
+                  : 'text-[#6E6E73] hover:text-[#232529]'
               }`}
             >
               Visão geral
@@ -258,10 +275,10 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('configuracoes')}
-              className={`flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[38px] rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[38px] rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'configuracoes'
-                  ? 'bg-[#f75142] text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#232529] shadow-2xs'
+                  : 'text-[#6E6E73] hover:text-[#232529]'
               }`}
             >
               <Settings className="w-3.5 h-3.5" />
@@ -274,15 +291,15 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             <button
               type="button"
               onClick={() => setActiveModal('manage-profile')}
-              className="button button-secondary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-50 border border-[#e2e8ef] px-4 py-2.5 min-h-[42px] rounded-xl transition-all shadow-2xs cursor-pointer active:scale-98"
+              className="button button-secondary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#383B42] hover:text-[#232529] bg-white hover:bg-[#FBFBFD] ring-1 ring-[#E8E8ED] px-4 py-2.5 min-h-[40px] rounded-full transition-all shadow-2xs cursor-pointer"
             >
-              <User className="w-3.5 h-3.5 text-slate-500" />
+              <User className="w-3.5 h-3.5 text-[#6E6E73]" />
               <span>Editar perfil</span>
             </button>
             <button
               type="button"
               onClick={onNavigateToClass}
-              className="button button-primary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#f75142] hover:brightness-95 px-4 py-2.5 min-h-[42px] rounded-xl transition-all shadow-xs cursor-pointer active:scale-98"
+              className="button button-primary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 px-5 py-2.5 min-h-[40px] rounded-full transition-all shadow-xs cursor-pointer"
             >
               <span>Aceder à minha turma</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -292,33 +309,42 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
 
         {activeTab === 'visao-geral' ? (
           <>
-            {/* Profile Heading: Wide White Card */}
-            <section className="profile-heading bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-6 md:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5 sm:gap-6 mb-5 overflow-hidden min-w-0">
+            {/* Profile Heading */}
+            <section className="profile-heading bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 sm:gap-6 mb-5 overflow-hidden min-w-0">
               <div className="min-w-0">
-                <span className="eyebrow text-[#f75142] text-[11px] font-bold uppercase tracking-[0.12em] block">
+                <span className="eyebrow text-[#f75142] text-[11px] font-semibold block">
                   Perfil do professor
                 </span>
-                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#03283c] tracking-tight leading-tight my-1.5 break-words">
-                  {teacherProfileData.name || teacher.name}
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#232529] tracking-tight leading-tight my-1.5 break-words inline-flex items-center gap-2.5 flex-wrap">
+                  <span>{teacherProfileData.name || teacher.name}</span>
+                  {teacherVerification.isVerified && (
+                    <VerifiedBadge
+                      verified
+                      showLabel
+                      size={22}
+                      tooltip={teacherVerification.tooltip}
+                    />
+                  )}
                 </h1>
-                <p className="text-sm font-medium text-[#61788b] break-words">
+                <p className="text-sm font-medium text-[#6E6E73] break-words">
                   {teacherProfileData.roleTitle || buildDynamicRoleTitle()}
                 </p>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-xs text-slate-500 font-medium">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-xs text-[#6E6E73] font-medium">
                   <span className="inline-flex items-center gap-1.5 min-w-0">
                     <Mail className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                     <span className="break-all sm:break-normal">{teacherProfileData.email || teacher.email || 'Sem email registado'}</span>
-                  </span> <span className="inline-flex items-center gap-1.5">
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
                     <Phone className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                     <span>{teacherProfileData.phone || teacher.telefone || '+244 931 224 550'}</span>
-                  </span> <span className="inline-flex items-center gap-1.5 min-w-0">
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
                     <School className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                     <span className="break-words">{teacherProfileData.schoolName || teacher.escola}</span>
                   </span>
                 </div>
               </div>
 
-              {/* Avatar circle 88x88 with drag-and-drop & click photo upload */}
               <div className="profile-avatar shrink-0 self-start sm:self-center">
                 <ProfilePhotoUploader
                   id="teacher-profile-avatar-uploader"
@@ -335,115 +361,99 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             </section>
 
             {/* Teacher Meta: 5 Columns */}
-            <section className="teacher-meta grid grid-cols-2 sm:grid-cols-5 gap-px bg-slate-200 border border-slate-200 rounded-xl overflow-hidden my-5">
-              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
-                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
-                  Turma
-                </span>
+            <section className="teacher-meta grid grid-cols-2 sm:grid-cols-5 gap-3 my-5">
+              <div className="meta-item bg-white rounded-[20px] ring-1 ring-[#232529]/[0.04] px-4 py-3.5 min-w-0">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">Turma</span>
                 <strong className="text-lg sm:text-xl font-bold text-[#232529] block tracking-tight truncate">
                   {teacher.turma}
                 </strong>
-                <small className="text-xs text-slate-500 block mt-0.5 truncate">Turma atribuída</small>
+                <small className="text-xs text-[#6E6E73] block mt-0.5 truncate">Turma atribuída</small>
               </div>
 
-              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
-                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
-                  Período
-                </span>
+              <div className="meta-item bg-white rounded-[20px] ring-1 ring-[#232529]/[0.04] px-4 py-3.5 min-w-0">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">Período</span>
                 <strong className="text-lg sm:text-xl font-bold text-[#232529] block tracking-tight truncate">
                   {teacher.periodo}
                 </strong>
-                <small className="text-xs text-slate-500 block mt-0.5 truncate">Turno regular</small>
+                <small className="text-xs text-[#6E6E73] block mt-0.5 truncate">Turno regular</small>
               </div>
 
-              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
-                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
-                  Classe
-                </span>
+              <div className="meta-item bg-white rounded-[20px] ring-1 ring-[#232529]/[0.04] px-4 py-3.5 min-w-0">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">Classe</span>
                 <strong className="text-lg sm:text-xl font-bold text-[#232529] block tracking-tight truncate">
                   {teacher.classe}
                 </strong>
-                <small className="text-xs text-slate-500 block mt-0.5 truncate">Ensino Primário</small>
+                <small className="text-xs text-[#6E6E73] block mt-0.5 truncate">Ensino Primário</small>
               </div>
 
-              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
-                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
-                  Sala
-                </span>
+              <div className="meta-item bg-white rounded-[20px] ring-1 ring-[#232529]/[0.04] px-4 py-3.5 min-w-0">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">Sala</span>
                 <strong className="text-lg sm:text-xl font-bold text-[#232529] block tracking-tight truncate">
                   {teacher.sala}
                 </strong>
-                <small className="text-xs text-slate-500 block mt-0.5 truncate">Bloco de aulas</small>
+                <small className="text-xs text-[#6E6E73] block mt-0.5 truncate">Bloco de aulas</small>
               </div>
 
-              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 col-span-2 sm:col-span-1 min-w-0">
-                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
-                  Telefone
-                </span>
+              <div className="meta-item bg-white rounded-[20px] ring-1 ring-[#232529]/[0.04] px-4 py-3.5 col-span-2 sm:col-span-1 min-w-0">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">Telefone</span>
                 <strong className="text-sm sm:text-base font-bold text-[#232529] block tracking-tight font-mono truncate">
                   {teacherProfileData.phone || teacher.telefone}
                 </strong>
-                <small className="text-xs text-slate-500 block mt-0.5 truncate">Contacto direto</small>
+                <small className="text-xs text-[#6E6E73] block mt-0.5 truncate">Contacto directo</small>
               </div>
             </section>
 
-            {/* Profile Content Grid: Main column + Side column */}
+            {/* Profile Content Grid */}
             <div className="profile-content-grid grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Main Column */}
               <div className="profile-main-column lg:col-span-8 space-y-5 min-w-0">
                 <TeacherCompleteProfileCard currentUser={currentUser} />
+
                 {/* Metrics Grid */}
-                <section className="metrics-grid grid grid-cols-1 sm:grid-cols-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] divide-y sm:divide-y-0 sm:divide-x divide-slate-100 overflow-hidden">
-                  <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">
-                    <span className="text-xs font-medium text-[#6E6E73]">
-                      Alunos
-                    </span>
+                <section className="metrics-grid grid grid-cols-1 sm:grid-cols-3 bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] divide-y sm:divide-y-0 sm:divide-x divide-[#E8E8ED] overflow-hidden">
+                  <article className="p-5 flex flex-col justify-between gap-1">
+                    <span className="text-xs font-medium text-[#6E6E73]">Alunos</span>
                     <strong className="text-2xl sm:text-3xl font-bold text-[#232529] tabular-nums tracking-tight">
                       {totalAlunos}
                     </strong>
-                    <small className="flex items-center gap-2.5 text-xs text-slate-500">
+                    <small className="flex items-center gap-2.5 text-xs text-[#6E6E73]">
                       <span>{countMeninas} F</span>
                       <span>{countMeninos} M</span>
                     </small>
                   </article>
 
-                  <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">
-                    <span className="text-xs font-medium text-[#6E6E73]">
-                      Assiduidade
-                    </span>
+                  <article className="p-5 flex flex-col justify-between gap-1">
+                    <span className="text-xs font-medium text-[#6E6E73]">Assiduidade</span>
                     <strong className="text-2xl sm:text-3xl font-bold text-[#232529] tabular-nums tracking-tight">
                       {averageAssiduidade}%
                     </strong>
-                    <small className="text-xs text-slate-500">Período actual</small>
+                    <small className="text-xs text-[#6E6E73]">Período actual</small>
                   </article>
 
-                  <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">
-                    <span className="text-xs font-medium text-[#6E6E73]">
-                      Disciplinas
-                    </span>
+                  <article className="p-5 flex flex-col justify-between gap-1">
+                    <span className="text-xs font-medium text-[#6E6E73]">Disciplinas</span>
                     <strong className="text-2xl sm:text-3xl font-bold text-[#f75142] tabular-nums tracking-tight">
                       4
                     </strong>
-                    <small className="text-xs text-slate-500">Turma actual</small>
+                    <small className="text-xs text-[#6E6E73]">Turma actual</small>
                   </article>
                 </section>
 
-                {/* Schedule Card (Horário Semanal) */}
-                <section className="schedule-card p-4 sm:p-6 rounded-xl bg-white border border-slate-200 overflow-hidden min-w-0">
-                  <div className="section-heading flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-5 border-b border-slate-100 min-w-0">
+                {/* Schedule Card */}
+                <section className="schedule-card p-5 sm:p-6 rounded-[28px] bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden min-w-0">
+                  <div className="section-heading flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-5 border-b border-[#E8E8ED] min-w-0">
                     <div className="min-w-0">
                       <h2 className="text-lg font-bold text-[#232529] tracking-tight flex items-center gap-2">
                         <Clock className="w-5 h-5 text-[#f75142] shrink-0" />
                         <span className="truncate">Horário de aulas</span>
                       </h2>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 font-medium mt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#6E6E73] font-medium mt-0.5">
                         <span className="break-words">{teacher.escola}</span>
-                        <span className="text-slate-400">Período Matinal (07h30 às 12h30)</span>
+                        <span>Período Matinal (07h30 às 12h30)</span>
                       </div>
                     </div>
 
                     {/* Day Tabs */}
-                    <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold overflow-x-auto max-w-full min-w-0">
+                    <div className="flex items-center gap-1 bg-[#F2F2F7] p-1 rounded-full text-xs font-semibold overflow-x-auto max-w-full min-w-0">
                       {teacher.horario.map((h, idx) => {
                         const isDayActive = selectedDay === h.dia;
                         const shortDay = h.dia.split('-')[0];
@@ -452,10 +462,10 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                             key={idx}
                             type="button"
                             onClick={() => setSelectedDay(h.dia)}
-                            className={`day-tab px-3 py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
+                            className={`day-tab px-3.5 py-1.5 rounded-full transition-all cursor-pointer whitespace-nowrap ${
                               isDayActive
-                                ? 'is-active bg-[#f75142] text-white shadow-2xs'
-                                : 'text-slate-600 hover:text-slate-900'
+                                ? 'is-active bg-white text-[#232529] shadow-2xs'
+                                : 'text-[#6E6E73] hover:text-[#232529]'
                             }`}
                           >
                             {shortDay}
@@ -470,17 +480,17 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                     {scheduleSlots.map((slot, idx) => (
                       <div
                         key={idx}
-                        className="bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-4 flex flex-col justify-between transition-colors hover:border-[#f75142]/40 min-w-0 overflow-hidden"
+                        className="bg-[#FBFBFD] rounded-[20px] p-4 flex flex-col justify-between transition-colors min-w-0 overflow-hidden"
                       >
-                        <span className="text-[11px] font-bold uppercase text-slate-500 tracking-wider mb-1.5 truncate">
+                        <span className="text-[11px] font-semibold text-[#6E6E73] mb-1.5 truncate">
                           {slot.tempo}
                         </span>
                         <strong className="text-sm font-bold text-[#232529] leading-snug break-words">
                           {slot.disc}
                         </strong>
-                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-slate-500 mt-3 pt-2 border-t border-slate-200/60">
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-[#6E6E73] mt-3 pt-2 border-t border-[#E8E8ED]">
                           <span className="truncate">{slot.sala}</span>
-                          <span className="text-[#f75142] font-bold shrink-0">Presencial</span>
+                          <span className="text-[#f75142] shrink-0">Presencial</span>
                         </div>
                       </div>
                     ))}
@@ -488,23 +498,22 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                 </section>
 
                 {/* About the Teacher Card */}
-                <section className="about-card p-4 sm:p-6 rounded-xl bg-white border border-slate-200 overflow-hidden min-w-0">
+                <section className="about-card p-5 sm:p-6 rounded-[28px] bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden min-w-0">
                   <h3 className="text-sm font-bold text-[#232529] mb-1.5">
                     Sobre o docente
                   </h3>
-                  <p className="text-sm text-slate-600 leading-relaxed max-w-3xl m-0 break-words">
+                  <p className="text-sm text-[#383B42] leading-relaxed max-w-3xl m-0 break-words">
                     {teacher.bio ||
-                      'Docente titular do 4º Ano do Ensino Primário. Especialista em metodologias ativas de alfabetização, avaliação formativa e gestão de sala de aula inclusiva.'}
+                      'Docente titular do Ensino Primário. Especialista em metodologias activas de alfabetização, avaliação formativa e gestão de sala de aula inclusiva.'}
                   </p>
                 </section>
               </div>
 
               {/* Side Column: Account Card */}
               <aside className="profile-side-column lg:col-span-4 min-w-0">
-                <section className="account-card p-4 sm:p-6 rounded-xl bg-white border border-slate-200 lg:sticky lg:top-24 overflow-hidden min-w-0">
-                  {/* Account Card Header */}
-                  <div className="account-card-header flex items-center gap-3.5 pb-5 border-b border-[#e8edf2]">
-                    <div className="profile-avatar profile-avatar-small w-14 h-14 rounded-full bg-[#f75142] text-white flex items-center justify-center font-bold text-xl shrink-0 border border-slate-200 overflow-hidden">
+                <section className="account-card p-5 sm:p-6 rounded-[28px] bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] lg:sticky lg:top-24 overflow-hidden min-w-0">
+                  <div className="account-card-header flex items-center gap-3.5 pb-5 border-b border-[#E8E8ED]">
+                    <div className="profile-avatar profile-avatar-small w-14 h-14 rounded-full bg-[#f75142] text-white flex items-center justify-center font-bold text-xl shrink-0 overflow-hidden">
                       {teacherAvatar ? (
                         <img
                           src={teacherAvatar}
@@ -516,75 +525,75 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <strong className="text-base font-bold text-[#03283c] block truncate">
+                      <strong className="text-base font-bold text-[#232529] block truncate">
                         {teacherProfileData.name || teacher.name}
                       </strong>
-                      <span className="text-xs text-[#7890a2] block truncate">
+                      <span className="text-xs text-[#6E6E73] block truncate">
                         {teacherProfileData.email || teacher.email || 'docente@sigre.edu.ao'}
                       </span>
                     </div>
                   </div>
 
                   {/* Settings quick links */}
-                  <div className="divide-y divide-[#edf0f3] text-sm font-semibold">
+                  <div className="divide-y divide-[#E8E8ED] text-sm font-semibold">
                     <button
                       type="button"
                       onClick={() => setActiveModal('manage-profile')}
-                      className="w-full flex items-center justify-between py-3.5 text-left text-[#173d55] hover:text-[#f75142] transition-colors cursor-pointer group"
+                      className="w-full flex items-center justify-between py-3.5 text-left text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer group"
                     >
                       <span className="flex items-center gap-2.5">
-                        <User className="w-4 h-4 text-slate-400 group-hover:text-[#f75142]" />
+                        <User className="w-4 h-4 text-[#6E6E73] group-hover:text-[#f75142]" />
                         <span>Gerir perfil</span>
                       </span>
-                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#f75142]" />
+                      <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#f75142]" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setActiveModal('personal-info')}
-                      className="w-full flex items-center justify-between py-3.5 text-left text-[#173d55] hover:text-[#f75142] transition-colors cursor-pointer group"
+                      className="w-full flex items-center justify-between py-3.5 text-left text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer group"
                     >
                       <span className="flex items-center gap-2.5">
-                        <IdCard className="w-4 h-4 text-slate-400 group-hover:text-[#f75142]" />
+                        <IdCard className="w-4 h-4 text-[#6E6E73] group-hover:text-[#f75142]" />
                         <span>Informações pessoais</span>
                       </span>
-                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#f75142]" />
+                      <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#f75142]" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setActiveModal('notifications')}
-                      className="w-full flex items-center justify-between py-3.5 text-left text-[#173d55] hover:text-[#f75142] transition-colors cursor-pointer group"
+                      className="w-full flex items-center justify-between py-3.5 text-left text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer group"
                     >
                       <span className="flex items-center gap-2.5">
-                        <Bell className="w-4 h-4 text-slate-400 group-hover:text-[#f75142]" />
+                        <Bell className="w-4 h-4 text-[#6E6E73] group-hover:text-[#f75142]" />
                         <span>Notificações</span>
                       </span>
-                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#f75142]" />
+                      <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#f75142]" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setActiveModal('change-password')}
-                      className="w-full flex items-center justify-between py-3.5 text-left text-[#173d55] hover:text-[#f75142] transition-colors cursor-pointer group"
+                      className="w-full flex items-center justify-between py-3.5 text-left text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer group"
                     >
                       <span className="flex items-center gap-2.5">
-                        <Lock className="w-4 h-4 text-slate-400 group-hover:text-[#f75142]" />
+                        <Lock className="w-4 h-4 text-[#6E6E73] group-hover:text-[#f75142]" />
                         <span>Alterar palavra-passe</span>
                       </span>
-                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#f75142]" />
+                      <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#f75142]" />
                     </button>
                   </div>
 
                   {/* Direct Button */}
-                  <div className="pt-5 mt-2 border-t border-[#edf0f3]">
+                  <div className="pt-5 mt-2 border-t border-[#E8E8ED]">
                     <button
                       type="button"
                       onClick={onNavigateToClass}
-                      className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-[#f75142] hover:bg-[#232529] flex items-center justify-center gap-2 shadow-2xs transition-all cursor-pointer active:scale-98"
+                      className="w-full py-2.5 px-4 rounded-full text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 flex items-center justify-center gap-2 shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
                     >
                       <span>Ver turma completa</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#f75142]" />
+                      <ArrowRight className="w-3.5 h-3.5 text-white" />
                     </button>
                   </div>
                 </section>
@@ -592,17 +601,16 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             </div>
           </>
         ) : (
-          /* Settings Tab View: Full unified width */
-          <div id="zona-dados-senha" className="settings-tab-view scroll-mt-24 bg-white rounded-3xl border border-[#e2e8ef] p-4 sm:p-6 md:p-8 shadow-[0_12px_30px_rgba(3,31,48,0.06)]">
-            <div className="pb-4 mb-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div id="zona-dados-senha" className="settings-tab-view scroll-mt-24 bg-white rounded-[28px] ring-1 ring-[#232529]/[0.04] p-5 sm:p-7 shadow-[var(--shadow-soft-card)]">
+            <div className="pb-4 mb-6 border-b border-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <span className="eyebrow text-[#f75142] text-[11px] font-bold uppercase tracking-[0.12em] block">
+                <span className="eyebrow text-[#f75142] text-[11px] font-semibold block">
                   Configurações da Conta & Segurança
                 </span>
-                <h2 className="text-lg sm:text-xl font-bold text-[#03283c] tracking-tight mt-0.5">
+                <h2 className="text-lg sm:text-xl font-bold text-[#232529] tracking-tight mt-0.5">
                   Zona de Alteração de Dados & Palavra-passe
                 </h2>
-                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                <p className="text-xs text-[#6E6E73] font-medium mt-0.5">
                   Edite nome, e-mail, contacto telefónico, dados biográficos e redefina a sua palavra-passe com segurança.
                 </p>
               </div>
@@ -610,7 +618,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('visao-geral')}
-                className="text-xs font-bold text-[#f75142] hover:underline cursor-pointer self-start sm:self-auto"
+                className="text-xs font-semibold text-[#f75142] hover:underline cursor-pointer self-start sm:self-auto"
               >
                 Voltar à visão geral
               </button>

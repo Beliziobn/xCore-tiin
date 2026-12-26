@@ -83,10 +83,10 @@ export class GlobalErrorBoundary extends React.Component<
     const isChunkError = isChunkOrModuleLoadError(this.state.error || rawMessage);
 
     return (
-      <div className="min-h-screen w-full bg-slate-950 text-white flex items-center justify-center p-4 sm:p-6">
-        <div className="max-w-lg w-full bg-slate-900/95 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
+      <div className="min-h-screen w-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center p-4 sm:p-6">
+        <div className="max-w-lg w-full bg-[#FFFFFF] border border-[#E8E8ED] rounded-[28px] p-6 sm:p-8 shadow-[var(--shadow-soft-card)]">
           <div className="flex items-center gap-3.5 mb-5">
-            <div className="w-12 h-12 rounded-2xl bg-[#f75142]/15 border border-[#E8E8ED] flex items-center justify-center text-slate-300 shrink-0">
+            <div className="w-12 h-12 rounded-full bg-[#f75142]/10 flex items-center justify-center text-[#f75142] shrink-0">
               {isChunkError ? (
                 <RefreshCw className="w-6 h-6" />
               ) : (
@@ -94,11 +94,11 @@ export class GlobalErrorBoundary extends React.Component<
               )}
             </div>
             <div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300 bg-[#f75142]/10 px-2.5 py-0.5 rounded-full border border-[#E8E8ED]">
-                <ShieldAlert className="w-3.5 h-3.5" />
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6E6E73] bg-[#F2F2F7] px-2.5 py-0.5 rounded-full">
+                <ShieldAlert className="w-3.5 h-3.5 text-[#f75142]" />
                 Protecção de Carregamento SIGRE
               </span>
-              <h1 className="text-lg sm:text-xl font-bold text-white mt-1">
+              <h1 className="text-lg sm:text-xl font-bold text-[#232529] mt-1">
                 {isChunkError
                   ? 'Nova Actualização do Sistema Detectada'
                   : 'Recuperação Automática da Interface'}
@@ -106,17 +106,17 @@ export class GlobalErrorBoundary extends React.Component<
             </div>
           </div>
 
-          <p className="text-sm text-slate-300 leading-relaxed mb-5">
+          <p className="text-sm text-[#383B42] leading-relaxed mb-5">
             {isChunkError
               ? 'Foi publicada uma nova versão do portal SIGRE, mas o navegador ou o cache da rede tentou carregar ficheiros de uma versão anterior. Clique abaixo para limpar o cache antigo e abrir a versão actualizada.'
               : 'Ocorreu uma interrupção inesperada ao carregar este módulo no seu navegador. Os seus dados institucionais estão seguros — limpe o cache temporário para restaurar o carregamento normal.'}
           </p>
 
-          <div className="bg-slate-950/90 border border-slate-800/90 rounded-2xl p-3.5 mb-6">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-              Diagnóstico Técnico Resumido
+          <div className="bg-[#FBFBFD] border border-[#E8E8ED] rounded-[20px] p-3.5 mb-6">
+            <div className="text-[11px] font-semibold text-[#6E6E73] mb-1">
+              Diagnóstico técnico resumido
             </div>
-            <code className="block text-xs text-slate-200/90 font-mono break-words leading-relaxed">
+            <code className="block text-xs text-[#383B42] font-mono break-words leading-relaxed">
               {rawMessage.slice(0, 280)}
             </code>
           </div>
@@ -126,7 +126,7 @@ export class GlobalErrorBoundary extends React.Component<
               type="button"
               onClick={this.handleHardReset}
               disabled={this.state.isCleaning}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white font-bold text-sm shadow-lg shadow-[#f75142]/25 transition-all cursor-pointer disabled:opacity-60"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white font-semibold text-sm transition-all cursor-pointer disabled:opacity-60"
             >
               <RefreshCw className={`w-4 h-4 ${this.state.isCleaning ? 'animate-spin' : ''}`} />
               <span>
@@ -139,7 +139,7 @@ export class GlobalErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={this.handleTryRecoverInPlace}
-              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-colors cursor-pointer"
             >
               <Home className="w-4 h-4" />
               <span>Voltar ao Início</span>

@@ -120,18 +120,16 @@ export function getCurricularSubjects(classe: string = ''): CurricularSubject[] 
     ];
   }
 
-  // 5ª e 6ª Classe (Ensino Primário — 3.º Ciclo de Aprendizagem MED Angola)
+  // 5ª e 6ª Classe (Monodocência Assistida / Coadjuvada — 3.º Ciclo do Ensino Primário)
   if (/(^|\s)(5|6)(ª|a|\b)/.test(norm)) {
     return [
       { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Ciências Integradas', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Ciências da Natureza', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'História', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Geografia', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
-      { nome: 'Educação Manual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Educação Musical', cargaHoraria: '1 Tempo/Sem', tipo: 'Actividade' },
-      { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Cidadania e Desenvolvimento', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Educação Física e Artística', cargaHoraria: '3 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Língua Francesa', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Língua de Angola', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
     ];
   }
 

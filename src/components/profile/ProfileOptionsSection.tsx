@@ -4,6 +4,7 @@ import { compressImageFileToDataUrl } from '../../utils/imageCompressor';
 import { User, CreditCard, Bell, Lock, ChevronRight, X, Check, Camera, ArrowLeft } from 'lucide-react';
 import { SigreIcon } from '../ui/SigreIcon';
 import { ModalShell, SoftCard, ActionProgressButton } from '../ui/SigrePrimitives';
+import { SigreDatePicker } from '../ui/SigreDatePicker';
 
 export interface UserProfileData {
   name: string;
@@ -341,14 +342,14 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     <div className={`w-full max-w-xl mx-auto font-sans ${className}`}>
       {/* Toast feedback */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-[9999] bg-[#F2F2F7] text-[#232529] px-4 py-3 rounded-2xl shadow-2xl border border-slate-700/60 flex items-center gap-3 text-xs font-semibold animate-in fade-in slide-in-from-top-4 duration-200 max-w-md">
-          <div className="w-6 h-6 rounded-full bg-slate-500/20 text-slate-300 flex items-center justify-center shrink-0">
+        <div className="fixed top-5 right-5 z-[9999] bg-[#FFFFFF] text-[#232529] px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.08] flex items-center gap-3 text-[12px] font-semibold animate-in fade-in slide-in-from-top-4 duration-200 max-w-md">
+          <div className="w-7 h-7 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
             <Check className="w-3.5 h-3.5" />
           </div>
           <span>{toastMessage}</span>
           <button
             onClick={() => setToastMessage(null)}
-            className="ml-auto text-slate-400 hover:text-white cursor-pointer"
+            className="ml-auto text-[#6E6E73] hover:text-[#232529] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -364,7 +365,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
           {onBack ? (
             <button
               onClick={onBack}
-              className="w-10 h-10 rounded-full bg-white border border-slate-200/80 shadow-2xs hover:bg-slate-50 flex items-center justify-center text-slate-700 transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#FFFFFF] ring-1 ring-[#232529]/[0.06] shadow-[var(--shadow-soft-card)] hover:bg-[#F2F2F7] flex items-center justify-center text-[#383B42] transition-colors cursor-pointer"
               title="Voltar"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -372,29 +373,29 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
           ) : (
             <div className="w-10" />
           )}
-          <h2 className="text-lg font-bold text-slate-900 tracking-tight">{title}</h2>
+          <h2 className="text-lg font-bold text-[#232529] tracking-tight">{title}</h2>
           <div className="w-10" />
         </div>
       )}
 
       {/* Profile Header Card matching Screenshot (optional) */}
       {!hideProfileHeaderCard && (
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs mb-6 flex items-center gap-4 sm:gap-5">
+        <div className="bg-[#FFFFFF] rounded-[28px] p-5 sm:p-6 ring-1 ring-[#232529]/[0.04] shadow-[var(--shadow-soft-card)] mb-6 flex items-center gap-4 sm:gap-5">
           <div className="relative shrink-0">
             {editAvatar || user.avatar ? (
               <img
                 src={(editAvatar || user.avatar) as string}
                 alt={editName || user.name}
-                className="w-16 h-16 sm:w-18 sm:h-18 rounded-full object-cover border-2 border-white shadow-xs"
+                className="w-16 h-16 sm:w-18 sm:h-18 rounded-full object-cover ring-2 ring-[#FFFFFF]"
               />
             ) : (
-              <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-tr from-[#f75142] to-[#ff7a6e] text-white font-bold text-2xl flex items-center justify-center shadow-xs">
+              <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-[#f75142] text-white font-bold text-2xl flex items-center justify-center">
                 {(editName || user.name) ? (editName || user.name).charAt(0).toUpperCase() : 'U'}
               </div>
             )}
             <button
               onClick={() => setActiveModal('manage-profile')}
-              className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white text-slate-700 border border-slate-200 shadow-xs flex items-center justify-center hover:bg-slate-50 transition-colors cursor-pointer"
+              className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#FFFFFF] text-[#383B42] ring-1 ring-[#E8E8ED] flex items-center justify-center hover:bg-[#F2F2F7] transition-colors cursor-pointer"
               title="Alterar Foto ou Dados"
             >
               <Camera className="w-3 h-3 text-[#f75142]" />
@@ -402,14 +403,14 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
           </div>
 
           <div className="flex-1 min-w-0">
-            <h3 className="text-base sm:text-lg font-bold text-slate-900 truncate leading-snug">
+            <h3 className="text-base sm:text-lg font-bold text-[#232529] truncate leading-snug">
               {editName || user.name}
             </h3>
-            <p className="text-xs sm:text-sm text-slate-500 truncate mt-0.5">
+            <p className="text-xs sm:text-sm text-[#6E6E73] truncate mt-0.5">
               {editEmail || user.email}
             </p>
             {(editRole || user.roleTitle) && (
-              <span className="inline-block mt-1.5 text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#E8E8ED]">
+              <span className="inline-block mt-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#f75142]">
                 {editRole || user.roleTitle}
               </span>
             )}
@@ -419,101 +420,101 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
 
       {/* SECTION 1: Conta */}
       <div id="secao-conta-dados" className="mb-5 scroll-mt-28">
-        <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 px-1">
+        <div className="text-[12px] font-semibold text-[#6E6E73] mb-2 px-1">
           Conta e Identificação
         </div>
-        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden shadow-2xs divide-y divide-slate-100">
+        <div className="bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden divide-y divide-[#E8E8ED]">
           {/* Gerir perfil */}
           <button
             id="btn-gerir-perfil"
             onClick={() => setActiveModal('manage-profile')}
-            className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left group cursor-pointer"
+            className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#FBFBFD] transition-colors text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0 pr-3">
-              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] flex items-center justify-center group-hover:bg-[#f75142]/10 group-hover:text-[#f75142] transition-colors shrink-0">
                 <User className="w-4 h-4 stroke-[2]" />
               </div>
               <div className="min-w-0">
-                <span className="text-sm font-semibold text-slate-800 group-hover:text-slate-950 block">
+                <span className="text-sm font-semibold text-[#232529] block">
                   Gerir perfil e contactos
                 </span>
-                <span className="text-xs text-slate-500 block truncate">
+                <span className="text-xs text-[#6E6E73] block truncate">
                   {editName || user.name}, {editPhone || user.phone || 'Sem telefone'}
                 </span>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529] transition-colors shrink-0" />
           </button>
 
           {/* Informações pessoais */}
           <button
             id="btn-info-pessoais"
             onClick={() => setActiveModal('personal-info')}
-            className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left group cursor-pointer"
+            className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#FBFBFD] transition-colors text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0 pr-3">
-              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] flex items-center justify-center group-hover:bg-[#f75142]/10 group-hover:text-[#f75142] transition-colors shrink-0">
                 <CreditCard className="w-4 h-4 stroke-[2]" />
               </div>
               <div className="min-w-0">
-                <span className="text-sm font-semibold text-slate-800 group-hover:text-slate-950 block">
+                <span className="text-sm font-semibold text-[#232529] block">
                   Informações pessoais e registo oficial
                 </span>
-                <span className="text-xs text-slate-500 block truncate">
+                <span className="text-xs text-[#6E6E73] block truncate">
                   B.I.: {biNumber || 'Não definido'}{agentNumber ? `, Agente: ${agentNumber}` : ''}
                 </span>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529] transition-colors shrink-0" />
           </button>
         </div>
       </div>
 
       {/* SECTION 2: Preferências */}
       <div className="mb-5">
-        <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 px-1">
+        <div className="text-[12px] font-semibold text-[#6E6E73] mb-2 px-1">
           Preferências
         </div>
-        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden shadow-2xs divide-y divide-slate-100">
+        <div className="bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden divide-y divide-[#E8E8ED]">
           {/* Notificações */}
           <button
             onClick={() => setActiveModal('notifications')}
-            className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left group cursor-pointer"
+            className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#FBFBFD] transition-colors text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors">
+              <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] flex items-center justify-center group-hover:bg-[#f75142]/10 group-hover:text-[#f75142] transition-colors">
                 <Bell className="w-4 h-4 stroke-[2]" />
               </div>
-              <span className="text-sm font-semibold text-slate-800 group-hover:text-slate-950 block">
+              <span className="text-sm font-semibold text-[#232529] block">
                 Notificações
               </span>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors" />
+            <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529] transition-colors" />
           </button>
         </div>
       </div>
 
       {/* SECTION 3: Segurança */}
       <div id="secao-seguranca-senha" className="mb-5 scroll-mt-28">
-        <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 px-1">
+        <div className="text-[12px] font-semibold text-[#6E6E73] mb-2 px-1">
           Segurança
         </div>
-        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden shadow-2xs divide-y divide-slate-100">
+        <div className="bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden divide-y divide-[#E8E8ED]">
           {/* Alterar palavra-passe */}
           <button
             id="btn-alterar-senha"
             onClick={() => setActiveModal('change-password')}
-            className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left group cursor-pointer"
+            className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#FBFBFD] transition-colors text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors">
+              <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] flex items-center justify-center group-hover:bg-[#f75142]/10 group-hover:text-[#f75142] transition-colors">
                 <Lock className="w-4 h-4 stroke-[2]" />
               </div>
-              <span className="text-sm font-semibold text-slate-800 group-hover:text-slate-950 block">
+              <span className="text-sm font-semibold text-[#232529] block">
                 Alterar palavra-passe
               </span>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors" />
+            <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529] transition-colors" />
           </button>
         </div>
       </div>
@@ -746,11 +747,10 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
               <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
                 Data de nascimento
               </label>
-              <input
-                type="date"
+              <SigreDatePicker
                 value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
-                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                onChange={(val) => setBirthDate(val)}
+                aria-label="Data de nascimento"
               />
             </div>
 

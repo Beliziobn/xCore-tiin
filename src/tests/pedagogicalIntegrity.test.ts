@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getGradingScaleForClass,
   getDisciplinasForClass,
+  getAssignedDisciplinasForTeacherTurma,
   calculateTrimesterAverage,
   normalizeGradeForClassScale,
   calcMT,
@@ -149,8 +150,35 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       }
     });
 
-    test('5ª e 6ª Classe e PRAEER Etapa 3 retornam as 9 disciplinas oficiais do 3.º Ciclo do Ensino Primário', () => {
-      const expectedPrimario56 = [
+    test('5ª e 6ª Classe (Monodocência Assistida / Coadjuvada) retornam as 7 disciplinas oficiais na ordem canónica 1–7', () => {
+      const expectedCoadjuvada56 = [
+        'Língua Portuguesa',
+        'Ciências Integradas',
+        'Matemática',
+        'Cidadania e Desenvolvimento',
+        'Educação Física e Artística',
+        'Língua Francesa',
+        'Língua de Angola',
+      ];
+      for (const classe of ['5ª Classe', '6ª Classe']) {
+        assert.deepEqual(getDisciplinasForClass(classe), expectedCoadjuvada56, `Disciplinas incorretas para ${classe}`);
+        assert.deepEqual(
+          getCurricularSubjects(classe).map((s) => s.nome),
+          expectedCoadjuvada56,
+          `Boletim/Certificado incorreto para ${classe}`
+        );
+      }
+
+      const resolvedAliases = getAssignedDisciplinasForTeacherTurma(
+        'Língua Portuguesa, Ciência Integrada, Matemática, Ciência e Desenvolvimento, Ed. Física e Artística, Francês, Língua Nacional',
+        undefined,
+        '5ª Classe'
+      );
+      assert.deepEqual(resolvedAliases, expectedCoadjuvada56);
+    });
+
+    test('PRAEER Etapa 3 mantém a sua grelha oficial preservada', () => {
+      const expectedPraeer3 = [
         'Língua Portuguesa',
         'Matemática',
         'Ciências da Natureza',
@@ -161,14 +189,11 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
         'Educação Musical',
         'Educação Física',
       ];
-      for (const classe of ['5ª Classe', '6ª Classe', 'PRAEER Etapa 3']) {
-        assert.deepEqual(getDisciplinasForClass(classe), expectedPrimario56, `Disciplinas incorretas para ${classe}`);
-        assert.deepEqual(
-          getCurricularSubjects(classe).map((s) => s.nome),
-          expectedPrimario56,
-          `Boletim incorreto para ${classe}`
-        );
-      }
+      assert.deepEqual(getDisciplinasForClass('PRAEER Etapa 3'), expectedPraeer3);
+      assert.deepEqual(
+        getCurricularSubjects('PRAEER Etapa 3').map((s) => s.nome),
+        expectedPraeer3
+      );
     });
 
     test('7ª, 8ª e 9ª Classe retornam as 12 disciplinas oficiais do I.º Ciclo do Ensino Secundário Geral', () => {

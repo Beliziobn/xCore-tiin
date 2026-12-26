@@ -5,9 +5,9 @@ import type { AdminSchool, AdminTeacher, AdminStudent, AdminDirector } from '../
 import type { DashboardStats } from '../../../utils/firestoreSync';
 import type { StudentProfile } from '../../../data/teacherData';
 import {
-  historicalSchoolPerformance,
-  historicalAttendanceTrends,
-} from '../../../data/adminData';
+  ACADEMIC_YEAR_CURRENT,
+  ACADEMIC_CALENDAR_SUMMARY_SHORT,
+} from '../../../data/academicCalendarAngola';
 import { StatCardItem } from '../../StatCardItem';
 import { AttendanceAreaChart } from '../../charts/AttendanceAreaChart';
 import {
@@ -269,66 +269,43 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
     return computeRealApprovalRate(filterStats.filteredStudents, filterStats.filteredSchools);
   }, [filterStats.filteredStudents, filterStats.filteredSchools]);
 
-  // Performance Chart Data adapted for filter period & scope
+  // Performance Chart Data — strictly real current data (no simulated historical years or fake multipliers)
   const performanceChartData = useMemo(() => {
     const approval = overallApprovalRate;
     const reproval = approval > 0 ? Math.max(0, 100 - approval) : 0;
 
     if (filters.periodType === 'trimestre') {
-      const t1 = Math.min(100, Math.round(approval * 0.94));
-      const t2 = Math.min(100, Math.round(approval * 0.98));
       return [
-        { period: '1º Trimestre', aprovacao: t1, reprovacao: approval > 0 ? Math.max(0, 100 - t1) : 0 },
-        { period: '2º Trimestre', aprovacao: t2, reprovacao: approval > 0 ? Math.max(0, 100 - t2) : 0 },
-        { period: '3º Trimestre', aprovacao: approval, reprovacao: reproval },
+        {
+          period: filters.periodDetail || '1º Trimestre',
+          aprovacao: approval,
+          reprovacao: reproval,
+        },
       ];
     }
-    if (filters.periodType === 'semestre') {
-      const s1 = Math.min(100, Math.round(approval * 0.96));
-      return [
-        { period: '1º Semestre', aprovacao: s1, reprovacao: approval > 0 ? Math.max(0, 100 - s1) : 0 },
-        { period: '2º Semestre', aprovacao: approval, reprovacao: reproval },
-      ];
-    }
-    return historicalSchoolPerformance.slice(0, 6).map((item) => {
-      const blendedApproval =
-        approval > 0 ? Math.min(100, Math.round((item.aprovacao + approval) / 2)) : 0;
-      return {
-        period: item.period,
-        aprovacao: blendedApproval,
-        reprovacao: blendedApproval > 0 ? Math.max(0, 100 - blendedApproval) : 0,
-      };
-    });
-  }, [filters.periodType, overallApprovalRate]);
+    return [
+      {
+        period: ACADEMIC_YEAR_CURRENT,
+        aprovacao: approval,
+        reprovacao: reproval,
+      },
+    ];
+  }, [filters.periodType, filters.periodDetail, overallApprovalRate]);
 
-  // Attendance Chart Data (Fixed formula — no broken * 5.0 multiplier that clamped everything to 100%)
+  // Attendance Chart Data — strictly real active period 2026/2027 (no fabricated 2022–2025 or EAD multipliers)
   const attendanceChartData = useMemo(() => {
-    const curPresencial = averageAttendanceRate;
-    const curEad = curPresencial > 0 ? Math.min(100, Math.round(curPresencial * 0.78)) : 0;
-
-    return historicalAttendanceTrends.map((t, idx, arr) => {
-      const isCurrentYear = idx === arr.length - 1;
-      const presencialVal =
-        curPresencial > 0
-          ? isCurrentYear
-            ? Math.round(curPresencial)
-            : Math.min(100, Math.round((t.presencial + curPresencial) / 2))
-          : 0;
-      const eadVal =
-        curEad > 0
-          ? isCurrentYear
-            ? curEad
-            : Math.min(100, Math.round((t.ead + curEad) / 2))
-          : 0;
-      return {
-        year: t.year,
+    const presencialVal = averageAttendanceRate > 0 ? Math.round(averageAttendanceRate) : 0;
+    const totalPresentes = Math.round((presencialVal / 100) * totalStudents);
+    return [
+      {
+        year: ACADEMIC_YEAR_CURRENT,
         presencial: presencialVal,
-        ead: eadVal,
-        totalPresentes: Math.round((presencialVal / 100) * totalStudents),
-        totalFaltas: Math.max(0, totalStudents - Math.round((presencialVal / 100) * totalStudents)),
+        ead: 0,
+        totalPresentes,
+        totalFaltas: Math.max(0, totalStudents - totalPresentes),
         detalhe: `${presencialVal}% presença média (${totalStudents} alunos no filtro)`,
-      };
-    });
+      },
+    ];
   }, [averageAttendanceRate, totalStudents]);
 
   // Per-School Comparative Analytics Table (Quadro Comparativo por Unidade Escolar da Rede)
@@ -485,7 +462,18 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
       filterStats.filteredTeachers.some((tc) => doesTeacherBelongToSchool(tc as any, sc, unifiedDataset.schools))
     ).length;
     const teacherCoveragePct = totalSchools > 0 ? Math.round((schoolsWithTeachers / totalSchools) * 100) : 0;
-    const activeTurmasPct = totalSchools > 0 ? Math.min(100, Math.round((uniqueTurmas / Math.max(totalSchools, 1)) * 20)) : 0;
+    const totalSalas = filterStats.filteredSchools.reduce((acc, sc) => acc + (Number(sc.roomsCount) || 0), 0);
+    const schoolsWithTurmas = filterStats.filteredSchools.filter(
+      (sc) =>
+        filterStats.filteredStudents.some((st) => doesStudentBelongToSchool(st as any, sc, unifiedDataset.schools)) ||
+        filterStats.filteredTeachers.some((tc) => doesTeacherBelongToSchool(tc as any, sc, unifiedDataset.schools))
+    ).length;
+    const activeTurmasPct =
+      totalSalas > 0
+        ? Math.min(100, Math.round((uniqueTurmas / totalSalas) * 100))
+        : totalSchools > 0
+          ? Math.round((schoolsWithTurmas / totalSchools) * 100)
+          : 0;
 
     return [
       { label: 'Aprovação', value: overallApprovalRate, icon: 'task_alt', color: '#f75142' },
@@ -576,6 +564,8 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <span className="mx-1.5" aria-hidden="true">·</span>
                 <span className="font-semibold text-[#232529]">{uniqueTurmas}</span>{' '}
                 {uniqueTurmas === 1 ? 'turma' : 'turmas'}
+                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span>{ACADEMIC_CALENDAR_SUMMARY_SHORT}</span>
               </p>
             </div>
 
@@ -668,7 +658,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
         {/* Bento Row 2: 4 / 4 / 4 (VariableRadiusSemiDonut fused | Frequency | 2x2 KPIs) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <div className="lg:col-span-4 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h2 className="text-[15px] font-semibold text-[#232529] m-0">
                 Distribuição
               </h2>
@@ -795,7 +785,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                   value={schoolTableSearch}
                   onChange={(e) => setSchoolTableSearch(e.target.value)}
                   placeholder="Pesquisar escola"
-                  className="w-full h-9 pl-9 pr-3 bg-[#F2F2F7] border-0 rounded-full text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors"
+                  className="w-full h-9 pl-10 pr-3 bg-[#F2F2F7] border-0 rounded-full text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors"
                 />
               </div>
               {!filters.schools.includes('all') && (
@@ -818,7 +808,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
           </div>
 
           {/* Table */}
-          <div className="w-full overflow-x-clip">
+          <div className="w-full overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[#FBFBFD] border-y border-[#E8E8ED] text-[11px] font-medium text-[#6E6E73]">
@@ -865,7 +855,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                           <p className="text-[11px] text-[#6E6E73] truncate m-0 mt-0.5 leading-snug">
                             <span>{row.school.directorName || 'Sem director'}</span>
                             <span className="mx-1.5" aria-hidden="true">·</span>
-                            <span className="font-mono text-[10px]">
+                            <span className="font-mono text-[11px]">
                               {row.school.codigoSIGE || 'SIGE'}
                             </span>
                           </p>

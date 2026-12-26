@@ -7,12 +7,13 @@ import { GoogleSignInButton } from '../common/GoogleSignInButton';
 import { googleSignIn, getActiveSupabaseGoogleUser } from '../../utils/googleAuth';
 import { isSupabaseConfigured } from '../../supabase';
 import { UCORE_MUNICIPALITIES, UCORE_DISCIPLINAS, searchPreRegisteredTeacher, searchPreRegisteredDirector, savePendingApplication, savePendingApplicationAsync, checkUserApprovalStatus, OFFICIAL_DME_ADMIN_EMAIL, syncApplicationsFromServer, getOccupiedDmeCargos, checkDuplicateRegistration, findRegisteredAccountByEmail, hydrateAccountRecordsFromCloud, isAccountDeleted, normalizeBi } from '../../utils/authApprovalStorage';
-import { initialAdminSchools } from '../../data/adminData';
+import { initialAdminSchools, ensureAdminDataSeedLoaded } from '../../data/adminData';
 import { getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
 import { getSchoolRegistrationData, syncSchoolsFromServer } from '../../utils/schoolStorage';
 import { saveUserToFirestore, fetchAccountRecordsByEmailFromFirestore, saveApplicationToFirestore, isEntityTombstoned, isBannedSchoolOrEntity } from '../../utils/firestoreSync';
 import { deduplicateSchoolsCanonical, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import { normalizeUserCargoFields } from '../../utils/roleCargoService';
+import { SigreCheckbox } from '../ui/SigreCheckbox';
 
 let lastAuthSchoolSyncAt = 0;
 
@@ -301,6 +302,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         isEntityTombstoned('schools', sc.name)
     );
   }, [propSchools, mode, storageRevision]);
+
+  useEffect(() => {
+    if (mode === 'register' && registeredSchools.length === 0) {
+      let active = true;
+      void ensureAdminDataSeedLoaded().then(() => {
+        if (active && initialAdminSchools.length > 0) {
+          setStorageRevision((r) => r + 1);
+        }
+      });
+      return () => {
+        active = false;
+      };
+    }
+  }, [mode, registeredSchools.length]);
 
   // Form fields
   const [firstName, setFirstName] = useState('');
@@ -1976,15 +1991,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           --ink: #232529;
           --muted: #6E6E73;
           --line: #E8E8ED;
-          --line-dark: #D2D2D7;
-          --surface: #ffffff;
+          --line-dark: #E8E8ED;
+          --surface: #FFFFFF;
           --soft: #FBFBFD;
           --soft-blue: #F2F2F7;
-          --success: #168568;
-          --warning: #a86900;
-          --danger: #c43d36;
+          --success: #232529;
+          --warning: #383B42;
+          --danger: #f75142;
           --shadow: 0 20px 50px rgba(35, 37, 41, 0.08);
-          --radius: 24px;
+          --radius: 28px;
           width: min(100% - 40px, 1240px);
           margin: 32px auto 64px;
           color: var(--ink);
@@ -2016,7 +2031,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         .sigre-register-scope .visual-cover {
           position: absolute;
           inset: 0;
-          background: rgba(3, 34, 49, 0.58);
+          background: rgba(35, 37, 41, 0.62);
         }
         .sigre-register-scope .visual-copy {
           position: absolute;
@@ -2025,12 +2040,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           left: 42px;
           z-index: 1;
           max-width: 360px;
-          color: #ffffff;
+          color: #FFFFFF;
         }
         .sigre-register-scope .visual-label {
           display: inline-flex;
           margin-bottom: 16px;
-          color: #b9d2dc;
+          color: #F2F2F7;
           font-size: 11px;
           font-weight: 700;
           letter-spacing: 0.14em;
@@ -2043,12 +2058,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           letter-spacing: 0;
         }
         .sigre-register-scope .visual-copy h2 span {
-          color: #ffb0aa;
+          color: #f75142;
         }
         .sigre-register-scope .visual-copy p {
           max-width: 300px;
           margin: 17px 0 0;
-          color: #e3edf1;
+          color: #F2F2F7;
           font-size: 14px;
         }
         .sigre-register-scope .form-panel {
@@ -2182,8 +2197,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           display: grid;
           place-items: center;
           flex: 0 0 auto;
-          border-radius: 8px;
-          background: #fff0ee;
+          border-radius: 9999px;
+          background: rgba(247, 81, 66, 0.1);
           color: var(--coral-dark);
           font-size: 12px;
           font-weight: 700;
@@ -2236,21 +2251,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           gap: 11px;
           padding: 12px;
           border: 1px solid var(--line);
-          border-radius: 8px;
-          background: #ffffff;
+          border-radius: 20px;
+          background: #FFFFFF;
           color: var(--ink);
           text-align: left;
           cursor: pointer;
           transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
         }
         .sigre-register-scope .choice-card:hover:not(:disabled) {
-          border-color: #99b4c5;
+          border-color: var(--coral);
           transform: translateY(-1px);
         }
         .sigre-register-scope .choice-card.is-selected {
           border-color: var(--navy);
           background: var(--navy);
-          color: #ffffff;
+          color: #FFFFFF;
         }
         .sigre-register-scope .choice-card:disabled {
           opacity: 0.6;
@@ -2262,13 +2277,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           display: grid;
           place-items: center;
           flex: 0 0 auto;
-          border-radius: 8px;
+          border-radius: 9999px;
           background: var(--soft-blue);
           color: var(--navy);
         }
         .sigre-register-scope .choice-card.is-selected .choice-icon {
           background: var(--coral);
-          color: #ffffff;
+          color: #FFFFFF;
         }
         .sigre-register-scope .choice-copy {
           min-width: 0;
@@ -2292,7 +2307,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           line-height: 1.3;
         }
         .sigre-register-scope .choice-card.is-selected .choice-copy small {
-          color: #d6e6ed;
+          color: #F2F2F7;
         }
         .sigre-register-scope .choice-check {
           width: 20px;
@@ -2340,20 +2355,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           z-index: 1;
           width: 18px;
           height: 18px;
-          color: #8aa0b4;
+          color: var(--muted);
           pointer-events: none;
         }
         .sigre-register-scope .control input,
         .sigre-register-scope .control select {
           width: 100%;
           height: 48px;
-          border: 1px solid var(--line);
-          border-radius: 8px;
+          border: 1px solid transparent;
+          border-radius: 14px;
           outline: 0;
-          background: #ffffff;
+          background: var(--soft-blue);
           color: var(--ink);
           font-size: 13px;
-          transition: border-color 160ms ease, box-shadow 160ms ease;
+          transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
         }
         .sigre-register-scope .control input {
           padding: 0 14px 0 44px;
@@ -2369,22 +2384,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           cursor: not-allowed;
         }
         .sigre-register-scope .control input::placeholder {
-          color: #98aabd;
+          color: var(--muted);
         }
         .sigre-register-scope .control input:focus,
         .sigre-register-scope .control select:focus {
-          border-color: #7899ad;
-          box-shadow: 0 0 0 3px rgba(36, 113, 143, 0.11);
+          background: #FFFFFF;
+          border-color: var(--coral);
+          box-shadow: 0 0 0 3px rgba(247, 81, 66, 0.12);
         }
         .sigre-register-scope .control input.is-invalid,
         .sigre-register-scope .control select.is-invalid {
           border-color: var(--danger);
-          box-shadow: 0 0 0 3px rgba(196, 61, 54, 0.09);
+          box-shadow: 0 0 0 3px rgba(247, 81, 66, 0.14);
         }
         .sigre-register-scope .select-arrow {
           right: 14px;
           left: auto !important;
-          color: #8196a8 !important;
+          color: var(--muted) !important;
         }
         .sigre-register-scope .password-control input {
           padding-right: 49px;
@@ -2397,13 +2413,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           display: grid;
           place-items: center;
           border: 0;
-          border-radius: 6px;
+          border-radius: 9999px;
           background: transparent;
-          color: #7890a4;
+          color: var(--muted);
           cursor: pointer;
         }
         .sigre-register-scope .password-toggle:hover {
-          background: var(--soft);
+          background: var(--surface);
           color: var(--navy);
         }
         .sigre-register-scope .field-message {
@@ -2419,7 +2435,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           padding: 17px;
           margin-top: 18px;
           border: 1px solid var(--line);
-          border-radius: 8px;
+          border-radius: 20px;
           background: var(--soft);
         }
         .sigre-register-scope .school-summary__head,
@@ -2437,22 +2453,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           display: inline-flex;
           align-items: center;
           min-height: 22px;
-          padding: 0 8px;
-          border-radius: 5px;
-          font-size: 10px;
+          padding: 0 10px;
+          border-radius: 9999px;
+          font-size: 11px;
           font-weight: 700;
         }
         .sigre-register-scope .summary-code {
           background: var(--navy);
-          color: #ffffff;
+          color: #FFFFFF;
         }
         .sigre-register-scope .summary-tag {
           margin-left: 4px;
-          background: #daf4e9;
-          color: var(--success);
+          background: var(--soft-blue);
+          color: var(--navy);
         }
         .sigre-register-scope .summary-status {
-          color: var(--success);
+          color: var(--navy);
           font-size: 11px;
           font-weight: 700;
         }
@@ -2485,29 +2501,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           gap: 11px;
           padding: 14px;
           margin-top: 19px;
-          border: 1px solid #f1d38b;
-          border-radius: 8px;
-          background: #fffaf0;
+          border: 1px solid var(--line);
+          border-radius: 20px;
+          background: var(--soft);
         }
         .sigre-register-scope .notice > svg {
           width: 18px;
           height: 18px;
           flex: 0 0 auto;
           margin-top: 1px;
-          color: var(--warning);
+          color: var(--coral);
         }
         .sigre-register-scope .notice strong,
         .sigre-register-scope .notice span {
           display: block;
         }
         .sigre-register-scope .notice strong {
-          color: #754d05;
+          color: var(--navy);
           font-size: 12px;
           font-weight: 700;
         }
         .sigre-register-scope .notice span {
           margin-top: 3px;
-          color: #8b6c2d;
+          color: var(--muted);
           font-size: 11px;
         }
         .sigre-register-scope .terms-row {
@@ -2538,9 +2554,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         .sigre-register-scope .step-error {
           padding: 12px 14px;
           margin-top: 20px;
-          border: 1px solid #efb7b2;
-          border-radius: 8px;
-          background: #fff3f2;
+          border: 1px solid rgba(247, 81, 66, 0.25);
+          border-radius: 14px;
+          background: rgba(247, 81, 66, 0.08);
           color: var(--danger);
           font-size: 12px;
           font-weight: 600;
@@ -2559,13 +2575,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           align-items: center;
           justify-content: center;
           gap: 8px;
-          padding: 0 18px;
+          padding: 0 22px;
           border: 1px solid transparent;
-          border-radius: 8px;
+          border-radius: 9999px;
           font-size: 13px;
           font-weight: 700;
           cursor: pointer;
-          transition: transform 160ms ease, background 160ms ease, border-color 160ms ease;
+          transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, filter 160ms ease;
         }
         .sigre-register-scope .button svg {
           width: 18px;
@@ -2581,20 +2597,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         }
         .sigre-register-scope .button-primary {
           background: var(--coral);
-          color: #ffffff;
-          box-shadow: 0 9px 18px rgba(244, 81, 74, 0.19);
+          color: #FFFFFF;
+          box-shadow: 0 9px 18px rgba(247, 81, 66, 0.19);
         }
         .sigre-register-scope .button-primary:hover:not(:disabled) {
-          background: var(--coral-dark);
+          filter: brightness(0.95);
         }
         .sigre-register-scope .button-secondary {
-          border-color: var(--line-dark);
-          background: #ffffff;
+          border-color: transparent;
+          background: var(--soft-blue);
           color: var(--navy);
         }
         .sigre-register-scope .button-secondary:hover:not(:disabled) {
-          border-color: #91a9b9;
-          background: var(--soft);
+          background: var(--line);
         }
         .sigre-register-scope .login-footer {
           margin: 24px 0 0;
@@ -2623,8 +2638,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           place-items: center;
           margin: 0 auto 20px;
           border-radius: 50%;
-          background: #daf4e9;
-          color: var(--success);
+          background: rgba(247, 81, 66, 0.1);
+          color: var(--coral);
         }
         .sigre-register-scope .success-icon svg {
           width: 29px;
@@ -2678,7 +2693,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           }
           .sigre-register-scope .visual-label {
             margin-bottom: 10px;
-            font-size: 10px;
+            font-size: 11px;
           }
           .sigre-register-scope .visual-copy h2 {
             font-size: 28px;
@@ -2737,7 +2752,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
       {/* Top Header Bar (when standalone) */}
       {!hideHeader && (
-        <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
+        <header className="w-full bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E8E8ED] sticky top-0 z-30">
           <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-2">
             {/* Logo */}
             <button
@@ -2745,7 +2760,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               onClick={onBackToHome}
               className="flex items-center gap-2 group cursor-pointer focus:outline-none shrink-0"
             >
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-slate-200/80 p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 group-hover:rotate-2 transition-transform duration-300">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#FFFFFF] ring-1 ring-[#E8E8ED] p-1.5 flex items-center justify-center group-hover:scale-105 group-hover:rotate-2 transition-transform duration-300">
                 <img src="/favicon.webp" alt="Sigre" width={28} height={28} decoding="async" className="w-6 h-6 sm:w-7 sm:h-7 object-contain" />
               </div>
               <span className="text-xl sm:text-2xl font-bold tracking-tight text-[#232529]">
@@ -2759,7 +2774,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 id="auth-back-home-btn"
                 onClick={onBackToHome}
                 aria-label="Voltar ao Início"
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-[#f75142] transition-colors cursor-pointer p-2 sm:p-0 min-h-[40px] rounded-xl"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#6E6E73] hover:text-[#f75142] transition-colors cursor-pointer px-3 py-2 min-h-[40px] rounded-full"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline">Voltar ao Início</span>
@@ -2769,10 +2784,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <button
                   id="tab-login-btn"
                   onClick={() => switchMode('login')}
-                  className={`text-xs sm:text-sm font-semibold px-3 sm:px-3.5 py-2 min-h-[40px] rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  className={`text-xs sm:text-sm font-semibold px-3.5 sm:px-4 py-2 min-h-[40px] rounded-full transition-all cursor-pointer whitespace-nowrap ${
                     mode === 'login'
-                      ? 'bg-slate-100 text-[#232529] font-bold'
-                      : 'text-slate-600 hover:text-[#232529]'
+                      ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                      : 'text-[#6E6E73] hover:text-[#232529]'
                   }`}
                 >
                   Entrar
@@ -2780,18 +2795,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <button
                   id="tab-register-btn"
                   onClick={() => switchMode('register')}
-                  className={`text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 min-h-[40px] rounded-xl transition-all cursor-pointer shadow-xs whitespace-nowrap ${
-                    mode === 'register'
-                      ? 'bg-[#f75142] text-white'
-                      : 'bg-[#f75142] hover:brightness-95 text-white'
-                  }`}
+                  className="text-xs sm:text-sm font-bold px-4 sm:px-5 py-2 min-h-[40px] rounded-full transition-all cursor-pointer whitespace-nowrap bg-[#f75142] hover:brightness-95 text-white"
                 >
                   Inscreva-se
                 </button>
               </div>
             </div>
           </div>
-          <div className="w-full h-[2px] bg-gradient-to-r from-[#f75142] via-[#f75142]/80 to-[#232529]" />
+          <div className="w-full h-[2px] bg-[#f75142]" />
         </header>
       )}
 
@@ -3187,10 +3198,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                                     position: 'absolute',
                                     right: '10px',
                                     border: 0,
-                                    background: '#eef3f7',
-                                    color: '#16354d',
-                                    borderRadius: '6px',
-                                    padding: '4px 8px',
+                                    background: '#F2F2F7',
+                                    color: '#232529',
+                                    borderRadius: '9999px',
+                                    padding: '4px 10px',
                                     fontSize: '11px',
                                     fontWeight: 700,
                                     cursor: 'pointer',
@@ -3427,13 +3438,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             <button
                               type="button"
                               onClick={() => setRequestTeacherLink((prev) => !prev)}
-                              className={`shrink-0 px-4 py-2 rounded-[12px] text-xs font-semibold transition-all cursor-pointer ${
+                              className={`shrink-0 px-4 py-2 rounded-[12px] text-xs font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                                 requestTeacherLink
                                   ? 'bg-[#f75142] text-white hover:brightness-95 active:scale-[0.97]'
                                   : 'bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] hover:bg-[#E8E8ED]'
                               }`}
                             >
-                              {requestTeacherLink ? '✓ Vínculo solicitado' : 'Sim, é a minha ficha — vincular conta'}
+                              {requestTeacherLink ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  Vínculo solicitado
+                                </>
+                              ) : (
+                                'Sim, é a minha ficha — vincular conta'
+                              )}
                             </button>
                           </div>
                         )}
@@ -3520,8 +3538,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                               E-mail institucional
                             </label>
                             {isGoogleLockedEmail && (
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#168568] bg-[#eaf6f2] border border-[#b9e2d4] px-2.5 py-0.5 rounded">
-                                <Lock className="w-3 h-3" />
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#232529] bg-[#F2F2F7] border border-[#E8E8ED] px-2.5 py-0.5 rounded-full">
+                                <Lock className="w-3 h-3 text-[#f75142]" />
                                 Vinculado ao Google
                               </span>
                             )}
@@ -3538,7 +3556,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                               readOnly={isGoogleLockedEmail}
                               aria-readonly={isGoogleLockedEmail}
                               className={`${fieldErrors.email ? 'is-invalid' : ''} ${
-                                isGoogleLockedEmail ? 'bg-[#f1f5f9] text-[#334155] font-semibold cursor-not-allowed select-none' : ''
+                                isGoogleLockedEmail ? 'bg-[#F2F2F7] text-[#383B42] font-semibold cursor-not-allowed select-none' : ''
                               }`}
                               value={email}
                               onChange={(e) => {
@@ -3549,7 +3567,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             />
                             {isGoogleLockedEmail && (
                               <Lock
-                                className="w-4 h-4 text-[#168568]"
+                                className="w-4 h-4 text-[#6E6E73]"
                                 style={{ left: 'auto', right: 14 }}
                               />
                             )}
@@ -3640,13 +3658,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         className={`terms-row ${fieldErrors.terms ? 'has-error' : ''}`}
                         id="termsRow"
                       >
-                        <input
+                        <SigreCheckbox
+                          variant="box-only"
                           id="terms"
                           name="terms"
-                          type="checkbox"
                           checked={agreeTerms}
-                          onChange={(e) => {
-                            setAgreeTerms(e.target.checked);
+                          onChange={(checked) => {
+                            setAgreeTerms(checked);
                             clearSingleFieldError('terms');
                           }}
                         />
@@ -3760,7 +3778,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <main className="flex-1 w-full max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 md:py-10 flex items-center justify-center">
           <div 
             id="auth-card-container"
-            className="w-full bg-white rounded-3xl shadow-[0_12px_40px_-8px_rgba(0,33,51,0.08),0_2px_6px_rgba(0,33,51,0.04)] border border-slate-200/90 overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[560px] lg:min-h-[600px] transition-all"
+            className="w-full bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[560px] lg:min-h-[600px] transition-all"
           >
             
             {/* Left Column: Visual Photography with Navy Degradé & Context */}
@@ -3785,7 +3803,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             </div>
 
             {/* Right Column: High-Comfort Form */}
-            <div className="col-span-1 md:col-span-7 lg:col-span-7 p-5 sm:p-8 lg:p-10 flex flex-col justify-center bg-white">
+            <div className="col-span-1 md:col-span-7 lg:col-span-7 p-5 sm:p-8 lg:p-10 flex flex-col justify-center bg-[#FFFFFF]">
               
               {/* Forgot Password Sub-view (BI-Verified Cloud Reset) */}
               {forgotPasswordOpen ? (
@@ -3794,20 +3812,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <h2 className="text-2xl sm:text-3xl font-bold text-[#232529] tracking-tight">
                       Redefinir palavra-passe
                     </h2>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Confirme o seu e-mail e número de BI.
+                    <p className="text-xs text-[#6E6E73] mt-1">
+                      Confirme o seu e-mail e número de B.I.
                     </p>
                   </div>
 
                   {forgotError && (
-                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="p-3.5 rounded-[14px] bg-[#f75142]/10 border border-[#f75142]/20 text-[#f75142] text-xs font-semibold flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
                       <span>{forgotError}</span>
                     </div>
                   )}
 
                   {forgotSuccess ? (
-                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-[#232529] flex items-center gap-3">
+                    <div className="p-4 rounded-[20px] bg-[#FBFBFD] border border-[#E8E8ED] text-[#232529] flex items-center gap-3">
                       <CheckCircle2 className="w-5 h-5 text-[#232529] shrink-0" />
                       <p className="text-xs font-semibold">
                         Palavra-passe actualizada com sucesso para <span className="font-bold">{forgotEmail}</span>. A redirecionar...
@@ -3816,11 +3834,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   ) : (
                     <form onSubmit={handleForgotPassword} className="space-y-3.5">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
                           E-mail da conta
                         </label>
                         <div className="relative">
-                          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6E6E73]">
                             <Mail className="w-4 h-4" />
                           </div>
                           <input
@@ -3829,14 +3847,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             value={forgotEmail}
                             onChange={(e) => setForgotEmail(e.target.value)}
                             placeholder="seu.email@gmail.com"
-                            className="w-full h-[46px] pl-10 pr-4 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm outline-none transition-all shadow-xs"
+                            className="w-full h-[46px] pl-10 pr-4 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          Número do Bilhete de Identidade (BI)
+                        <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                          Número do Bilhete de Identidade (B.I.)
                         </label>
                         <input
                           type="text"
@@ -3844,13 +3862,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           value={forgotBi}
                           onChange={(e) => setForgotBi(e.target.value.toUpperCase())}
                           placeholder="Ex: 001234567LA042"
-                          className="w-full h-[46px] px-4 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm font-mono uppercase outline-none transition-all shadow-xs"
+                          className="w-full h-[46px] px-4 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm font-mono uppercase text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
                         />
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
                             Nova palavra-passe
                           </label>
                           <input
@@ -3860,11 +3878,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             value={forgotNewPassword}
                             onChange={(e) => setForgotNewPassword(e.target.value)}
                             placeholder="Mín. 6 caracteres"
-                            className="w-full h-[46px] px-3.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm outline-none transition-all shadow-xs"
+                            className="w-full h-[46px] px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
                             Confirmar palavra-passe
                           </label>
                           <input
@@ -3874,7 +3892,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             value={forgotConfirmPassword}
                             onChange={(e) => setForgotConfirmPassword(e.target.value)}
                             placeholder="Repita a palavra-passe"
-                            className="w-full h-[46px] px-3.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm outline-none transition-all shadow-xs"
+                            className="w-full h-[46px] px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
                           />
                         </div>
                       </div>
@@ -3882,7 +3900,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       <button
                         type="submit"
                         disabled={forgotLoading}
-                        className="w-full h-[48px] rounded-xl bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                        className="w-full h-[48px] rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white font-bold text-sm tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
                         <span>{forgotLoading ? 'A validar...' : 'Redefinir palavra-passe'}</span>
                         {!forgotLoading && <ChevronRight className="w-4 h-4" />}
@@ -3895,7 +3913,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             setForgotPasswordOpen(false);
                             setForgotError(null);
                           }}
-                          className="text-xs font-semibold text-slate-600 hover:text-[#f75142] transition-colors cursor-pointer"
+                          className="text-xs font-semibold text-[#6E6E73] hover:text-[#f75142] transition-colors cursor-pointer"
                         >
                           ← Voltar ao login
                         </button>
@@ -3916,14 +3934,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
                   {/* Feedback Alerts */}
                   {errorMsg && (
-                    <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
-                      <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                    <div className="p-3.5 rounded-[14px] bg-[#f75142]/10 border border-[#f75142]/20 text-[#f75142] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
+                      <AlertCircle className="w-4 h-4 text-[#f75142] shrink-0" />
                       <span>{errorMsg}</span>
                     </div>
                   )}
                   {successMsg && (
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[#232529] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
-                      <CheckCircle2 className="w-4 h-4 text-slate-600 shrink-0" />
+                    <div className="p-3.5 rounded-[14px] bg-[#FBFBFD] border border-[#E8E8ED] text-[#232529] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
+                      <CheckCircle2 className="w-4 h-4 text-[#383B42] shrink-0" />
                       <span>{successMsg}</span>
                     </div>
                   )}
@@ -3933,11 +3951,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     
                     {/* Email Input: Comfortable 48-52px height */}
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
                         E-mail Institucional
                       </label>
                       <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6E6E73]">
                           <Mail className="w-4 h-4" />
                         </div>
                         <input
@@ -3947,7 +3965,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="seu.email@gmail.com"
-                          className="w-full h-[48px] sm:h-[50px] pl-10 pr-4 rounded-xl border border-slate-200 bg-white focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all shadow-xs"
+                          className="w-full h-[48px] sm:h-[50px] pl-10 pr-4 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
                         />
                       </div>
                     </div>
@@ -3955,7 +3973,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     {/* Password Input: Comfortable 48-52px height */}
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-xs font-semibold text-slate-700">
+                        <label className="block text-[12px] font-semibold text-[#383B42]">
                           Palavra-passe
                         </label>
                         <button
@@ -3967,7 +3985,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         </button>
                       </div>
                       <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#6E6E73]">
                           <Lock className="w-4 h-4" />
                         </div>
                         <input
@@ -3977,30 +3995,31 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder=""
-                          className="w-full h-[48px] sm:h-[50px] pl-10 pr-11 rounded-xl border border-slate-200 bg-white focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all shadow-xs"
+                          className="w-full h-[48px] sm:h-[50px] pl-10 pr-11 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
-                          className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none"
+                          className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#6E6E73] hover:text-[#232529] cursor-pointer focus:outline-none"
                         >
-                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-slate-400" />}
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-[#6E6E73]" />}
                         </button>
                       </div>
                     </div>
 
                     {/* Remember me Checkbox */}
                     <div className="flex items-center pt-0.5">
-                      <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-600 select-none">
-                        <input
-                          type="checkbox"
-                          checked={rememberMe}
-                          onChange={(e) => setRememberMe(e.target.checked)}
-                          className="w-4 h-4 rounded text-[#f75142] focus:ring-[#f75142] border-slate-300 cursor-pointer"
-                        >
-                        </input>
-                        <span>Manter sessão iniciada neste dispositivo</span>
-                      </label>
+                      <SigreCheckbox
+                        variant="inline"
+                        boxSize="sm"
+                        checked={rememberMe}
+                        onChange={setRememberMe}
+                        label={
+                          <span className="text-xs text-[#6E6E73] font-normal">
+                            Manter sessão iniciada neste dispositivo
+                          </span>
+                        }
+                      />
                     </div>
 
                     {/* Primary Submit Button: High contrast, coral Sigre, prominent focus */}
@@ -4008,7 +4027,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="submit-login-btn"
                       type="submit"
                       disabled={loading}
-                      className="w-full h-[48px] sm:h-[50px] rounded-xl bg-[#f75142] hover:brightness-95 text-white font-bold text-sm tracking-wide shadow-[0_6px_20px_rgba(247,81,66,0.25)] hover:shadow-[0_8px_24px_rgba(247,81,66,0.35)] transition-all duration-200 cursor-pointer active:scale-[0.99] disabled:opacity-70 mt-1 flex items-center justify-center gap-2"
+                      className="w-full h-[48px] sm:h-[50px] rounded-full bg-[#f75142] hover:brightness-95 text-white font-bold text-sm tracking-wide shadow-[0_6px_20px_rgba(247,81,66,0.25)] transition-all duration-200 cursor-pointer active:scale-[0.99] disabled:opacity-70 mt-1 flex items-center justify-center gap-2"
                     >
                       {loading ? (
                         <>
@@ -4026,10 +4045,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     {/* Separador Oficial Google */}
                     <div className="relative my-3">
                       <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-slate-200" />
+                        <div className="w-full border-t border-[#E8E8ED]" />
                       </div>
-                      <div className="relative flex justify-center text-[10px] uppercase">
-                        <span className="bg-white px-2.5 text-slate-400 font-bold tracking-wider">
+                      <div className="relative flex justify-center text-[11px]">
+                        <span className="bg-[#FFFFFF] px-2.5 text-[#6E6E73] font-semibold">
                           ou continue com
                         </span>
                       </div>
@@ -4045,7 +4064,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     </div>
 
                     {/* Switch to Register */}
-                    <div className="text-center pt-2 text-xs text-slate-600">
+                    <div className="text-center pt-2 text-xs text-[#6E6E73]">
                       Ainda não possui uma conta?{' '}
                       <button
                         type="button"
@@ -4066,7 +4085,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
       {/* Footer Note (when standalone) */}
       {!hideHeader && (
-        <footer className="w-full py-4 text-center text-xs text-slate-400 border-t border-slate-200/80 bg-white">
+        <footer className="w-full py-4 text-center text-xs text-[#6E6E73] border-t border-[#E8E8ED] bg-[#FFFFFF]">
           Sigre, Sistema Integrado de Gestão Escolar para Escolas, Professores e Alunos
         </footer>
       )}

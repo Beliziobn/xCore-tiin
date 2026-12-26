@@ -14,6 +14,7 @@ import {
 } from '../../../utils/attendanceStorage';
 import { getStoredTeachers } from '../../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
+import { ModalShell } from '../../ui/SigrePrimitives';
 
 interface DirectorAttendancePageProps {
   onBackToTeachers?: () => void;
@@ -345,20 +346,20 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       )}
 
       {/* Top Breadcrumb & Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-4 mb-6 pb-4 border-b border-slate-200/80">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-4 mb-6 pb-4 border-b border-[#E8E8ED]">
 
         {/* Date Selector */}
         <div ref={calendarContainerRef} className="relative w-full sm:w-auto">
-          <div className="flex items-center gap-2 bg-white px-3.5 py-2 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-2xs w-full sm:w-auto">
+          <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-full shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setCalendarOpen((prev) => !prev)}
-              className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 text-xs font-bold text-slate-700 hover:text-[#f75142] transition-colors cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 text-xs font-semibold text-[#383B42] hover:text-[#f75142] transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
                 <CalendarIcon className="w-4 h-4 text-[#f75142] shrink-0" />
-                <span className="shrink-0">Data Letiva:</span>
-                <span className="text-slate-900 bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1 rounded-lg border border-slate-200/60 font-semibold transition-colors truncate">
+                <span className="shrink-0">Data Lectiva:</span>
+                <span className="text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] px-3 py-1 rounded-full font-semibold transition-colors truncate">
                   {dateRange?.from
                     ? dateRange.from.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
                     : selectedDate}
@@ -367,31 +368,17 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                     : ''}
                 </span>
               </span>
-              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${calendarOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-3.5 h-3.5 text-[#6E6E73] shrink-0 transition-transform duration-200 ${calendarOpen ? 'rotate-180' : ''}`} />
             </button>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => {
-                setSelectedDate(e.target.value);
-                const [y, m, d] = e.target.value.split('-').map(Number);
-                if (y && m && d) {
-                  const newD = new Date(y, m - 1, d);
-                  setDateRange({ from: newD, to: newD });
-                }
-              }}
-              className="sr-only"
-              aria-label="Data letiva nativa"
-            />
           </div>
 
           {/* Popover with Custom Range Select Calendar styled as reference */}
           {calendarOpen && (
-            <div className="absolute right-0 top-full mt-2 z-50 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 sm:p-4 w-[330px] sm:w-[350px] max-w-[calc(100vw-2rem)] select-none">
-              <div className="flex items-center justify-between pb-2.5 mb-1.5 border-b border-slate-100">
+            <div className="absolute right-0 top-full mt-2 z-50 bg-white rounded-[24px] ring-1 ring-[#232529]/[0.06] shadow-[0_18px_48px_rgba(35,37,41,0.16)] p-4 w-[330px] sm:w-[350px] max-w-[calc(100vw-2rem)] select-none">
+              <div className="flex items-center justify-between pb-2.5 mb-1.5 border-b border-[#E8E8ED]">
                 <div className="flex items-center gap-1.5">
                   <CalendarIcon className="w-3.5 h-3.5 text-[#f75142]" />
-                  <span className="text-xs font-bold text-slate-900">Período Lectivo / Frequência</span>
+                  <span className="text-xs font-bold text-[#232529]">Período Lectivo / Frequência</span>
                 </div>
                 <button
                   type="button"
@@ -400,7 +387,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                     setDateRange({ from: d, to: d });
                     setSelectedDate('2026-09-07');
                   }}
-                  className="text-[11px] font-bold text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer px-1.5 py-0.5 rounded hover:bg-slate-100"
+                  className="text-[11px] font-semibold text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer px-2 py-0.5 rounded-full hover:bg-[#F2F2F7]"
                 >
                   7 Set 2026
                 </button>
@@ -430,8 +417,8 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                 />
               </div>
 
-              <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                <div className="text-[11px] text-slate-500 font-medium truncate">
+              <div className="mt-2.5 pt-2.5 border-t border-[#E8E8ED] flex items-center justify-between gap-2">
+                <div className="text-[11px] text-[#6E6E73] font-medium truncate">
                   {dateRange?.from ? (
                     <span>
                       {dateRange.from.toLocaleDateString('pt-BR')}
@@ -451,14 +438,14 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                       setDateRange({ from: today, to: today });
                       setSelectedDate(formatYMD(today));
                     }}
-                    className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                    className="px-3 py-1 text-[11px] font-semibold text-[#383B42] hover:text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
                   >
                     Hoje
                   </button>
                   <button
                     type="button"
                     onClick={() => setCalendarOpen(false)}
-                    className="px-3 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                    className="px-3.5 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold transition-all cursor-pointer"
                   >
                     Confirmar
                   </button>
@@ -470,64 +457,64 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       </div>
 
       {/* Metric Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6">
-        <div className="bg-white p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 sm:gap-4 mb-6">
+        <div className="bg-white p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total de Professores</span>
-            <Users className="w-4 h-4 text-slate-400" />
+            <span className="text-[11px] font-semibold text-[#6E6E73]">Total de Professores</span>
+            <Users className="w-4 h-4 text-[#6E6E73]" />
           </div>
-          <p className="text-2xl font-bold text-slate-900 tabular-nums">{metrics.total}</p>
+          <p className="text-2xl font-bold text-[#232529] tabular-nums">{metrics.total}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
+        <div className="bg-white p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Presentes em Aula</span>
+            <span className="text-[11px] font-semibold text-[#6E6E73]">Presentes em Aula</span>
             <CheckCircle2 className="w-4 h-4 text-[#232529]" />
           </div>
           <p className="text-2xl font-bold text-[#232529] tabular-nums">{metrics.presentes}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
+        <div className="bg-white p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Ausências / Faltas</span>
-            <XCircle className="w-4 h-4 text-rose-600" />
+            <span className="text-[11px] font-semibold text-[#6E6E73]">Ausências / Faltas</span>
+            <XCircle className={`w-4 h-4 ${metrics.faltas > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`} />
           </div>
-          <p className="text-2xl font-bold text-rose-700 tabular-nums">{metrics.faltas}</p>
+          <p className={`text-2xl font-bold tabular-nums ${metrics.faltas > 0 ? 'text-[#f75142]' : 'text-[#232529]'}`}>{metrics.faltas}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
+        <div className="bg-white p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pendentes</span>
-            <Clock className="w-4 h-4 text-slate-400" />
+            <span className="text-[11px] font-semibold text-[#6E6E73]">Pendentes</span>
+            <Clock className="w-4 h-4 text-[#6E6E73]" />
           </div>
-          <p className={`text-2xl font-bold tabular-nums ${metrics.pendentes > 0 ? 'text-[#f75142]' : 'text-slate-900'}`}>
+          <p className={`text-2xl font-bold tabular-nums ${metrics.pendentes > 0 ? 'text-[#f75142]' : 'text-[#232529]'}`}>
             {metrics.pendentes}
           </p>
         </div>
       </div>
 
       {/* Control Bar: Date Info, Quick Actions, Search & Shift Filter */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 mb-6">
+      <div className="bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] mb-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="text-sm font-bold text-slate-900 capitalize">
+              <span className="text-sm font-bold text-[#232529] capitalize">
                 {formattedDateFriendly}
               </span>
               {metrics.isDayFullyClosed ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#f75142] text-white border border-[#232529]">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#f75142] text-white">
                   <Lock className="w-3 h-3" />
                   <span>Livro Homologado</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-[#232529] border border-slate-200">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#232529]">
                   <Clock className="w-3 h-3" />
                   <span>Ponto Aberto</span>
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-              Assiduidade docente do dia: <strong className="text-slate-800">{metrics.assiduidadeRate}%</strong>
+            <p className="text-xs text-[#6E6E73] mt-0.5 tabular-nums">
+              Assiduidade docente do dia: <strong className="text-[#232529]">{metrics.assiduidadeRate}%</strong>
             </p>
           </div>
 
@@ -537,18 +524,18 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
               <>
                 <button
                   onClick={handleMarkAllPresent}
-                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-950 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-xl transition-all cursor-pointer"
+                  className="w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
                 >
-                  <CheckCheck className="w-4 h-4 text-slate-600 shrink-0" />
+                  <CheckCheck className="w-4 h-4 text-[#6E6E73] shrink-0" />
                   <span>Marcar Pendentes Presentes</span>
                 </button>
                 <button
                   onClick={() => setConfirmModalOpen(true)}
                   disabled={Object.keys(pendingMarks).length === 0}
-                  className={`w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-2xs ${
+                  className={`w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-5 py-2 rounded-full transition-all ${
                     Object.keys(pendingMarks).length > 0
                       ? 'bg-[#f75142] hover:brightness-95 text-white cursor-pointer active:scale-95'
-                      : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                      : 'bg-[#E8E8ED] text-[#6E6E73] cursor-not-allowed'
                   }`}
                 >
                   <Lock className="w-3.5 h-3.5 shrink-0" />
@@ -560,21 +547,21 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
         </div>
 
         {/* Search & Shift/Status Filters */}
-        <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="mt-4 pt-4 border-t border-[#E8E8ED] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6E6E73]" />
             <input
               type="text"
-              placeholder="Buscar por professor, disciplina, sala ou turma..."
+              placeholder="Pesquisar por professor, disciplina, sala ou turma..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9.5 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#f75142]"
+              className="w-full h-10 pl-10 pr-4 bg-[#F2F2F7] border-0 rounded-full text-xs font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
             {/* Shift Filter */}
-            <span className="text-[11px] text-slate-400 font-semibold mr-1">Turno:</span>
+            <span className="text-[11px] text-[#6E6E73] font-semibold mr-1">Turno:</span>
             {(['all', 'Manhã', 'Tarde', 'Noite'] as const).map((shift) => (
               <button
                 key={shift}
@@ -589,17 +576,17 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
               </button>
             ))}
 
-            <div className="h-4 w-[1px] bg-slate-200 mx-1 hidden sm:block" />
+            <div className="h-4 w-[1px] bg-[#E8E8ED] mx-1 hidden sm:block" />
 
             {/* Status Filter */}
             {(['all', 'pending', 'presente', 'falta'] as const).map((status) => (
               <button
                 key={status}
                 onClick={() => setStatusFilter(status)}
-                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer tabular-nums ${
+                className={`px-3 py-1.5 rounded-full transition-colors cursor-pointer tabular-nums ${
                   statusFilter === status
                     ? 'bg-[#f75142] text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
                 }`}
               >
                 {status === 'all'
@@ -616,13 +603,13 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       </div>
 
       {/* Teacher Attendance List */}
-      <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-2xs overflow-hidden mb-6">
-        <div className="divide-y divide-slate-100">
+      <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden mb-6">
+        <div className="divide-y divide-[#E8E8ED]">
           {filteredTeachers.length === 0 ? (
             <div className="p-12 text-center">
-              <Briefcase className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <p className="text-sm font-bold text-slate-700">Nenhum professor encontrado</p>
-              <p className="text-xs text-slate-400 mt-0.5">Tente alterar os termos de busca ou filtros.</p>
+              <Briefcase className="w-10 h-10 text-[#E8E8ED] mx-auto mb-2" />
+              <p className="text-sm font-bold text-[#232529]">Nenhum professor encontrado</p>
+              <p className="text-xs text-[#6E6E73] mt-0.5">Tente alterar os termos de pesquisa ou filtros.</p>
             </div>
           ) : (
             filteredTeachers.map(({ teacher, currentStatus, isLocked, observacao, recordedAt, recordedBy }) => {
@@ -632,18 +619,18 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
               return (
                 <div
                   key={teacher.id}
-                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors bg-white hover:bg-slate-50/70"
+                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors bg-white hover:bg-[#FBFBFD]"
                 >
                   {/* Teacher Info */}
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="relative">
-                      <div className="w-11 h-11 rounded-xl bg-[#f75142] text-white flex items-center justify-center font-bold text-sm border border-slate-200 shrink-0">
+                      <div className="w-11 h-11 rounded-full bg-[#f75142] text-white flex items-center justify-center font-bold text-sm shrink-0">
                         {teacher.name.charAt(0)}
                       </div>
                       {isLocked && (
                         <div
                           className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center"
-                          title="Ponto homologado e trancado pela Direção"
+                          title="Ponto homologado e trancado pela Direcção"
                         >
                           <Lock className="w-2.5 h-2.5 text-[#f75142]" />
                         </div>
@@ -652,17 +639,17 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-sm text-slate-900">
+                        <span className="font-bold text-sm text-[#232529]">
                           {teacher.name}
                         </span>
-                        <span className="text-xs text-slate-500">, {teacher.shift}, {teacher.gradeClass}, {teacher.room}
+                        <span className="text-xs text-[#6E6E73]">, {teacher.shift}, {teacher.gradeClass}, {teacher.room}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 truncate mt-0.5">
+                      <p className="text-xs text-[#383B42] truncate mt-0.5">
                         {teacher.subject}, Turma {teacher.turma}
                       </p>
                       {observacao && (
-                        <p className="text-[11px] text-[#232529] bg-slate-100 px-2 py-0.5 rounded border border-slate-200 mt-1 inline-block">
+                        <p className="text-[11px] text-[#232529] bg-[#F2F2F7] px-2.5 py-0.5 rounded-full mt-1 inline-block">
                           Obs: {observacao}
                         </p>
                       )}
@@ -676,27 +663,27 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                       <div className="flex flex-col items-start md:items-end gap-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {isMarkedPresent ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#f75142] text-white border border-[#232529]">
-                              <CheckCircle2 className="w-4 h-4 text-[#f75142]" />
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#f75142] text-white">
+                              <CheckCircle2 className="w-4 h-4 text-white" />
                               <span>PRESENÇA</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 text-rose-800 border border-rose-200">
-                              <XCircle className="w-4 h-4 text-rose-700" />
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#f75142]/10 text-[#f75142]">
+                              <XCircle className="w-4 h-4 text-[#f75142]" />
                               <span>FALTA</span>
                             </span>
                           )}
 
                           <div
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold border border-slate-200 cursor-not-allowed select-none"
-                            title="Ponto trancado e auditado pela direção."
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#F2F2F7] text-[#383B42] text-xs font-semibold cursor-not-allowed select-none"
+                            title="Ponto trancado e auditado pela direcção."
                           >
-                            <Lock className="w-3.5 h-3.5 text-slate-500" />
+                            <Lock className="w-3.5 h-3.5 text-[#6E6E73]" />
                             <span>Homologado</span>
                           </div>
                         </div>
 
-                        <span className="text-[10px] text-slate-400 font-mono">
+                        <span className="text-[11px] text-[#6E6E73] font-mono">
                           {recordedAt
                             ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} · ${recordedBy || 'Direcção'}`
                             : 'Registo definitivo'}
@@ -707,10 +694,10 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           onClick={() => handleSelectStatus(teacher.id, 'presente')}
-                          className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 border ${
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                             isMarkedPresent
-                              ? 'bg-[#f75142] text-white border-[#232529]'
-                              : 'bg-white text-slate-700 border-slate-200 hover:border-[#232529] hover:text-[#232529]'
+                              ? 'bg-[#f75142] text-white'
+                              : 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED]'
                           }`}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -719,10 +706,10 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
                         <button
                           onClick={() => handleSelectStatus(teacher.id, 'falta')}
-                          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                             isMarkedFalta
-                              ? 'bg-rose-600 text-white border-rose-600 shadow-2xs scale-102'
-                              : 'bg-white text-slate-700 border-slate-200 hover:border-rose-500 hover:text-rose-700'
+                              ? 'bg-[#f75142] text-white'
+                              : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
                           }`}
                         >
                           <XCircle className="w-3.5 h-3.5" />
@@ -736,7 +723,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                               setJustificationModalTeacher(teacher);
                               setTempObservation(observacao || '');
                             }}
-                            className="text-[11px] font-bold text-slate-600 hover:text-slate-900 underline px-1 cursor-pointer"
+                            className="text-[11px] font-semibold text-[#383B42] hover:text-[#232529] underline px-1 cursor-pointer"
                           >
                             {observacao ? 'Editar Motivo' : '+ Justificativa'}
                           </button>
@@ -746,8 +733,8 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                         {(isMarkedPresent || isMarkedFalta) && (
                           <button
                             onClick={() => handleLockSingleRecord(teacher)}
-                            className="min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] transition-all shadow-2xs cursor-pointer flex items-center gap-1"
-                            title="Homologar este registro definitivamente e trancar"
+                            className="min-h-[38px] px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] transition-all cursor-pointer flex items-center gap-1"
+                            title="Homologar este registo definitivamente e trancar"
                           >
                             <Lock className="w-3 h-3 text-[#f75142]" />
                             <span>Homologar</span>
@@ -764,97 +751,98 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       </div>
 
       {/* Confirmation Modal to permanently seal the teacher attendance sheet */}
-      {confirmModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 text-center">
-            <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center mx-auto mb-4">
-              <Lock className="w-6 h-6 text-[#232529]" />
-            </div>
+      <ModalShell
+        isOpen={confirmModalOpen}
+        onClose={() => setConfirmModalOpen(false)}
+        title="Homologar Livro de Ponto Definitivo?"
+        subtitle={`Ponto docente de ${formattedDateFriendly}`}
+        icon="lock"
+        size="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setConfirmModalOpen(false)}
+              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+            >
+              Voltar e Revisar
+            </button>
+            <button
+              type="button"
+              onClick={handleBatchLockAll}
+              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Lock className="w-3.5 h-3.5 text-white" />
+              <span>Sim, Homologar e Trancar</span>
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-[#383B42] leading-relaxed">
+            Está prestes a selar o ponto docente do dia <strong>{formattedDateFriendly}</strong> para{' '}
+            <strong>{Object.keys(pendingMarks).length}</strong> professor(es).
+          </p>
 
-            <h3 className="text-lg font-bold text-slate-900 tracking-tight">
-              Homologar Livro de Ponto Definitivo?
-            </h3>
-            <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-              Você está prestes a selar o ponto docente do dia <strong>{formattedDateFriendly}</strong> para{' '}
-              <strong>{Object.keys(pendingMarks).length}</strong> professor(es).
+          <div className="p-3.5 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04] text-left">
+            <p className="text-xs font-bold text-[#f75142] flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0" />
+              <span>Regra Inalterável do Livro de Ponto</span>
             </p>
-
-            <div className="p-3 my-4 rounded-xl bg-rose-50 border border-rose-200 text-left">
-              <p className="text-xs font-bold text-rose-800 flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>Regra Inalterável do Livro de Ponto</span>
-              </p>
-              <p className="text-[11px] text-rose-700 mt-1">
-                Uma vez homologados, estes registos serão <strong>trancados permanentemente</strong>. 
-                Não será possível reverter ou editar as presenças e faltas gravadas.
-              </p>
-            </div>
-
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3 mt-6">
-              <button
-                onClick={() => setConfirmModalOpen(false)}
-                className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-              >
-                Voltar e Revisar
-              </button>
-              <button
-                onClick={handleBatchLockAll}
-                className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl text-xs font-bold bg-[#f75142] hover:brightness-95 text-white transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <Lock className="w-3.5 h-3.5 text-white" />
-                <span>Sim, Homologar e Trancar</span>
-              </button>
-            </div>
+            <p className="text-[11px] text-[#383B42] mt-1 leading-relaxed">
+              Uma vez homologados, estes registos serão <strong>trancados permanentemente</strong>. 
+              Não será possível reverter ou editar as presenças e faltas gravadas.
+            </p>
           </div>
         </div>
-      )}
+      </ModalShell>
 
       {/* Justification note modal */}
-      {justificationModalTeacher && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200">
-            <h3 className="text-sm font-bold text-slate-900 mb-1">
-              Justificativa de Falta Docente
-            </h3>
-            <p className="text-xs text-slate-500 mb-3">
-              Professor(a): <strong>{justificationModalTeacher.name}</strong>
-            </p>
-
-            <Textarea
-              rows={3}
-              value={tempObservation}
-              onChange={(e) => setTempObservation(e.target.value)}
-              placeholder="Ex: Atestado médico entregue na secretaria, comissão externa pelo MED, etc."
-              className="w-full rounded-2xl bg-black/5 dark:bg-white/5 border-none text-xs p-3.5 focus-visible:ring-2 focus-visible:ring-black/20 resize-none"
-            />
-
-            <div className="flex justify-end gap-2 mt-4">
-              <button
-                onClick={() => setJustificationModalTeacher(null)}
-                className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={() => {
-                  setPendingMarks((prev) => ({
-                    ...prev,
-                    [justificationModalTeacher.id]: {
-                      status: 'falta',
-                      observacao: tempObservation,
-                    },
-                  }));
-                  setJustificationModalTeacher(null);
-                  showToast('Justificativa anotada. Não se esqueça de homologar o ponto.');
-                }}
-                className="px-4 py-2 text-xs font-semibold bg-[#f75142] hover:brightness-95 text-white rounded-full cursor-pointer transition-all"
-              >
-                Guardar Nota
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ModalShell
+        isOpen={Boolean(justificationModalTeacher)}
+        onClose={() => setJustificationModalTeacher(null)}
+        title="Justificativa de Falta Docente"
+        subtitle={justificationModalTeacher ? `Professor(a): ${justificationModalTeacher.name}` : undefined}
+        icon="edit_note"
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setJustificationModalTeacher(null)}
+              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!justificationModalTeacher) return;
+                setPendingMarks((prev) => ({
+                  ...prev,
+                  [justificationModalTeacher.id]: {
+                    status: 'falta',
+                    observacao: tempObservation,
+                  },
+                }));
+                setJustificationModalTeacher(null);
+                showToast('Justificativa anotada. Não se esqueça de homologar o ponto.');
+              }}
+              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer"
+            >
+              Guardar Nota
+            </button>
+          </>
+        }
+      >
+        <Textarea
+          rows={3}
+          value={tempObservation}
+          onChange={(e) => setTempObservation(e.target.value)}
+          placeholder="Ex: Atestado médico entregue na secretaria, comissão externa pelo MED, etc."
+          className="w-full rounded-[14px] bg-[#F2F2F7] border-0 text-xs text-[#232529] placeholder:text-[#6E6E73] p-3.5 focus-visible:ring-2 focus-visible:ring-[#f75142]/25 resize-none"
+        />
+      </ModalShell>
     </div>
   );
 };

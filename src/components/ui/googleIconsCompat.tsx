@@ -16,6 +16,9 @@ export interface LucideProps extends Omit<React.HTMLAttributes<HTMLSpanElement>,
   /** Suporte a propriedades legadas passadas a SVGs */
   xmlns?: string;
   viewBox?: string;
+  strokeLinecap?: string;
+  strokeLinejoin?: string;
+  strokeDasharray?: string | number;
 }
 
 export type LucideIcon = React.FC<LucideProps>;
@@ -80,6 +83,9 @@ function createGoogleIcon(
     absoluteStrokeWidth: _absoluteStrokeWidth,
     xmlns: _xmlns,
     viewBox: _viewBox,
+    strokeLinecap: _strokeLinecap,
+    strokeLinejoin: _strokeLinejoin,
+    strokeDasharray: _strokeDasharray,
     style,
     ...rest
   }) => {
@@ -177,6 +183,7 @@ export const Download = createGoogleIcon('download', 'Download', 'nudge-down');
 export const Droplets = createGoogleIcon('water_drop', 'Droplets', 'pop-fill');
 export const Edit = createGoogleIcon('edit', 'Edit', 'write');
 export const Edit3 = createGoogleIcon('edit_note', 'Edit3', 'write');
+export const Pencil = createGoogleIcon('edit', 'Pencil', 'write');
 export const ExternalLink = createGoogleIcon('open_in_new', 'ExternalLink', 'nudge-diag');
 export const Eye = createGoogleIcon('visibility', 'Eye', 'pop-fill');
 export const EyeOff = createGoogleIcon('visibility_off', 'EyeOff', 'bounce-soft');

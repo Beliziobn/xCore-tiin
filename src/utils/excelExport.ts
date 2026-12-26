@@ -1,5 +1,4 @@
-import * as XLSX from 'xlsx';
-import ExcelJS from 'exceljs';
+import type ExcelJS from 'exceljs';
 import type {
   AdminSchool,
   AdminTeacher,
@@ -41,6 +40,15 @@ function formatDate(dateStr?: string): string {
   } catch {
     return dateStr;
   }
+}
+
+async function loadExcelJS() {
+  const mod = await import('exceljs');
+  return mod.default;
+}
+
+async function loadXlsx() {
+  return import('xlsx');
 }
 
 /**
@@ -417,6 +425,7 @@ export async function exportConsolidatedExcel(
       const filename = customFileName || `Sigre_Relatorio_Geral_Consolidado_${dateTag}.xlsx`;
 
       try {
+        const ExcelJS = await loadExcelJS();
         const wb = new ExcelJS.Workbook();
         wb.creator = 'Sigre';
         wb.lastModifiedBy = 'Administrador Municipal';
@@ -445,6 +454,7 @@ export async function exportConsolidatedExcel(
       } catch (err) {
         console.warn('Fallback para XLSX SheetJS na exportação consolidada:', err);
         report(75, 'A gerar planilha via modo compatível...');
+        const XLSX = await loadXlsx();
         const wb = XLSX.utils.book_new();
 
         const summaryData = buildExecutiveSummarySheet(unified);
@@ -500,6 +510,7 @@ export async function exportTeachersExcel(teachers?: AdminTeacher[], customFileN
 
       try {
         report(40, `A formatar ${unified.teachers.length} registos docentes...`);
+        const ExcelJS = await loadExcelJS();
         const wb = new ExcelJS.Workbook();
         wb.creator = 'Sigre';
         wb.created = new Date();
@@ -509,6 +520,7 @@ export async function exportTeachersExcel(teachers?: AdminTeacher[], customFileN
         await triggerWorkbookDownload(wb, filename);
       } catch (err) {
         console.warn('Fallback para XLSX SheetJS:', err);
+        const XLSX = await loadXlsx();
         const wb = XLSX.utils.book_new();
         const teachersData = buildTeachersSheetData(unified.teachers);
         const ws = XLSX.utils.json_to_sheet(teachersData);
@@ -539,6 +551,7 @@ export async function exportDirectorsExcel(directors?: AdminDirector[], customFi
 
       try {
         report(45, `A formatar ${unified.directors.length} directores homologados...`);
+        const ExcelJS = await loadExcelJS();
         const wb = new ExcelJS.Workbook();
         wb.creator = 'Sigre';
         wb.created = new Date();
@@ -548,6 +561,7 @@ export async function exportDirectorsExcel(directors?: AdminDirector[], customFi
         await triggerWorkbookDownload(wb, filename);
       } catch (err) {
         console.warn('Fallback para XLSX SheetJS:', err);
+        const XLSX = await loadXlsx();
         const wb = XLSX.utils.book_new();
         const directorsData = buildDirectorsSheetData(unified.directors);
         const ws = XLSX.utils.json_to_sheet(directorsData);
@@ -578,6 +592,7 @@ export async function exportStudentsExcel(students?: AdminStudent[], customFileN
 
       try {
         report(42, `A formatar ${unified.students.length} alunos matriculados...`);
+        const ExcelJS = await loadExcelJS();
         const wb = new ExcelJS.Workbook();
         wb.creator = 'Sigre';
         wb.created = new Date();
@@ -587,6 +602,7 @@ export async function exportStudentsExcel(students?: AdminStudent[], customFileN
         await triggerWorkbookDownload(wb, filename);
       } catch (err) {
         console.warn('Fallback para XLSX SheetJS:', err);
+        const XLSX = await loadXlsx();
         const wb = XLSX.utils.book_new();
         const studentsData = buildStudentsSheetData(unified.students);
         const ws = XLSX.utils.json_to_sheet(studentsData);
@@ -617,6 +633,7 @@ export async function exportSchoolsExcel(schools?: AdminSchool[], customFileName
 
       try {
         report(45, `A formatar ${unified.schools.length} escolas municipais...`);
+        const ExcelJS = await loadExcelJS();
         const wb = new ExcelJS.Workbook();
         wb.creator = 'Sigre';
         wb.created = new Date();
@@ -626,6 +643,7 @@ export async function exportSchoolsExcel(schools?: AdminSchool[], customFileName
         await triggerWorkbookDownload(wb, filename);
       } catch (err) {
         console.warn('Fallback para XLSX SheetJS:', err);
+        const XLSX = await loadXlsx();
         const wb = XLSX.utils.book_new();
         const schoolsData = buildSchoolsSheetData(unified.schools);
         const ws = XLSX.utils.json_to_sheet(schoolsData);

@@ -1,13 +1,4 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts';
 import { ChartHeader } from './ChartHeader';
 import { SigreIcon } from '../ui/SigreIcon';
 
@@ -22,6 +13,8 @@ export interface AttendanceTrendItem {
 
 interface AttendanceAreaChartProps {
   data?: AttendanceTrendItem[];
+  weeklyData?: AttendanceTrendItem[];
+  monthlyData?: AttendanceTrendItem[];
   title?: string;
   badgeText?: string;
   subtitle?: string;
@@ -29,51 +22,62 @@ interface AttendanceAreaChartProps {
   onOpenDrillDown?: (period: string) => void;
 }
 
-const DATA_SEMANAL: AttendanceTrendItem[] = [
-  { year: 'Seg', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: 'Ter', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: 'Qua', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: 'Qui', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: 'Sex', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-];
+const SVG_W = 460;
+const SVG_H = 186;
+const PAD_L = 38;
+const PAD_R = 18;
+const PAD_T = 20;
+const PAD_B = 28;
+const PLOT_W = SVG_W - PAD_L - PAD_R;
+const PLOT_H = SVG_H - PAD_T - PAD_B;
 
-const DATA_MENSAL: AttendanceTrendItem[] = [
-  { year: 'Jan', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: 'Fev', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: 'Mar', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: 'Abr', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: 'Mai', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: 'Jun', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-];
-
-const DATA_ANUAL: AttendanceTrendItem[] = [
-  { year: '2021', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: '2022', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: '2023', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: '2024', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: '2025', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-  { year: '2026', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
-];
+function buildSmoothLinePath(pts: Array<{ x: number; y: number }>): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) {
+    const p = pts[0];
+    return `M ${p.x - 42} ${p.y} L ${p.x + 42} ${p.y}`;
+  }
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    const cx = (p0.x + p1.x) / 2;
+    d += ` C ${cx.toFixed(1)} ${p0.y.toFixed(1)}, ${cx.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+  }
+  return d;
+}
 
 export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
   data: externalData,
+  weeklyData,
+  monthlyData,
   title = 'Assiduidade',
   subtitle,
   averageRate: initialAvg,
   onOpenDrillDown,
 }) => {
-  const [activeRange, setActiveRange] = useState<'Semanal' | 'Mensal' | 'Anual'>('Semanal');
+  const availableRanges = useMemo(() => {
+    const ranges: Array<'Semanal' | 'Mensal' | 'Anual'> = [];
+    if (weeklyData && weeklyData.length > 0) ranges.push('Semanal');
+    if (monthlyData && monthlyData.length > 0) ranges.push('Mensal');
+    ranges.push('Anual');
+    return ranges;
+  }, [weeklyData, monthlyData]);
+
+  const [activeRange, setActiveRange] = useState<'Semanal' | 'Mensal' | 'Anual'>('Anual');
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
-  const currentData = useMemo(() => {
-    if (activeRange === 'Semanal') return DATA_SEMANAL;
-    if (activeRange === 'Mensal') return DATA_MENSAL;
-    if (externalData && externalData.length > 0) return externalData;
-    return DATA_ANUAL;
-  }, [activeRange, externalData]);
+  const effectiveRange = availableRanges.includes(activeRange) ? activeRange : availableRanges[0];
 
-  // Autonomous calm highlight glide across points (pauses on hover/interaction)
+  const currentData = useMemo(() => {
+    if (effectiveRange === 'Semanal' && weeklyData?.length) return weeklyData;
+    if (effectiveRange === 'Mensal' && monthlyData?.length) return monthlyData;
+    if (externalData && externalData.length > 0) return externalData;
+    return [];
+  }, [effectiveRange, externalData, weeklyData, monthlyData]);
+
   useEffect(() => {
     if (isPaused || currentData.length < 2) return;
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -87,7 +91,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
 
   const calculatedRate = useMemo(() => {
     if (!currentData.length) return initialAvg || 0;
-    const sum = currentData.reduce((acc, curr) => acc + curr.presencial, 0);
+    const sum = currentData.reduce((acc, curr) => acc + (Number(curr.presencial) || 0), 0);
     const avg = sum / currentData.length;
     if (avg === 0 && typeof initialAvg === 'number' && initialAvg > 0) {
       return Number(initialAvg.toFixed(1));
@@ -95,8 +99,20 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
     return Number(avg.toFixed(1));
   }, [currentData, initialAvg]);
 
+  const hasRecords = useMemo(() => {
+    if (!currentData.length) return false;
+    return currentData.some(
+      (d) =>
+        (Number(d.presencial) || 0) > 0 ||
+        (Number(d.totalPresentes) || 0) > 0 ||
+        (Number(d.totalFaltas) || 0) > 0
+    );
+  }, [currentData]);
+
   const safeIndex = Math.min(selectedIndex, Math.max(0, currentData.length - 1));
-  const selectedItem = currentData[safeIndex] || currentData[currentData.length - 1];
+  const activeIdx = hoveredIndex !== null ? hoveredIndex : safeIndex;
+  const selectedItem = currentData[activeIdx] || currentData[currentData.length - 1];
+
   const statusLabel =
     calculatedRate === 0
       ? 'Sem registos'
@@ -106,11 +122,40 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
           ? 'Bom'
           : 'Atenção';
 
+  const points = useMemo(() => {
+    if (!currentData.length) return [];
+    const n = currentData.length;
+    return currentData.map((d, idx) => {
+      const val = Math.max(0, Math.min(100, Number(d.presencial) || 0));
+      const x = n === 1 ? PAD_L + PLOT_W / 2 : PAD_L + (idx / (n - 1)) * PLOT_W;
+      const y = PAD_T + ((100 - val) / 100) * PLOT_H;
+      return { ...d, val, x, y, idx };
+    });
+  }, [currentData]);
+
+  const linePath = useMemo(() => buildSmoothLinePath(points), [points]);
+  const areaPath = useMemo(() => {
+    if (!points.length) return '';
+    const baseY = PAD_T + PLOT_H;
+    if (points.length === 1) {
+      const p = points[0];
+      return `M ${p.x - 42} ${baseY} L ${p.x - 42} ${p.y} L ${p.x + 42} ${p.y} L ${p.x + 42} ${baseY} Z`;
+    }
+    const first = points[0];
+    const last = points[points.length - 1];
+    return `${linePath} L ${last.x.toFixed(1)} ${baseY} L ${first.x.toFixed(1)} ${baseY} Z`;
+  }, [points, linePath]);
+
+  const hoveredPoint = hoveredIndex !== null ? points[hoveredIndex] : null;
+
   return (
     <div
       className="bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between h-full"
       onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
+      onMouseLeave={() => {
+        setIsPaused(false);
+        setHoveredIndex(null);
+      }}
     >
       <ChartHeader
         title={title}
@@ -120,152 +165,178 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
           status: statusLabel,
           trend: calculatedRate > 0 && calculatedRate < 85 ? 'down' : 'neutral',
         }}
-        segmentedControl={{
-          options: ['Semanal', 'Mensal', 'Anual'],
-          selected: activeRange,
-          onChange: (val) => {
-            setActiveRange(val as 'Semanal' | 'Mensal' | 'Anual');
-            setSelectedIndex(0);
-          },
-        }}
+        segmentedControl={
+          availableRanges.length > 1
+            ? {
+                options: availableRanges,
+                selected: effectiveRange,
+                onChange: (val) => {
+                  setActiveRange(val as 'Semanal' | 'Mensal' | 'Anual');
+                  setSelectedIndex(0);
+                },
+              }
+            : undefined
+        }
       />
 
       <div className="relative h-44 w-full flex items-center justify-center my-1">
-        <ResponsiveContainer key={activeRange} width="100%" height="100%">
-          <AreaChart
-            data={currentData}
-            margin={{ top: 14, right: 12, left: -26, bottom: 0 }}
-            onClick={(state) => {
-              if (state && typeof state.activeTooltipIndex === 'number') {
-                setSelectedIndex(state.activeTooltipIndex);
-                setIsPaused(true);
-              }
-            }}
-          >
-            <defs>
-              <linearGradient id="attendanceAreaFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#232529" stopOpacity={0.14} />
-                <stop offset="100%" stopColor="#232529" stopOpacity={0.0} />
-              </linearGradient>
-            </defs>
+        {!hasRecords ? (
+          <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#FBFBFD] px-4 text-center w-full h-full">
+            <SigreIcon name="event_available" size={24} className="text-[#6E6E73] mb-1.5" />
+            <span className="text-[13px] font-medium text-[#6E6E73]">
+              Sem registos de assiduidade neste período
+            </span>
+          </div>
+        ) : (
+          <div className="relative w-full h-full">
+            {hoveredPoint && (
+              <div
+                className="absolute top-0 z-10 bg-[#232529] text-white px-3 py-1 rounded-full text-xs font-medium flex items-center gap-1.5 shadow-[var(--shadow-soft-card)] tabular-nums pointer-events-none whitespace-nowrap -translate-x-1/2"
+                style={{
+                  left: `${Math.min(82, Math.max(18, (hoveredPoint.x / SVG_W) * 100))}%`,
+                }}
+              >
+                <span>{hoveredPoint.year}</span>
+                <span className="font-semibold">{hoveredPoint.val}%</span>
+              </div>
+            )}
 
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E8ED" />
+            <svg
+              className="w-full h-full overflow-visible"
+              viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+              preserveAspectRatio="none"
+              role="img"
+              aria-label={`${title}: ${calculatedRate}%`}
+            >
+              <defs>
+                <linearGradient id="sigreAttendanceAreaFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#232529" stopOpacity={0.14} />
+                  <stop offset="100%" stopColor="#232529" stopOpacity={0.0} />
+                </linearGradient>
+              </defs>
 
-            <XAxis
-              dataKey="year"
-              tick={({ x, y, payload, index }) => {
-                const isSelected = safeIndex === index;
+              {/* Horizontal Gridlines & Y Labels */}
+              {[0, 50, 100].map((tick) => {
+                const y = PAD_T + ((100 - tick) / 100) * PLOT_H;
                 return (
-                  <text
-                    x={x}
-                    y={y + 12}
-                    textAnchor="middle"
-                    fill={isSelected ? '#232529' : '#6E6E73'}
-                    fontSize={11}
-                    fontWeight={isSelected ? 600 : 400}
-                    fontFamily="'Google Sans', ui-sans-serif, system-ui, sans-serif"
-                    className="cursor-pointer transition-colors"
-                  >
-                    {payload.value}
-                  </text>
+                  <g key={tick}>
+                    <line
+                      x1={PAD_L}
+                      y1={y}
+                      x2={SVG_W - PAD_R}
+                      y2={y}
+                      stroke="#E8E8ED"
+                      strokeWidth={1}
+                      strokeDasharray={tick === 0 ? undefined : '3 3'}
+                    />
+                    <text
+                      x={PAD_L - 8}
+                      y={y + 4}
+                      textAnchor="end"
+                      fill="#6E6E73"
+                      fontSize={11}
+                    >
+                      {tick}%
+                    </text>
+                  </g>
                 );
-              }}
-              axisLine={false}
-              tickLine={false}
-            />
+              })}
 
-            <YAxis
-              domain={[0, 100]}
-              ticks={[0, 50, 100]}
-              tick={{
-                fontSize: 10,
-                fill: '#6E6E73',
-                fontWeight: 400,
-                fontFamily: "'Google Sans', ui-sans-serif, system-ui, sans-serif",
-              }}
-              axisLine={false}
-              tickLine={false}
-              unit="%"
-            />
+              {/* Area Fill */}
+              {areaPath && <path d={areaPath} fill="url(#sigreAttendanceAreaFill)" />}
 
-            <Tooltip
-              cursor={{ stroke: '#E8E8ED', strokeWidth: 1 }}
-              content={({ active, payload, label }) => {
-                if (!active || !payload || !payload.length) return null;
-                const pres = payload.find((p) => p.dataKey === 'presencial')?.value;
-                return (
-                  <div className="bg-[#232529] text-white px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 shadow-[var(--shadow-soft-card)] tabular-nums">
-                    <span>{label}</span>
-                    <span className="text-[#E8E8ED]">·</span>
-                    <span className="font-semibold">{pres}%</span>
-                  </div>
-                );
-              }}
-            />
+              {/* Curve Line */}
+              {linePath && (
+                <path
+                  d={linePath}
+                  fill="none"
+                  stroke="#232529"
+                  strokeWidth={2.25}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
 
-            <Area
-              type="monotone"
-              dataKey="presencial"
-              name="Assiduidade"
-              stroke="#232529"
-              strokeWidth={2}
-              strokeLinecap="round"
-              fillOpacity={1}
-              fill="url(#attendanceAreaFill)"
-              dot={({ cx, cy, index }) => {
-                if (typeof cx !== 'number' || typeof cy !== 'number') return <g key={`dot-e-${index}`} />;
-                const isSelected = safeIndex === index;
+              {/* Active Vertical Guide */}
+              {points[activeIdx] && (
+                <line
+                  x1={points[activeIdx].x}
+                  y1={PAD_T}
+                  x2={points[activeIdx].x}
+                  y2={PAD_T + PLOT_H}
+                  stroke="#E8E8ED"
+                  strokeWidth={1}
+                />
+              )}
+
+              {/* Data Points + Hit Zones + X-axis Labels */}
+              {points.map((pt) => {
+                const isSelected = activeIdx === pt.idx;
                 return (
                   <g
-                    key={`dot-p-${index}`}
+                    key={`${pt.year}-${pt.idx}`}
                     className="cursor-pointer"
+                    onMouseEnter={() => {
+                      setHoveredIndex(pt.idx);
+                      setIsPaused(true);
+                    }}
                     onClick={() => {
-                      setSelectedIndex(index);
+                      setSelectedIndex(pt.idx);
                       setIsPaused(true);
                     }}
                   >
+                    <rect
+                      x={pt.x - Math.max(18, PLOT_W / Math.max(2, points.length * 2))}
+                      y={PAD_T}
+                      width={Math.max(36, PLOT_W / Math.max(1, points.length))}
+                      height={PLOT_H + PAD_B}
+                      fill="transparent"
+                    />
                     {isSelected && (
                       <circle
-                        cx={cx}
-                        cy={cy}
-                        r={5}
-                        fill="rgba(247, 81, 66, 0.25)"
-                        stroke="none"
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={8}
+                        fill="rgba(247, 81, 66, 0.22)"
                         className="sigre-dot-halo"
                       />
                     )}
                     <circle
-                      cx={cx}
-                      cy={cy}
-                      r={isSelected ? 5 : 3}
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={isSelected ? 5 : 3.25}
                       fill="#FFFFFF"
                       stroke={isSelected ? '#f75142' : '#232529'}
                       strokeWidth={isSelected ? 2.5 : 1.75}
-                      style={{ transition: 'all 280ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+                      className="transition-all duration-200"
                     />
+                    <text
+                      x={pt.x}
+                      y={SVG_H - 6}
+                      textAnchor="middle"
+                      fill={isSelected ? '#232529' : '#6E6E73'}
+                      fontSize={11}
+                      fontWeight={isSelected ? 600 : 400}
+                    >
+                      {pt.year}
+                    </text>
                   </g>
                 );
-              }}
-              activeDot={{
-                r: 6,
-                fill: '#FFFFFF',
-                stroke: '#f75142',
-                strokeWidth: 2.5,
-                className: 'cursor-pointer',
-              }}
-              isAnimationActive={true}
-              animationDuration={850}
-              animationEasing="ease-out"
-            />
-          </AreaChart>
-        </ResponsiveContainer>
+              })}
+            </svg>
+          </div>
+        )}
       </div>
 
       <div className="pt-3 mt-1 border-t border-[#E8E8ED] flex items-center justify-between gap-3 text-xs">
         <span className="text-[#6E6E73] truncate tabular-nums">
-          {selectedItem ? `${selectedItem.year} · ${selectedItem.presencial}% · Meta 95%` : 'Meta 95%'}
+          {hasRecords && selectedItem
+            ? `${selectedItem.year} · ${selectedItem.presencial}% · Meta 95%${
+                effectiveRange === 'Anual' && currentData.length === 1 ? ' · Período actual' : ''
+              }`
+            : 'Meta 95% · Aguardar registos de frequência'}
         </span>
-        {onOpenDrillDown && selectedItem && (
+        {onOpenDrillDown && selectedItem && hasRecords && (
           <button
             type="button"
             onClick={() => onOpenDrillDown(selectedItem.year)}

@@ -1,16 +1,27 @@
-import React, { useState, useMemo } from 'react';
-import { X, FileSpreadsheet, CheckCircle2, AlertTriangle, Download, Code2, RefreshCw, Building2, Users, GraduationCap, School, ShieldCheck } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
 import {
   buildSigeJsonPayload,
   exportOfficialSigeExcel,
-  getUnifiedSystemDataset
+  getUnifiedSystemDataset,
 } from '../../utils/excelExport';
 import { SIGE_TOP_LEVEL_KEYS, validateNoProhibitedFields } from '../../utils/sigeRulesEngine';
+import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import { SigreIcon } from '../ui/SigreIcon';
+import {
+  ActionProgressButton,
+  ModalShell,
+  SoftCard,
+  SoftTabs,
+  StatusPill,
+  type SoftTabItem,
+} from '../ui/SigrePrimitives';
 
 interface SigeDataEntryModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+type SigeModalTab = 'meta' | 'aproveitamento' | 'repetentes' | 'docentes' | 'infra' | 'json';
 
 const DEFAULT_SAMPLE_DATA = {
   // 1. CAPA & Identificação Institucional da Escola
@@ -20,130 +31,130 @@ const DEFAULT_SAMPLE_DATA = {
     comuna: 'QUÊSSUA',
     escola: '',
     codigo_sige: '',
-    data_entrega: ''
+    data_entrega: '',
   },
   // 2. Pré-Escolar
   pre_escolar: {
     creche: {
       PÚBLICA: {
         '3 Meses aos 3 anos': { MF: 25, F: 15 },
-        '3 Anos': { MF: 30, F: 18 }
+        '3 Anos': { MF: 30, F: 18 },
       },
       PRIVADA: {
-        '3 Meses aos 3 anos': { MF: 18, F: 10 }
-      }
+        '3 Meses aos 3 anos': { MF: 18, F: 10 },
+      },
     },
     jardim1: {
       PÚBLICA: {
         '3 Anos': { MF: 40, F: 22 },
-        '4 Anos': { MF: 45, F: 25 }
-      }
-    }
+        '4 Anos': { MF: 45, F: 25 },
+      },
+    },
   },
   // 3. Iniciação
   iniciacao: {
     PÚBLICA: {
       '5 Anos': { MF: 65, F: 35 },
-      '6 Anos': { MF: 80, F: 42 }
+      '6 Anos': { MF: 80, F: 42 },
     },
     PRIVADA: {
-      '5 Anos': { MF: 30, F: 16 }
-    }
+      '5 Anos': { MF: 30, F: 16 },
+    },
   },
   // 4. Primário Regular
   primario_regular: {
     PÚBLICA: {
       '1ª Classe': {
         '6 Anos': { MF: 90, F: 48 },
-        '7 Anos': { MF: 40, F: 20 }
+        '7 Anos': { MF: 40, F: 20 },
       },
       '2ª Classe': {
-        '7 Anos': { MF: 85, F: 45 }
+        '7 Anos': { MF: 85, F: 45 },
       },
       '6ª Classe': {
-        '11 Anos': { MF: 70, F: 38 }
-      }
+        '11 Anos': { MF: 70, F: 38 },
+      },
     },
     PRIVADA: {
       '1ª Classe': {
-        '6 Anos': { MF: 45, F: 24 }
-      }
-    }
+        '6 Anos': { MF: 45, F: 24 },
+      },
+    },
   },
   // 5. PRAEER
   praeer: {
     PÚBLICA: {
       'Etapa 1': { '9 Anos': { MF: 28, F: 14 } },
-      'Etapa 2': { '11 Anos': { MF: 32, F: 16 } }
+      'Etapa 2': { '11 Anos': { MF: 32, F: 16 } },
     },
-    PRIVADA: {}
+    PRIVADA: {},
   },
   // 6. EJA Primário
   eja_primario: {
     PÚBLICA: {
       'Módulo 1': { 'Mais de 13 Anos': { MF: 35, F: 18 } },
-      'Módulo 2': { 'Mais de 13 Anos': { MF: 30, F: 15 } }
+      'Módulo 2': { 'Mais de 13 Anos': { MF: 30, F: 15 } },
     },
-    PRIVADA: {}
+    PRIVADA: {},
   },
   // 7. Secundário I Ciclo Geral
   sec1_geral: {
     PÚBLICA: {
       '7ª Classe': { '12 Anos': { MF: 80, F: 42 } },
-      '8ª Classe': { '13 Anos': { MF: 75, F: 39 } }
+      '8ª Classe': { '13 Anos': { MF: 75, F: 39 } },
     },
-    PRIVADA: {}
+    PRIVADA: {},
   },
   // 8. Secundário I Ciclo Técnico
   sec1_tecnico: {
     PÚBLICA: {
-      '7ª Classe': { '12 Anos': { MF: 50, F: 22 } }
+      '7ª Classe': { '12 Anos': { MF: 50, F: 22 } },
     },
-    PRIVADA: {}
+    PRIVADA: {},
   },
   // 9. Secundário I Ciclo EJA
   sec1_eja: {
     PÚBLICA: {
-      '1º Ano': { 'Mais de 18 Anos': { MF: 40, F: 20 } }
+      '1º Ano': { 'Mais de 18 Anos': { MF: 40, F: 20 } },
     },
-    PRIVADA: {}
+    PRIVADA: {},
   },
   // 10. Secundário II Ciclo Geral
   sec2_geral: {
     PÚBLICA: {
       '10ª Classe': { '15 Anos': { MF: 60, F: 32 } },
-      '11ª Classe': { '16 Anos': { MF: 55, F: 28 } }
+      '11ª Classe': { '16 Anos': { MF: 55, F: 28 } },
     },
-    PRIVADA: {}
+    PRIVADA: {},
   },
   // 11. Secundário II Ciclo Técnico
   sec2_tecnico: {
     PÚBLICA: {
-      '10ª Classe': { '15 Anos': { MF: 70, F: 30 } }
+      '10ª Classe': { '15 Anos': { MF: 70, F: 30 } },
     },
-    PRIVADA: {}
+    PRIVADA: {},
   },
   // 12. Secundário II Ciclo Formação Professores
   sec2_formacao: {
     PÚBLICA: {
-      '10ª Classe': { '15 Anos': { MF: 45, F: 28 } }
+      '10ª Classe': { '15 Anos': { MF: 45, F: 28 } },
     },
-    PRIVADA: {}
+    PRIVADA: {},
   },
   // 13. Repetentes
   repetentes: {
     iniciacao: {
       PÚBLICA: {
-        '6a': { MF: 12, F: 5 }
-      }
+        '6a': { MF: 12, F: 5 },
+      },
     },
     primario_regular: {
       PÚBLICA: {
         '1ª Classe': {
-          '6a': { MF: 15, F: 7 }
-        }
-      }
-    }
+          '6a': { MF: 15, F: 7 },
+        },
+      },
+    },
   },
   // 14. NEE
   nee: {
@@ -151,24 +162,24 @@ const DEFAULT_SAMPLE_DATA = {
       Iniciação: {
         PÚBLICA: {
           Visual: { MF: 3, F: 1 },
-          Auditiva: { MF: 2, F: 1 }
-        }
-      }
+          Auditiva: { MF: 2, F: 1 },
+        },
+      },
     },
     primario: {
       '1ª Classe': {
         PÚBLICA: {
           Visual: { MF: 5, F: 2 },
-          Outras: { MF: 3, F: 1 }
-        }
-      }
+          Outras: { MF: 3, F: 1 },
+        },
+      },
     },
     visuais: { MF: 8, F: 3 },
     auditivas: { MF: 2, F: 1 },
     fisico_motoras: { MF: 0, F: 0 },
     intelectuais: { MF: 0, F: 0 },
     autismo: { MF: 0, F: 0 },
-    outras: { MF: 3, F: 1 }
+    outras: { MF: 3, F: 1 },
   },
   // 15. Aproveitamento
   aproveitamento: {
@@ -177,8 +188,8 @@ const DEFAULT_SAMPLE_DATA = {
         matriculados: { MF: 100, F: 52 },
         aprovados: { MF: 85, F: 45 },
         reprovados: { MF: 10, F: 5 },
-        desistidos: { MF: 5, F: 2 }
-      }
+        desistidos: { MF: 5, F: 2 },
+      },
     },
     primario: {
       '1ª Classe': {
@@ -186,68 +197,67 @@ const DEFAULT_SAMPLE_DATA = {
           matriculados: { MF: 130, F: 68 },
           aprovados: { MF: 110, F: 60 },
           reprovados: { MF: 15, F: 6 },
-          desistidos: { MF: 5, F: 2 }
-        }
-      }
-    }
+          desistidos: { MF: 5, F: 2 },
+        },
+      },
+    },
   },
   // 16. Pessoal Docente
   docentes: {
     pre_escolar: {
       PÚBLICA: {
         educadores_creche: { MF: 5, F: 5 },
-        educadores_jardim: { MF: 12, F: 11 }
-      }
+        educadores_jardim: { MF: 12, F: 11 },
+      },
     },
     primario: {
       PÚBLICA: {
         'Com Magistério e Com IMNE Completo': {
-          ate_6a: { MF: 30, F: 18 }
-        }
-      }
-    }
+          ate_6a: { MF: 30, F: 18 },
+        },
+      },
+    },
   },
   // 17. Infraestruturas
   infraestruturas: {
     escolas: {
       Pública: { primarias: 45, colegios: 8, liceus: 3 },
-      Privada: { primarias: 10, colegios: 5, liceus: 2 }
+      Privada: { primarias: 10, colegios: 5, liceus: 2 },
     },
     salas: {
       Definitivas: { Pública: { primarias: 180 } },
-      Provisórias: { Pública: { primarias: 20 } }
+      Provisórias: { Pública: { primarias: 20 } },
     },
     turmas: {
       Manhã: 120,
       Tarde: 95,
-      Noite: 0
-    }
+      Noite: 0,
+    },
   },
   // 18. Pessoal Não Docente
   nao_docente: {
     pre_escolar: {
       educadores: { PÚBLICA: { MF: 8, F: 7 } },
-      limpeza: { PÚBLICA: { MF: 4, F: 3 } }
+      limpeza: { PÚBLICA: { MF: 4, F: 3 } },
     },
     administrativo: {
       Pública: {
         'Secretárias (os)': { primarias: { MF: 15, F: 12 } },
-        Guardas: { primarias: { MF: 20, F: 2 } }
-      }
-    }
-  }
+        Guardas: { primarias: { MF: 20, F: 2 } },
+      },
+    },
+  },
 };
 
 export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, onClose }) => {
-  const [activeTab, setActiveTab] = useState<'meta' | 'aproveitamento' | 'repetentes' | 'docentes' | 'infra' | 'json'>('meta');
+  const [activeTab, setActiveTab] = useState<SigeModalTab>('meta');
+  const [showAdvancedJson, setShowAdvancedJson] = useState(false);
   const [data, setData] = useState<any>(DEFAULT_SAMPLE_DATA);
   const [jsonText, setJsonText] = useState(JSON.stringify(DEFAULT_SAMPLE_DATA, null, 2));
   const [jsonError, setJsonError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
 
-  // Synchronize when data changes
   const updateData = (newData: any) => {
     setData(newData);
     setJsonText(JSON.stringify(newData, null, 2));
@@ -259,8 +269,8 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
       const unified = getUnifiedSystemDataset();
       const sigePayload = buildSigeJsonPayload(unified);
       updateData(sigePayload);
-      setFeedbackMsg('Agregação concluída! Dados convertidos em contagens 100% numéricas (Zero nomes, Zero BI).');
-      setTimeout(() => setFeedbackMsg(null), 5000);
+      setFeedbackMsg('Agregação concluída. Dados convertidos em contagens numéricas oficiais.');
+      window.setTimeout(() => setFeedbackMsg(null), 5000);
     } catch (e: any) {
       setFeedbackMsg('Erro ao agregar dados: ' + (e.message || String(e)));
     }
@@ -268,12 +278,12 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
 
   const handleDirectExportExcel = () => {
     setIsExportingExcel(true);
-    setTimeout(() => {
+    window.setTimeout(() => {
       try {
         const unified = getUnifiedSystemDataset();
         exportOfficialSigeExcel(unified);
-        setFeedbackMsg('Instrumento Oficial SIGE (.xlsx) gerado e descarregado com sucesso!');
-        setTimeout(() => setFeedbackMsg(null), 4000);
+        setFeedbackMsg('Instrumento Oficial SIGE (.xlsx) gerado e descarregado com sucesso.');
+        window.setTimeout(() => setFeedbackMsg(null), 4000);
       } catch (err: any) {
         setFeedbackMsg('Erro na exportação: ' + (err.message || String(err)));
       } finally {
@@ -289,29 +299,27 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
       setData(parsed);
       setJsonError(null);
     } catch (e: any) {
-      setJsonError('Sintaxe JSON inválida: ' + e.message);
+      setJsonError('Sintaxe inválida: ' + e.message);
     }
   };
 
-  // Live validation calculations
   const validationResults = useMemo(() => {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    // 0. Prohibited personal/nominal fields check (11 types)
     const prohibitedCheck = validateNoProhibitedFields(data);
     if (!prohibitedCheck.isValid) {
       errors.push(...prohibitedCheck.errors);
     }
 
-    // 0.1 Check top-level keys coverage (18 keys)
     const presentKeys = Object.keys(data || {});
-    const missingKeys = SIGE_TOP_LEVEL_KEYS.filter(k => !presentKeys.includes(k));
+    const missingKeys = SIGE_TOP_LEVEL_KEYS.filter((k) => !presentKeys.includes(k));
     if (missingKeys.length > 0) {
-      warnings.push(`Chaves do schema ausentes no payload actual (${missingKeys.length}/18): ${missingKeys.join(', ')}`);
+      warnings.push(
+        `Secções ausentes nos dados actuais (${missingKeys.length}/18): ${missingKeys.join(', ')}`
+      );
     }
 
-    // 1. Gender pair check (F <= MF)
     function checkPairs(obj: any, path: string) {
       if (!obj || typeof obj !== 'object') return;
       if ('MF' in obj && 'F' in obj) {
@@ -329,7 +337,6 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
 
     checkPairs(data, 'SIGE');
 
-    // 2. Aproveitamento consistency (Matriculados = Aprovados + Reprovados + Desistidos)
     if (data.aproveitamento) {
       function checkApr(obj: any, path: string) {
         if (!obj || typeof obj !== 'object') return;
@@ -347,14 +354,20 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
           const sumF = aprF + repF + desF;
 
           if (matMF !== sumMF) {
-            errors.push(`Inconsistência de Aproveitamento (MF) em ${path}: Matriculados (${matMF}) ≠ Aprovados (${aprMF}) + Reprovados (${repMF}) + Desistidos (${desMF}) [Residual: ${matMF - sumMF}]`);
+            errors.push(
+              `Inconsistência de Aproveitamento (MF) em ${path}: Matriculados (${matMF}) ≠ Aprovados (${aprMF}) + Reprovados (${repMF}) + Desistidos (${desMF}) [Residual: ${matMF - sumMF}]`
+            );
           }
           if (matF !== sumF) {
-            errors.push(`Inconsistência de Aproveitamento (F) em ${path}: Matriculadas (${matF}) ≠ Aprovadas (${aprF}) + Reprovadas (${repF}) + Desistidas (${desF}) [Residual: ${matF - sumF}]`);
+            errors.push(
+              `Inconsistência de Aproveitamento (F) em ${path}: Matriculadas (${matF}) ≠ Aprovadas (${aprF}) + Reprovadas (${repF}) + Desistidas (${desF}) [Residual: ${matF - sumF}]`
+            );
           }
 
-          if (matMF > 0 && (repMF / matMF) > 0.8) {
-            warnings.push(`Alerta em ${path}: Taxa de Reprovação atípica (>80%). Verificar se não houve troca.`);
+          if (matMF > 0 && repMF / matMF > 0.8) {
+            warnings.push(
+              `Alerta em ${path}: Taxa de reprovação atípica (>80%). Verificar se não houve troca.`
+            );
           }
           return;
         }
@@ -365,11 +378,12 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
       checkApr(data.aproveitamento, 'aproveitamento');
     }
 
-    // 3. Repetentes age check (Minimum 6 years in Primario)
     if (data.repetentes?.primario_regular) {
       const repPrim = JSON.stringify(data.repetentes.primario_regular);
       if (repPrim.includes('"5 Anos"') || repPrim.includes('"5a"')) {
-        warnings.push('No Primário Repetentes a idade mínima oficial é 6 anos (coluna de 5 anos não existe).');
+        warnings.push(
+          'No Primário Repetentes a idade mínima oficial é 6 anos (coluna de 5 anos não existe).'
+        );
       }
     }
 
@@ -377,572 +391,585 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
       isValid: errors.length === 0,
       errors,
       warnings,
-      hasAll18Keys: missingKeys.length === 0
+      hasAll18Keys: missingKeys.length === 0,
     };
   }, [data]);
 
-  const handleCopyPythonCode = () => {
-    const code = `# Fluxo Automatizado SIGE 2026/2027
-from validacao_sige import processar_com_validacao
+  const tabItems: SoftTabItem<SigeModalTab>[] = useMemo(() => {
+    const base: SoftTabItem<SigeModalTab>[] = [
+      { id: 'meta', label: '1. Identificação', icon: 'school' },
+      { id: 'docentes', label: '2. Docentes', icon: 'groups' },
+      { id: 'infra', label: '3. Infraestruturas', icon: 'domain' },
+      { id: 'aproveitamento', label: '4. Aproveitamento', icon: 'monitoring' },
+      { id: 'repetentes', label: '5. Repetentes', icon: 'replay' },
+    ];
+    if (showAdvancedJson) {
+      base.push({ id: 'json', label: 'Modo Técnico', icon: 'code' });
+    }
+    return base;
+  }, [showAdvancedJson]);
 
-dados = ${JSON.stringify(data, null, 2)}
-
-# Executar validação e preenchimento automático das 11 folhas do Excel
-resultado = processar_com_validacao(
-    "Instrumento_Complementar_SIGE_2026_2027.xlsx",
-    dados,
-    "Instrumento_PREENCHIDO.xlsx",
-    bloquear_se_erro=True
-)
-
-print("Sucesso:", resultado["sucesso"])
-print("Ficheiro gerado:", resultado["arquivo_gerado"])
-`;
-    navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+  const handleToggleAdvancedJson = () => {
+    setShowAdvancedJson((prev) => {
+      const next = !prev;
+      if (!next && activeTab === 'json') {
+        setActiveTab('meta');
+      } else if (next) {
+        setActiveTab('json');
+      }
+      return next;
+    });
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#232529]/55 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white w-full max-w-5xl rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Header */}
-        <div className="bg-white text-[#232529] px-6 py-4 flex items-center justify-between shrink-0 border-b border-[#E8E8ED]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-              <FileSpreadsheet className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-lg font-bold text-[#232529]">Portal de Entrada e Validação SIGE 2026/2027</h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#383B42] text-[11px] font-semibold">
-                  Fluxo Oficial
-                </span>
-              </div>
-              <p className="text-xs text-[#6E6E73]">
-                Fonte de Dados → JSON → Validação Rigorosa → Motor SIGE → Excel Oficial
-              </p>
-            </div>
-          </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Portal de Dados Oficiais SIGE 2026/2027"
+      subtitle="Validação e agregação numérica oficial"
+      icon="table_chart"
+      size="xl"
+      bodyClassName="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4"
+      headerRight={
+        <StatusPill
+          tone={validationResults.isValid ? 'neutral' : 'alert'}
+          icon={validationResults.isValid ? 'check_circle' : 'warning'}
+        >
+          {validationResults.isValid ? 'Conforme' : `${validationResults.errors.length} erro(s)`}
+        </StatusPill>
+      }
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-3 w-full">
           <button
-            onClick={onClose}
-            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] flex items-center justify-center text-[#383B42] transition-colors cursor-pointer shrink-0"
+            type="button"
+            onClick={handleToggleAdvancedJson}
+            className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <X className="w-4.5 h-4.5" />
+            <SigreIcon name="code" size={15} />
+            <span>{showAdvancedJson ? 'Ocultar Modo Técnico' : 'Modo Técnico'}</span>
           </button>
-        </div>
 
-        {/* Action & Aggregation Toolbar */}
-        <div className="bg-[#FBFBFD] border-b border-[#E8E8ED] px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleAutoAggregateFromUcore}
-              className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold rounded-full transition-all flex items-center gap-1.5 cursor-pointer"
-              title="Carrega dados vivos das escolas, alunos e professores do SIGRE e extrai contagens agregadas (Zero nomes)"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Agregar Dados SIGRE</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDirectExportExcel}
-              disabled={isExportingExcel}
-              className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              title="Transferir directamente o Instrumento Oficial SIGE em Excel (.xlsx) com as folhas oficiais"
-            >
-              {isExportingExcel ? (
-                <div className="w-3.5 h-3.5 border-2 border-[#f75142] border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <Download className="w-3.5 h-3.5" />
-              )}
-              <span>Transferir Excel Oficial (.xlsx)</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Feedback message banner */}
-        {feedbackMsg && (
-          <div className="bg-[#F2F2F7] text-[#232529] border-b border-[#E8E8ED] px-6 py-2.5 text-xs font-semibold flex items-center justify-between animate-in fade-in duration-150">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#f75142]" />
-              <span>{feedbackMsg}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setFeedbackMsg(null)}
-              className="text-[#6E6E73] hover:text-[#232529] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
-        {/* Validation Status Banner */}
-        <div className={`px-6 py-2 flex items-center justify-between text-xs font-medium border-b ${
-          validationResults.isValid
-            ? 'bg-slate-50 text-slate-800 border-slate-200'
-            : 'bg-rose-50 text-rose-800 border-rose-200'
-        }`}>
-          <div className="flex items-center gap-2">
-            {validationResults.isValid ? (
-              <>
-                <CheckCircle2 className="w-4 h-4 text-slate-700 shrink-0" />
-                <span>Dados 100% Válidos. Regras F ≤ MF e Equação de Aproveitamento conformes com o Ministério.</span>
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>{validationResults.errors.length} erro(s) de validação detectados. O preenchimento estrito será bloqueado.</span>
-              </>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-[11px] text-slate-500">
-              {validationResults.warnings.length} aviso(s)
-            </span>
-          </div>
-        </div>
-
-        {/* Tabs Bar */}
-        <div className="flex items-center border-b border-slate-200 px-6 bg-slate-50/80 overflow-x-auto gap-1">
-          <button
-            onClick={() => setActiveTab('meta')}
-            className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
-              activeTab === 'meta'
-                ? 'border-[#232529] text-[#232529]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <School className="w-3.5 h-3.5" />
-            1. CAPA / Metadados
-          </button>
-          <button
-            onClick={() => setActiveTab('aproveitamento')}
-            className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
-              activeTab === 'aproveitamento'
-                ? 'border-[#232529] text-[#232529]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <GraduationCap className="w-3.5 h-3.5" />
-            4. Aproveitamento (A+R+D)
-          </button>
-          <button
-            onClick={() => setActiveTab('repetentes')}
-            className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
-              activeTab === 'repetentes'
-                ? 'border-[#232529] text-[#232529]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            5. Repetentes
-          </button>
-          <button
-            onClick={() => setActiveTab('docentes')}
-            className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
-              activeTab === 'docentes'
-                ? 'border-[#232529] text-[#232529]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            2. Docentes (IMNE/Magistério)
-          </button>
-          <button
-            onClick={() => setActiveTab('infra')}
-            className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
-              activeTab === 'infra'
-                ? 'border-[#232529] text-[#232529]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            3. Infraestruturas
-          </button>
-          <button
-            onClick={() => setActiveTab('json')}
-            className={`px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
-              activeTab === 'json'
-                ? 'border-[#232529] text-[#232529]'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Code2 className="w-3.5 h-3.5" />
-            Payload JSON Completo
-          </button>
-        </div>
-
-        {/* Tab Content */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-4">
-          {/* TAB 1: META / CAPA */}
-          {activeTab === 'meta' && (
-            <div className="space-y-4">
-              <div className="bg-slate-50 p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">Identificação Geográfica & Institucional da Escola</h3>
-                  <span className="text-[11px] px-2 py-0.5 bg-white border border-slate-200 text-slate-700 rounded-md font-semibold">
-                    Identificação da unidade escolar
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Província (Célula B15)</label>
-                    <input
-                      type="text"
-                      value={data.meta?.provincia || ''}
-                      onChange={e => updateData({ ...data, meta: { ...data.meta, provincia: e.target.value.toUpperCase() } })}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1F4E79] outline-none uppercase"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Município (Célula B16)</label>
-                    <input
-                      type="text"
-                      value={data.meta?.municipio || ''}
-                      onChange={e => updateData({ ...data, meta: { ...data.meta, municipio: e.target.value.toUpperCase() } })}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1F4E79] outline-none uppercase"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Data de Entrega (Célula H33)</label>
-                    <input
-                      type="text"
-                      value={data.meta?.data_entrega || ''}
-                      onChange={e => updateData({ ...data, meta: { ...data.meta, data_entrega: e.target.value } })}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1F4E79] outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-200">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Escola / Instituição de Ensino (Célula B17)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Designação oficial da escola"
-                      value={data.meta?.escola || ''}
-                      onChange={e => updateData({ ...data, meta: { ...data.meta, escola: e.target.value.toUpperCase() } })}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1F4E79] outline-none uppercase"
-                    />
-                    <span className="text-[10px] text-slate-500 mt-0.5 block">
-                      Nome oficial ou designação da unidade escolar a que se referem as estatísticas
-                    </span>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Código SIGE / Comuna (Célula B18)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ex: SIGE-MAL-QUE-0042"
-                      value={data.meta?.codigo_sige || ''}
-                      onChange={e => updateData({ ...data, meta: { ...data.meta, codigo_sige: e.target.value.toUpperCase() } })}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#1F4E79] outline-none uppercase font-mono"
-                    />
-                    <span className="text-[10px] text-slate-500 mt-0.5 block">
-                      Código identificador oficial no sistema ministerial
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs text-slate-700 space-y-2">
-                <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-slate-700" />
-                  <span>Identificação da Escola vs. Zero Dados Nominais Pessoais</span>
-                </div>
-                <p>
-                  O nome e o código da <strong>Escola</strong> são metadados institucionais permitidos e essenciais para saber com precisão a qual unidade pertencem os dados estatísticos.
-                  A política de privacidade estrita proíbe apenas nomes pessoais de indivíduos (alunos, professores, encarregados, BI, números de processo).
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: APROVEITAMENTO */}
-          {activeTab === 'aproveitamento' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Balanço de Aproveitamento (Folha 4)</h3>
-                  <p className="text-xs text-slate-600">
-                    Equação obrigatória: <code className="text-slate-900 font-bold bg-slate-100 px-1 py-0.5 rounded">Matriculados = Aprovados + Reprovados + Desistidos</code>
-                  </p>
-                </div>
-              </div>
-
-              {/* Iniciação Example Card */}
-              <div className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50/50 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-slate-800">Classe de Iniciação — Rede Pública</span>
-                  <span className="text-[11px] px-2 py-0.5 bg-white border border-slate-200 text-slate-700 rounded font-semibold">
-                    Residual: 0 (Correcto)
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-center">
-                    <span className="text-[10px] text-slate-500 uppercase font-semibold">Matriculados (D/E)</span>
-                    <div className="text-sm font-bold text-slate-800 mt-0.5">
-                      MF: {data.aproveitamento?.iniciacao?.PÚBLICA?.matriculados?.MF || 0} | F: {data.aproveitamento?.iniciacao?.PÚBLICA?.matriculados?.F || 0}
-                    </div>
-                  </div>
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-center">
-                    <span className="text-[10px] text-slate-500 uppercase font-semibold">Aprovados (F/G)</span>
-                    <div className="text-sm font-bold text-slate-900 mt-0.5">
-                      MF: {data.aproveitamento?.iniciacao?.PÚBLICA?.aprovados?.MF || 0} | F: {data.aproveitamento?.iniciacao?.PÚBLICA?.aprovados?.F || 0}
-                    </div>
-                  </div>
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-center">
-                    <span className="text-[10px] text-slate-500 uppercase font-semibold">Reprovados (H/I)</span>
-                    <div className="text-sm font-bold text-slate-700 mt-0.5">
-                      MF: {data.aproveitamento?.iniciacao?.PÚBLICA?.reprovados?.MF || 0} | F: {data.aproveitamento?.iniciacao?.PÚBLICA?.reprovados?.F || 0}
-                    </div>
-                  </div>
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-center">
-                    <span className="text-[10px] text-slate-500 uppercase font-semibold">Desistidos (J/K)</span>
-                    <div className="text-sm font-bold text-rose-700 mt-0.5">
-                      MF: {data.aproveitamento?.iniciacao?.PÚBLICA?.desistidos?.MF || 0} | F: {data.aproveitamento?.iniciacao?.PÚBLICA?.desistidos?.F || 0}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* 1ª Classe Example Card */}
-              <div className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50/50 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-slate-800">1ª Classe do Ensino Primário — Rede Pública</span>
-                  <span className="text-[11px] px-2 py-0.5 bg-white border border-slate-200 text-slate-700 rounded font-semibold">
-                    Residual: 0 (Correcto)
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-center">
-                    <span className="text-[10px] text-slate-500 uppercase font-semibold">Matriculados (D/E)</span>
-                    <div className="text-sm font-bold text-slate-800 mt-0.5">
-                      MF: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.matriculados?.MF || 0} | F: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.matriculados?.F || 0}
-                    </div>
-                  </div>
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-center">
-                    <span className="text-[10px] text-slate-500 uppercase font-semibold">Aprovados (F/G)</span>
-                    <div className="text-sm font-bold text-slate-900 mt-0.5">
-                      MF: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.aprovados?.MF || 0} | F: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.aprovados?.F || 0}
-                    </div>
-                  </div>
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-center">
-                    <span className="text-[10px] text-slate-500 uppercase font-semibold">Reprovados (H/I)</span>
-                    <div className="text-sm font-bold text-slate-700 mt-0.5">
-                      MF: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.reprovados?.MF || 0} | F: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.reprovados?.F || 0}
-                    </div>
-                  </div>
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-center">
-                    <span className="text-[10px] text-slate-500 uppercase font-semibold">Desistidos (J/K)</span>
-                    <div className="text-sm font-bold text-rose-700 mt-0.5">
-                      MF: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.desistidos?.MF || 0} | F: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.desistidos?.F || 0}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: REPETENTES */}
-          {activeTab === 'repetentes' && (
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Alunos Repetentes (Folha 5)</h3>
-                <p className="text-xs text-slate-600">
-                  Idade mínima no Primário é 6 anos (coluna de 5 anos não existe).
-                </p>
-              </div>
-
-              <div className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50/50 space-y-3">
-                <span className="font-bold text-xs text-slate-800">Contabilização por Classe e Natureza</span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3 bg-white rounded-lg border border-slate-200">
-                    <div className="text-xs font-semibold text-slate-700 mb-1">Iniciação (6 anos) - Pública</div>
-                    <div className="text-sm font-bold text-slate-900">
-                      MF: {data.repetentes?.iniciacao?.PÚBLICA?.['6a']?.MF || 0} | F: {data.repetentes?.iniciacao?.PÚBLICA?.['6a']?.F || 0}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-white rounded-lg border border-slate-200">
-                    <div className="text-xs font-semibold text-slate-700 mb-1">1ª Classe Primário (6 anos) - Pública</div>
-                    <div className="text-sm font-bold text-slate-900">
-                      MF: {data.repetentes?.primario_regular?.PÚBLICA?.['1ª Classe']?.['6a']?.MF || 0} | F: {data.repetentes?.primario_regular?.PÚBLICA?.['1ª Classe']?.['6a']?.F || 0}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 4: DOCENTES */}
-          {activeTab === 'docentes' && (
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Pessoal Docente (Folha 2)</h3>
-                <p className="text-xs text-slate-600">
-                  Desagregação por categoria pedagógica e nível de qualificação (Magistério, IMNE, etc.).
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50/50 space-y-2">
-                  <span className="font-bold text-xs text-slate-800">Pré-Escolar (Educadores)</span>
-                  <div className="space-y-2">
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-xs">
-                      <span className="text-slate-500">Educadores de Creche:</span>
-                      <span className="font-bold text-slate-800 ml-2">
-                        MF={data.docentes?.pre_escolar?.PÚBLICA?.educadores_creche?.MF || 0}, F={data.docentes?.pre_escolar?.PÚBLICA?.educadores_creche?.F || 0}
-                      </span>
-                    </div>
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-xs">
-                      <span className="text-slate-500">Educadores de Jardim:</span>
-                      <span className="font-bold text-slate-800 ml-2">
-                        MF={data.docentes?.pre_escolar?.PÚBLICA?.educadores_jardim?.MF || 0}, F={data.docentes?.pre_escolar?.PÚBLICA?.educadores_jardim?.F || 0}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50/50 space-y-2">
-                  <span className="font-bold text-xs text-slate-800">Ensino Primário</span>
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-xs">
-                    <span className="text-slate-500">Com Magistério e IMNE Completo:</span>
-                    <div className="font-bold text-slate-800 mt-1">
-                      MF={data.docentes?.primario?.PÚBLICA?.['Com Magistério e Com IMNE Completo']?.ate_6a?.MF || 0}, F={data.docentes?.primario?.PÚBLICA?.['Com Magistério e Com IMNE Completo']?.ate_6a?.F || 0}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 5: INFRAESTRUTURAS */}
-          {activeTab === 'infra' && (
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Infraestruturas Escolares (Folha 3)</h3>
-                <p className="text-xs text-slate-600">
-                  Escolas em funcionamento e salas (Definitivas, Provisórias e ao Ar Livre).
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50/50 space-y-2">
-                  <span className="font-bold text-xs text-slate-800">Escolas por Tipologia (Rede Pública)</span>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
-                    <div className="p-2 bg-white rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-500">Primárias</span>
-                      <div className="text-base font-bold text-slate-900">{data.infraestruturas?.escolas?.Pública?.primarias || 0}</div>
-                    </div>
-                    <div className="p-2 bg-white rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-500">Colégios</span>
-                      <div className="text-base font-bold text-slate-900">{data.infraestruturas?.escolas?.Pública?.colegios || 0}</div>
-                    </div>
-                    <div className="p-2 bg-white rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-500">Liceus</span>
-                      <div className="text-base font-bold text-slate-900">{data.infraestruturas?.escolas?.Pública?.liceus || 0}</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50/50 space-y-2">
-                  <span className="font-bold text-xs text-slate-800">Salas de Aula (Primárias)</span>
-                  <div className="grid grid-cols-2 gap-2 text-center">
-                    <div className="p-2 bg-white rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-500">Definitivas</span>
-                      <div className="text-base font-bold text-slate-900">{data.infraestruturas?.salas?.Definitivas?.Pública?.primarias || 0}</div>
-                    </div>
-                    <div className="p-2 bg-white rounded-lg border border-slate-200">
-                      <span className="text-[10px] text-slate-500">Provisórias</span>
-                      <div className="text-base font-bold text-slate-700">{data.infraestruturas?.salas?.Provisórias?.Pública?.primarias || 0}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 6: JSON EDITOR */}
-          {activeTab === 'json' && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Payload JSON (Contrato Direto com o Motor)</h3>
-                  <p className="text-xs text-slate-600">
-                    Edite livremente o objeto com qualquer combinação de secções do instrumento.
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleJsonChange(JSON.stringify(DEFAULT_SAMPLE_DATA, null, 2))}
-                  className="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition-colors"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Restaurar Exemplo
-                </button>
-              </div>
-
-              <textarea
-                value={jsonText}
-                onChange={e => handleJsonChange(e.target.value)}
-                rows={16}
-                className="w-full font-mono text-xs p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#1F4E79] outline-none bg-slate-900 text-slate-100 leading-relaxed"
-                spellCheck={false}
-              />
-              {jsonError && (
-                <div className="p-2.5 bg-red-50 text-red-700 rounded-lg text-xs font-medium border border-red-200">
-                  {jsonError}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* List of Validation Issues if any */}
-          {validationResults.errors.length > 0 && (
-            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-1.5">
-              <div className="font-bold flex items-center gap-1.5 text-red-900">
-                <AlertTriangle className="w-4 h-4 text-red-600" />
-                <span>Erros que Bloqueiam a Geração Estrita:</span>
-              </div>
-              <ul className="list-disc pl-5 space-y-1">
-                {validationResults.errors.map((err, idx) => (
-                  <li key={idx}>{err}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-
-        {/* Modal Footer Actions */}
-        <div className="bg-slate-50 px-6 py-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-end gap-3 shrink-0">
-          <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2.5 ml-auto">
             <a
               href="/Instrumento_Complementar_SIGE_2026_2027.xlsx"
               download="Instrumento_Complementar_SIGE_2026_2027.xlsx"
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 text-slate-800 hover:bg-white text-xs font-bold transition-all text-center no-underline"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors no-underline"
             >
-              Baixar Modelo em Branco
+              <SigreIcon name="download" size={16} />
+              <span>Descarregar Modelo em Branco</span>
             </a>
 
             <a
               href="/saida.xlsx"
               download="Instrumento_Complementar_SIGE_PREENCHIDO.xlsx"
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-bold transition-all flex items-center justify-center gap-2 no-underline"
+              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_4px_14px_rgba(247,81,66,0.22)] transition-all no-underline"
             >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Baixar Excel SIGE Preenchido (.xlsx)</span>
+              <SigreIcon name="table_chart" size={16} />
+              <span>Descarregar Excel SIGE (.xlsx)</span>
             </a>
           </div>
         </div>
-      </div>
-    </div>
+      }
+    >
+      {/* Acções principais & estado de validação */}
+      <SoftCard variant="inset" padding="sm" className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <ActionProgressButton
+              variant="primary"
+              size="sm"
+              icon="sync"
+              busyLabel="A agregar..."
+              onClick={handleAutoAggregateFromUcore}
+              title="Carrega dados vivos das escolas, alunos e professores do SIGRE e extrai contagens agregadas"
+            >
+              Agregar Dados SIGRE
+            </ActionProgressButton>
+
+            <ActionProgressButton
+              variant="secondary"
+              size="sm"
+              icon="download"
+              busy={isExportingExcel}
+              busyLabel="A gerar..."
+              onClick={handleDirectExportExcel}
+              title="Descarregar directamente o Instrumento Oficial SIGE em Excel (.xlsx)"
+            >
+              Descarregar Excel Oficial (.xlsx)
+            </ActionProgressButton>
+          </div>
+
+          <span className="text-[11.5px] font-semibold text-[#6E6E73] tabular-nums">
+            {validationResults.warnings.length} aviso(s)
+          </span>
+        </div>
+
+        <div
+          className={`px-3.5 py-2 rounded-[14px] flex items-center justify-between gap-2 text-[12px] font-medium ${
+            validationResults.isValid
+              ? 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED]'
+              : 'bg-[#f75142]/10 text-[#f75142]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <SigreIcon
+              name={validationResults.isValid ? 'check_circle' : 'warning'}
+              size={16}
+              filled
+              className={validationResults.isValid ? 'text-[#232529] shrink-0' : 'text-[#f75142] shrink-0'}
+            />
+            <span className="truncate">
+              {validationResults.isValid
+                ? 'Dados conformes: regras F ≤ MF e equação de aproveitamento validadas.'
+                : `${validationResults.errors.length} erro(s) de validação detectados. O preenchimento estrito será bloqueado.`}
+            </span>
+          </div>
+        </div>
+      </SoftCard>
+
+      {/* Mensagem de feedback */}
+      {feedbackMsg && (
+        <div className="bg-[#F2F2F7] text-[#232529] rounded-[16px] px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <SigreIcon name="check_circle" size={16} filled className="text-[#f75142] shrink-0" />
+            <span>{feedbackMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedbackMsg(null)}
+            aria-label="Fechar mensagem"
+            className="w-7 h-7 rounded-full hover:bg-[#E8E8ED] text-[#6E6E73] hover:text-[#232529] flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <SigreIcon name="close" size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Navegação por separadores */}
+      <SoftTabs items={tabItems} activeId={activeTab} onChange={setActiveTab} size="sm" />
+
+      {/* Conteúdo dos separadores */}
+      {activeTab === 'meta' && (
+        <div className="space-y-4">
+          <SoftCard variant="inset" padding="md" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[14px] font-bold text-[#232529]">
+                Identificação Geográfica e Institucional da Escola
+              </h3>
+              <StatusPill tone="neutral">Capa Oficial</StatusPill>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                  Província (Célula B15)
+                </label>
+                <input
+                  type="text"
+                  value={data.meta?.provincia || ''}
+                  onChange={(e) =>
+                    updateData({
+                      ...data,
+                      meta: { ...data.meta, provincia: e.target.value.toUpperCase() },
+                    })
+                  }
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-medium text-[#232529] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                  Município (Célula B16)
+                </label>
+                <input
+                  type="text"
+                  value={data.meta?.municipio || ''}
+                  onChange={(e) =>
+                    updateData({
+                      ...data,
+                      meta: { ...data.meta, municipio: e.target.value.toUpperCase() },
+                    })
+                  }
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-medium text-[#232529] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                  Data de Entrega (Célula H33)
+                </label>
+                <input
+                  type="text"
+                  value={data.meta?.data_entrega || ''}
+                  onChange={(e) =>
+                    updateData({
+                      ...data,
+                      meta: { ...data.meta, data_entrega: e.target.value },
+                    })
+                  }
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-medium text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-[#E8E8ED]">
+              <div className="sm:col-span-2">
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                  Escola / Instituição de Ensino (Célula B17)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Designação oficial da escola"
+                  value={data.meta?.escola || ''}
+                  onChange={(e) =>
+                    updateData({
+                      ...data,
+                      meta: { ...data.meta, escola: e.target.value.toUpperCase() },
+                    })
+                  }
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-medium text-[#232529] placeholder:text-[#6E6E73] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                />
+                <span className="text-[11px] text-[#6E6E73] mt-1 block">
+                  Designação da unidade escolar referente às estatísticas
+                </span>
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                  Código SIGE / Comuna (Célula B18)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: SIGE-MAL-QUE-0042"
+                  value={data.meta?.codigo_sige || ''}
+                  onChange={(e) =>
+                    updateData({
+                      ...data,
+                      meta: { ...data.meta, codigo_sige: e.target.value.toUpperCase() },
+                    })
+                  }
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-mono text-[#232529] placeholder:text-[#6E6E73] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                />
+                <span className="text-[11px] text-[#6E6E73] mt-1 block">
+                  Identificador oficial no sistema ministerial
+                </span>
+              </div>
+            </div>
+          </SoftCard>
+
+          <SoftCard variant="inset" padding="md" className="text-xs text-[#383B42] space-y-1.5">
+            <div className="font-bold text-[#232529] flex items-center gap-1.5">
+              <SigreIcon name="verified_user" size={16} filled className="text-[#f75142]" />
+              <span>Identificação Institucional sem Dados Nominais Pessoais</span>
+            </div>
+            <p className="text-[#6E6E73] leading-relaxed">
+              O nome e o código da escola identificam a unidade estatística. Nenhum dado nominal individual de alunos, docentes ou encarregados é incluído no instrumento agregado.
+            </p>
+          </SoftCard>
+        </div>
+      )}
+
+      {activeTab === 'aproveitamento' && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-[14px] font-bold text-[#232529]">
+              Balanço de Aproveitamento (Folha 4)
+            </h3>
+            <p className="text-xs text-[#6E6E73] mt-0.5">
+              Equação obrigatória:{' '}
+              <code className="text-[#232529] font-semibold bg-[#F2F2F7] px-2 py-0.5 rounded-full">
+                Matriculados = Aprovados + Reprovados + Desistidos
+              </code>
+            </p>
+          </div>
+
+          <SoftCard variant="inset" padding="md" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-xs text-[#232529]">
+                Classe de Iniciação — Rede Pública
+              </span>
+              <StatusPill tone="neutral">Residual: 0 (Correcto)</StatusPill>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-center">
+                <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
+                  Matriculados (D/E)
+                </span>
+                <div className="text-sm font-bold text-[#232529] mt-0.5 tabular-nums">
+                  MF: {data.aproveitamento?.iniciacao?.PÚBLICA?.matriculados?.MF || 0} | F:{' '}
+                  {data.aproveitamento?.iniciacao?.PÚBLICA?.matriculados?.F || 0}
+                </div>
+              </div>
+              <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-center">
+                <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
+                  Aprovados (F/G)
+                </span>
+                <div className="text-sm font-bold text-[#232529] mt-0.5 tabular-nums">
+                  MF: {data.aproveitamento?.iniciacao?.PÚBLICA?.aprovados?.MF || 0} | F:{' '}
+                  {data.aproveitamento?.iniciacao?.PÚBLICA?.aprovados?.F || 0}
+                </div>
+              </div>
+              <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-center">
+                <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
+                  Reprovados (H/I)
+                </span>
+                <div className="text-sm font-bold text-[#383B42] mt-0.5 tabular-nums">
+                  MF: {data.aproveitamento?.iniciacao?.PÚBLICA?.reprovados?.MF || 0} | F:{' '}
+                  {data.aproveitamento?.iniciacao?.PÚBLICA?.reprovados?.F || 0}
+                </div>
+              </div>
+              <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-center">
+                <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
+                  Desistidos (J/K)
+                </span>
+                <div className="text-sm font-bold text-[#f75142] mt-0.5 tabular-nums">
+                  MF: {data.aproveitamento?.iniciacao?.PÚBLICA?.desistidos?.MF || 0} | F:{' '}
+                  {data.aproveitamento?.iniciacao?.PÚBLICA?.desistidos?.F || 0}
+                </div>
+              </div>
+            </div>
+          </SoftCard>
+
+          <SoftCard variant="inset" padding="md" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-xs text-[#232529]">
+                1ª Classe do Ensino Primário — Rede Pública
+              </span>
+              <StatusPill tone="neutral">Residual: 0 (Correcto)</StatusPill>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-center">
+                <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
+                  Matriculados (D/E)
+                </span>
+                <div className="text-sm font-bold text-[#232529] mt-0.5 tabular-nums">
+                  MF: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.matriculados?.MF || 0}{' '}
+                  | F: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.matriculados?.F || 0}
+                </div>
+              </div>
+              <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-center">
+                <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
+                  Aprovados (F/G)
+                </span>
+                <div className="text-sm font-bold text-[#232529] mt-0.5 tabular-nums">
+                  MF: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.aprovados?.MF || 0} |
+                  F: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.aprovados?.F || 0}
+                </div>
+              </div>
+              <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-center">
+                <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
+                  Reprovados (H/I)
+                </span>
+                <div className="text-sm font-bold text-[#383B42] mt-0.5 tabular-nums">
+                  MF: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.reprovados?.MF || 0} |
+                  F: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.reprovados?.F || 0}
+                </div>
+              </div>
+              <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-center">
+                <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
+                  Desistidos (J/K)
+                </span>
+                <div className="text-sm font-bold text-[#f75142] mt-0.5 tabular-nums">
+                  MF: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.desistidos?.MF || 0} |
+                  F: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.desistidos?.F || 0}
+                </div>
+              </div>
+            </div>
+          </SoftCard>
+        </div>
+      )}
+
+      {activeTab === 'repetentes' && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-[14px] font-bold text-[#232529]">Alunos Repetentes (Folha 5)</h3>
+            <p className="text-xs text-[#6E6E73] mt-0.5">
+              Idade mínima no Ensino Primário é de 6 anos.
+            </p>
+          </div>
+
+          <SoftCard variant="inset" padding="md" className="space-y-3">
+            <span className="font-bold text-xs text-[#232529] block">
+              Contabilização por Classe e Natureza
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 bg-white rounded-[14px] ring-1 ring-[#E8E8ED]">
+                <div className="text-xs font-semibold text-[#6E6E73] mb-1">
+                  Iniciação (6 anos) — Pública
+                </div>
+                <div className="text-sm font-bold text-[#232529] tabular-nums">
+                  MF: {data.repetentes?.iniciacao?.PÚBLICA?.['6a']?.MF || 0} | F:{' '}
+                  {data.repetentes?.iniciacao?.PÚBLICA?.['6a']?.F || 0}
+                </div>
+              </div>
+              <div className="p-3.5 bg-white rounded-[14px] ring-1 ring-[#E8E8ED]">
+                <div className="text-xs font-semibold text-[#6E6E73] mb-1">
+                  1ª Classe Primário (6 anos) — Pública
+                </div>
+                <div className="text-sm font-bold text-[#232529] tabular-nums">
+                  MF: {data.repetentes?.primario_regular?.PÚBLICA?.['1ª Classe']?.['6a']?.MF || 0}{' '}
+                  | F: {data.repetentes?.primario_regular?.PÚBLICA?.['1ª Classe']?.['6a']?.F || 0}
+                </div>
+              </div>
+            </div>
+          </SoftCard>
+        </div>
+      )}
+
+      {activeTab === 'docentes' && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-[14px] font-bold text-[#232529]">Pessoal Docente (Folha 2)</h3>
+            <p className="text-xs text-[#6E6E73] mt-0.5">
+              Desagregação por categoria pedagógica e nível de qualificação (Magistério, IMNE).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <SoftCard variant="inset" padding="md" className="space-y-2.5">
+              <span className="font-bold text-xs text-[#232529] block">
+                Pré-Escolar (Educadores)
+              </span>
+              <div className="space-y-2">
+                <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-xs flex items-center justify-between gap-2">
+                  <span className="text-[#6E6E73]">Educadores de Creche</span>
+                  <span className="font-bold text-[#232529] tabular-nums">
+                    MF {data.docentes?.pre_escolar?.PÚBLICA?.educadores_creche?.MF || 0} · F{' '}
+                    {data.docentes?.pre_escolar?.PÚBLICA?.educadores_creche?.F || 0}
+                  </span>
+                </div>
+                <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-xs flex items-center justify-between gap-2">
+                  <span className="text-[#6E6E73]">Educadores de Jardim</span>
+                  <span className="font-bold text-[#232529] tabular-nums">
+                    MF {data.docentes?.pre_escolar?.PÚBLICA?.educadores_jardim?.MF || 0} · F{' '}
+                    {data.docentes?.pre_escolar?.PÚBLICA?.educadores_jardim?.F || 0}
+                  </span>
+                </div>
+              </div>
+            </SoftCard>
+
+            <SoftCard variant="inset" padding="md" className="space-y-2.5">
+              <span className="font-bold text-xs text-[#232529] block">Ensino Primário</span>
+              <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-xs space-y-1">
+                <span className="text-[#6E6E73] block">
+                  Com Magistério e IMNE Completo
+                </span>
+                <div className="font-bold text-[#232529] tabular-nums">
+                  MF {data.docentes?.primario?.PÚBLICA?.['Com Magistério e Com IMNE Completo']?.ate_6a?.MF || 0}{' '}
+                  · F{' '}
+                  {data.docentes?.primario?.PÚBLICA?.['Com Magistério e Com IMNE Completo']?.ate_6a?.F || 0}
+                </div>
+              </div>
+            </SoftCard>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'infra' && (
+        <div className="space-y-4">
+          <div>
+            <h3 className="text-[14px] font-bold text-[#232529]">
+              Infraestruturas Escolares (Folha 3)
+            </h3>
+            <p className="text-xs text-[#6E6E73] mt-0.5">
+              Escolas em funcionamento e salas de aula (definitivas e provisórias).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <SoftCard variant="inset" padding="md" className="space-y-2.5">
+              <span className="font-bold text-xs text-[#232529] block">
+                Escolas por Tipologia (Rede Pública)
+              </span>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-2.5 bg-white rounded-[14px] ring-1 ring-[#E8E8ED]">
+                  <span className="text-[11px] text-[#6E6E73] block">Primárias</span>
+                  <div className="text-base font-bold text-[#232529] tabular-nums">
+                    {data.infraestruturas?.escolas?.Pública?.primarias || 0}
+                  </div>
+                </div>
+                <div className="p-2.5 bg-white rounded-[14px] ring-1 ring-[#E8E8ED]">
+                  <span className="text-[11px] text-[#6E6E73] block">Colégios</span>
+                  <div className="text-base font-bold text-[#232529] tabular-nums">
+                    {data.infraestruturas?.escolas?.Pública?.colegios || 0}
+                  </div>
+                </div>
+                <div className="p-2.5 bg-white rounded-[14px] ring-1 ring-[#E8E8ED]">
+                  <span className="text-[11px] text-[#6E6E73] block">Liceus</span>
+                  <div className="text-base font-bold text-[#232529] tabular-nums">
+                    {data.infraestruturas?.escolas?.Pública?.liceus || 0}
+                  </div>
+                </div>
+              </div>
+            </SoftCard>
+
+            <SoftCard variant="inset" padding="md" className="space-y-2.5">
+              <span className="font-bold text-xs text-[#232529] block">
+                Salas de Aula (Primárias)
+              </span>
+              <div className="grid grid-cols-2 gap-2 text-center">
+                <div className="p-2.5 bg-white rounded-[14px] ring-1 ring-[#E8E8ED]">
+                  <span className="text-[11px] text-[#6E6E73] block">Definitivas</span>
+                  <div className="text-base font-bold text-[#232529] tabular-nums">
+                    {data.infraestruturas?.salas?.Definitivas?.Pública?.primarias || 0}
+                  </div>
+                </div>
+                <div className="p-2.5 bg-white rounded-[14px] ring-1 ring-[#E8E8ED]">
+                  <span className="text-[11px] text-[#6E6E73] block">Provisórias</span>
+                  <div className="text-base font-bold text-[#383B42] tabular-nums">
+                    {data.infraestruturas?.salas?.Provisórias?.Pública?.primarias || 0}
+                  </div>
+                </div>
+              </div>
+            </SoftCard>
+          </div>
+        </div>
+      )}
+
+      {showAdvancedJson && activeTab === 'json' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[14px] font-bold text-[#232529]">Estrutura Técnica SIGE</h3>
+              <p className="text-xs text-[#6E6E73]">
+                Edição avançada dos blocos agregados do instrumento.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleJsonChange(JSON.stringify(DEFAULT_SAMPLE_DATA, null, 2))}
+              className="h-8 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <SigreIcon name="refresh" size={14} />
+              <span>Restaurar Exemplo</span>
+            </button>
+          </div>
+
+          <SigreAutoTextarea
+            value={jsonText}
+            onChange={(e) => handleJsonChange(e.target.value)}
+            minRows={14}
+            className="w-full font-mono text-xs p-3.5 rounded-[16px] bg-[#F2F2F7] text-[#232529] border-0 focus:bg-white focus:ring-2 focus:ring-[#f75142]/30 outline-none leading-relaxed"
+            spellCheck={false}
+          />
+          {jsonError && (
+            <div className="p-3 bg-[#f75142]/10 text-[#f75142] rounded-[14px] text-xs font-semibold">
+              {jsonError}
+            </div>
+          )}
+        </div>
+      )}
+
+      {validationResults.errors.length > 0 && (
+        <div className="p-4 rounded-[20px] bg-[#f75142]/10 text-xs text-[#f75142] space-y-1.5">
+          <div className="font-bold flex items-center gap-1.5">
+            <SigreIcon name="warning" size={16} filled />
+            <span>Erros que bloqueiam a geração estrita:</span>
+          </div>
+          <ul className="list-disc pl-5 space-y-1 text-[#232529]">
+            {validationResults.errors.map((err, idx) => (
+              <li key={idx}>{err}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </ModalShell>
   );
 };

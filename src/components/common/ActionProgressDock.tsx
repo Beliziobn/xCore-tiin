@@ -92,7 +92,7 @@ export const ActionProgressDock: React.FC = () => {
                   type="button"
                   onClick={() => dismissActionProgress(task.id)}
                   aria-label="Fechar indicador de progresso"
-                  className="w-6 h-6 rounded-full flex items-center justify-center text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

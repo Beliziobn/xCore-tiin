@@ -105,7 +105,7 @@ export const TeacherAccountStatusBadge: React.FC<TeacherAccountStatusBadgeProps>
     <span
       title={tooltip}
       className={`inline-flex items-center gap-1 rounded-full font-semibold whitespace-nowrap border-0 ${
-        compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-0.5 text-[10px]'
+        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-0.5 text-[11px]'
       } ${styleClass}`}
     >
       <Icon className="w-3 h-3 shrink-0" />

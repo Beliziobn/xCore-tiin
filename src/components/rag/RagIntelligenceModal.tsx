@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Search, BookOpen, UploadCloud, CheckCircle2, Copy, Check, Database, Layers, RefreshCw, Cpu, Trash2, ChevronDown, ChevronUp, Bookmark, Sliders, ShieldCheck, Award } from 'lucide-react';
+import { Search, UploadCloud, CheckCircle2, Copy, Check, Database, Layers, RefreshCw, Cpu, Trash2, ChevronDown, ChevronUp, Bookmark, ShieldCheck, Award } from 'lucide-react';
 import type { RagDocumentClient, RagQueryResultClient, RagStatsClient, RagChunkClient, RagCategory, UserAccount } from '../../types';
 import { ragService } from '../../utils/ragService';
+import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import { ModalShell, SoftTabs, StatusPill } from '../ui/SigrePrimitives';
 
 interface RagIntelligenceModalProps {
   isOpen: boolean;
@@ -11,21 +13,21 @@ interface RagIntelligenceModalProps {
   initialQuery?: string;
 }
 
-const CATEGORY_LABELS: Record<RagCategory | 'todos', { label: string; color: string }> = {
-  todos: { label: 'Todos os Normativos', color: 'bg-slate-100 text-slate-800' },
-  normativo_med: { label: 'Normativos MED Angola', color: 'bg-slate-50 text-[#232529]' },
-  pedagogico: { label: 'Diretrizes Pedagógicas', color: 'bg-slate-50 text-[#232529]' },
-  secretaria_matriculas: { label: 'Secretaria & Matrículas', color: 'bg-slate-50 text-[#232529]' },
-  calendario_letivo: { label: 'Calendário & Prazos', color: 'bg-slate-50 text-[#232529]' },
-  sistema_ucore: { label: 'Sistema Sigre', color: 'bg-rose-100 text-rose-800' },
-  institucional: { label: 'Institucional / Circular', color: 'bg-slate-50 text-[#232529]' },
+const CATEGORY_LABELS: Record<RagCategory | 'todos', { label: string; tone: 'neutral' | 'warning' }> = {
+  todos: { label: 'Todos os Normativos', tone: 'neutral' },
+  normativo_med: { label: 'Normativos MED Angola', tone: 'neutral' },
+  pedagogico: { label: 'Directrizes Pedagógicas', tone: 'neutral' },
+  secretaria_matriculas: { label: 'Secretaria & Matrículas', tone: 'neutral' },
+  calendario_letivo: { label: 'Calendário & Prazos', tone: 'neutral' },
+  sistema_ucore: { label: 'Sistema Sigre', tone: 'warning' },
+  institucional: { label: 'Institucional / Circular', tone: 'neutral' },
 };
 
 const SUGGESTED_QUERIES = [
   'Como é calculada a nota trimestral (MT) e qual o peso da MAC?',
   'Quais as regras oficiais de transição de classe com notas negativas?',
   'Qual o limite de faltas injustificadas para exclusão de frequência?',
-  'Quais os documentos obrigatórios para efetuar a matrícula de um novo aluno?',
+  'Quais os documentos obrigatórios para efectuar a matrícula de um novo aluno?',
   'Como funciona o conselho de notas e o prazo para reclamação de pauta?',
   'Quais os mecanismos de segurança e validação de notas na plataforma Sigre?',
 ];
@@ -42,7 +44,6 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('todos');
   const [isLoading, setIsLoading] = useState(false);
   const [currentResult, setCurrentResult] = useState<RagQueryResultClient | null>(null);
-  const [history, setHistory] = useState<RagQueryResultClient[]>([]);
   const [copiedAnswer, setCopiedAnswer] = useState(false);
   const [expandedChunkId, setExpandedChunkId] = useState<string | null>(null);
 
@@ -69,7 +70,6 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
 
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Load initial documents and stats
   useEffect(() => {
     if (isOpen) {
       loadStatsAndDocs();
@@ -111,7 +111,6 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
       });
 
       setCurrentResult(result);
-      setHistory((prev) => [result, ...prev.slice(0, 7)]);
       if (result.retrievedChunks.length > 0) {
         setExpandedChunkId(result.retrievedChunks[0].id);
       }
@@ -143,7 +142,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
         summary: newSummary.trim() || undefined,
         legalReference: newLegalRef.trim() || undefined,
         content: newContent.trim(),
-        author: currentUser?.name || 'Direção Escolar',
+        author: currentUser?.name || 'Direcção Escolar',
       });
 
       setIngestSuccessMsg(`Documento registado com sucesso! Foram criadas ${res.chunksCreated} secções de consulta.`);
@@ -184,400 +183,335 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div 
-        id="rag-intelligence-modal"
-        className="relative w-full max-w-5xl h-[92vh] max-h-[850px] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden text-slate-900"
-      >
-        {/* Top Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E8E8ED] bg-white text-[#232529] shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#f75142]/10 flex items-center justify-center text-[#f75142]">
-              <BookOpen className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#232529]">
-                Legislação e Normas Escolares
-              </h2>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onClose}
-              className="p-2 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] transition-colors cursor-pointer"
-              title="Fechar (Esc)"
-              aria-label="Fechar"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Legislação e Normas Escolares"
+      subtitle="Consulta normativa MED Angola, regulamentos pedagógicos e circulares"
+      icon="menu_book"
+      maxWidthClass="max-w-5xl"
+      bodyClassName="flex-1 flex flex-col overflow-hidden bg-[#F2F2F7]"
+      headerRight={
+        stats ? (
+          <StatusPill tone="neutral" icon="database" className="hidden md:inline-flex">
+            {stats.totalChunks} secções
+          </StatusPill>
+        ) : undefined
+      }
+      footer={
+        <div className="w-full flex items-center justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 px-6 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold transition-colors cursor-pointer"
+          >
+            Fechar
+          </button>
         </div>
+      }
+    >
+      {/* Segmented Tab Bar */}
+      <div className="px-5 sm:px-6 py-3 bg-[#FBFBFD] border-b border-[#E8E8ED] shrink-0 overflow-x-auto">
+        <SoftTabs
+          size="sm"
+          activeId={activeTab}
+          onChange={(id) => setActiveTab(id)}
+          items={[
+            { id: 'consulta', label: 'Consulta Inteligente', icon: 'search' },
+            { id: 'documentos', label: 'Base Normativa', icon: 'menu_book', badge: documents.length },
+            { id: 'ingestao', label: 'Adicionar Documento', icon: 'upload_file' },
+            { id: 'inspetor', label: 'Pesquisar Artigos', icon: 'tune' },
+          ]}
+        />
+      </div>
 
-        {/* Tab Navigation Header */}
-        <div className="flex items-center justify-between px-5 bg-slate-50 border-b border-slate-200 shrink-0 overflow-x-auto">
-          <div className="flex items-center gap-1 sm:gap-2 py-2">
-            <button
-              onClick={() => setActiveTab('consulta')}
-              className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === 'consulta'
-                  ? 'bg-white text-[#232529] shadow-xs border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Search className="w-4 h-4 text-[#232529]" />
-              <span>Consulta Inteligente</span>
-            </button>
+      {/* Main Scrollable Content */}
+      <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+        {activeTab === 'consulta' && (
+          <div className="max-w-4xl mx-auto space-y-5">
+            <div className="bg-white p-5 rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04] space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleExecuteQuery(queryInput);
+                }}
+                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+              >
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E6E73]" />
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={queryInput}
+                    onChange={(e) => setQueryInput(e.target.value)}
+                    placeholder="Faça uma pergunta sobre normas MED, faltas, médias, transições, matrículas..."
+                    className="w-full h-11 pl-10 pr-4 text-[13px] bg-[#F2F2F7] hover:bg-[#E8E8ED]/60 focus:bg-white border border-transparent focus:border-[#f75142] rounded-[14px] outline-none focus:ring-2 focus:ring-[#f75142]/20 transition-all text-[#232529] placeholder:text-[#6E6E73] font-medium"
+                    disabled={isLoading}
+                  />
+                </div>
 
-            <button
-              onClick={() => setActiveTab('documentos')}
-              className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === 'documentos'
-                  ? 'bg-white text-[#232529] shadow-xs border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <BookOpen className="w-4 h-4 text-[#232529]" />
-              <span>Base Normativa</span>
-              {documents.length > 0 && (
-                <span className="px-1.5 py-0.2 text-[10px] bg-slate-200 text-slate-800 rounded-full font-bold">
-                  {documents.length}
+                <div className="flex items-center gap-2">
+                  <select
+                    value={selectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                    className="h-11 px-4 text-[12.5px] font-semibold bg-[#F2F2F7] border border-transparent rounded-full text-[#232529] outline-none focus:ring-2 focus:ring-[#f75142]/20 cursor-pointer"
+                  >
+                    <option value="todos">Todas as Áreas</option>
+                    <option value="normativo_med">Legislação MED</option>
+                    <option value="pedagogico">Pedagógico & Avaliação</option>
+                    <option value="secretaria_matriculas">Secretaria & Matrículas</option>
+                    <option value="calendario_letivo">Calendário Lectivo</option>
+                    <option value="sistema_ucore">Sistema Sigre</option>
+                    <option value="institucional">Circulares Internas</option>
+                  </select>
+
+                  <button
+                    type="submit"
+                    disabled={isLoading || !queryInput.trim()}
+                    className="h-11 px-5 bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-full text-[13px] font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_4px_14px_rgba(247,81,66,0.22)] whitespace-nowrap"
+                  >
+                    {isLoading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>A consultar...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Search className="w-4 h-4" />
+                        <span>Obter Parecer</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+
+              <div className="pt-3 border-t border-[#E8E8ED] flex flex-wrap items-center gap-2">
+                <span className="text-[11.5px] font-semibold text-[#6E6E73] mr-1">
+                  Sugestões Frequentes:
                 </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveTab('ingestao')}
-              className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === 'ingestao'
-                  ? 'bg-white text-[#232529] shadow-xs border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <UploadCloud className="w-4 h-4 text-[#232529]" />
-              <span>Adicionar Documento</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('inspetor')}
-              className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === 'inspetor'
-                  ? 'bg-white text-[#232529] shadow-xs border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Sliders className="w-4 h-4 text-[#f75142]" />
-              <span>Pesquisar Artigos</span>
-            </button>
-          </div>
-
-          {stats && (
-            <div className="hidden md:flex items-center gap-3 text-xs text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <Database className="w-3.5 h-3.5 text-[#232529]" />
-                <strong>{stats.totalChunks}</strong> secções disponíveis
-              </span>
+                {SUGGESTED_QUERIES.map((chip, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => {
+                      setQueryInput(chip);
+                      handleExecuteQuery(chip);
+                    }}
+                    className="text-[11.5px] px-3 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] hover:text-[#232529] rounded-full transition-colors text-left cursor-pointer"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
-        </div>
 
-        {/* Modal Main Body */}
-        <div className="flex-1 overflow-y-auto bg-slate-50/50 p-4 sm:p-6">
-          {/* ========================================================================= */}
-          {/* TAB 1: CONSULTA INTELIGENTE (RAG Q&A) */}
-          {/* ========================================================================= */}
-          {activeTab === 'consulta' && (
-            <div className="max-w-4xl mx-auto space-y-5">
-              {/* Search Bar & Filter */}
-              <div className="bg-white p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-xs space-y-3">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    handleExecuteQuery(queryInput);
-                  }}
-                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
-                >
-                  <div className="relative flex-1">
-                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      value={queryInput}
-                      onChange={(e) => setQueryInput(e.target.value)}
-                      placeholder="Faça uma pergunta sobre normas MED, faltas, médias, transições, matrículas..."
-                      className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-lg outline-hidden focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] transition-all text-slate-900 placeholder:text-slate-400 font-medium"
-                      disabled={isLoading}
-                    />
-                  </div>
+            {isLoading && (
+              <div className="bg-white p-8 rounded-[28px] ring-1 ring-[#232529]/[0.04] flex flex-col items-center justify-center text-center space-y-3">
+                <Cpu className="w-6 h-6 text-[#f75142]" />
+                <h4 className="text-[14px] font-bold text-[#232529]">A pesquisar normas...</h4>
+                <div className="w-48 h-1.5 bg-[#F2F2F7] rounded-full overflow-hidden">
+                  <div className="w-full h-full bg-[#f75142] animate-indeterminate" />
+                </div>
+              </div>
+            )}
 
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={selectedCategory}
-                      onChange={(e) => setSelectedCategory(e.target.value)}
-                      className="px-3 py-2.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg text-slate-700 outline-hidden focus:ring-2 focus:ring-[#f75142]/20"
-                    >
-                      <option value="todos">Todas as Áreas</option>
-                      <option value="normativo_med">Legislação MED</option>
-                      <option value="pedagogico">Pedagógico & Avaliação</option>
-                      <option value="secretaria_matriculas">Secretaria & Matrículas</option>
-                      <option value="calendario_letivo">Calendário Lectivo</option>
-                      <option value="sistema_ucore">Sistema Sigre</option>
-                      <option value="institucional">Circulares Internas</option>
-                    </select>
+            {currentResult && !isLoading && (
+              <div className="space-y-4">
+                <div className="bg-white rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04] overflow-hidden">
+                  <div className="flex items-center justify-between px-6 py-3.5 bg-[#FBFBFD] border-b border-[#E8E8ED]">
+                    <div className="flex items-center gap-2">
+                      <Award className="w-4 h-4 text-[#f75142]" />
+                      <span className="text-[13px] font-bold text-[#232529]">
+                        Parecer e Resposta Estruturada
+                      </span>
+                    </div>
 
                     <button
-                      type="submit"
-                      disabled={isLoading || !queryInput.trim()}
-                      className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
+                      type="button"
+                      onClick={() => handleCopyText(currentResult.answer)}
+                      className="inline-flex items-center gap-1.5 px-3.5 h-8 text-[12px] font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full transition-all cursor-pointer"
                     >
-                      {isLoading ? (
+                      {copiedAnswer ? (
                         <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>A consultar...</span>
+                          <Check className="w-3.5 h-3.5 text-[#f75142]" />
+                          <span className="font-bold">Copiado</span>
                         </>
                       ) : (
                         <>
-                          <Search className="w-3.5 h-3.5" />
-                          <span>Obter Parecer</span>
+                          <Copy className="w-3.5 h-3.5 text-[#6E6E73]" />
+                          <span>Copiar</span>
                         </>
                       )}
                     </button>
                   </div>
-                </form>
 
-                {/* Prompt suggestion chips */}
-                <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1">
-                    Sugestões Frequentes:
-                  </span>
-                  {SUGGESTED_QUERIES.map((chip, i) => (
-                    <button
-                      key={i}
-                      onClick={() => {
-                        setQueryInput(chip);
-                        handleExecuteQuery(chip);
-                      }}
-                      className="text-[11px] px-2.5 py-1 bg-slate-100 hover:bg-slate-50 hover:text-[#232529] text-slate-700 rounded-md transition-colors text-left cursor-pointer border border-slate-200/70"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                  <div className="p-6 text-[13.5px] text-[#232529] leading-relaxed whitespace-pre-line">
+                    {currentResult.answer}
+                  </div>
 
-              {/* RAG Loading state */}
-              {isLoading && (
-                <div className="bg-white p-8 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex flex-col items-center justify-center text-center space-y-3">
-                  <Cpu className="w-6 h-6 text-[#f75142]" />
-                  <h4 className="text-sm font-bold text-slate-800">A pesquisar normas...</h4>
-                  <div className="w-48 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="w-full h-full bg-[#f75142] animate-indeterminate" />
+                  <div className="px-6 py-3 bg-[#FBFBFD] border-t border-[#E8E8ED] flex items-center gap-2 text-[11.5px] text-[#6E6E73]">
+                    <ShieldCheck className="w-4 h-4 text-[#232529] shrink-0" />
+                    <span>
+                      Conteúdo ancorado em documentos oficiais da Educação de Angola e parâmetros da plataforma Sigre.
+                    </span>
                   </div>
                 </div>
-              )}
 
-              {/* RAG Query Result View */}
-              {currentResult && !isLoading && (
-                <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  {/* Generated Answer Card */}
-                  <div className="bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-xs overflow-hidden">
-                    <div className="flex items-center justify-between px-5 py-3 bg-linear-to-r from-slate-50 to-slate-50 border-b border-slate-200">
-                      <div className="flex items-center gap-2">
-                        <Award className="w-4 h-4 text-[#232529]" />
-                        <span className="text-xs font-bold text-[#232529] uppercase tracking-wide">
-                          Parecer e Resposta Estruturada
-                        </span>
-                      </div>
+                <div className="bg-white rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04] p-6 space-y-3.5">
+                  <div className="flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-[#f75142]" />
+                    <h3 className="text-[13px] font-bold text-[#232529]">
+                      Fontes Consultadas ({currentResult.retrievedChunks.length})
+                    </h3>
+                  </div>
 
-                      <div className="flex items-center gap-2 text-xs text-[#6E6E73]">
-                        <button
-                          onClick={() => handleCopyText(currentResult.answer)}
-                          className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-md transition-all cursor-pointer shadow-2xs"
+                  <div className="grid grid-cols-1 gap-3 pt-1">
+                    {currentResult.retrievedChunks.map((chunk, idx) => {
+                      const isExpanded = expandedChunkId === chunk.id;
+                      const scorePercent = Math.round((chunk.similarityScore || 0) * 100);
+                      const catMeta = CATEGORY_LABELS[chunk.category];
+
+                      return (
+                        <div
+                          key={chunk.id}
+                          className={`p-4 rounded-[20px] ring-1 transition-all cursor-pointer ${
+                            isExpanded
+                              ? 'ring-[#232529]/15 bg-[#FBFBFD]'
+                              : 'ring-[#232529]/[0.04] bg-[#FBFBFD] hover:bg-[#F2F2F7]/60'
+                          }`}
+                          onClick={() => setExpandedChunkId(isExpanded ? null : chunk.id)}
                         >
-                          {copiedAnswer ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-[#232529]" />
-                              <span className="text-[#232529] font-bold">Copiado</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 text-slate-500" />
-                              <span>Copiar</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="p-5 sm:p-6 text-sm text-slate-800 leading-relaxed space-y-3 whitespace-pre-line font-normal">
-                      {currentResult.answer}
-                    </div>
-
-                    {/* Legal Notice Footer */}
-                    <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#232529] shrink-0" />
-                      <span>
-                        Conteúdo gerado com ancoragem direta em documentos oficiais da Educação de Angola e parâmetros de segurança da plataforma Sigre.
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Retrieved Chunks Section (Citations) */}
-                  <div className="bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-xs p-5 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Layers className="w-4 h-4 text-[#232529]" />
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#383B42]">
-                          Fontes Consultadas ({currentResult.retrievedChunks.length})
-                        </h3>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5 pt-1">
-                      {currentResult.retrievedChunks.map((chunk, idx) => {
-                        const isExpanded = expandedChunkId === chunk.id;
-                        const scorePercent = Math.round((chunk.similarityScore || 0) * 100);
-
-                        return (
-                          <div
-                            key={chunk.id}
-                            className={`p-3.5 rounded-lg border transition-all cursor-pointer ${
-                              isExpanded
-                                ? 'border-slate-300 bg-slate-50/40 shadow-xs'
-                                : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/60'
-                            }`}
-                            onClick={() => setExpandedChunkId(isExpanded ? null : chunk.id)}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="space-y-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-[#F2F2F7] text-[#232529]">
-                                    Fonte {idx + 1}
-                                  </span>
-                                  <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md ${CATEGORY_LABELS[chunk.category]?.color || 'bg-slate-200'}`}>
-                                    {CATEGORY_LABELS[chunk.category]?.label || chunk.category}
-                                  </span>
-                                  <h4 className="text-xs font-bold text-slate-900">
-                                    {chunk.sectionTitle}
-                                  </h4>
-                                </div>
-                                <p className="text-xs text-slate-600">
-                                  {chunk.documentTitle}
-                                </p>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <StatusPill tone="neutral">Fonte {idx + 1}</StatusPill>
+                                <StatusPill tone={catMeta?.tone || 'neutral'}>
+                                  {catMeta?.label || chunk.category}
+                                </StatusPill>
+                                <h4 className="text-[13px] font-bold text-[#232529]">
+                                  {chunk.sectionTitle}
+                                </h4>
                               </div>
-
-                              <div className="flex items-center gap-2 shrink-0">
-                                <div className="text-right">
-                                  <span className="text-xs font-bold text-[#232529]">
-                                    {scorePercent}%
-                                  </span>
-                                  <span className="block text-[9px] text-slate-400 font-semibold uppercase">
-                                    Similaridade
-                                  </span>
-                                </div>
-                                {isExpanded ? (
-                                  <ChevronUp className="w-4 h-4 text-slate-400" />
-                                ) : (
-                                  <ChevronDown className="w-4 h-4 text-slate-400" />
-                                )}
-                              </div>
+                              <p className="text-[12px] text-[#6E6E73]">
+                                {chunk.documentTitle}
+                              </p>
                             </div>
 
-                            {isExpanded && (
-                              <div className="mt-3 pt-3 border-t border-slate-200/80 text-xs text-slate-700 space-y-2">
-                                <p className="bg-white p-3 rounded-md border border-slate-200 italic leading-relaxed text-slate-800">
-                                  "{chunk.content}"
-                                </p>
-                                {chunk.legalReference && (
-                                  <p className="text-[11px] text-[#232529] font-semibold flex items-center gap-1.5">
-                                    <Bookmark className="w-3.5 h-3.5 text-[#232529]" />
-                                    <span>Amparo Oficial: {chunk.legalReference}</span>
-                                  </p>
-                                )}
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <div className="text-right">
+                                <span className="text-[13px] font-bold text-[#232529] tabular-nums">
+                                  {scorePercent}%
+                                </span>
+                                <span className="block text-[11px] text-[#6E6E73] font-medium">
+                                  Similaridade
+                                </span>
                               </div>
-                            )}
+                              {isExpanded ? (
+                                <ChevronUp className="w-4 h-4 text-[#6E6E73]" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4 text-[#6E6E73]" />
+                              )}
+                            </div>
                           </div>
-                        );
-                      })}
-                    </div>
+
+                          {isExpanded && (
+                            <div className="mt-3 pt-3 border-t border-[#E8E8ED] text-[12.5px] text-[#383B42] space-y-2.5">
+                              <p className="bg-white p-3.5 rounded-[14px] ring-1 ring-[#232529]/[0.04] italic leading-relaxed text-[#232529]">
+                                "{chunk.content}"
+                              </p>
+                              {chunk.legalReference && (
+                                <p className="text-[11.5px] text-[#232529] font-semibold flex items-center gap-1.5">
+                                  <Bookmark className="w-3.5 h-3.5 text-[#f75142]" />
+                                  <span>Amparo Oficial: {chunk.legalReference}</span>
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-              )}
-            </div>
-          )}
-
-          {/* ========================================================================= */}
-          {/* TAB 2: BASE NORMATIVA (LIST OF INDEXED DOCUMENTS) */}
-          {/* ========================================================================= */}
-          {activeTab === 'documentos' && (
-            <div className="max-w-4xl mx-auto space-y-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-xs">
-                <div>
-                  <h3 className="text-sm font-bold text-[#232529]">
-                    Base de Normas e Regulamentos
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Legislações em vigor, regulamentos ministeriais de Angola e circulares da instituição educacional.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={loadStatsAndDocs}
-                    className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                    title="Recarregar Documentos"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${isLoadingDocs ? 'animate-spin' : ''}`} />
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('ingestao')}
-                    className="px-3.5 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-xs"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5" />
-                    <span>Novo Documento</span>
-                  </button>
-                </div>
               </div>
+            )}
+          </div>
+        )}
 
-              {isLoadingDocs ? (
-                <div className="text-center py-12 text-slate-400">
-                  <RefreshCw className="w-6 h-6 mx-auto animate-spin mb-2" />
-                  <p className="text-xs">A carregar documentos da base...</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-3">
-                  {documents.map((doc) => (
+        {activeTab === 'documentos' && (
+          <div className="max-w-4xl mx-auto space-y-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white p-5 rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04]">
+              <div>
+                <h3 className="text-[15px] font-bold text-[#232529]">
+                  Base de Normas e Regulamentos
+                </h3>
+                <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
+                  Legislações em vigor, regulamentos ministeriais de Angola e circulares da instituição educacional.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={loadStatsAndDocs}
+                  className="w-10 h-10 text-[#383B42] hover:text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer flex items-center justify-center"
+                  title="Recarregar Documentos"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isLoadingDocs ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('ingestao')}
+                  className="h-10 px-4 bg-[#f75142] hover:brightness-95 text-white rounded-full text-[13px] font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-[0_4px_14px_rgba(247,81,66,0.22)]"
+                >
+                  <UploadCloud className="w-4 h-4" />
+                  <span>Novo Documento</span>
+                </button>
+              </div>
+            </div>
+
+            {ragErrorMsg && (
+              <div className="text-[12.5px] text-[#f75142] bg-[#f75142]/10 rounded-[20px] px-4 py-3 font-medium">
+                {ragErrorMsg}
+              </div>
+            )}
+
+            {isLoadingDocs ? (
+              <div className="text-center py-12 text-[#6E6E73]">
+                <RefreshCw className="w-6 h-6 mx-auto animate-spin mb-2" />
+                <p className="text-[12.5px]">A carregar documentos da base...</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3.5">
+                {documents.map((doc) => {
+                  const catMeta = CATEGORY_LABELS[doc.category];
+                  return (
                     <div
                       key={doc.id}
-                      className="bg-white p-4 sm:p-5 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-xs hover:border-slate-200 transition-all space-y-3"
+                      className="bg-white p-5 rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04] space-y-3"
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1">
+                        <div className="space-y-1.5 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className={`px-2.5 py-0.5 text-[10px] font-bold rounded-md ${CATEGORY_LABELS[doc.category]?.color || 'bg-slate-100'}`}>
-                              {CATEGORY_LABELS[doc.category]?.label || doc.category}
-                            </span>
+                            <StatusPill tone={catMeta?.tone || 'neutral'}>
+                              {catMeta?.label || doc.category}
+                            </StatusPill>
                             {doc.isCustom && (
-                              <span className="px-2 py-0.5 text-[10px] font-bold bg-slate-50 text-[#232529] rounded-md">
-                                Documento Interno da Escola
-                              </span>
+                              <StatusPill tone="neutral">Documento Interno da Escola</StatusPill>
                             )}
                           </div>
-                          <h4 className="text-sm font-bold text-slate-900 leading-snug">
+                          <h4 className="text-[14px] font-bold text-[#232529] leading-snug">
                             {doc.title}
                           </h4>
                         </div>
 
                         {doc.isCustom && (
                           pendingDeleteDocId === doc.id ? (
-                            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">
-                              <span className="text-[11px] font-semibold text-rose-800">Remover?</span>
+                            <div className="flex items-center gap-1.5 bg-[#f75142]/10 rounded-full px-3 py-1.5 shrink-0">
+                              <span className="text-[11.5px] font-semibold text-[#f75142]">Remover?</span>
                               <button
                                 type="button"
                                 onClick={(e) => handleConfirmDeleteDocument(doc.id, e)}
-                                className="px-2 py-0.5 text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white rounded cursor-pointer"
+                                className="px-2.5 py-0.5 text-[11px] font-bold bg-[#f75142] hover:brightness-95 text-white rounded-full cursor-pointer"
                               >
                                 Sim
                               </button>
@@ -587,7 +521,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                                   e.stopPropagation();
                                   setPendingDeleteDocId(null);
                                 }}
-                                className="px-2 py-0.5 text-[11px] font-semibold bg-white text-slate-600 border border-slate-200 rounded cursor-pointer"
+                                className="px-2.5 py-0.5 text-[11px] font-semibold bg-white text-[#383B42] rounded-full cursor-pointer"
                               >
                                 Não
                               </button>
@@ -599,7 +533,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                                 e.stopPropagation();
                                 setPendingDeleteDocId(doc.id);
                               }}
-                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                              className="w-8 h-8 rounded-full text-[#6E6E73] hover:text-[#f75142] hover:bg-[#f75142]/10 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                               title="Eliminar documento"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -607,220 +541,201 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                           )
                         )}
                       </div>
-                      {ragErrorMsg && (
-                        <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-1.5">
-                          {ragErrorMsg}
-                        </div>
-                      )}
 
-                      <p className="text-xs text-slate-600 leading-relaxed">
+                      <p className="text-[12.5px] text-[#6E6E73] leading-relaxed">
                         {doc.summary}
                       </p>
 
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                        <div className="flex items-center gap-3">
-                          <span><strong>Emissor:</strong> {doc.author}</span>
+                      <div className="pt-2.5 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6E6E73]">
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <span><strong className="text-[#232529]">Emissor:</strong> {doc.author}</span>
                           {doc.legalReference && (
-                            <span className="hidden sm:inline"><strong>Amparo:</strong> {doc.legalReference}</span>
+                            <span className="hidden sm:inline"><strong className="text-[#232529]">Amparo:</strong> {doc.legalReference}</span>
                           )}
                         </div>
-                        <span className="font-semibold text-[#6E6E73] bg-[#F2F2F7] px-2 py-0.5 rounded">
-                          {doc.chunkCount} secções
-                        </span>
+                        <StatusPill tone="neutral">{doc.chunkCount} secções</StatusPill>
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
-          {/* ========================================================================= */}
-          {/* TAB 3: INGESTÃO DE NOVOS DOCUMENTOS */}
-          {/* ========================================================================= */}
-          {activeTab === 'ingestao' && (
-            <div className="max-w-2xl mx-auto bg-white p-6 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-xs space-y-4">
+        {activeTab === 'ingestao' && (
+          <div className="max-w-2xl mx-auto bg-white p-6 rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04] space-y-4">
+            <div>
+              <h3 className="text-[15px] font-bold text-[#232529]">
+                Registar Novo Documento Oficial ou Circular Escolar
+              </h3>
+              <p className="text-[12.5px] text-[#6E6E73] mt-1">
+                Adicione circulares internas, regulamentos pedagógicos da escola ou comunicados oficiais para consulta rápida por qualquer docente ou director.
+              </p>
+            </div>
+
+            {ingestSuccessMsg && (
+              <div className="p-3.5 bg-[#FBFBFD] ring-1 ring-[#232529]/[0.08] rounded-[20px] flex items-center gap-2.5 text-[12.5px] text-[#232529] font-medium">
+                <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
+                <span>{ingestSuccessMsg}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleIngestSubmit} className="space-y-3.5">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Registar Novo Documento Oficial ou Circular Escolar
-                </h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  Adicione circulares internas, regulamentos pedagógicos da escola ou comunicados oficiais. O sistema organiza o texto em secções para que qualquer professor ou diretor possa consultar rapidamente.
-                </p>
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                  Título do Documento ou Circular
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="Ex: Circular n.º 04/2026 - Prazos do Conselho de Turma do 2.º Trimestre"
+                  className="w-full h-11 px-4 text-[13px] bg-[#F2F2F7] border border-transparent focus:bg-white focus:border-[#f75142] rounded-[14px] outline-none focus:ring-2 focus:ring-[#f75142]/20 text-[#232529] placeholder:text-[#6E6E73]"
+                />
               </div>
 
-              {ingestSuccessMsg && (
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-2.5 text-xs text-[#232529]">
-                  <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
-                  <span>{ingestSuccessMsg}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleIngestSubmit} className="space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Título do Documento ou Circular</label>
-                  <input
-                    type="text"
-                    required
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="Ex: Circular n.º 04/2026 - Prazos do Conselho de Turma do 2º Trimestre"
-                    className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg outline-hidden focus:ring-2 focus:ring-[#f75142]/20"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Categoria Temática</label>
-                    <select
-                      value={newCategory}
-                      onChange={(e) => setNewCategory(e.target.value as RagCategory)}
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden focus:ring-2 focus:ring-[#f75142]/20"
-                    >
-                      <option value="institucional">Circular Interna da Escola</option>
-                      <option value="pedagogico">Diretrizes Pedagógicas</option>
-                      <option value="secretaria_matriculas">Secretaria & Matrículas</option>
-                      <option value="calendario_letivo">Calendário & Eventos</option>
-                      <option value="normativo_med">Normativo Regulatório</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Amparo / Despacho Legal
-                    </label>
-                    <input
-                      type="text"
-                      value={newLegalRef}
-                      onChange={(e) => setNewLegalRef(e.target.value)}
-                      placeholder="Ex: Despacho da Direção Pedagógica"
-                      className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg outline-hidden focus:ring-2 focus:ring-[#f75142]/20"
-                    />
-                  </div>
+                  <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                    Categoria Temática
+                  </label>
+                  <select
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value as RagCategory)}
+                    className="w-full h-11 px-4 text-[13px] bg-[#F2F2F7] border border-transparent focus:bg-white focus:border-[#f75142] rounded-[14px] outline-none focus:ring-2 focus:ring-[#f75142]/20 text-[#232529]"
+                  >
+                    <option value="institucional">Circular Interna da Escola</option>
+                    <option value="pedagogico">Directrizes Pedagógicas</option>
+                    <option value="secretaria_matriculas">Secretaria & Matrículas</option>
+                    <option value="calendario_letivo">Calendário & Eventos</option>
+                    <option value="normativo_med">Normativo Regulatório</option>
+                  </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Breve Resumo
+                  <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                    Amparo / Despacho Legal
                   </label>
                   <input
                     type="text"
-                    value={newSummary}
-                    onChange={(e) => setNewSummary(e.target.value)}
-                    placeholder="Resumo sintético do objetivo da comunicação..."
-                    className="w-full px-3.5 py-2 text-xs border border-slate-300 rounded-lg outline-hidden focus:ring-2 focus:ring-[#f75142]/20"
+                    value={newLegalRef}
+                    onChange={(e) => setNewLegalRef(e.target.value)}
+                    placeholder="Ex: Despacho da Direcção Pedagógica"
+                    className="w-full h-11 px-4 text-[13px] bg-[#F2F2F7] border border-transparent focus:bg-white focus:border-[#f75142] rounded-[14px] outline-none focus:ring-2 focus:ring-[#f75142]/20 text-[#232529] placeholder:text-[#6E6E73]"
                   />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Conteúdo Completo do Documento</label>
-                  <textarea
-                    required
-                    rows={7}
-                    value={newContent}
-                    onChange={(e) => setNewContent(e.target.value)}
-                    placeholder="Cole aqui o texto dos artigos, normas, datas ou regras que devem ser indexadas na base de conhecimento..."
-                    className="w-full p-3 text-xs border border-slate-300 rounded-lg outline-hidden focus:ring-2 focus:ring-[#f75142]/20 leading-relaxed font-mono"
-                  />
-                </div>
-
-                <div className="pt-2 flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={isIngesting || !newTitle.trim() || !newContent.trim()}
-                    className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-xs"
-                  >
-                    {isIngesting ? (
-                      <>
-                        <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>A guardar documento...</span>
-                      </>
-                    ) : (
-                      <>
-                        <UploadCloud className="w-4 h-4" />
-                        <span>Guardar na Base de Normas</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-
-          {/* ========================================================================= */}
-          {/* TAB 4: PESQUISA POR PALAVRAS-CHAVE */}
-          {/* ========================================================================= */}
-          {activeTab === 'inspetor' && (
-            <div className="max-w-3xl mx-auto space-y-4">
-              <div className="bg-white p-5 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-xs space-y-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Pesquisa Direta de Artigos e Secções Normativas
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Escreva uma palavra ou frase para encontrar rapidamente os trechos exatos dos regulamentos e circulares registados.
-                  </p>
-                </div>
-
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={inspectorQuery}
-                    onChange={(e) => setInspectorQuery(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleRunInspector()}
-                    placeholder="Ex: limite de faltas injustificadas no trimestre..."
-                    className="flex-1 px-3.5 py-2 text-xs border border-slate-300 rounded-lg outline-hidden focus:ring-2 focus:ring-[#f75142]/20"
-                  />
-                  <button
-                    onClick={handleRunInspector}
-                    disabled={isInspecting || !inspectorQuery.trim()}
-                    className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] disabled:opacity-50 text-[#232529] rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
-                  >
-                    {isInspecting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-                    <span>Pesquisar</span>
-                  </button>
                 </div>
               </div>
 
-              {inspectedChunks.length > 0 && (
-                <div className="space-y-2">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#6E6E73] px-1">
-                    Artigos Encontrados ({inspectedChunks.length})
-                  </h4>
-                  {inspectedChunks.map((chunk, idx) => {
-                    return (
-                      <div key={chunk.id} className="bg-white p-3.5 rounded-lg border border-[#E8E8ED] space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-[#232529]">#{idx + 1} {chunk.sectionTitle}</span>
-                            <span className="text-[10px] text-[#6E6E73]">({chunk.documentTitle})</span>
-                          </div>
-                        </div>
-                        <p className="text-xs text-[#383B42] italic">
-                          "{chunk.content}"
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                  Breve Resumo
+                </label>
+                <input
+                  type="text"
+                  value={newSummary}
+                  onChange={(e) => setNewSummary(e.target.value)}
+                  placeholder="Resumo sintético do objectivo da comunicação..."
+                  className="w-full h-11 px-4 text-[13px] bg-[#F2F2F7] border border-transparent focus:bg-white focus:border-[#f75142] rounded-[14px] outline-none focus:ring-2 focus:ring-[#f75142]/20 text-[#232529] placeholder:text-[#6E6E73]"
+                />
+              </div>
 
-        {/* Modal Bottom Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-end shrink-0 text-xs text-slate-500">
-          <button
-            onClick={onClose}
-            className="px-4 py-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-          >
-            Fechar
-          </button>
-        </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                  Conteúdo Completo do Documento
+                </label>
+                <SigreAutoTextarea
+                  required
+                  minRows={7}
+                  value={newContent}
+                  onChange={(e) => setNewContent(e.target.value)}
+                  placeholder="Cole aqui o texto dos artigos, normas, datas ou regras que devem ser indexadas na base de conhecimento..."
+                  className="w-full p-4 text-[13px] bg-[#F2F2F7] border border-transparent focus:bg-white focus:border-[#f75142] rounded-[14px] outline-none focus:ring-2 focus:ring-[#f75142]/20 leading-relaxed font-mono text-[#232529] placeholder:text-[#6E6E73]"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={isIngesting || !newTitle.trim() || !newContent.trim()}
+                  className="h-11 px-6 bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-full text-[13px] font-semibold transition-all flex items-center gap-2 cursor-pointer shadow-[0_4px_14px_rgba(247,81,66,0.22)]"
+                >
+                  {isIngesting ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>A guardar documento...</span>
+                    </>
+                  ) : (
+                    <>
+                      <UploadCloud className="w-4 h-4" />
+                      <span>Guardar na Base de Normas</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {activeTab === 'inspetor' && (
+          <div className="max-w-3xl mx-auto space-y-4">
+            <div className="bg-white p-5 rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04] space-y-3">
+              <div>
+                <h3 className="text-[15px] font-bold text-[#232529]">
+                  Pesquisa Directa de Artigos e Secções Normativas
+                </h3>
+                <p className="text-[12.5px] text-[#6E6E73] mt-0.5">
+                  Escreva uma palavra ou frase para encontrar os trechos exactos dos regulamentos e circulares registados.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  value={inspectorQuery}
+                  onChange={(e) => setInspectorQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleRunInspector()}
+                  placeholder="Ex: limite de faltas injustificadas no trimestre..."
+                  className="flex-1 h-11 px-4 text-[13px] bg-[#F2F2F7] border border-transparent focus:bg-white focus:border-[#f75142] rounded-[14px] outline-none focus:ring-2 focus:ring-[#f75142]/20 text-[#232529] placeholder:text-[#6E6E73]"
+                />
+                <button
+                  type="button"
+                  onClick={handleRunInspector}
+                  disabled={isInspecting || !inspectorQuery.trim()}
+                  className="h-11 px-5 bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-full text-[13px] font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {isInspecting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                  <span>Pesquisar</span>
+                </button>
+              </div>
+            </div>
+
+            {inspectedChunks.length > 0 && (
+              <div className="space-y-2.5">
+                <h4 className="text-[12.5px] font-semibold text-[#6E6E73] px-1">
+                  Artigos Encontrados ({inspectedChunks.length})
+                </h4>
+                {inspectedChunks.map((chunk, idx) => (
+                  <div
+                    key={chunk.id}
+                    className="bg-white p-4 rounded-[20px] ring-1 ring-[#232529]/[0.04] space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                      <span className="font-bold text-[#232529]">#{idx + 1} {chunk.sectionTitle}</span>
+                      <span className="text-[11.5px] text-[#6E6E73]">{chunk.documentTitle}</span>
+                    </div>
+                    <p className="text-[12.5px] text-[#383B42] italic leading-relaxed">
+                      "{chunk.content}"
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-    </div>
+    </ModalShell>
   );
 };
+

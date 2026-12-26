@@ -156,7 +156,7 @@ export async function fetchCanonicalStudentsCountFromSupabase(
   const client = getSupabaseClient();
   if (!client) return null;
   try {
-    let query = client.from('students').select('*', { count: 'exact', head: true });
+    let query = client.from('students').select('id', { count: 'exact', head: true });
     if (filters?.schoolId) query = query.eq('school_id', filters.schoolId.trim());
     if (filters?.schoolName) query = query.eq('school_name', filters.schoolName.trim());
     if (filters?.classe) query = query.eq('classe', filters.classe.trim());

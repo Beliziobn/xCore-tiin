@@ -3,6 +3,25 @@ import { SigreIcon } from '../ui/SigreIcon';
 import { ModalShell, ActionProgressButton } from '../ui/SigrePrimitives';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { SmoothCollapse } from '../ui/SmoothCollapse';
+import { SigreLocationSelect } from '../ui/SigreLocationSelect';
+import { SigreCheckbox } from '../ui/SigreCheckbox';
+import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import { showGlobalSaveSpinner, hideGlobalSaveSpinner } from '../ui/SaveFeedbackProvider';
+import {
+  getMunicipalityOptionsForProvince,
+  getBairroOptionsForMunicipality,
+  normalizeGeoText,
+  normalizeProvinceName,
+  normalizeMunicipioName,
+} from '../../data/angolaLocations';
+import {
+  ValidatedField,
+  validatedInputClass,
+  validatedSelectClass,
+  formatAngolaPhoneDisplay,
+  useFormValidation,
+  focusFieldByKey,
+} from '../ui/ValidatedField';
 import {
   compressImageFileToDataUrl,
   MAX_INLINE_IMAGE_BYTES,
@@ -69,7 +88,7 @@ const SelectWrap: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 interface TeacherRegistrationModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (teacher: TeacherRegistrationData) => void;
+  onSuccess: (teacher: TeacherRegistrationData) => void | Promise<void>;
   initialData?: TeacherRegistrationData | null;
   defaultSchoolName?: string;
   defaultSchoolId?: string;
@@ -99,8 +118,8 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
   const [moreOpen, setMoreOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const validation = useFormValidation<'nomeCompleto' | 'biNif' | 'telefone' | 'email' | 'escola' | 'niveis'>();
 
   // Core state
   const [nomeCompleto, setNomeCompleto] = useState('');
@@ -280,7 +299,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     if (!justOpened && !initialData) return;
 
     setSubmitError(null);
-    setFieldErrors({});
+    validation.resetValidation();
     if (justOpened) setMoreOpen(false);
 
     if (initialData) {
@@ -288,11 +307,14 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       setBiNif(initialData.biNif);
       setSexo(initialData.sexo);
       setDataNascimento(initialData.dataNascimento);
-      setTelefone(initialData.telefone);
+      setTelefone(formatAngolaPhoneDisplay(initialData.telefone || ''));
       setEmail(initialData.email || '');
       setMorada(initialData.morada || '');
-      setProvinciaResidencia(initialData.provinciaResidencia || defaultProvince);
-      setMunicipioResidencia(initialData.municipioResidencia || defaultMunicipality);
+      const initProv = normalizeProvinceName(initialData.provinciaResidencia || defaultProvince);
+      setProvinciaResidencia(initProv);
+      setMunicipioResidencia(
+        normalizeMunicipioName(initialData.municipioResidencia || defaultMunicipality, initProv)
+      );
 
       if (lockedSchoolObj) {
         applySchoolSelection(lockedSchoolObj);
@@ -317,7 +339,20 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
       const levelsMap: Record<string, { selected: boolean; detalhe?: string }> = {};
       (initialData.niveisLecciona || []).forEach((nl) => {
-        if (nl?.id) levelsMap[nl.id] = { selected: true, detalhe: nl.detalhe };
+        if (!nl?.id) return;
+        if (nl.id === 'primario' && nl.detalhe) {
+          const parts = String(nl.detalhe).split(',').map((s) => s.trim()).filter(Boolean);
+          const p14 = parts.filter((p) => /^(1|2|3|4)/.test(p));
+          const p56 = parts.filter((p) => /^(5|6)/.test(p));
+          if (p56.length > 0) {
+            levelsMap['monodocencia_coadjuvada'] = { selected: true, detalhe: p56.join(', ') };
+            if (p14.length > 0) {
+              levelsMap['primario'] = { selected: true, detalhe: p14.join(', ') };
+            }
+            return;
+          }
+        }
+        levelsMap[nl.id] = { selected: true, detalhe: nl.detalhe };
       });
       setSelectedLevels(Object.keys(levelsMap).length > 0 ? levelsMap : { primario: { selected: true, detalhe: '1ª Classe' } });
 
@@ -403,19 +438,55 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     [temFormacaoPedagogica, temMagisterioCompleto, temImneCompleto, temOutraFormacaoPedagogica]
   );
 
+  const livePedagogicalSummary = useMemo(() => {
+    if (!temFormacaoPedagogica) return 'Sem formação pedagógica';
+    const parts: string[] = [];
+    if (temMagisterioCompleto) parts.push('Magistério completo');
+    if (temImneCompleto) parts.push('IMNE completo');
+    if (temOutraFormacaoPedagogica) parts.push('outra formação pedagógica');
+    if (parts.length === 0) return 'Com formação pedagógica';
+    if (parts.length === 1) return `Com ${parts[0]}`;
+    if (parts.length === 2) return `Com ${parts[0]} e ${parts[1]}`;
+    return `Com ${parts[0]}, ${parts[1]} e ${parts[2]}`;
+  }, [temFormacaoPedagogica, temMagisterioCompleto, temImneCompleto, temOutraFormacaoPedagogica]);
+
   const availableDisciplinas = useMemo(() => {
     const discSet = new Set<string>();
     (Object.entries(selectedLevels) as Array<[string, { selected?: boolean; detalhe?: string }]>).forEach(([id, data]) => {
       if (!data?.selected) return;
-      const classKey =
-        id === 'pre_escola'
-          ? 'Iniciação'
-          : id === 'primario'
-          ? data.detalhe || '1ª Classe'
-          : id === 'i_ciclo_geral' || id === 'i_ciclo_tecnico'
-          ? data.detalhe || '7ª Classe'
-          : '1ª Classe';
-      getAssignableDisciplinasForClass(classKey).forEach((d) => discSet.add(d));
+      const detailItems = String(data.detalhe || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const classKeys: string[] = [];
+      if (id === 'pre_escola') {
+        classKeys.push('Iniciação');
+      } else if (id === 'primario') {
+        classKeys.push(...(detailItems.length > 0 ? detailItems : ['1ª Classe']));
+      } else if (id === 'monodocencia_coadjuvada') {
+        classKeys.push(...(detailItems.length > 0 ? detailItems : ['5ª Classe', '6ª Classe']));
+      } else if (id === 'praeer') {
+        classKeys.push(
+          ...(detailItems.length > 0
+            ? detailItems.map((d) => (d.toLowerCase().includes('praeer') ? d : `PRAEER ${d}`))
+            : ['PRAEER Etapa 1'])
+        );
+      } else if (id === 'alfabetizacao' || id === 'eja') {
+        classKeys.push(...(detailItems.length > 0 ? detailItems : ['Módulo 1']));
+      } else if (id === 'i_ciclo_geral' || id === 'i_ciclo_tecnico') {
+        classKeys.push(...(detailItems.length > 0 ? detailItems : ['7ª Classe']));
+      } else if (
+        id === 'ii_ciclo_geral' ||
+        id === 'ii_ciclo_tecnico' ||
+        id === 'ii_ciclo_formacao_prof'
+      ) {
+        classKeys.push('10ª Classe');
+      } else {
+        classKeys.push('1ª Classe');
+      }
+      classKeys.forEach((ck) => {
+        getAssignableDisciplinasForClass(ck).forEach((d) => discSet.add(d));
+      });
     });
     return Array.from(discSet);
   }, [selectedLevels]);
@@ -428,13 +499,49 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       .filter(Boolean);
   }, [disciplinas]);
 
-  const clearErr = (key: string) => {
-    if (fieldErrors[key]) {
-      setFieldErrors((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
+  const clearErr = (key: 'nomeCompleto' | 'biNif' | 'telefone' | 'email' | 'escola' | 'niveis') => {
+    validation.setFieldError(key, undefined);
+  };
+
+  const validateSingleField = (
+    key: 'nomeCompleto' | 'biNif' | 'telefone' | 'email' | 'escola',
+    overrideValue?: string
+  ): string | undefined => {
+    switch (key) {
+      case 'nomeCompleto': {
+        const v = (overrideValue ?? nomeCompleto).trim();
+        if (!v) return 'Campo obrigatório';
+        return validateFullName(v).isValid ? undefined : 'Indique nome e apelido completos';
+      }
+      case 'biNif': {
+        const v = (overrideValue ?? biNif).trim().toUpperCase();
+        if (!v) return 'Campo obrigatório';
+        if (!validateAngolaBI(v).isValid) return 'Formato esperado: 9 dígitos, 2 letras e 3 dígitos';
+        return checkDuplicateTeacherBI(v, {
+          id: initialData?.id,
+          applicationId: (initialData as any)?.applicationId,
+          userId: initialData?.userId,
+          originalBiNif: initialData?.biNif,
+          nomeCompleto: initialData?.nomeCompleto || nomeCompleto,
+          email: initialData?.email || email,
+          isEditing: Boolean(initialData),
+        }).isDuplicate
+          ? 'Já registado'
+          : undefined;
+      }
+      case 'telefone': {
+        const v = (overrideValue ?? telefone).trim();
+        if (!v) return 'Campo obrigatório';
+        return validateAngolaPhone(v).isValid ? undefined : 'Telefone inválido';
+      }
+      case 'email': {
+        const v = (overrideValue ?? email).trim();
+        if (!v) return undefined;
+        return validateEmail(v, false).isValid ? undefined : 'E-mail inválido';
+      }
+      case 'escola': {
+        return (overrideValue ?? nomeEscola).trim() ? undefined : 'Campo obrigatório';
+      }
     }
   };
 
@@ -446,9 +553,41 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         return next;
       }
       const catalogItem = TEACHING_LEVELS_CATALOG.find((c) => c.id === catalogId);
+      const initialDetalhe =
+        catalogId === 'monodocencia_coadjuvada'
+          ? catalogItem?.opcoesDetalhe?.join(', ') || '5ª Classe, 6ª Classe'
+          : defaultDetalhe || catalogItem?.opcoesDetalhe?.[0] || '';
       return {
         ...prev,
-        [catalogId]: { selected: true, detalhe: defaultDetalhe || catalogItem?.opcoesDetalhe?.[0] || '' },
+        [catalogId]: { selected: true, detalhe: initialDetalhe },
+      };
+    });
+    clearErr('niveis');
+  };
+
+  const handleToggleLevelDetail = (catalogId: string, optionLabel: string) => {
+    setSelectedLevels((prev) => {
+      const current = prev[catalogId];
+      if (!current?.selected) return prev;
+      const existingList = String(current.detalhe || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const exists = existingList.includes(optionLabel);
+      let nextList: string[];
+      if (exists) {
+        if (existingList.length <= 1) return prev;
+        nextList = existingList.filter((item) => item !== optionLabel);
+      } else {
+        const catalogOrder = TEACHING_LEVELS_CATALOG.find((c) => c.id === catalogId)?.opcoesDetalhe || [];
+        const combined = Array.from(new Set([...existingList, optionLabel]));
+        nextList = catalogOrder.length > 0
+          ? catalogOrder.filter((o) => combined.includes(o))
+          : combined;
+      }
+      return {
+        ...prev,
+        [catalogId]: { ...current, detalhe: nextList.join(', ') },
       };
     });
     clearErr('niveis');
@@ -530,29 +669,11 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     if (isSaving) return;
     setSubmitError(null);
 
-    const errors: Record<string, string> = {};
-    const nameVal = validateFullName(nomeCompleto);
-    if (!nomeCompleto.trim()) errors.nomeCompleto = 'Obrigatório';
-    else if (!nameVal.isValid) errors.nomeCompleto = 'Nome inválido';
-
-    const biVal = validateAngolaBI(biNif);
-    if (!biNif.trim()) errors.biNif = 'Obrigatório';
-    else if (!biVal.isValid) errors.biNif = 'B.I. inválido';
-    else {
-      const dupCheck = checkDuplicateTeacherBI(biNif, initialData?.id);
-      if (dupCheck.isDuplicate) errors.biNif = 'Já registado';
-    }
-
-    if (!telefone.trim()) errors.telefone = 'Obrigatório';
-    else {
-      const phoneVal = validateAngolaPhone(telefone);
-      if (!phoneVal.isValid) errors.telefone = 'Telefone inválido';
-    }
-
-    if (email.trim()) {
-      const emailVal = validateEmail(email, false);
-      if (!emailVal.isValid) errors.email = 'E-mail inválido';
-    }
+    const nextErrors: Partial<Record<'nomeCompleto' | 'biNif' | 'telefone' | 'email' | 'escola' | 'niveis', string>> = {};
+    nextErrors.nomeCompleto = validateSingleField('nomeCompleto');
+    nextErrors.biNif = validateSingleField('biNif');
+    nextErrors.telefone = validateSingleField('telefone');
+    nextErrors.email = validateSingleField('email');
 
     const canonicalSubmitSchool =
       lockedSchoolObj ||
@@ -564,7 +685,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
     const effectiveSchoolName = (canonicalSubmitSchool?.name || lockedSchoolObj?.name || nomeEscola).trim();
     const effectiveSchoolId = canonicalSubmitSchool?.id || lockedSchoolObj?.id || currentMatchedSchool?.id || escolaId;
-    if (!effectiveSchoolName) errors.escola = 'Obrigatório';
+    if (!effectiveSchoolName) nextErrors.escola = 'Campo obrigatório';
 
     const levelsToSave: TeacherTeachingLevel[] = [];
     (Object.entries(selectedLevels) as Array<[string, { selected?: boolean; detalhe?: string }]>).forEach(([id, data]) => {
@@ -578,32 +699,25 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         });
       }
     });
-    if (levelsToSave.length === 0) errors.niveis = 'Obrigatório';
+    if (levelsToSave.length === 0) nextErrors.niveis = 'Seleccione pelo menos um nível';
 
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      const moreFieldKeys = ['dataNascimento', 'nivelAcademico', 'funcaoCategoria', 'regimeVinculo', 'anosServico', 'enderecoResidencial', 'observacoes'];
-      const firstMoreError = moreFieldKeys.find((k) => Boolean(errors[k]));
-      if (firstMoreError) {
-        setMoreOpen(true);
-        requestAnimationFrame(() => {
-          setTimeout(() => {
-            const el = document.querySelector<HTMLElement>(`[data-teacher-field="${firstMoreError}"]`);
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              el.focus({ preventScroll: true });
-            }
-          }, 50);
-        });
-      }
+    const result = validation.validateAll(nextErrors);
+    if (!result.valid) {
+      if (result.firstErrorKey) focusFieldByKey(result.firstErrorKey, 'data-teacher-field');
       return;
     }
 
-    setFieldErrors({});
+    validation.setErrors({});
     setIsSaving(true);
+    showGlobalSaveSpinner(initialData ? 'A actualizar professor...' : 'A guardar professor...');
     try {
       const dualVal = await DualValidationService.validateTeacher({
         id: initialData?.id,
+        applicationId: (initialData as any)?.applicationId,
+        userId: initialData?.userId,
+        originalBiNif: initialData?.biNif,
+        originalName: initialData?.nomeCompleto,
+        isEditing: Boolean(initialData),
         nomeCompleto,
         biNif,
         telefone,
@@ -617,6 +731,14 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       }
 
       const payload: TeacherRegistrationData = {
+        ...(initialData?.userId ? { userId: initialData.userId } : {}),
+        ...((initialData as any)?.applicationId
+          ? { applicationId: (initialData as any).applicationId }
+          : {}),
+        ...(typeof initialData?.hasAccount === 'boolean'
+          ? { hasAccount: initialData.hasAccount }
+          : {}),
+        ...(initialData?.numeroAgente ? { numeroAgente: initialData.numeroAgente } : {}),
         id: initialData?.id || `prof-${Date.now()}`,
         nomeCompleto: nomeCompleto.trim(),
         biNif: biNif.trim().toUpperCase(),
@@ -715,12 +837,15 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         details: `${initialData ? 'Actualização' : 'Registo'} do professor ${savedRecord.nomeCompleto} em ${savedRecord.nomeEscola}.`,
       });
 
-      onSuccess(savedRecord);
+      await Promise.resolve(onSuccess(savedRecord));
       onClose();
     } finally {
+      hideGlobalSaveSpinner();
       setIsSaving(false);
     }
   };
+
+  const fieldErrors = validation.errors;
 
   return (
     <ModalShell
@@ -728,28 +853,42 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       onClose={onClose}
       title={initialData ? 'Editar Professor' : 'Registar Professor'}
       icon="person"
-      maxWidthClass="max-w-[640px]"
+      size="md"
       bodyClassName="p-6 overflow-y-auto flex-1"
       footer={
-        <div className="w-full flex items-center justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13.5px] font-medium hover:bg-[#E8E8ED] transition cursor-pointer"
-          >
-            Cancelar
-          </button>
-          <ActionProgressButton
-            type="submit"
-            form={formId}
-            variant="primary"
-            icon="check"
-            busy={isSaving}
-            busyLabel="A guardar..."
-            actionKey="teacher-registration-submit"
-          >
-            {initialData ? 'Guardar alterações' : 'Registar'}
-          </ActionProgressButton>
+        <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
+          <div className="min-h-[20px]">
+            {validation.errorCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#f75142]">
+                <SigreIcon name="error" size={16} hoverEffect="none" />
+                <span>
+                  {validation.errorCount === 1
+                    ? '1 campo por corrigir'
+                    : `${validation.errorCount} campos por corrigir`}
+                </span>
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2.5 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13.5px] font-medium hover:bg-[#E8E8ED] transition cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <ActionProgressButton
+              type="submit"
+              form={formId}
+              variant="primary"
+              icon="check"
+              busy={isSaving}
+              busyLabel="A guardar..."
+              actionKey="teacher-registration-submit"
+            >
+              {initialData ? 'Guardar alterações' : 'Registar'}
+            </ActionProgressButton>
+          </div>
         </div>
       }
     >
@@ -765,103 +904,135 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         )}
 
         {/* Campos essenciais */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="sm:col-span-2">
-            <label className={LABEL_CLASS}>Nome completo</label>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <ValidatedField
+            label="Nome completo"
+            required
+            error={fieldErrors.nomeCompleto}
+            valid={validation.fieldState('nomeCompleto', Boolean(nomeCompleto.trim())) === 'valid'}
+            className="md:col-span-2 lg:col-span-2"
+          >
             <input
               type="text"
+              data-teacher-field="nomeCompleto"
               value={nomeCompleto}
-              onChange={(e) => { setNomeCompleto(e.target.value); clearErr('nomeCompleto'); }}
-              className={INPUT_CLASS}
+              onBlur={() => validation.handleBlur('nomeCompleto', () => validateSingleField('nomeCompleto'))}
+              onChange={(e) => {
+                const v = e.target.value;
+                setNomeCompleto(v);
+                validation.handleChangeRevalidate('nomeCompleto', () => validateSingleField('nomeCompleto', v));
+              }}
+              className={validatedInputClass(validation.fieldState('nomeCompleto', Boolean(nomeCompleto.trim())))}
             />
-            {fieldErrors.nomeCompleto && (
-              <p className="mt-1 text-[12px] text-[#f75142]">{fieldErrors.nomeCompleto}</p>
-            )}
-          </div>
+          </ValidatedField>
 
-          <div>
-            <label className={LABEL_CLASS}>N.º de B.I.</label>
+          <ValidatedField
+            label="N.º de B.I."
+            required
+            error={fieldErrors.biNif}
+            valid={validation.fieldState('biNif', Boolean(biNif.trim())) === 'valid'}
+          >
             <input
               type="text"
+              data-teacher-field="biNif"
               value={biNif}
-              onChange={(e) => { setBiNif(e.target.value.toUpperCase()); clearErr('biNif'); }}
-              className={`${INPUT_CLASS} font-mono uppercase`}
+              onBlur={() => validation.handleBlur('biNif', () => validateSingleField('biNif'))}
+              onChange={(e) => {
+                const v = e.target.value.toUpperCase();
+                setBiNif(v);
+                validation.handleChangeRevalidate('biNif', () => validateSingleField('biNif', v));
+              }}
+              className={validatedInputClass(validation.fieldState('biNif', Boolean(biNif.trim())), 'font-mono uppercase')}
             />
-            {fieldErrors.biNif && (
-              <p className="mt-1 text-[12px] text-[#f75142]">{fieldErrors.biNif}</p>
-            )}
-          </div>
+          </ValidatedField>
 
-          <div>
-            <label className={LABEL_CLASS}>Género</label>
-            <SelectWrap>
-              <select
-                value={sexo}
-                onChange={(e) => setSexo(e.target.value as 'Masculino' | 'Feminino' | 'Outro')}
-                className={SELECT_CLASS}
-              >
-                <option value="Feminino">Feminino</option>
-                <option value="Masculino">Masculino</option>
-                <option value="Outro">Outro</option>
-              </select>
-            </SelectWrap>
-          </div>
+          <ValidatedField label="Género" isSelect>
+            <select
+              value={sexo}
+              onChange={(e) => setSexo(e.target.value as 'Masculino' | 'Feminino' | 'Outro')}
+              className={validatedSelectClass()}
+            >
+              <option value="Feminino">Feminino</option>
+              <option value="Masculino">Masculino</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </ValidatedField>
 
-          <div>
-            <label className={LABEL_CLASS}>Telefone</label>
+          <ValidatedField
+            label="Telefone"
+            required
+            error={fieldErrors.telefone}
+            valid={validation.fieldState('telefone', Boolean(telefone.trim())) === 'valid'}
+          >
             <input
               type="tel"
+              data-teacher-field="telefone"
               value={telefone}
-              onChange={(e) => { setTelefone(e.target.value); clearErr('telefone'); }}
+              onBlur={() => {
+                const formatted = formatAngolaPhoneDisplay(telefone);
+                if (formatted !== telefone) setTelefone(formatted);
+                validation.handleBlur('telefone', () => validateSingleField('telefone', formatted));
+              }}
+              onChange={(e) => {
+                const v = e.target.value;
+                setTelefone(v);
+                validation.handleChangeRevalidate('telefone', () => validateSingleField('telefone', v));
+              }}
               placeholder="+244 9XX XXX XXX"
-              className={`${INPUT_CLASS} font-mono`}
+              className={validatedInputClass(validation.fieldState('telefone', Boolean(telefone.trim())), 'font-mono')}
             />
-            {fieldErrors.telefone && (
-              <p className="mt-1 text-[12px] text-[#f75142]">{fieldErrors.telefone}</p>
-            )}
-          </div>
+          </ValidatedField>
 
-          <div>
-            <label className={LABEL_CLASS}>E-mail</label>
+          <ValidatedField
+            label="E-mail"
+            error={fieldErrors.email}
+            valid={validation.fieldState('email', Boolean(email.trim())) === 'valid'}
+          >
             <input
               type="email"
+              data-teacher-field="email"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); clearErr('email'); }}
-              className={INPUT_CLASS}
+              onBlur={() => validation.handleBlur('email', () => validateSingleField('email'))}
+              onChange={(e) => {
+                const v = e.target.value;
+                setEmail(v);
+                validation.handleChangeRevalidate('email', () => validateSingleField('email', v));
+              }}
+              className={validatedInputClass(validation.fieldState('email', Boolean(email.trim())))}
             />
-            {fieldErrors.email && (
-              <p className="mt-1 text-[12px] text-[#f75142]">{fieldErrors.email}</p>
-            )}
-          </div>
+          </ValidatedField>
 
           {!isSchoolLocked && (
-            <div className="sm:col-span-2">
-              <label className={LABEL_CLASS}>Escola</label>
-              <SelectWrap>
-                <select
-                  value={escolaId || ''}
-                  onChange={(e) => {
-                    const found = selectableSchools.find((s) => s.id === e.target.value);
-                    if (found) applySchoolSelection(found);
-                    clearErr('escola');
-                  }}
-                  className={SELECT_CLASS}
-                >
-                  {selectableSchools.map((sc) => (
-                    <option key={sc.id} value={sc.id}>
-                      {sc.name}
-                    </option>
-                  ))}
-                </select>
-              </SelectWrap>
-              {fieldErrors.escola && (
-                <p className="mt-1 text-[12px] text-[#f75142]">{fieldErrors.escola}</p>
-              )}
-            </div>
+            <ValidatedField
+              label="Escola"
+              required
+              isSelect
+              error={fieldErrors.escola}
+              className="md:col-span-2 lg:col-span-3"
+            >
+              <select
+                data-teacher-field="escola"
+                value={escolaId || ''}
+                onChange={(e) => {
+                  const found = selectableSchools.find((s) => s.id === e.target.value);
+                  if (found) applySchoolSelection(found);
+                  clearErr('escola');
+                }}
+                className={validatedSelectClass(fieldErrors.escola ? 'invalid' : 'idle')}
+              >
+                {selectableSchools.map((sc) => (
+                  <option key={sc.id} value={sc.id}>
+                    {sc.name.replace(/\bN[º°]\s*/g, 'N.º ')}
+                  </option>
+                ))}
+              </select>
+            </ValidatedField>
           )}
 
-          <div className="sm:col-span-2">
-            <label className={LABEL_CLASS}>Níveis</label>
+          <div className="md:col-span-2 lg:col-span-3">
+            <label className={LABEL_CLASS}>
+              Níveis<span aria-hidden="true" className="text-[#f75142] text-xs font-semibold ml-0.5">*</span>
+            </label>
             <div className="flex flex-wrap gap-2">
               {TEACHING_LEVELS_CATALOG.filter((c) => c.id !== 'outro').map((item) => {
                 const active = Boolean(selectedLevels[item.id]?.selected);
@@ -870,7 +1041,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                     key={item.id}
                     type="button"
                     onClick={() => handleToggleLevel(item.id, item.opcoesDetalhe?.[0])}
-                    className={`px-3 py-1.5 rounded-full text-[12.5px] font-medium transition cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-full text-[12.5px] font-medium transition cursor-pointer whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[#f75142] text-white'
                         : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
@@ -881,32 +1052,73 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                 );
               })}
             </div>
+            {TEACHING_LEVELS_CATALOG.some(
+              (item) => selectedLevels[item.id]?.selected && item.opcoesDetalhe && item.opcoesDetalhe.length > 0
+            ) && (
+              <div className="mt-2.5 bg-[#FBFBFD] rounded-[16px] px-3.5 py-3 space-y-2.5">
+                {TEACHING_LEVELS_CATALOG.filter(
+                  (item) => selectedLevels[item.id]?.selected && item.opcoesDetalhe && item.opcoesDetalhe.length > 0
+                ).map((item) => {
+                  const activeDetails = String(selectedLevels[item.id]?.detalhe || '')
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  return (
+                    <div key={`${item.id}-details`} className="space-y-1.5">
+                      <span className="block text-[12px] font-medium text-[#6E6E73]">
+                        Classes em {item.nome}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.opcoesDetalhe!.map((opt) => {
+                          const isOptActive = activeDetails.includes(opt);
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => handleToggleLevelDetail(item.id, opt)}
+                              className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition cursor-pointer whitespace-nowrap shrink-0 ${
+                                isOptActive
+                                  ? 'bg-[#232529] text-white'
+                                  : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]'
+                              }`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {fieldErrors.niveis && (
-              <p className="mt-1 text-[12px] text-[#f75142]">{fieldErrors.niveis}</p>
+              <p role="alert" className="mt-1 text-[12px] text-[#f75142] font-medium">{fieldErrors.niveis}</p>
             )}
           </div>
 
-          <div className="sm:col-span-2">
-            <label className={LABEL_CLASS}>Disciplinas</label>
-            <input
-              type="text"
-              value={disciplinas}
-              onChange={(e) => setDisciplinas(e.target.value)}
-              className={INPUT_CLASS}
-            />
-            {availableDisciplinas.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {availableDisciplinas.slice(0, 10).map((d) => {
+          <div className="md:col-span-2 lg:col-span-3">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="block text-[13px] font-medium text-[#383B42]">Disciplinas</label>
+              <span className="text-[12px] text-[#6E6E73] tabular-nums">
+                {selectedDisciplinasList.length > 0
+                  ? `${selectedDisciplinasList.length} ${selectedDisciplinasList.length === 1 ? 'seleccionada' : 'seleccionadas'}`
+                  : 'Nenhuma seleccionada'}
+              </span>
+            </div>
+            {availableDisciplinas.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {availableDisciplinas.map((d) => {
                   const active = selectedDisciplinasList.includes(d);
                   return (
                     <button
                       key={d}
                       type="button"
                       onClick={() => handleToggleSubjectOption(d)}
-                      className={`px-2.5 py-1 rounded-full text-[12px] transition cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition cursor-pointer ${
                         active
-                          ? 'bg-[#232529] text-white'
-                          : 'bg-[#F2F2F7] text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#232529]'
+                          ? 'bg-[#f75142] text-white'
+                          : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
                       }`}
                     >
                       {d}
@@ -914,22 +1126,51 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                   );
                 })}
               </div>
+            ) : (
+              <p className="text-[12.5px] text-[#6E6E73] bg-[#FBFBFD] rounded-[14px] px-3.5 py-2.5">
+                Seleccione primeiro pelo menos um nível de ensino acima.
+              </p>
             )}
           </div>
 
-          <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
-            <label className="inline-flex items-center gap-2 text-[13px] font-medium text-[#383B42] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={temFormacaoPedagogica}
-                onChange={(e) => setTemFormacaoPedagogica(e.target.checked)}
-                className="w-4 h-4 accent-[#f75142] rounded"
-              />
-              <span>Formação pedagógica</span>
-            </label>
-            <span className="text-[12.5px] font-medium text-[#6E6E73]">
-              {calculatedClassificacaoPedagogica}
-            </span>
+          {/* Formação pedagógica agrupada com Magistério / IMNE / Outra formação */}
+          <div className="md:col-span-2 lg:col-span-3 bg-[#FBFBFD] rounded-[16px] px-4 py-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+                <SigreCheckbox
+                  variant="inline"
+                  checked={temFormacaoPedagogica}
+                  onChange={setTemFormacaoPedagogica}
+                  label={<span className="font-medium text-[#232529]">Formação pedagógica</span>}
+                />
+
+                {temFormacaoPedagogica && (
+                  <>
+                    <SigreCheckbox
+                      variant="inline"
+                      checked={temMagisterioCompleto}
+                      onChange={setTemMagisterioCompleto}
+                      label="Magistério"
+                    />
+                    <SigreCheckbox
+                      variant="inline"
+                      checked={temImneCompleto}
+                      onChange={setTemImneCompleto}
+                      label="IMNE"
+                    />
+                    <SigreCheckbox
+                      variant="inline"
+                      checked={temOutraFormacaoPedagogica}
+                      onChange={setTemOutraFormacaoPedagogica}
+                      label="Outra formação"
+                    />
+                  </>
+                )}
+              </div>
+              <span className="text-[12.5px] font-medium text-[#6E6E73]">
+                {livePedagogicalSummary}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -1038,7 +1279,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         type="button"
                         onClick={() => handleToggleTurno(t)}
                         className={`flex-1 h-9 rounded-full text-[12.5px] font-medium transition cursor-pointer ${
-                          active ? 'bg-[#232529] text-white' : 'bg-[#F2F2F7] text-[#383B42]'
+                          active ? 'bg-[#f75142] text-white' : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
                         }`}
                       >
                         {t}
@@ -1048,55 +1289,82 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                 </div>
               </div>
 
-              {temFormacaoPedagogica && (
-                <div className="sm:col-span-2 flex flex-wrap gap-x-5 gap-y-2">
-                  <label className="inline-flex items-center gap-2 text-[13px] text-[#383B42] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={temMagisterioCompleto}
-                      onChange={(e) => setTemMagisterioCompleto(e.target.checked)}
-                      className="w-4 h-4 accent-[#f75142] rounded"
-                    />
-                    <span>Magistério</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 text-[13px] text-[#383B42] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={temImneCompleto}
-                      onChange={(e) => setTemImneCompleto(e.target.checked)}
-                      className="w-4 h-4 accent-[#f75142] rounded"
-                    />
-                    <span>IMNE</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2 text-[13px] text-[#383B42] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={temOutraFormacaoPedagogica}
-                      onChange={(e) => setTemOutraFormacaoPedagogica(e.target.checked)}
-                      className="w-4 h-4 accent-[#f75142] rounded"
-                    />
-                    <span>Outra formação</span>
-                  </label>
-                </div>
-              )}
+              <div>
+                <ValidatedField label="Província" hasCustomChevron>
+                  <SigreLocationSelect
+                    kind="provincia"
+                    value={provinciaResidencia}
+                    onChange={(nextProv) => {
+                      const normProv = normalizeProvinceName(nextProv);
+                      setProvinciaResidencia(normProv);
+                      const allowedMuns = getMunicipalityOptionsForProvince(normProv);
+                      if (
+                        !allowedMuns.some(
+                          (m) => normalizeGeoText(m.name) === normalizeGeoText(municipioResidencia)
+                        )
+                      ) {
+                        const nextMun =
+                          normProv === 'Malanje' ? 'Quêssua' : allowedMuns[0]?.name || '';
+                        setMunicipioResidencia(nextMun);
+                        const allowedBairros = getBairroOptionsForMunicipality(nextMun);
+                        if (
+                          !allowedBairros.some(
+                            (b) => normalizeGeoText(b.name) === normalizeGeoText(morada)
+                          )
+                        ) {
+                          setMorada('');
+                        }
+                      }
+                    }}
+                    aria-label="Província de residência do docente"
+                  />
+                </ValidatedField>
+              </div>
+
+              <div>
+                <ValidatedField label="Município" hasCustomChevron>
+                  <SigreLocationSelect
+                    kind="municipio"
+                    province={provinciaResidencia}
+                    value={municipioResidencia}
+                    onChange={(nextMun) => {
+                      const normMun = normalizeMunicipioName(nextMun, provinciaResidencia);
+                      setMunicipioResidencia(normMun);
+                      const allowedBairros = getBairroOptionsForMunicipality(normMun);
+                      if (
+                        !allowedBairros.some(
+                          (b) => normalizeGeoText(b.name) === normalizeGeoText(morada)
+                        )
+                      ) {
+                        setMorada('');
+                      }
+                    }}
+                    aria-label="Município de residência do docente"
+                  />
+                </ValidatedField>
+              </div>
 
               <div className="sm:col-span-2">
-                <label className={LABEL_CLASS}>Morada</label>
-                <input
-                  type="text"
-                  value={morada}
-                  onChange={(e) => setMorada(e.target.value)}
-                  className={INPUT_CLASS}
-                />
+                <ValidatedField label="Morada (Bairro)" hasCustomChevron>
+                  <SigreLocationSelect
+                    kind="bairro"
+                    province={provinciaResidencia}
+                    municipality={municipioResidencia}
+                    value={morada}
+                    onChange={setMorada}
+                    aria-label="Morada ou Bairro do docente"
+                  />
+                </ValidatedField>
               </div>
 
               <div className="sm:col-span-2">
                 <label className={LABEL_CLASS}>Observações</label>
-                <textarea
-                  rows={2}
+                <SigreAutoTextarea
+                  minRows={2}
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[14px] text-[#232529] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition resize-none"
+                  placeholder="Observações adicionais sobre o docente..."
+                  className="bg-[#F2F2F7] border-0 focus:ring-4 focus:ring-[#232529]/[0.06]"
                 />
               </div>
 

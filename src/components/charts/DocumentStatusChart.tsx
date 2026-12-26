@@ -1,11 +1,4 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import {
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip,
-} from 'recharts';
 import { motion } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
 import { SigreIcon } from '../ui/SigreIcon';
@@ -29,12 +22,15 @@ const DOC_COLORS = {
   pending: '#f75142',
 };
 
+const RADIUS = 81;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
 export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
   totalWithDocs,
   totalWithoutDocs,
   title = 'Regularização Documental',
   badgeText = 'Documentos',
-  subtitle = 'Conformidade com certidão de nascimento, cédula ou BI',
+  subtitle = 'Conformidade com certidão de nascimento, cédula ou B.I.',
   isFocusWithoutDocs = false,
   onSelectDocStatus,
 }) => {
@@ -43,8 +39,10 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
   const [selectedStatus, setSelectedStatus] = useState<'com_docs' | 'sem_docs' | null>(null);
   const [displayUnit, setDisplayUnit] = useState<'percent' | 'count'>('percent');
 
-  const grandTotal = totalWithDocs + totalWithoutDocs;
-  const docRate = grandTotal > 0 ? Math.round((totalWithDocs / grandTotal) * 100) : 0;
+  const safeWithDocs = Math.max(0, Number(totalWithDocs || 0));
+  const safeWithoutDocs = Math.max(0, Number(totalWithoutDocs || 0));
+  const grandTotal = safeWithDocs + safeWithoutDocs;
+  const docRate = grandTotal > 0 ? Math.round((safeWithDocs / grandTotal) * 100) : 0;
   const pendingRate = grandTotal > 0 ? 100 - docRate : 0;
 
   const pieData = useMemo(
@@ -53,7 +51,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         id: 'com_docs' as const,
         name: 'Com Documentos',
         shortName: 'Regularizados',
-        value: totalWithDocs,
+        value: safeWithDocs,
         percent: docRate,
         color: DOC_COLORS.regularized,
       },
@@ -61,15 +59,18 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         id: 'sem_docs' as const,
         name: 'Sem Documentos',
         shortName: 'Pendentes',
-        value: totalWithoutDocs,
+        value: safeWithoutDocs,
         percent: pendingRate,
         color: DOC_COLORS.pending,
       },
     ],
-    [totalWithDocs, totalWithoutDocs, docRate, pendingRate]
+    [safeWithDocs, safeWithoutDocs, docRate, pendingRate]
   );
 
-  const focusedData = isFocusWithoutDocs ? [pieData[1], pieData[0]] : pieData;
+  const focusedData = useMemo(
+    () => (isFocusWithoutDocs ? [pieData[1], pieData[0]] : pieData),
+    [isFocusWithoutDocs, pieData]
+  );
 
   useEffect(() => {
     if (hoveredIndex !== null || selectedStatus !== null || grandTotal <= 0) {
@@ -92,6 +93,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         ? focusedData.findIndex((d) => d.id === selectedStatus)
         : autoIndex;
   const activeItem = activeIdx !== null && activeIdx >= 0 ? focusedData[activeIdx] : null;
+  const hoveredItem = hoveredIndex !== null ? focusedData[hoveredIndex] : null;
 
   const displayRate = isFocusWithoutDocs ? pendingRate : docRate;
   const displayLabel = isFocusWithoutDocs ? 'Pendências' : 'Regularizados';
@@ -100,6 +102,38 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
     setSelectedStatus(selectedStatus === status ? null : status);
     onSelectDocStatus?.(status);
   };
+
+  const segments = useMemo(() => {
+    if (grandTotal <= 0) return [];
+    const nonZero = focusedData.filter((d) => d.value > 0);
+    if (nonZero.length === 1) {
+      const idx = focusedData.findIndex((d) => d.id === nonZero[0].id);
+      return [
+        {
+          ...nonZero[0],
+          idx,
+          dashLength: CIRCUMFERENCE,
+          startAngleDeg: -90,
+        },
+      ];
+    }
+
+    const gapPx = 12;
+    let currentAngleDeg = -90;
+    return focusedData.map((item, idx) => {
+      const ratio = item.value / grandTotal;
+      const rawLength = ratio * CIRCUMFERENCE;
+      const dashLength = Math.max(4, rawLength - gapPx);
+      const seg = {
+        ...item,
+        idx,
+        dashLength,
+        startAngleDeg: currentAngleDeg + (gapPx / 2 / CIRCUMFERENCE) * 360,
+      };
+      currentAngleDeg += ratio * 360;
+      return seg;
+    });
+  }, [focusedData, grandTotal]);
 
   return (
     <motion.div
@@ -121,7 +155,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         }
         highlightMetric={{
           value: `${displayRate}%`,
-          status: isFocusWithoutDocs ? `${totalWithoutDocs} pendentes` : 'Conforme',
+          status: isFocusWithoutDocs ? `${safeWithoutDocs} pendentes` : 'Conforme',
           trend: isFocusWithoutDocs ? 'down' : 'good',
         }}
         segmentedControl={{
@@ -131,9 +165,29 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         }}
       />
 
-      {/* Donut with animated dashed track & breathing halo */}
+      {/* Native SVG Donut with animated dashed track & breathing halo */}
       <div className="relative h-60 w-full flex items-center justify-center my-2">
-        <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 240 240">
+        {hoveredItem && (
+          <div className="absolute top-1 left-1/2 -translate-x-1/2 z-10 bg-[#232529] text-white px-3.5 py-2 rounded-[16px] shadow-[var(--shadow-soft-hover)] text-xs pointer-events-none whitespace-nowrap">
+            <div className="flex items-center gap-2">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: hoveredItem.color }}
+              />
+              <span className="font-semibold text-white">{hoveredItem.name}:</span>
+              <span className="font-semibold text-white tabular-nums">
+                {hoveredItem.value.toLocaleString('pt-AO')} ({hoveredItem.percent}%)
+              </span>
+            </div>
+          </div>
+        )}
+
+        <svg
+          className="w-full h-full max-w-[240px] max-h-[240px] overflow-visible"
+          viewBox="0 0 240 240"
+          role="img"
+          aria-label={`${title}: ${docRate}% regularizados, ${pendingRate}% pendentes`}
+        >
           <circle
             cx="120"
             cy="120"
@@ -142,7 +196,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
             stroke="#E8E8ED"
             strokeWidth="1.25"
             strokeDasharray="4 5"
-            className="sigre-dash-alive"
+            className="sigre-dash-alive pointer-events-none"
           />
           <circle
             cx="120"
@@ -151,76 +205,44 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
             fill="none"
             stroke="#F2F2F7"
             strokeWidth="2"
-            className="sigre-center-halo"
+            className="sigre-center-halo pointer-events-none"
             style={{ transformOrigin: '120px 120px' }}
           />
-        </svg>
+          <circle
+            cx="120"
+            cy="120"
+            r={RADIUS}
+            fill="none"
+            stroke="#F2F2F7"
+            strokeWidth="22"
+          />
 
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Tooltip
-              content={({ active, payload }) => {
-                if (active && payload && payload.length) {
-                  const item = payload[0].payload;
-                  return (
-                    <div className="bg-[#232529] text-white px-3.5 py-2 rounded-[16px] shadow-[var(--shadow-soft-hover)] text-xs pointer-events-none">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="font-semibold text-white">{item.name}</span>
-                      </div>
-                      <div className="text-sm font-semibold text-white tabular-nums">
-                        {item.value.toLocaleString('pt-AO')}{' '}
-                        <span className="text-[#E8E8ED] text-xs font-normal">alunos</span>
-                      </div>
-                      <p className="text-[11px] text-[#E8E8ED] mt-0.5 tabular-nums m-0">
-                        Proporção: <strong className="text-white">{item.percent}%</strong>
-                      </p>
-                    </div>
-                  );
-                }
-                return null;
-              }}
-            />
-            <Pie
-              data={focusedData}
-              cx="50%"
-              cy="50%"
-              innerRadius={68}
-              outerRadius={94}
-              paddingAngle={4}
-              cornerRadius={10}
-              dataKey="value"
-              isAnimationActive={true}
-              animationDuration={900}
-              animationEasing="ease-out"
-              onClick={(entry) => handleStatusClick((entry as unknown as { id: 'com_docs' | 'sem_docs' }).id)}
-              onMouseEnter={(_, index) => setHoveredIndex(index)}
-              onMouseLeave={() => setHoveredIndex(null)}
-            >
-              {focusedData.map((entry, index) => {
-                const isSelected = selectedStatus === entry.id;
-                const isHighlighted = activeIdx === index;
-                return (
-                  <Cell
-                    key={`doc-cell-${index}`}
-                    fill={entry.color}
-                    stroke="#FFFFFF"
-                    strokeWidth={isSelected ? 3 : 1.5}
-                    className="transition-all duration-300 cursor-pointer"
-                    style={{
-                      opacity: selectedStatus && !isSelected ? 0.4 : 1,
-                      transform: isHighlighted ? 'scale(1.04)' : 'scale(1)',
-                      transformOrigin: 'center center',
-                    }}
-                  />
-                );
-              })}
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
+          {segments.map((seg) => {
+            const isSelected = selectedStatus === seg.id;
+            const isHighlighted = activeIdx === seg.idx;
+            return (
+              <circle
+                key={seg.id}
+                cx="120"
+                cy="120"
+                r={RADIUS}
+                fill="none"
+                stroke={seg.color}
+                strokeWidth={isSelected || isHighlighted ? 25 : 22}
+                strokeLinecap={segments.length === 1 ? 'butt' : 'round'}
+                strokeDasharray={`${seg.dashLength} ${CIRCUMFERENCE}`}
+                transform={`rotate(${seg.startAngleDeg} 120 120)`}
+                className="transition-all duration-300 cursor-pointer"
+                style={{
+                  opacity: selectedStatus && !isSelected ? 0.35 : 1,
+                }}
+                onMouseEnter={() => setHoveredIndex(seg.idx)}
+                onMouseLeave={() => setHoveredIndex(null)}
+                onClick={() => handleStatusClick(seg.id)}
+              />
+            );
+          })}
+        </svg>
 
         {/* Center Readout */}
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
@@ -241,8 +263,8 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
             {selectedStatus
               ? 'Clique p/ limpar'
               : isFocusWithoutDocs
-                ? `${totalWithoutDocs.toLocaleString('pt-AO')} pendências`
-                : `${totalWithDocs.toLocaleString('pt-AO')} validados`}
+                ? `${safeWithoutDocs.toLocaleString('pt-AO')} pendências`
+                : `${safeWithDocs.toLocaleString('pt-AO')} validados`}
           </span>
         </div>
       </div>
@@ -253,7 +275,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           {
             id: 'com_docs' as const,
             label: 'Com docs',
-            count: totalWithDocs,
+            count: safeWithDocs,
             rate: docRate,
             sub: 'regulares',
             color: DOC_COLORS.regularized,
@@ -262,7 +284,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           {
             id: 'sem_docs' as const,
             label: 'Sem docs',
-            count: totalWithoutDocs,
+            count: safeWithoutDocs,
             rate: pendingRate,
             sub: 'pendentes',
             color: DOC_COLORS.pending,
@@ -317,4 +339,3 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
     </motion.div>
   );
 };
-

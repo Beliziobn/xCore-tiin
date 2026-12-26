@@ -4,13 +4,19 @@ import { Hero } from '../../Hero';
 import { SchoolAnnouncement } from '../../../types';
 import { 
   getStoredAnnouncements, 
-  saveAnnouncement, 
+  saveAnnouncementAsync, 
   deleteAnnouncement, 
   isAnnouncementExpired 
 } from '../../../utils/announcementStorage';
 import { GoogleAnnouncementCard } from '../../announcements/GoogleAnnouncementCard';
 import { CreateAnnouncementModal } from '../../announcements/CreateAnnouncementModal';
 import { AnnouncementDetailModal } from '../../announcements/AnnouncementDetailModal';
+import {
+  showGlobalSaveSpinner,
+  hideGlobalSaveSpinner,
+  showGlobalSaveToast,
+} from '../../ui/SaveFeedbackProvider';
+import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
 
 interface AdminAnnouncementsPageProps {
   onOpenGetStarted?: () => void;
@@ -105,11 +111,19 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
   }, [announcements, statusFilter, categoryFilter, searchTerm, sortBy]);
 
   // Handle Save (Create or Edit)
-  const handleSaveAnnouncement = (announcement: SchoolAnnouncement) => {
-    const updated = saveAnnouncement(announcement);
-    setAnnouncements(updated);
-    if (showToast) {
-      showToast(`Demanda "${announcement.title}" guardada com sucesso.`);
+  const handleSaveAnnouncement = async (announcement: SchoolAnnouncement): Promise<boolean> => {
+    showGlobalSaveSpinner('A guardar anúncio...');
+    try {
+      const res = await saveAnnouncementAsync(announcement);
+      if (!res.ok) {
+        showGlobalSaveToast('error', res.error || 'Erro ao confirmar anúncio no servidor.');
+        return false;
+      }
+      setAnnouncements(res.list);
+      showGlobalSaveToast('success', `Demanda "${announcement.title}" guardada.`);
+      return true;
+    } finally {
+      hideGlobalSaveSpinner();
     }
   };
 
@@ -129,47 +143,61 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
   };
 
   // Quick Toggle Expire Now (for testing lock rules)
-  const handleToggleExpireNow = (ad: SchoolAnnouncement) => {
+  const handleToggleExpireNow = async (ad: SchoolAnnouncement) => {
     const isExpired = isAnnouncementExpired(ad);
     let newDate: string;
     if (isExpired) {
-      // Re-activate (+14 days)
       const d = new Date();
       d.setDate(d.getDate() + 14);
       newDate = d.toISOString().slice(0, 16);
-      if (showToast) {
-        showToast(`Prazo reativado para "${ad.title}". Ações liberadas no sistema.`);
-      }
     } else {
-      // Expire immediately (10 min in the past)
       const d = new Date();
       d.setMinutes(d.getMinutes() - 10);
       newDate = d.toISOString().slice(0, 16);
-      if (showToast) {
-        showToast(`Prazo expirado para "${ad.title}". Lançamento bloqueado no sistema.`);
-      }
     }
 
     const updatedAd: SchoolAnnouncement = {
       ...ad,
       expirationDate: newDate,
     };
-    const updated = saveAnnouncement(updatedAd);
-    setAnnouncements(updated);
+    showGlobalSaveSpinner('A actualizar prazo...');
+    try {
+      const res = await saveAnnouncementAsync(updatedAd);
+      if (!res.ok) {
+        showGlobalSaveToast('error', res.error || 'Erro ao actualizar prazo no servidor.');
+        return;
+      }
+      setAnnouncements(res.list);
+      showGlobalSaveToast(
+        'success',
+        isExpired
+          ? `Prazo reactivado para "${ad.title}".`
+          : `Prazo expirado para "${ad.title}".`
+      );
+    } finally {
+      hideGlobalSaveSpinner();
+    }
   };
 
   // Quick Extend Deadline (+days)
-  const handleExtendDeadline = (ad: SchoolAnnouncement, days: number) => {
+  const handleExtendDeadline = async (ad: SchoolAnnouncement, days: number) => {
     const current = new Date(ad.expirationDate);
     current.setDate(current.getDate() + days);
     const updatedAd: SchoolAnnouncement = {
       ...ad,
       expirationDate: current.toISOString().slice(0, 16),
     };
-    const updated = saveAnnouncement(updatedAd);
-    setAnnouncements(updated);
-    if (showToast) {
-      showToast(`Prazo estendido em +${days} dias para "${ad.title}".`);
+    showGlobalSaveSpinner('A prorrogar prazo...');
+    try {
+      const res = await saveAnnouncementAsync(updatedAd);
+      if (!res.ok) {
+        showGlobalSaveToast('error', res.error || 'Erro ao prorrogar prazo no servidor.');
+        return;
+      }
+      setAnnouncements(res.list);
+      showGlobalSaveToast('success', `Prazo estendido em +${days} dias para "${ad.title}".`);
+    } finally {
+      hideGlobalSaveSpinner();
     }
   };
 
@@ -361,13 +389,13 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
 
         {/* 4. CARDS ORIENTADOS À AÇÃO */}
         {filteredAnnouncements.length === 0 ? (
-          <div className="p-12 text-center bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-2xs">
-            <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <div className="p-12 text-center bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+            <div className="w-12 h-12 rounded-full bg-[#F2F2F7] text-[#6E6E73] flex items-center justify-center mx-auto mb-3">
               <Filter className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-[#232529]">Nenhum edital encontrado</h3>
             <p className="text-xs text-[#6E6E73] mt-1 max-w-sm mx-auto">
-              Não foram encontrados editais correspondentes aos filtros selecionados.
+              Não foram encontrados editais correspondentes aos filtros seleccionados.
             </p>
           </div>
         ) : (
@@ -429,43 +457,14 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
       />
 
       {/* In-app Confirmation Modal for Deleting an Official Demand */}
-      {pendingDeleteId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#232529]/40 backdrop-blur-xs">
-          <div className="bg-white w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-base font-semibold text-[#232529]">Remover demanda oficial?</h3>
-                <p className="text-xs text-[#6E6E73] mt-1">
-                  Esta acção elimina permanentemente a demanda/edital seleccionado do mural institucional.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPendingDeleteId(null)}
-                className="w-8 h-8 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setPendingDeleteId(null)}
-                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteAnnouncement}
-                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 rounded-full transition-all cursor-pointer"
-              >
-                Sim, remover
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDestructiveAction
+        isOpen={Boolean(pendingDeleteId)}
+        onClose={() => setPendingDeleteId(null)}
+        onConfirm={handleConfirmDeleteAnnouncement}
+        title="Remover demanda oficial?"
+        description="Esta acção elimina permanentemente a demanda ou edital seleccionado do mural institucional."
+        confirmLabel="Sim, remover"
+      />
     </div>
   );
 };

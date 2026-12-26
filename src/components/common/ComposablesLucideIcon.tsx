@@ -82,24 +82,19 @@ interface ComposablesLucideIconProps {
 }
 
 /**
- * Renders a Lucide vector icon following the Composables.com Lucide Icon Library style:
- * 24x24 grid, 2px centered stroke, round caps & joins, crisp geometric outline.
+ * Renderiza ícones semânticos no estilo unificado Google Material Symbols Rounded.
  */
 export const ComposablesLucideIcon: React.FC<ComposablesLucideIconProps> = ({
   name,
   titleFallback,
   size = 20,
-  strokeWidth = 2,
   className = '',
 }) => {
   const IconComponent = resolveComposablesLucideIcon(name, titleFallback);
   return (
     <IconComponent
       size={size}
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`lucide-composable-icon shrink-0 ${className}`}
+      className={`shrink-0 ${className}`}
     />
   );
 };

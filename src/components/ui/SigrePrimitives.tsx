@@ -20,12 +20,22 @@ import { beginGuardedAction, buildSubmitFingerprint } from '../../utils/submitGu
       coral-tinted SigreIcon badge, circular #F2F2F7 close button.
       NEVER solid coral header, NEVER white text on white, NEVER dark footer.
    -------------------------------------------------------------------------- */
+export type ModalShellSize = 'sm' | 'md' | 'lg' | 'xl';
+
+const MODAL_SIZE_MAP: Record<ModalShellSize, string> = {
+  sm: 'max-w-[560px]',
+  md: 'max-w-[860px]',
+  lg: 'max-w-[960px]',
+  xl: 'max-w-[1120px]',
+};
+
 export interface ModalShellProps {
   isOpen: boolean;
   onClose: () => void;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   icon?: string;
+  size?: ModalShellSize;
   maxWidthClass?: string;
   headerRight?: React.ReactNode;
   footer?: React.ReactNode;
@@ -41,7 +51,8 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   title,
   subtitle,
   icon = 'apps',
-  maxWidthClass = 'max-w-3xl',
+  size = 'md',
+  maxWidthClass,
   headerRight,
   footer,
   children,
@@ -49,6 +60,8 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   zIndexClass = 'z-50',
   closeOnBackdrop = true,
 }) => {
+  const resolvedWidth = maxWidthClass || MODAL_SIZE_MAP[size] || MODAL_SIZE_MAP.md;
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -68,7 +81,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`relative w-full ${maxWidthClass} max-h-[92vh] bg-white rounded-[28px] shadow-[0_24px_64px_rgba(35,37,41,0.16)] ring-1 ring-[#232529]/[0.06] flex flex-col overflow-hidden my-auto`}
+        className={`relative w-[95vw] ${resolvedWidth} max-h-[90vh] bg-white rounded-[28px] shadow-[0_24px_64px_rgba(35,37,41,0.16)] ring-1 ring-[#232529]/[0.06] flex flex-col overflow-hidden my-auto`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Clean Light Header */}
@@ -281,7 +294,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
               type="button"
               onClick={() => onSearchChange('')}
               aria-label="Limpar pesquisa"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center cursor-pointer"
             >
               <SigreIcon name="close" size={14} />
             </button>

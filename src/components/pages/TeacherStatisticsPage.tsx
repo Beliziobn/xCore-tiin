@@ -39,7 +39,6 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
   };
 
   const hasAssignedTurmas = Array.isArray(assignedTurmas) && assignedTurmas.length > 0;
-  const primaryAsg = hasAssignedTurmas ? assignedTurmas[0] : undefined;
   const uniqueClassesLabel = hasAssignedTurmas
     ? Array.from(new Set(assignedTurmas.map((a) => a.gradeClass).filter(Boolean))).join(', ')
     : 'Sem classe';
@@ -52,9 +51,31 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
         .join(' | ')
     : 'Sem turma atribuída';
 
+  const evaluated = effectiveStudents.filter(
+    (s) => Array.isArray(s.grades) && s.grades.some((g) => (g.media || 0) > 0)
+  );
+  const totalAvaliados = evaluated.length;
+  let passCount = 0;
+  let distCount = 0;
+  evaluated.forEach((s) => {
+    const valid = (s.grades || []).filter((g) => (g.media || 0) > 0);
+    const avg = valid.length > 0 ? valid.reduce((a, g) => a + g.media, 0) / valid.length : 0;
+    const is20Scale = /7|8|9|10|11|12|13|m[óo]dulo/i.test(s.classe || '');
+    const minPass = is20Scale ? 10 : 5;
+    const honorCut = is20Scale ? 16 : 8;
+    if (avg >= minPass) {
+      passCount++;
+      if (avg >= honorCut) distCount++;
+    }
+  });
+  const aprovRate = totalAvaliados > 0 ? Math.round((passCount / totalAvaliados) * 100) : 0;
+  const reprovRate = totalAvaliados > 0 ? 100 - aprovRate : 0;
+  const distRate = totalAvaliados > 0 ? Math.round((distCount / totalAvaliados) * 100) : 0;
+  const regRate = Math.max(0, aprovRate - distRate);
+  const recRate = reprovRate;
+
   return (
     <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-6 pb-24 font-sans">
-      {/* Drill Down Inspection Modal */}
       <ChartDrillDownModal
         isOpen={isDrillDownOpen}
         onClose={() => setIsDrillDownOpen(false)}
@@ -66,31 +87,28 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
         }}
       />
 
-      {/* Top Header & Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8 pb-4 border-b border-slate-200">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-          <span className="font-semibold text-slate-900">
+      {/* Top Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-6 pb-4 border-b border-[#E8E8ED]">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#6E6E73]">
+          <span className="font-semibold text-[#232529]">
             {hasAssignedTurmas ? headerAssignmentLabel : 'Sem turma atribuída'}
           </span>
-          {teacher?.escola && (
-            <> <span className="text-slate-500">{teacher.escola}</span>
-            </>
-          )}
+          {teacher?.escola && <span className="text-[#6E6E73]">· {teacher.escola}</span>}
         </div>
       </div>
 
-      {/* Pedagogical Announcements Banner for Teachers */}
+      {/* Pedagogical Announcements Banner */}
       <SchoolAnnouncementsBanner
         filterType="notas"
         title="Editais & Prazos"
-        className="mb-6 sm:mb-8 shadow-xs"
+        className="mb-6 sm:mb-8"
         onActionClick={() => {
           onNavigateToClass();
         }}
       />
 
-      {/* Metric Cards featuring harmonious equal-height cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6 lg:gap-8 max-w-5xl mx-auto mb-10 sm:mb-14 items-stretch">
+      {/* Metric Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 mb-8 items-stretch">
         <StatCardItem
           id="teacher-stat-card-alunos"
           card={{
@@ -141,11 +159,9 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
         />
       </div>
 
-      {/* Analytics & Statistical Charts Grid with Animated Interactive Charts */}
-      <div className="space-y-12">
-        {/* Row 1: Alunos + Desempenho dos alunos + Presença */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Chart 1: Alunos (Género) */}
+      {/* Bento Grid Analytics */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-4">
           <GenderDonutChart
             femaleCount={classStats.meninas}
             maleCount={classStats.meninos}
@@ -162,64 +178,37 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
               });
             }}
           />
+        </div>
 
-          {/* Chart 2: Desempenho dos alunos (Semestres) */}
-          {(() => {
-            const evaluated = effectiveStudents.filter(
-              (s) => Array.isArray(s.grades) && s.grades.some((g) => (g.media || 0) > 0)
-            );
-            const totalAvaliados = evaluated.length;
-            let passCount = 0;
-            let distCount = 0;
-            let recCount = 0;
-            evaluated.forEach((s) => {
-              const valid = (s.grades || []).filter((g) => (g.media || 0) > 0);
-              const avg = valid.length > 0 ? valid.reduce((a, g) => a + g.media, 0) / valid.length : 0;
-              const is20Scale = /7|8|9|10|11|12|13|m[óo]dulo/i.test(s.classe || '');
-              const minPass = is20Scale ? 10 : 5;
-              const honorCut = is20Scale ? 16 : 8;
-              if (avg >= minPass) {
-                passCount++;
-                if (avg >= honorCut) distCount++;
-              } else {
-                recCount++;
-              }
-            });
-            const aprovRate = totalAvaliados > 0 ? Math.round((passCount / totalAvaliados) * 100) : 0;
-            const reprovRate = totalAvaliados > 0 ? 100 - aprovRate : 0;
-            const distRate = totalAvaliados > 0 ? Math.round((distCount / totalAvaliados) * 100) : 0;
-            const regRate = Math.max(0, aprovRate - distRate);
-            const recRate = reprovRate;
-            return (
-              <PerformanceBarChart
-                data={[
-                  {
-                    period: '2026.1',
-                    aprovacao: aprovRate,
-                    reprovacao: reprovRate,
-                    distincao: distRate,
-                    regular: regRate,
-                    recuperacao: recRate,
-                    totalAvaliados,
-                  },
-                ]}
-                title="Desempenho Acadêmico"
-                badgeText="Desempenho dos alunos"
-                subtitle="Taxa de aprovação e reprovação por período lectivo"
-                targetRate={80}
-                onOpenDrillDown={(period) => {
-                  openFilter({
-                    type: 'performance',
-                    value: 'aprovados',
-                    title: `Desempenho Acadêmico, ${period}`,
-                    subtitle: `Alunos da turma avaliados com notas de aproveitamento curricular`,
-                  });
-                }}
-              />
-            );
-          })()}
+        <div className="lg:col-span-4">
+          <PerformanceBarChart
+            data={[
+              {
+                period: '2026.1',
+                aprovacao: aprovRate,
+                reprovacao: reprovRate,
+                distincao: distRate,
+                regular: regRate,
+                recuperacao: recRate,
+                totalAvaliados,
+              },
+            ]}
+            title="Desempenho Académico"
+            badgeText="Desempenho dos alunos"
+            subtitle="Taxa de aprovação e reprovação por período lectivo"
+            targetRate={80}
+            onOpenDrillDown={(period) => {
+              openFilter({
+                type: 'performance',
+                value: 'aprovados',
+                title: `Desempenho Académico · ${period}`,
+                subtitle: `Alunos da turma avaliados com notas de aproveitamento curricular`,
+              });
+            }}
+          />
+        </div>
 
-          {/* Chart 3: Presença (EAD vs Presencial) */}
+        <div className="lg:col-span-4">
           <AttendanceAreaChart
             data={[
               {
@@ -239,16 +228,14 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
               openFilter({
                 type: 'attendance',
                 value: 'alto',
-                title: `Frequência Escolar, ${period}`,
+                title: `Frequência Escolar · ${period}`,
                 subtitle: `Detalhamento de presença e assiduidade dos estudantes`,
               });
             }}
           />
         </div>
 
-        {/* Row 2: Alunos sem documentos & Alunos com documentos matching 7.png */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
-          {/* Chart 4: Alunos sem documentos */}
+        <div className="lg:col-span-12">
           <DocumentStatusChart
             totalWithDocs={classStats.comDocs}
             totalWithoutDocs={classStats.semDocs}
@@ -256,38 +243,16 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             maleWithDocs={classStats.meninosComDoc}
             femaleWithoutDocs={classStats.meninasSemDoc}
             maleWithoutDocs={classStats.meninosSemDoc}
-            title="Alunos com Pendência de Registo"
-            badgeText="Alunos sem documentos"
-            subtitle="Estudantes em processo de obtenção de cédula ou BI"
-            isFocusWithoutDocs={true}
+            title="Regularização Documental da Turma"
+            badgeText="Documentos"
+            subtitle="Estudantes regularizados e com pendência de cédula ou B.I."
+            isFocusWithoutDocs={classStats.semDocs > classStats.comDocs}
             onSelectDocStatus={(status) => {
               openFilter({
                 type: 'docs',
                 value: status,
                 title: status === 'sem_docs' ? 'Alunos com Pendência de Documentos' : 'Alunos com Documentos Regulares',
-                subtitle: 'Estudantes identificados com ou sem documentação de registro civil',
-              });
-            }}
-          />
-
-          {/* Chart 5: Alunos com documentos */}
-          <DocumentStatusChart
-            totalWithDocs={classStats.comDocs}
-            totalWithoutDocs={classStats.semDocs}
-            femaleWithDocs={classStats.meninasComDoc}
-            maleWithDocs={classStats.meninosComDoc}
-            femaleWithoutDocs={classStats.meninasSemDoc}
-            maleWithoutDocs={classStats.meninosSemDoc}
-            title="Alunos Regularizados"
-            badgeText="Alunos com documentos"
-            subtitle="Estudantes com certidão de nascimento ou bilhete regular"
-            isFocusWithoutDocs={false}
-            onSelectDocStatus={(status) => {
-              openFilter({
-                type: 'docs',
-                value: status,
-                title: status === 'com_docs' ? 'Alunos Regularizados' : 'Alunos com Pendência',
-                subtitle: 'Estudantes com registro civil confirmado pela secretaria',
+                subtitle: 'Estudantes identificados com ou sem documentação de registo civil',
               });
             }}
           />
@@ -295,18 +260,20 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
       </div>
 
       {/* Quick Navigation Footer */}
-      <div className="mt-14 pt-8 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
+      <div className="mt-10 pt-6 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-4">
         <button
+          type="button"
           onClick={onNavigateToTeacherProfile}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-50 border border-slate-200 px-4 py-2 rounded-xl transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#383B42] hover:text-[#232529] bg-white hover:bg-[#FBFBFD] border border-[#E8E8ED] px-5 py-2.5 rounded-full transition-colors cursor-pointer"
         >
-          <Users className="w-4 h-4 text-slate-500" />
+          <Users className="w-4 h-4 text-[#6E6E73]" />
           <span>Abrir Meu Perfil Docente</span>
         </button>
 
         <button
+          type="button"
           onClick={onNavigateToClass}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 px-5 py-2.5 rounded-full transition-all cursor-pointer border-0"
         >
           <span>Gerir Alunos da Minha Turma</span>
           <ArrowRight className="w-4 h-4" />

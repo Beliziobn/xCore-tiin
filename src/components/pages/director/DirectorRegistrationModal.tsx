@@ -4,7 +4,7 @@ import { TeacherRegistrationModal } from '../../modals/TeacherRegistrationModal'
 import { RoomRegistrationModal } from '../../modals/RoomRegistrationModal';
 import { ClassMatrixRegistrationModal } from '../../modals/ClassMatrixRegistrationModal';
 
-import type { AdminSchool } from '../../../types';
+import type { AdminSchool, UserAccount } from '../../../types';
 
 interface DirectorRegistrationModalProps {
   isOpen: boolean;
@@ -17,6 +17,7 @@ interface DirectorRegistrationModalProps {
   schools?: AdminSchool[];
   lockSchool?: boolean;
   directorName?: string;
+  currentUser?: UserAccount | null;
 }
 
 export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps> = ({
@@ -30,6 +31,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   schools,
   lockSchool = true,
   directorName = 'Director de Escola',
+  currentUser = null,
 }) => {
   if (!isOpen) return null;
 
@@ -49,6 +51,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         schoolId={schoolId}
         schools={schools}
         lockSchool={lockSchool}
+        currentUser={currentUser}
       />
     );
   }
@@ -105,7 +108,9 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         onClose={onClose}
         onSuccess={onSuccess}
         schoolName={schoolName}
+        schoolId={schoolId}
         directorName={directorName}
+        currentUser={currentUser}
       />
     );
   }
@@ -118,7 +123,9 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         onClose={onClose}
         onSuccess={onSuccess}
         schoolName={schoolName}
+        schoolId={schoolId}
         directorName={directorName}
+        currentUser={currentUser}
       />
     );
   }

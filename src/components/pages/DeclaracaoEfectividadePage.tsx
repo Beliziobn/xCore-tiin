@@ -1,4 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import { SigreDatePicker } from '../ui/SigreDatePicker';
+import { SigreLocationSelect } from '../ui/SigreLocationSelect';
+import { ModalShell } from '../ui/SigrePrimitives';
+import { normalizeProvinceName } from '../../data/angolaLocations';
 import { FileText, Printer, FileDown, RotateCcw, Search, Plus, Trash2, Edit, Users, Check, Building2, AlertTriangle, ShieldCheck, ArrowLeft, Eye, Archive, Lock, Landmark, Database, ChevronDown, School, X, CalendarRange, MapPin, ClipboardCheck, Zap, UserPlus, RefreshCw, Loader2 } from 'lucide-react';
 import { Hero } from '../Hero';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
@@ -8,23 +12,31 @@ import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 import { canUserAccessView } from '../../utils/authGuard';
 
 import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
-import { getPrefetchHandlers, loadBackupManagerModal } from '../../utils/routePrefetch';
+import {
+  getPrefetchHandlers,
+  loadBackupManagerModal,
+  loadQuickRequestsManagementView,
+  loadDeclaracaoServicoSection,
+  loadGuiaFeriasSection,
+  loadGuiaColocacaoSection,
+  loadFichaAvaliacaoSection,
+  loadCadastroDocenteVagaSection,
+} from '../../utils/routePrefetch';
 import { runWithActionProgress } from '../../utils/actionProgress';
 
 const BackupManagerModal = lazyWithChunkRetry(loadBackupManagerModal);
-import { QuickRequestsManagementView } from '../quick-services/QuickRequestsManagementView';
-import { DeclaracaoServicoSection } from './DeclaracaoServicoSection';
-import { GuiaFeriasSection } from './GuiaFeriasSection';
-import { GuiaColocacaoSection } from './GuiaColocacaoSection';
-import { FichaAvaliacaoSection } from './FichaAvaliacaoSection';
-import { CadastroDocenteVagaSection } from './CadastroDocenteVagaSection';
+const QuickRequestsManagementView = lazyWithChunkRetry(loadQuickRequestsManagementView);
+const DeclaracaoServicoSection = lazyWithChunkRetry(loadDeclaracaoServicoSection);
+const GuiaFeriasSection = lazyWithChunkRetry(loadGuiaFeriasSection);
+const GuiaColocacaoSection = lazyWithChunkRetry(loadGuiaColocacaoSection);
+const FichaAvaliacaoSection = lazyWithChunkRetry(loadFichaAvaliacaoSection);
+const CadastroDocenteVagaSection = lazyWithChunkRetry(loadCadastroDocenteVagaSection);
 
 import { OfficialDocumentTabSkeleton } from '../common/ViewSkeletons';
 
 const TabSectionFallback: React.FC = () => <OfficialDocumentTabSkeleton />;
 import {
   CadastramentoEfectividadeRecord,
-  ANGOLA_PROVINCIAS,
   getStoredEfectividadeRecords,
   saveEfectividadeRecord,
   saveEfectividadeRecordAsync,
@@ -956,10 +968,10 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   }, [schoolScopedRecords]);
 
   const pillInputClass = (hasError?: boolean) =>
-    `w-full h-11 px-4 rounded-full border bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all ${
+    `w-full h-11 px-4 rounded-[14px] border text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all ${
       hasError
-        ? 'border-[#d92d20] bg-red-50/20 focus:border-[#d92d20] focus:ring-2 focus:ring-[#d92d20]/15'
-        : 'border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10'
+        ? 'border-[#f75142] bg-[#f75142]/5 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/15'
+        : 'border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/15'
     }`;
 
   // Reusable Official A4 Sheet Renderer for Declaração de Efectividade
@@ -1130,7 +1142,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   return (
     <div
       id="declaracao-efectividade-page"
-      className="w-full min-h-screen bg-[#f8f9fa] flex flex-col font-sans"
+      className="w-full min-h-screen bg-[#F2F2F7] flex flex-col font-sans"
     >
       {/* Print CSS rules - ensures strict single-page A4 portrait format */}
       <style>{`
@@ -1583,7 +1595,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
               : activeTab === 'ficha-avaliacao'
               ? 'Ficha de Avaliação de Desempenho Docente'
               : activeTab === 'cadastro-docente'
-              ? 'Cadastro Docente — Pedido de Vaga'
+              ? 'Registo Docente — Pedido de Vaga'
               : activeTab === 'pedidos'
               ? 'Serviços Rápidos — Pedidos dos Utilizadores'
               : 'Registo e Declarações Oficiais'
@@ -1760,13 +1772,13 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {isAdmin && activeTab === 'form' && (
               <div className="space-y-6 animate-in fade-in duration-150">
                 {/* Exemplar Top Title Bar */}
-                <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+                <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E8ED]">
                   <div className="flex items-center gap-3.5">
-                    <div className="w-11 h-11 rounded-full bg-[#f2f4f7] border border-slate-200/80 flex items-center justify-center text-slate-800 shrink-0">
+                    <div className="w-11 h-11 rounded-full bg-[#F2F2F7] border border-[#E8E8ED] flex items-center justify-center text-[#232529] shrink-0">
                       <Building2 className="w-5 h-5" />
                     </div>
                     <div>
-                      <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                      <h1 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
                         Declaração de Efectividade
                       </h1>
                     </div>
@@ -1777,7 +1789,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={handleClearForm}
-                        className="h-10 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+                        className="h-10 px-4 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-xs font-semibold text-[#383B42] flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Novo Registo</span>
@@ -1785,7 +1797,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={() => handleDownloadPdf()}
-                        className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                        className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
                       >
                         <FileDown className="w-3.5 h-3.5" />
                         <span>Transferir PDF</span>
@@ -1793,16 +1805,16 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={handlePrintDocument}
-                        className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                        className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>Imprimir A4</span>
                       </button>
                     </div>
                   ) : (
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#232529] border border-slate-200 text-xs font-bold">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#232529]" />
-                      <span>Envio Direto para a Admin Municipal</span>
+                    <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] text-xs font-semibold">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#f75142]" />
+                      <span>Envio Directo para a Administração Municipal</span>
                     </div>
                   )}
                 </div>
@@ -1811,18 +1823,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
                 {/* ========================================================== */}
                 {cloudSaveError && (
-                  <div className="no-print flex items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-800 shadow-xs">
+                  <div className="no-print flex items-start justify-between gap-3 rounded-[20px] border border-[#f75142]/25 bg-[#f75142]/10 px-4 py-3 text-xs sm:text-sm text-[#232529]">
                     <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
                       <div>
-                        <p className="font-bold text-red-900">Falha na gravação na nuvem</p>
-                        <p className="mt-0.5 text-red-800">{cloudSaveError}</p>
+                        <p className="font-bold text-[#232529]">Falha na gravação na nuvem</p>
+                        <p className="mt-0.5 text-[#383B42]">{cloudSaveError}</p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setCloudSaveError(null)}
-                      className="p-1 rounded-full text-red-500 hover:bg-red-100 cursor-pointer"
+                      className="p-1 rounded-full text-[#f75142] hover:bg-[#f75142]/15 cursor-pointer"
                       aria-label="Fechar alerta"
                     >
                       <X className="w-4 h-4" />
@@ -1832,14 +1844,14 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
                 {isAdminOrDirector && (
                   <div className="no-print flex flex-wrap items-center gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-2xl sm:rounded-full border border-slate-200 w-full sm:w-fit shadow-xs">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-full border border-[#E8E8ED] w-full sm:w-fit">
                       <button
                         type="button"
                         onClick={() => setEfectividadeSubView('database')}
-                        className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                           efectividadeSubView === 'database'
-                            ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                            ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                            : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
                         }`}
                       >
                         <Database className="w-4 h-4 shrink-0" />
@@ -1849,10 +1861,10 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={() => setEfectividadeSubView('preview')}
-                        className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                           efectividadeSubView === 'preview'
-                            ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                            ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                            : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
                         }`}
                       >
                         <FileText className="w-4 h-4 shrink-0" />
@@ -1862,10 +1874,10 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={() => setEfectividadeSubView('form')}
-                        className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                           efectividadeSubView === 'form'
-                            ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                            ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                            : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
                         }`}
                       >
                         <Edit className="w-4 h-4 shrink-0" />
@@ -1877,7 +1889,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       type="button"
                       onClick={() => void handleForceSyncEfectividade()}
                       disabled={isSyncingCloud}
-                      className="h-10 px-4 rounded-full bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-60"
+                      className="h-10 px-4 rounded-full bg-white hover:bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                       title="Limpar cache e sincronizar declarações directamente do servidor na nuvem"
                     >
                       <RefreshCw className={`w-4 h-4 text-[#f75142] ${isSyncingCloud ? 'animate-spin' : ''}`} />
@@ -1890,38 +1902,38 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 {/* OPÇÃO 1: BASE DE DADOS DA DECLARAÇÃO DE EFECTIVIDADE       */}
                 {/* ========================================================== */}
                 {efectividadeSubView === 'database' && (
-                  <section className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
+                  <section className="no-print bg-white rounded-[28px] p-4 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700 shrink-0">
+                        <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529] shrink-0">
                           <Database className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <h2 className="text-sm sm:text-base font-bold text-slate-900 break-words">
+                          <h2 className="text-sm sm:text-base font-bold text-[#232529] break-words">
                             Base de Dados (Declaração de Efectividade: {serverTotalCount ?? records.length})
                           </h2>
-                          <p className="text-xs text-slate-500">
-                            Consulte ou selecione qualquer funcionário para carregar automaticamente no documento
+                          <p className="text-xs text-[#6E6E73]">
+                            Consulte ou seleccione qualquer funcionário para carregar automaticamente no documento
                           </p>
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                         <div className="relative w-full sm:w-64">
-                          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             type="search"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Pesquisar nome, B.I. ou agente..."
-                            className="w-full h-9 pl-9 pr-3.5 rounded-full border border-slate-300 bg-white text-xs text-slate-900 outline-none focus:border-slate-900"
+                            className="w-full h-9 pl-10 pr-3.5 rounded-full border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs text-[#232529] placeholder:text-[#6E6E73] outline-none focus:border-[#f75142] transition-colors"
                           />
                         </div>
 
                         <select
                           value={schoolFilter}
                           onChange={(e) => setSchoolFilter(e.target.value)}
-                          className="h-9 px-3.5 rounded-full border border-slate-300 bg-white text-xs text-slate-800 outline-none focus:border-slate-900 w-full sm:w-auto sm:max-w-[200px] truncate cursor-pointer"
+                          className="h-9 px-3.5 rounded-full border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs text-[#232529] outline-none focus:border-[#f75142] w-full sm:w-auto sm:max-w-[200px] truncate cursor-pointer"
                         >
                           <option value="ALL">Todas as Escolas</option>
                           {uniqueSchools.map((sc) => (
@@ -1934,7 +1946,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <button
                           type="button"
                           onClick={() => setIsBackupModalOpen(true)}
-                          className="h-9 px-3.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                          className="h-9 px-3.5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-xs font-semibold text-[#383B42] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
                           <Archive className="w-3.5 h-3.5" />
                           <span>Cofre de Backups</span>
@@ -1942,33 +1954,34 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       </div>
                     </div>
 
-                    <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+                    <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[20px] border border-[#E8E8ED]">
                       <table className="w-full border-collapse text-xs min-w-[780px]">
-                        <thead className="sticky top-0 z-10 bg-[#f8f9fa]">
+                        <thead className="sticky top-0 z-10 bg-[#FBFBFD]">
                           <tr>
-                            <th className="text-center px-3 py-2.5 border-b border-slate-200 font-semibold text-slate-600 w-12">
-                              N.º                             </th>
-                            <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                            <th className="text-center px-3 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-12">
+                              N.º
+                            </th>
+                            <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                               Nome Completo
                             </th>
-                            <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                            <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                               B.I.
                             </th>
-                            <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                            <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                               N.º Agente
                             </th>
-                            <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                            <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                               Categoria & Escola
                             </th>
-                            <th className="text-right px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                            <th className="text-right px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                               Acções
                             </th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-[#E8E8ED]">
                           {filteredRecords.length === 0 ? (
                             <tr>
-                              <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                              <td colSpan={6} className="px-4 py-8 text-center text-[#6E6E73]">
                                 Nenhum funcionário encontrado com estes filtros.
                               </td>
                             </tr>
@@ -1976,20 +1989,20 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             paginatedRecords.map((item, idx) => (
                               <tr
                                 key={item.id}
-                                className={`hover:bg-slate-50/90 transition-colors ${
-                                  formData.id === item.id ? 'bg-slate-100/80' : ''
+                                className={`hover:bg-[#FBFBFD] transition-colors ${
+                                  formData.id === item.id ? 'bg-[#F2F2F7]' : ''
                                 }`}
                               >
-                                <td className="px-3 py-2.5 text-center font-mono text-slate-400 tabular-nums">
+                                <td className="px-3 py-2.5 text-center font-mono text-[#6E6E73] tabular-nums">
                                   {String(recordsPageOffset + idx + 1).padStart(2, '0')}
                                 </td>
-                                <td className="px-3.5 py-2.5 font-bold text-[#c00000] whitespace-nowrap">
+                                <td className="px-3.5 py-2.5 font-bold text-[#232529] whitespace-nowrap">
                                   {item.nome}
                                 </td>
-                                <td className="px-3.5 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                                <td className="px-3.5 py-2.5 font-mono text-[#383B42] whitespace-nowrap">
                                   {item.bi}
                                 </td>
-                                <td className="px-3.5 py-2.5 font-mono text-slate-800 font-semibold whitespace-nowrap">
+                                <td className="px-3.5 py-2.5 font-mono text-[#232529] font-semibold whitespace-nowrap">
                                   {item.agente}
                                 </td>
                                 <td className="px-3.5 py-2.5 text-[#6E6E73] max-w-[260px] truncate">
@@ -2023,7 +2036,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                     <button
                                       type="button"
                                       onClick={() => handleStartEditRecord(item)}
-                                      className="p-1.5 rounded-full border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                      className="p-1.5 rounded-full border border-[#E8E8ED] text-[#383B42] hover:bg-[#F2F2F7] cursor-pointer transition-colors"
                                       title="Editar no formulário"
                                     >
                                       <Edit className="w-3.5 h-3.5" />
@@ -2031,7 +2044,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteRecord(item.id, item.nome)}
-                                      className="p-1.5 rounded-full border border-red-200 text-[#d92d20] hover:bg-red-50 cursor-pointer"
+                                      className="p-1.5 rounded-full border border-[#f75142]/25 text-[#f75142] hover:bg-[#f75142]/10 cursor-pointer transition-colors"
                                       title="Eliminar registo"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -2045,27 +2058,27 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       </table>
                     </div>
                     {totalRecordPages > 1 && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs text-slate-600">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E8E8ED] text-xs text-[#6E6E73]">
                         <span>
-                          A mostrar <strong>{recordsPageOffset + 1}–{Math.min(recordsPageOffset + RECORDS_PAGE_SIZE, filteredRecords.length)}</strong> de <strong>{filteredRecords.length}</strong> registos
+                          A mostrar <strong className="text-[#232529]">{recordsPageOffset + 1}–{Math.min(recordsPageOffset + RECORDS_PAGE_SIZE, filteredRecords.length)}</strong> de <strong className="text-[#232529]">{filteredRecords.length}</strong> registos
                         </span>
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             disabled={safeRecordsPage <= 1}
                             onClick={() => setRecordsPage((p) => Math.max(1, p - 1))}
-                            className="px-3 py-1 rounded-full border border-slate-200 bg-white font-semibold hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                            className="px-3 py-1 rounded-full border border-[#E8E8ED] bg-white text-[#232529] font-semibold hover:bg-[#F2F2F7] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
                           >
                             Anterior
                           </button>
-                          <span className="px-2 font-semibold text-slate-800">
+                          <span className="px-2 font-semibold text-[#232529] tabular-nums">
                             {safeRecordsPage} / {totalRecordPages}
                           </span>
                           <button
                             type="button"
                             disabled={safeRecordsPage >= totalRecordPages}
                             onClick={() => setRecordsPage((p) => Math.min(totalRecordPages, p + 1))}
-                            className="px-3 py-1 rounded-full border border-slate-200 bg-white font-semibold hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                            className="px-3 py-1 rounded-full border border-[#E8E8ED] bg-white text-[#232529] font-semibold hover:bg-[#F2F2F7] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
                           >
                             Próxima
                           </button>
@@ -2082,30 +2095,30 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                   id="efectividade-live-preview-panel"
                   className={`${
                     efectividadeSubView === 'preview' ? 'block' : 'hidden print:block'
-                  } bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4 print:border-0 print:p-0 print:shadow-none`}
+                  } bg-white rounded-[28px] p-4 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] space-y-4 print:border-0 print:p-0 print:shadow-none print:ring-0`}
                 >
-                  <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                  <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700 shrink-0">
+                      <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529] shrink-0">
                         <FileText className="w-4 h-4" />
                       </div>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                        <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                        <h2 className="text-sm sm:text-base font-bold text-[#232529]">
                           Pré-visualização A4
                         </h2>
-                        <span className="text-xs font-bold text-[#c00000] break-words">— {liveEfectividadeRecord.nome}</span>
+                        <span className="text-xs font-bold text-[#f75142] break-words">— {liveEfectividadeRecord.nome}</span>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <div className="inline-flex items-center bg-[#f2f4f7] p-1 rounded-full border border-slate-200">
+                      <div className="inline-flex items-center bg-[#F2F2F7] p-1 rounded-full border border-[#E8E8ED]">
                         <button
                           type="button"
                           onClick={() => handleInputChange('tratamento', 'Senhor')}
                           className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                             formData.tratamento === 'Senhor'
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-white text-[#232529] shadow-2xs'
+                              : 'text-[#6E6E73] hover:text-[#232529]'
                           }`}
                         >
                           Senhor
@@ -2115,8 +2128,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           onClick={() => handleInputChange('tratamento', 'Senhora')}
                           className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                             formData.tratamento === 'Senhora'
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-white text-[#232529] shadow-2xs'
+                              : 'text-[#6E6E73] hover:text-[#232529]'
                           }`}
                         >
                           Senhora
@@ -2126,16 +2139,16 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={() => handleDownloadPdf(liveEfectividadeRecord)}
-                        className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all"
                       >
                         <FileDown className="w-3.5 h-3.5" />
-                        <span>Baixar PDF</span>
+                        <span>Transferir PDF</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={handlePrintDocument}
-                        className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>Imprimir A4</span>
@@ -2143,7 +2156,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto bg-[#f8f9fa] p-2.5 sm:p-6 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:p-0 print:border-0">
+                  <div className="overflow-x-auto bg-[#FBFBFD] p-2.5 sm:p-6 rounded-[20px] border border-[#E8E8ED] print:overflow-visible print:bg-white print:p-0 print:border-0">
                     {renderOfficialEfectividadeSheet(liveEfectividadeRecord, manualTratamento)}
                   </div>
                 </section>
@@ -2152,20 +2165,20 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 {/* OPÇÃO 3: FORMULÁRIO NO ESTILO DO EXEMPLAR                   */}
                 {/* ========================================================== */}
                 {efectividadeSubView === 'form' && (
-                  <div className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs space-y-6 sm:space-y-7">
+                  <div className="no-print bg-white rounded-[28px] p-4 sm:p-6 md:p-8 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] space-y-6 sm:space-y-7">
                   {/* Real-Time Duplicate Warning Alert */}
                   {currentDuplicate && currentDuplicate.duplicateRecord && (
                     <div
                       role="alert"
-                      className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3.5 text-[#232529]"
+                      className="bg-[#FBFBFD] border border-[#E8E8ED] rounded-[20px] p-4 flex items-start gap-3.5 text-[#232529]"
                     >
                       <AlertTriangle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
                       <div className="space-y-1.5 flex-1">
                         <p className="text-xs sm:text-sm font-bold text-[#232529]">
                           Registo Existente na Base de Dados
                         </p>
-                        <p className="text-xs text-[#232529] leading-relaxed">
-                          Já existe um funcionário cadastrado{' '}
+                        <p className="text-xs text-[#383B42] leading-relaxed">
+                          Já existe um funcionário registado{' '}
                           <strong>
                             {currentDuplicate.reason === 'bi'
                               ? `com o B.I. n.º "${currentDuplicate.duplicateRecord.bi}"`
@@ -2178,7 +2191,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           <button
                             type="button"
                             onClick={() => handleStartEditRecord(currentDuplicate.duplicateRecord!)}
-                            className="text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 px-4 py-1.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-colors cursor-pointer"
+                            className="text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 px-4 py-1.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
                           >
                             Carregar Registo Existente
                           </button>
@@ -2199,17 +2212,17 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     {/* 1. Identificação pessoal */}
                     <div className="space-y-5">
                       <div className="flex items-center gap-3">
-                        <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                        <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                           Identificação pessoal e filiação
                         </h3>
-                        <div className="h-px bg-slate-200 flex-1" />
+                        <div className="h-px bg-[#E8E8ED] flex-1" />
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                         <div>
                           <label
                             htmlFor="field-nome"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Nome completo
                           </label>
@@ -2222,7 +2235,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             className={pillInputClass(Boolean(formErrors.nome))}
                           />
                           {formErrors.nome && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.nome}
                             </p>
                           )}
@@ -2231,7 +2244,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <div>
                           <label
                             htmlFor="field-tratamento"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Género / Tratamento oficial
                           </label>
@@ -2249,7 +2262,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <div>
                           <label
                             htmlFor="field-pai"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Nome do pai
                           </label>
@@ -2262,7 +2275,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             className={pillInputClass(Boolean(formErrors.pai))}
                           />
                           {formErrors.pai && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.pai}
                             </p>
                           )}
@@ -2271,7 +2284,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <div>
                           <label
                             htmlFor="field-mae"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Nome da mãe
                           </label>
@@ -2284,7 +2297,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             className={pillInputClass(Boolean(formErrors.mae))}
                           />
                           {formErrors.mae && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.mae}
                             </p>
                           )}
@@ -2293,20 +2306,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <div>
                           <label
                             htmlFor="field-nascimento"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Data de nascimento
                           </label>
-                          <input
+                          <SigreDatePicker
                             id="field-nascimento"
-                            type="date"
-                            max={getTodayIso()}
                             value={formData.nascimento}
-                            onChange={(e) => handleInputChange('nascimento', e.target.value)}
-                            className={pillInputClass(Boolean(formErrors.nascimento))}
+                            onChange={(val) => handleInputChange('nascimento', val)}
+                            aria-label="Data de nascimento"
                           />
                           {formErrors.nascimento && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.nascimento}
                             </p>
                           )}
@@ -2316,7 +2327,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           <div>
                             <label
                               htmlFor="field-naturalidade"
-                              className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                              className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                             >
                               Naturalidade
                             </label>
@@ -2329,7 +2340,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                               className={pillInputClass(Boolean(formErrors.naturalidade))}
                             />
                             {formErrors.naturalidade && (
-                              <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                              <p className="text-[#f75142] text-xs mt-1 font-medium">
                                 {formErrors.naturalidade}
                               </p>
                             )}
@@ -2338,22 +2349,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           <div>
                             <label
                               htmlFor="field-provNat"
-                              className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                              className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                             >
                               Província
                             </label>
-                            <select
+                            <SigreLocationSelect
                               id="field-provNat"
+                              kind="provincia"
                               value={formData.provNat}
-                              onChange={(e) => handleInputChange('provNat', e.target.value)}
-                              className={pillInputClass(Boolean(formErrors.provNat))}
-                            >
-                              {ANGOLA_PROVINCIAS.map((p) => (
-                                <option key={p} value={p}>
-                                  {p}
-                                </option>
-                              ))}
-                            </select>
+                              invalid={Boolean(formErrors.provNat)}
+                              onChange={(val) => handleInputChange('provNat', normalizeProvinceName(val))}
+                              aria-label="Província de naturalidade"
+                            />
                           </div>
                         </div>
                       </div>
@@ -2362,17 +2369,17 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     {/* 2. Bilhete de Identidade e Enquadramento */}
                     <div className="space-y-5">
                       <div className="flex items-center gap-3">
-                        <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                        <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                           Bilhete de Identidade e enquadramento profissional
                         </h3>
-                        <div className="h-px bg-slate-200 flex-1" />
+                        <div className="h-px bg-[#E8E8ED] flex-1" />
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                         <div>
                           <label
                             htmlFor="field-bi"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Bilhete de Identidade n.º
                           </label>
@@ -2388,7 +2395,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             className={`${pillInputClass(Boolean(formErrors.bi))} font-mono uppercase`}
                           />
                           {formErrors.bi && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.bi}
                             </p>
                           )}
@@ -2397,20 +2404,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <div>
                           <label
                             htmlFor="field-biEmissao"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Data de emissão do B.I.
                           </label>
-                          <input
+                          <SigreDatePicker
                             id="field-biEmissao"
-                            type="date"
-                            max={getTodayIso()}
                             value={formData.biEmissao}
-                            onChange={(e) => handleInputChange('biEmissao', e.target.value)}
-                            className={pillInputClass(Boolean(formErrors.biEmissao))}
+                            onChange={(val) => handleInputChange('biEmissao', val)}
+                            aria-label="Data de emissão do B.I."
                           />
                           {formErrors.biEmissao && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.biEmissao}
                             </p>
                           )}
@@ -2419,7 +2424,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <div>
                           <label
                             htmlFor="field-agente"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Número de Agente
                           </label>
@@ -2432,7 +2437,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             className={`${pillInputClass(Boolean(formErrors.agente))} font-mono`}
                           />
                           {formErrors.agente && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.agente}
                             </p>
                           )}
@@ -2441,7 +2446,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <div>
                           <label
                             htmlFor="field-funcao"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Funções exercidas
                           </label>
@@ -2454,7 +2459,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             className={pillInputClass(Boolean(formErrors.funcao))}
                           />
                           {formErrors.funcao && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.funcao}
                             </p>
                           )}
@@ -2464,7 +2469,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           <div>
                             <label
                               htmlFor="field-categoria"
-                              className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                              className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                             >
                               Categoria profissional
                             </label>
@@ -2477,7 +2482,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                               className={pillInputClass(Boolean(formErrors.categoria))}
                             />
                             {formErrors.categoria && (
-                              <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                              <p className="text-[#f75142] text-xs mt-1 font-medium">
                                 {formErrors.categoria}
                               </p>
                             )}
@@ -2486,7 +2491,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           <div>
                             <label
                               htmlFor="field-grau"
-                              className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                              className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                             >
                               Grau
                             </label>
@@ -2499,7 +2504,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                               className={pillInputClass(Boolean(formErrors.grau))}
                             />
                             {formErrors.grau && (
-                              <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                              <p className="text-[#f75142] text-xs mt-1 font-medium">
                                 {formErrors.grau}
                               </p>
                             )}
@@ -2507,10 +2512,10 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         </div>
 
                         <div>
-                          <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                          <label className="block text-[13px] font-semibold text-[#232529] mb-1.5">
                             Sector e Município de colocação
                           </label>
-                          <div className="w-full h-11 px-4 rounded-full bg-[#f2f4f7] text-sm text-slate-800 font-medium flex items-center">
+                          <div className="w-full h-11 px-4 rounded-[14px] bg-[#F2F2F7] text-sm text-[#383B42] font-medium flex items-center">
                             Sector da {formData.sector || 'Educação'} — Município do{' '}
                             {formData.municipio || 'Quêssua'}
                           </div>
@@ -2519,7 +2524,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <div className="md:col-span-2">
                           <label
                             htmlFor="field-escola"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Escola ou Complexo Escolar de colocação
                           </label>
@@ -2536,7 +2541,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   setShowSchoolSuggestions(true);
                                 }}
                                 onFocus={() => setShowSchoolSuggestions(true)}
-                                placeholder="Escreva o nome da escola ou selecione das sugestões..."
+                                placeholder="Escreva o nome da escola ou seleccione das sugestões..."
                                 className={`${pillInputClass(Boolean(formErrors.escola))} pr-20`}
                               />
                               <div className="absolute right-2.5 flex items-center gap-1">
@@ -2547,7 +2552,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                       handleInputChange('escola', '');
                                       setShowSchoolSuggestions(true);
                                     }}
-                                    className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                                    className="p-1 rounded-full text-[#6E6E73] hover:text-[#232529] hover:bg-[#E8E8ED] transition-colors cursor-pointer"
                                     title="Limpar campo"
                                     aria-label="Limpar campo da escola"
                                   >
@@ -2557,9 +2562,9 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                 <button
                                   type="button"
                                   onClick={() => setShowSchoolSuggestions((prev) => !prev)}
-                                  className="p-1.5 rounded-full text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                                  title="Ver escolas cadastradas"
-                                  aria-label="Ver lista de escolas cadastradas"
+                                  className="p-1.5 rounded-full text-[#6E6E73] hover:text-[#232529] hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+                                  title="Ver escolas registadas"
+                                  aria-label="Ver lista de escolas registadas"
                                 >
                                   <ChevronDown
                                     className={`w-4 h-4 transition-transform duration-200 ${
@@ -2570,34 +2575,34 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                               </div>
                             </div>
 
-                            {/* Dropdown com sugestões dinâmicas de escolas já cadastradas */}
+                            {/* Dropdown com sugestões dinâmicas de escolas já registadas */}
                             {showSchoolSuggestions && (
-                              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 max-h-64 overflow-y-auto p-1.5 animate-in fade-in zoom-in-95 duration-150">
-                                <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between border-b border-slate-100 mb-1">
+                              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-[20px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.08] z-50 max-h-64 overflow-y-auto p-1.5 animate-in fade-in zoom-in-95 duration-150">
+                                <div className="px-3 py-1.5 text-[11px] font-semibold text-[#6E6E73] flex items-center justify-between border-b border-[#E8E8ED] mb-1">
                                   <span>Sugestões de Escolas ({schoolSuggestions.length})</span>
                                   {formData.escola.trim() && !isExactRegisteredSchool && (
-                                    <span className="text-[#f75142] font-semibold normal-case">
+                                    <span className="text-[#f75142] font-semibold">
                                       Escola nova/personalizada
                                     </span>
                                   )}
                                 </div>
 
-                                {/* Banner caso a pessoa tenha escrito uma escola não cadastrada */}
+                                {/* Banner caso a pessoa tenha escrito uma escola não registada */}
                                 {formData.escola.trim() && !isExactRegisteredSchool && (
-                                  <div className="p-2.5 mb-1.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs flex items-center justify-between gap-2">
+                                  <div className="p-2.5 mb-1.5 bg-[#FBFBFD] rounded-[16px] border border-[#E8E8ED] text-xs flex items-center justify-between gap-2">
                                     <div className="min-w-0">
                                       <div className="font-bold text-[#232529] flex items-center gap-1.5 truncate">
                                         <School className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                                         <span className="truncate">Usar «{formData.escola}»</span>
                                       </div>
-                                      <p className="text-[11px] text-[#232529] truncate">
+                                      <p className="text-[11px] text-[#6E6E73] truncate">
                                         Esta escola não estava na lista e será registada no documento.
                                       </p>
                                     </div>
                                     <button
                                       type="button"
                                       onClick={() => setShowSchoolSuggestions(false)}
-                                      className="px-2.5 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
+                                      className="px-3 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-full text-[11px] font-semibold shrink-0 cursor-pointer"
                                     >
                                       Confirmar
                                     </button>
@@ -2605,11 +2610,11 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                 )}
 
                                 {schoolSuggestions.length === 0 ? (
-                                  <div className="p-4 text-center text-xs text-slate-500">
+                                  <div className="p-4 text-center text-xs text-[#6E6E73]">
                                     Nenhuma escola registada coincide com «
-                                    <strong className="text-slate-800">{formData.escola}</strong>».
+                                    <strong className="text-[#232529]">{formData.escola}</strong>».
                                     <div className="text-[11px] text-[#232529] font-medium mt-1">
-                                      O nome que escreveu será utilizado diretamente na emissão da declaração.
+                                      O nome que escreveu será utilizado directamente na emissão da declaração.
                                     </div>
                                   </div>
                                 ) : (
@@ -2629,16 +2634,16 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                             handleInputChange('escola', schoolName);
                                             setShowSchoolSuggestions(false);
                                           }}
-                                          className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                          className={`w-full text-left px-3 py-2 rounded-[14px] text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                                             isSelected
-                                              ? 'bg-[#f75142] text-white font-bold'
-                                              : 'hover:bg-slate-100 text-slate-800'
+                                              ? 'bg-[#f75142] text-white font-semibold'
+                                              : 'hover:bg-[#F2F2F7] text-[#232529]'
                                           }`}
                                         >
                                           <div className="flex items-center gap-2 min-w-0">
                                             <School
                                               className={`w-3.5 h-3.5 shrink-0 ${
-                                                isSelected ? 'text-slate-300' : 'text-slate-400'
+                                                isSelected ? 'text-white' : 'text-[#6E6E73]'
                                               }`}
                                             />
                                             <span className="truncate">{schoolName}</span>
@@ -2646,17 +2651,17 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                           <div className="flex items-center gap-1.5 shrink-0">
                                             {isNewRequested && (
                                               <span
-                                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                                                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
                                                   isSelected
-                                                    ? 'bg-[#f75142]/20 text-slate-200'
-                                                    : 'bg-slate-50 text-[#232529]'
+                                                    ? 'bg-white/20 text-white'
+                                                    : 'bg-[#F2F2F7] text-[#383B42]'
                                                 }`}
                                               >
                                                 Nova Opção
                                               </span>
                                             )}
                                             {isSelected && (
-                                              <Check className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                                              <Check className="w-3.5 h-3.5 text-white shrink-0" />
                                             )}
                                           </div>
                                         </button>
@@ -2673,12 +2678,12 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                               {isExactRegisteredSchool ? (
                                 <span className="text-[#232529] font-medium inline-flex items-center gap-1">
-                                  <Check className="w-3.5 h-3.5 text-[#232529]" />
+                                  <Check className="w-3.5 h-3.5 text-[#f75142]" />
                                   Escola oficial registada no Município de Quêssua
                                 </span>
                               ) : (
                                 <span className="text-[#232529] font-medium inline-flex items-center gap-1">
-                                  <School className="w-3.5 h-3.5 text-[#232529]" />
+                                  <School className="w-3.5 h-3.5 text-[#6E6E73]" />
                                   Escola personalizada
                                 </span>
                               )}
@@ -2689,7 +2694,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           )}
 
                           {formErrors.escola && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.escola}
                             </p>
                           )}
@@ -2700,17 +2705,17 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     {/* 3. Finalidade e Entidade Emissora */}
                     <div className="space-y-5">
                       <div className="flex items-center gap-3">
-                        <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                        <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                           Finalidade da declaração e homologação
                         </h3>
-                        <div className="h-px bg-slate-200 flex-1" />
+                        <div className="h-px bg-[#E8E8ED] flex-1" />
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                         <div className="md:col-span-2">
                           <label
                             htmlFor="field-finalidade"
-                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                            className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                           >
                             Finalidade da declaração
                           </label>
@@ -2723,14 +2728,14 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             className={pillInputClass(Boolean(formErrors.finalidade))}
                           />
                           {formErrors.finalidade && (
-                            <p className="text-[#d92d20] text-xs mt-1 font-medium">
+                            <p className="text-[#f75142] text-xs mt-1 font-medium">
                               {formErrors.finalidade}
                             </p>
                           )}
                         </div>
 
                         <div>
-                          <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                          <label className="block text-[13px] font-semibold text-[#232529] mb-1.5">
                             Director Municipal / Responsável pela Assinatura
                           </label>
                           <input
@@ -2744,7 +2749,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
-                            <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                            <label className="block text-[13px] font-semibold text-[#232529] mb-1.5">
                               Local de emissão
                             </label>
                             <input
@@ -2757,14 +2762,13 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           </div>
 
                           <div>
-                            <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                            <label className="block text-[13px] font-semibold text-[#232529] mb-1.5">
                               Data de emissão
                             </label>
-                            <input
-                              type="date"
+                            <SigreDatePicker
                               value={formData.dataEmissao}
-                              onChange={(e) => handleInputChange('dataEmissao', e.target.value)}
-                              className={pillInputClass(false)}
+                              onChange={(val) => handleInputChange('dataEmissao', val)}
+                              aria-label="Data de emissão"
                             />
                           </div>
                         </div>
@@ -2772,12 +2776,12 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     </div>
 
                     {/* Submit Action Buttons */}
-                    <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div className="pt-4 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-3">
                         <button
                           type="submit"
                           disabled={isSavingRecord}
-                          className="h-11 px-7 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white shadow-[var(--shadow-soft-cta)] font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
+                          className="h-11 px-7 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white shadow-[var(--shadow-soft-cta)] font-semibold text-sm transition-all cursor-pointer flex items-center gap-2"
                         >
                           {isSavingRecord ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -2798,9 +2802,9 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <button
                           type="button"
                           onClick={handleClearForm}
-                          className="h-11 px-5 rounded-full bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm border border-slate-300 transition-colors cursor-pointer flex items-center gap-2"
+                          className="h-11 px-5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#383B42] font-semibold text-sm border border-[#E8E8ED] transition-colors cursor-pointer flex items-center gap-2"
                         >
-                          <RotateCcw className="w-4 h-4 text-slate-500" />
+                          <RotateCcw className="w-4 h-4 text-[#6E6E73]" />
                           <span>Limpar campos</span>
                         </button>
                       </div>
@@ -2876,18 +2880,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {canManageHrDocs && activeTab === 'database' && (
               <div className="space-y-6 animate-in fade-in duration-150">
-                <div className="bg-white rounded-[24px] border border-slate-200 shadow-xs p-6 sm:p-8 space-y-5">
+                <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-8 space-y-5">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-center gap-3.5">
-                      <div className="w-11 h-11 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-800 shrink-0">
+                      <div className="w-11 h-11 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529] shrink-0">
                         <Users className="w-5 h-5" />
                       </div>
                       <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                          Utilizadores e Funcionários Cadastrados
+                        <h1 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
+                          Utilizadores e Funcionários Registados
                         </h1>
-                        <p className="text-xs sm:text-sm text-slate-500">
-                          Controle centralizado anti-duplicação de pessoal docente e administrativo
+                        <p className="text-xs sm:text-sm text-[#6E6E73]">
+                          Controlo centralizado anti-duplicação de pessoal docente e administrativo
                         </p>
                       </div>
                     </div>
@@ -2898,7 +2902,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         onClick={() => setIsBackupModalOpen(true)}
                         className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors"
                       >
-                        <Archive className="w-4 h-4 text-slate-300" />
+                        <Archive className="w-4 h-4 text-[#6E6E73]" />
                         <span>Cofre de Backups & Restaurar</span>
                       </button>
 
@@ -2906,9 +2910,9 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <button
                           type="button"
                           onClick={handleClearDatabase}
-                          className="h-10 px-4 rounded-full bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold flex items-center gap-2 border border-red-200 cursor-pointer transition-colors"
+                          className="h-10 px-4 rounded-full bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] text-xs font-semibold flex items-center gap-2 border border-[#f75142]/25 cursor-pointer transition-colors"
                         >
-                          <Trash2 className="w-4 h-4 text-red-600" />
+                          <Trash2 className="w-4 h-4 text-[#f75142]" />
                           <span>Esvaziar Base</span>
                         </button>
                       )}
@@ -2919,7 +2923,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           setFormData(getInitialFormState(currentUser));
                           setActiveTab('form');
                         }}
-                        className="h-10 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                        className="h-10 px-4 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-[#232529] text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Plus className="w-4 h-4" />
                         <span>Novo Registo</span>
@@ -2930,13 +2934,13 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                   {/* Filters & Search */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                     <div className="sm:col-span-2 relative">
-                      <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Search className="w-4 h-4 text-[#6E6E73] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Pesquisar por nome, B.I., número de agente ou categoria..."
-                        className="w-full h-11 pl-10 pr-4 rounded-full border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 outline-none focus:border-slate-900"
+                        className="w-full h-11 pl-10 pr-4 rounded-full border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs sm:text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none focus:border-[#f75142] transition-colors"
                       />
                     </div>
 
@@ -2944,7 +2948,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <select
                         value={schoolFilter}
                         onChange={(e) => setSchoolFilter(e.target.value)}
-                        className="w-full h-11 px-4 rounded-full border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 outline-none focus:border-slate-900 cursor-pointer"
+                        className="w-full h-11 px-4 rounded-full border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs sm:text-sm text-[#232529] outline-none focus:border-[#f75142] cursor-pointer"
                       >
                         <option value="ALL">Todas as Escolas</option>
                         {uniqueSchools.map((sc) => (
@@ -2958,20 +2962,20 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 </div>
 
                 {/* Table */}
-                <div className="bg-white rounded-[24px] border border-slate-200 shadow-xs overflow-hidden">
-                  <div className="p-4 sm:p-5 bg-[#f8f9fa] border-b border-slate-200 flex items-center justify-between text-xs text-slate-600 font-semibold">
+                <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden">
+                  <div className="p-4 sm:p-5 bg-[#FBFBFD] border-b border-[#E8E8ED] flex items-center justify-between text-xs text-[#6E6E73] font-semibold">
                     <span>
-                      Total de Registos Encontrados: <strong>{filteredRecords.length}</strong>
+                      Total de Registos Encontrados: <strong className="text-[#232529]">{filteredRecords.length}</strong>
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-[#6E6E73]">
                       Prevenção activa de B.I. e Agente duplicados
                     </span>
                   </div>
 
                   {filteredRecords.length === 0 ? (
-                    <div className="p-12 text-center text-slate-500 space-y-3">
-                      <Users className="w-10 h-10 text-slate-300 mx-auto" />
-                      <p className="text-sm font-semibold">
+                    <div className="p-12 text-center text-[#6E6E73] space-y-3">
+                      <Users className="w-10 h-10 text-[#6E6E73]/50 mx-auto" />
+                      <p className="text-sm font-semibold text-[#232529]">
                         Nenhum funcionário encontrado com estes filtros.
                       </p>
                       <button
@@ -2980,7 +2984,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           setSearchQuery('');
                           setSchoolFilter('ALL');
                         }}
-                        className="text-xs text-slate-900 hover:underline font-bold cursor-pointer"
+                        className="text-xs text-[#f75142] hover:underline font-semibold cursor-pointer"
                       >
                         Limpar filtros
                       </button>
@@ -2989,8 +2993,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
-                            <th className="py-3 px-4 w-12 text-center">Nº</th>
+                          <tr className="bg-[#FBFBFD] text-[#6E6E73] font-semibold border-b border-[#E8E8ED]">
+                            <th className="py-3 px-4 w-12 text-center">N.º</th>
                             <th className="py-3 px-4">Nome Completo</th>
                             <th className="py-3 px-3">B.I.</th>
                             <th className="py-3 px-3">N.º Agente</th>
@@ -3000,32 +3004,32 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             <th className="py-3 px-4 text-center">Acções</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-[#E8E8ED]">
                           {paginatedRecords.map((item, index) => (
-                            <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                              <td className="py-3 px-4 text-center font-bold text-slate-400 tabular-nums">
+                            <tr key={item.id} className="hover:bg-[#FBFBFD] transition-colors">
+                              <td className="py-3 px-4 text-center font-bold text-[#6E6E73] tabular-nums">
                                 {String(recordsPageOffset + index + 1).padStart(2, '0')}
                               </td>
                               <td className="py-3 px-4">
-                                <div className="font-bold text-[#c00000] text-sm">{item.nome}</div>
-                                <div className="text-[11px] text-slate-500">{item.funcao}</div>
+                                <div className="font-bold text-[#232529] text-sm">{item.nome}</div>
+                                <div className="text-[11px] text-[#6E6E73]">{item.funcao}</div>
                               </td>
-                              <td className="py-3 px-3 font-mono font-semibold text-slate-800">
+                              <td className="py-3 px-3 font-mono font-semibold text-[#383B42]">
                                 {item.bi}
                               </td>
-                              <td className="py-3 px-3 font-bold text-slate-900 font-mono">
+                              <td className="py-3 px-3 font-bold text-[#232529] font-mono">
                                 {item.agente}
                               </td>
                               <td className="py-3 px-3">
-                                <span className="font-semibold text-slate-800">
+                                <span className="font-semibold text-[#232529]">
                                   {item.categoria}
                                 </span>
-                                <div className="text-[10px] text-slate-500">{item.grau}</div>
+                                <div className="text-[11px] text-[#6E6E73]">{item.grau}</div>
                               </td>
-                              <td className="py-3 px-4 text-slate-700 font-medium">
+                              <td className="py-3 px-4 text-[#383B42] font-medium">
                                 {item.escola}
                               </td>
-                              <td className="py-3 px-3 text-slate-500 text-[11px]">
+                              <td className="py-3 px-3 text-[#6E6E73] text-[11px]">
                                 {item.cadastradoEm}
                               </td>
                               <td className="py-3 px-4 text-center">
@@ -3033,7 +3037,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   <button
                                     type="button"
                                     onClick={() => handleOpenViewFicha(item)}
-                                    className="px-2.5 py-1 rounded-full border border-slate-300 text-slate-700 hover:bg-slate-100 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                                    className="px-2.5 py-1 rounded-full border border-[#E8E8ED] text-[#232529] hover:bg-[#F2F2F7] text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                                   >
                                     <Eye className="w-3.5 h-3.5" />
                                     <span>Ficha</span>
@@ -3042,7 +3046,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   <button
                                     type="button"
                                     onClick={() => handleDownloadPdf(item)}
-                                    className="inline-flex items-center gap-1 bg-[#f75142] hover:brightness-95 text-white text-[11px] font-semibold py-1 px-2.5 rounded-full cursor-pointer transition-colors"
+                                    className="inline-flex items-center gap-1 bg-[#f75142] hover:brightness-95 text-white text-[11px] font-semibold py-1 px-2.5 rounded-full cursor-pointer transition-all"
                                   >
                                     <FileDown className="w-3.5 h-3.5" />
                                     <span>PDF</span>
@@ -3051,7 +3055,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   <button
                                     type="button"
                                     onClick={() => handleStartEditRecord(item)}
-                                    className="p-1.5 rounded-full border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                    className="p-1.5 rounded-full border border-[#E8E8ED] text-[#383B42] hover:bg-[#F2F2F7] cursor-pointer transition-colors"
                                     title="Editar dados"
                                   >
                                     <Edit className="w-3.5 h-3.5" />
@@ -3060,7 +3064,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteRecord(item.id, item.nome)}
-                                    className="p-1.5 rounded-full bg-red-50 hover:bg-red-100 text-[#d92d20] cursor-pointer transition-colors"
+                                    className="p-1.5 rounded-full bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] cursor-pointer transition-colors"
                                     title="Eliminar registo"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -3072,27 +3076,27 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         </tbody>
                       </table>
                       {totalRecordPages > 1 && (
-                        <div className="px-4 py-3 bg-[#f8f9fa] border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                        <div className="px-4 py-3 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E6E73]">
                           <span>
-                            A mostrar <strong>{recordsPageOffset + 1}–{Math.min(recordsPageOffset + RECORDS_PAGE_SIZE, filteredRecords.length)}</strong> de <strong>{filteredRecords.length}</strong> registos
+                            A mostrar <strong className="text-[#232529]">{recordsPageOffset + 1}–{Math.min(recordsPageOffset + RECORDS_PAGE_SIZE, filteredRecords.length)}</strong> de <strong className="text-[#232529]">{filteredRecords.length}</strong> registos
                           </span>
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               disabled={safeRecordsPage <= 1}
                               onClick={() => setRecordsPage((p) => Math.max(1, p - 1))}
-                              className="px-3 py-1 rounded-full border border-slate-200 bg-white font-semibold hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                              className="px-3 py-1 rounded-full border border-[#E8E8ED] bg-white text-[#232529] font-semibold hover:bg-[#F2F2F7] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
                             >
                               Anterior
                             </button>
-                            <span className="px-2 font-semibold text-slate-800">
+                            <span className="px-2 font-semibold text-[#232529] tabular-nums">
                               {safeRecordsPage} / {totalRecordPages}
                             </span>
                             <button
                               type="button"
                               disabled={safeRecordsPage >= totalRecordPages}
                               onClick={() => setRecordsPage((p) => Math.min(totalRecordPages, p + 1))}
-                              className="px-3 py-1 rounded-full border border-slate-200 bg-white font-semibold hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                              className="px-3 py-1 rounded-full border border-[#E8E8ED] bg-white text-[#232529] font-semibold hover:bg-[#F2F2F7] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
                             >
                               Próxima
                             </button>
@@ -3134,21 +3138,21 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {isAdmin && activeTab === 'view-ficha' && selectedRecordForView && (
               <div className="space-y-6 animate-in fade-in duration-150">
-                <div className="no-print bg-white rounded-[24px] p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                <div className="no-print bg-white rounded-[28px] p-4 sm:p-5 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
                       onClick={() => setActiveTab('form')}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-[#f2f4f7] hover:bg-slate-200/80 px-3.5 py-2 rounded-full transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] px-3.5 py-2 rounded-full transition-colors cursor-pointer"
                     >
                       <ArrowLeft className="w-4 h-4" />
                       <span>Voltar ao Serviço</span>
                     </button>
                     <div>
-                      <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                        Ficha Oficial de <span className="text-[#c00000]">{selectedRecordForView.nome}</span>
+                      <h2 className="text-sm sm:text-base font-bold text-[#232529]">
+                        Ficha Oficial de <span className="text-[#f75142]">{selectedRecordForView.nome}</span>
                       </h2>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-[#6E6E73]">
                         B.I.: {selectedRecordForView.bi}, Agente: {selectedRecordForView.agente}
                       </p>
                     </div>
@@ -3165,15 +3169,15 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <div
                           role="group"
                           aria-label="Concordância de género do documento"
-                          className="inline-flex items-center bg-[#f2f4f7] p-1 rounded-full border border-slate-200 mr-1"
+                          className="inline-flex items-center bg-[#F2F2F7] p-1 rounded-full border border-[#E8E8ED] mr-1"
                         >
                           <button
                             type="button"
                             onClick={() => handleToggleFichaGender('Senhor')}
                             className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                               !activeIsFem
-                                ? 'bg-white text-slate-900 shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
+                                ? 'bg-white text-[#232529] shadow-2xs'
+                                : 'text-[#6E6E73] hover:text-[#232529]'
                             }`}
                           >
                             Masculino (Senhor)
@@ -3183,8 +3187,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             onClick={() => handleToggleFichaGender('Senhora')}
                             className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                               activeIsFem
-                                ? 'bg-white text-slate-900 shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900'
+                                ? 'bg-white text-[#232529] shadow-2xs'
+                                : 'text-[#6E6E73] hover:text-[#232529]'
                             }`}
                           >
                             Feminino (Senhora)
@@ -3199,7 +3203,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       className="inline-flex items-center gap-2 bg-[#f75142] hover:brightness-95 text-white px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer"
                     >
                       <FileDown className="w-4 h-4" />
-                      <span>Baixar PDF</span>
+                      <span>Transferir PDF</span>
                     </button>
 
                     <button
@@ -3214,7 +3218,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     <button
                       type="button"
                       onClick={() => handleStartEditRecord(selectedRecordForView)}
-                      className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer border border-slate-300"
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-[#F2F2F7] text-[#383B42] px-3.5 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer border border-[#E8E8ED]"
                     >
                       <Edit className="w-3.5 h-3.5" />
                       <span>Editar</span>
@@ -3222,7 +3226,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                   </div>
                 </div>
 
-                <div className="overflow-x-auto bg-[#f8f9fa] p-2.5 sm:p-6 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:p-0 print:border-0">
+                <div className="overflow-x-auto bg-[#FBFBFD] p-2.5 sm:p-6 rounded-[20px] border border-[#E8E8ED] print:overflow-visible print:bg-white print:p-0 print:border-0">
                   {renderOfficialEfectividadeSheet(selectedRecordForView, viewGenderOverride)}
                 </div>
               </div>
@@ -3233,22 +3237,22 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
       {/* Modal de Confirmação para Eliminar Registo Individual */}
       {recordToDelete && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#232529]/50 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-[28px] p-6 sm:p-8 max-w-md w-full max-h-[92dvh] overflow-y-auto shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] space-y-5 animate-in zoom-in-95 duration-150">
+        <ModalShell
+          open={Boolean(recordToDelete)}
+          onClose={() => setRecordToDelete(null)}
+          maxWidthClass="max-w-md"
+          title="Eliminar Registo?"
+        >
+          <div className="space-y-5">
             <div className="w-12 h-12 rounded-[16px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center mx-auto">
               <Trash2 className="w-6 h-6" />
             </div>
 
-            <div className="text-center space-y-2">
-              <h3 className="text-lg font-bold text-[#232529] tracking-tight">
-                Eliminar Registo?
-              </h3>
-              <p className="text-xs sm:text-sm text-[#6E6E73] leading-relaxed">
-                Tem a certeza que deseja eliminar o registo de{' '}
-                <strong className="text-[#232529] font-bold">{recordToDelete.nome}</strong> da base
-                de dados?
-              </p>
-            </div>
+            <p className="text-center text-xs sm:text-sm text-[#6E6E73] leading-relaxed">
+              Tem a certeza que deseja eliminar o registo de{' '}
+              <strong className="text-[#232529] font-bold">{recordToDelete.nome}</strong> da base
+              de dados?
+            </p>
 
             <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-2">
               <button
@@ -3268,25 +3272,30 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
               </button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* Modal de Confirmação para Esvaziar Toda a Base de Dados (Exclusivo Belízio) */}
       {showClearAllModal && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#232529]/50 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-[28px] p-6 sm:p-8 max-w-md w-full max-h-[92dvh] overflow-y-auto shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] space-y-5 animate-in zoom-in-95 duration-150">
+        <ModalShell
+          open={showClearAllModal}
+          onClose={() => {
+            setShowClearAllModal(false);
+            setClearAllConfirmationCode('');
+          }}
+          maxWidthClass="max-w-md"
+          title="Esvaziar Toda a Base de Dados?"
+        >
+          <div className="space-y-5">
             <div className="w-12 h-12 rounded-[16px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
 
             <div className="text-center space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f75142]/10 text-[#f75142] text-[11px] font-bold">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f75142]/10 text-[#f75142] text-[11px] font-semibold">
                 <Lock className="w-3.5 h-3.5" />
                 <span>Autorização do Administrador Máximo</span>
               </div>
-              <h3 className="text-lg font-bold text-[#232529] tracking-tight">
-                Esvaziar Toda a Base de Dados?
-              </h3>
               <p className="text-xs sm:text-sm text-[#6E6E73] leading-relaxed">
                 Tem a certeza que deseja eliminar{' '}
                 <strong className="text-[#232529]">todos os {records.length} funcionários registados</strong> da base de
@@ -3298,7 +3307,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                   no cofre antes da limpeza.
                 </p>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#6E6E73] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
                     Digite o código de autorização:{' '}
                     <span className="font-mono text-[#f75142]">SIGRE-BELIZIO-2026</span>
                   </label>
@@ -3307,7 +3316,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     value={clearAllConfirmationCode}
                     onChange={(e) => setClearAllConfirmationCode(e.target.value)}
                     placeholder="SIGRE-BELIZIO-2026"
-                    className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-xs font-mono font-bold text-[#232529] outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                    className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border border-[#E8E8ED] focus:bg-white text-xs font-mono font-bold text-[#232529] outline-none focus:ring-2 focus:ring-[#f75142]/30"
                   />
                 </div>
               </div>
@@ -3335,7 +3344,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
               </button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* Modal do Cofre de Backups e Restauração Instantânea (carregado sob demanda) */}

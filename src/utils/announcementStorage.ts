@@ -55,6 +55,36 @@ export function getStoredAnnouncements(): SchoolAnnouncement[] {
   return [];
 }
 
+export async function saveAnnouncementAsync(announcement: SchoolAnnouncement): Promise<{
+  ok: boolean;
+  error?: string;
+  list: SchoolAnnouncement[];
+}> {
+  const res = await saveAnnouncementToFirestore(announcement);
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || 'Erro ao gravar comunicado no Supabase.',
+      list: getStoredAnnouncements(),
+    };
+  }
+  const current = getStoredAnnouncements();
+  const existingIndex = current.findIndex((a) => a.id === announcement.id);
+  const updated =
+    existingIndex >= 0
+      ? current.map((a, idx) => (idx === existingIndex ? announcement : a))
+      : [announcement, ...current];
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+    }
+  } catch (err) {
+    console.warn('Erro ao actualizar cache local de anúncios:', err);
+  }
+  return { ok: true, list: updated };
+}
+
 export function saveAnnouncement(announcement: SchoolAnnouncement): SchoolAnnouncement[] {
   const current = getStoredAnnouncements();
   const existingIndex = current.findIndex((a) => a.id === announcement.id);
@@ -69,9 +99,11 @@ export function saveAnnouncement(announcement: SchoolAnnouncement): SchoolAnnoun
 
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    saveAnnouncementToFirestore(announcement).catch((err) =>
-      console.error('[announcementStorage] Erro ao gravar comunicado no Supabase:', err)
-    );
+    void saveAnnouncementToFirestore(announcement).then((res) => {
+      if (!res.ok) {
+        console.error('[announcementStorage] Falha ao gravar comunicado no Supabase:', res.error);
+      }
+    });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     }

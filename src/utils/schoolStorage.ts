@@ -19,19 +19,11 @@ import {
 import { purgeDeletedAccountCredentials, deduplicateApplicationsList, stripAppIdPrefix } from './authApprovalStorage';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
 import {
-  CANONICAL_SCHOOLS,
-  CANONICAL_DIRECTORS,
-  CANONICAL_TEACHERS,
-  CANONICAL_STUDENTS,
-  CANONICAL_STAFF,
-  CANONICAL_DME_STAFF,
-  CANONICAL_APPLICATIONS,
-  CANONICAL_USERS,
-  CANONICAL_DECLARACAO_SERVICO,
-  CANONICAL_GUIAS_FERIAS,
-  CANONICAL_GUIAS_COLOCACAO,
-  CANONICAL_FICHAS_AVALIACAO,
-} from '../data/canonicalNetworkSeed';
+  getLoadedCanonicalSeedSync,
+  loadCanonicalNetworkSeed,
+  type CanonicalSeedModule,
+} from './canonicalSeedLoader';
+import { hydrateAdminDataSeed } from '../data/adminData';
 import { io, Socket } from 'socket.io-client';
 import { extractFlatRegistrationData, stripNestedRegistrationData } from './svgSanitizer';
 import {
@@ -170,7 +162,7 @@ export function createNewSchoolRegistrationData(partial?: Partial<SchoolRegistra
       contacto: partial?.director?.contacto || '',
       email: partial?.director?.email || '',
     },
-    anoCriacao: partial?.anoCriacao || 1984,
+    anoCriacao: partial?.anoCriacao ?? '',
     natureza: partial?.natureza || 'Pública',
     oferta: partial?.oferta || getDefaultOfertaEducativa(),
     infraestrutura: partial?.infraestrutura || getDefaultInfraestrutura(),
@@ -298,7 +290,7 @@ export function getSchoolRegistrationData(school?: AdminSchool): SchoolRegistrat
       contacto: safeSchool.phone || '',
       email: safeSchool.email,
     },
-    anoCriacao: 1985,
+    anoCriacao: '',
     natureza: isSpecial ? 'Pública' : safeSchool.natureza || ((safeSchool.name || '').includes('Colégio') ? 'Privada' : 'Pública'),
     oferta: defaultOferta,
     infraestrutura: {
@@ -800,7 +792,10 @@ export function deleteSchoolAndRelatedData(schoolId: string, schoolName?: string
  * syncs it to the shared server registry (/api/network/schools), and dispatches 'sigre-data-synced' so all other
  * people signing up immediately see the school and its full institutional data.
  */
-export function saveRegisteredSchool(school: AdminSchool): AdminSchool[] {
+export function saveRegisteredSchool(
+  school: AdminSchool,
+  options?: { skipCloudWrite?: boolean }
+): AdminSchool[] {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return [school];
   }
@@ -944,9 +939,13 @@ export function saveRegisteredSchool(school: AdminSchool): AdminSchool[] {
     cascadeSchoolRenameToLinkedEntities(finalCanonicalId, finalCanonicalName, oldSchoolName);
 
     // 3. Persist immediately to Supabase PostgreSQL in real time (shared across ALL devices & URLs)
-    saveSchoolToFirestore({ ...schoolWithReg, id: finalCanonicalId }).catch((err) =>
-      console.error('[SchoolStorage] Erro ao gravar escola no Supabase:', err)
-    );
+    if (!options?.skipCloudWrite) {
+      void saveSchoolToFirestore({ ...schoolWithReg, id: finalCanonicalId }).then((res) => {
+        if (!res.ok) {
+          console.error('[SchoolStorage] Falha ao gravar escola no Supabase:', res.error);
+        }
+      });
+    }
 
     // 4. Push to shared backend store so other users/browsers on this server see this school immediately
     if (isExpressApiAvailable()) {
@@ -972,6 +971,73 @@ export function saveRegisteredSchool(school: AdminSchool): AdminSchool[] {
     console.error('Erro ao salvar escola cadastrada:', err);
     return [school];
   }
+}
+
+/**
+ * Awaits confirmed persistence in Supabase BEFORE reporting success or updating UI state.
+ */
+export async function saveRegisteredSchoolAsync(school: AdminSchool): Promise<{
+  ok: boolean;
+  error?: string;
+  school?: AdminSchool;
+  schools: AdminSchool[];
+}> {
+  if (!school || !school.name || isModeloCentralSchool(school.name)) {
+    return { ok: false, error: 'Dados da unidade escolar inválidos.', schools: [] };
+  }
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
+  const baseRegData = school.registrationData || getSchoolRegistrationData(school);
+  const rawNatureza = school.natureza || baseRegData.natureza || 'Pública';
+  const normalizedNatureza: SchoolNatureza =
+    (rawNatureza as string) === 'Comparticipada' ? 'Público-Privada' : rawNatureza;
+  const targetId = school.id || baseRegData.id || `sch-${nowTs}`;
+  const regData: SchoolRegistrationData = {
+    ...baseRegData,
+    id: targetId,
+    nomeOficial: school.name.trim(),
+    codigoSIGE: school.codigoSIGE || baseRegData.codigoSIGE || `SIGE-${Math.floor(100000 + Math.random() * 900000)}`,
+    natureza: normalizedNatureza,
+    contactoTelefonico: school.phone || baseRegData.contactoTelefonico || '',
+    emailDireccao: school.email || baseRegData.emailDireccao || '',
+    director: {
+      ...(baseRegData.director || { contacto: '', email: '' }),
+      nome: school.directorName || baseRegData.director?.nome || 'Director a Designar',
+    },
+  };
+  const schoolToSave: AdminSchool & { _updatedAt?: number; updatedAt?: string } = {
+    ...school,
+    id: targetId,
+    name: regData.nomeOficial,
+    codigoSIGE: regData.codigoSIGE,
+    natureza: regData.natureza,
+    directorName: regData.director.nome,
+    phone: regData.contactoTelefonico,
+    email: regData.emailDireccao,
+    registrationData: regData,
+    _updatedAt: nowTs,
+    updatedAt: nowIso,
+  };
+
+  const cloudRes = await saveSchoolToFirestore(schoolToSave);
+  if (!cloudRes.ok) {
+    return {
+      ok: false,
+      error: cloudRes.error || 'Não foi possível confirmar a gravação da escola no Supabase.',
+      schools: [],
+    };
+  }
+
+  const confirmedSchool: AdminSchool = {
+    ...schoolToSave,
+    id: cloudRes.id || schoolToSave.id,
+  };
+  const nextSchools = saveRegisteredSchool(confirmedSchool, { skipCloudWrite: true });
+  return {
+    ok: true,
+    school: confirmedSchool,
+    schools: nextSchools,
+  };
 }
 
 /**
@@ -1526,7 +1592,20 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
     if (!hasDirtyMutations) {
       if (!isExpressApiAvailable()) {
         hasCompletedInitialServerPull = true;
-        return safeParseArr(STORAGE_KEY_SCHOOLS, CANONICAL_SCHOOLS, 'schools');
+        try {
+          const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
+          if (cachedRaw) {
+            const parsed = JSON.parse(cachedRaw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              return parsed.filter(
+                (item) =>
+                  !isBannedSchoolOrEntity(item) &&
+                  !isEntityTombstoned('schools', item?.id || item?.userId || item?.name || '')
+              );
+            }
+          }
+        } catch {}
+        return [];
       }
       const sinceParam =
         hasCompletedInitialServerPull && lastKnownServerUpdatedAt
@@ -1577,37 +1656,72 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
       }
     }
 
-    const canonicalRegTeachers = (CANONICAL_TEACHERS as any[])
-      .map((t: any) => t?.registrationData || t)
-      .filter((t: any) => t && t.nomeCompleto);
+    const needsSeedFallbackForKeys = !hasCompletedInitialServerPull && [
+      STORAGE_KEY_SCHOOLS,
+      'ucore_admin_directors',
+      'ucore_registered_directors_v2',
+      'ucore_dme_staff_list',
+      'ucore_admin_teachers',
+      'ucore_registered_teachers_v2',
+      'ucore_director_teachers_v1',
+      'ucore_admin_students',
+      'ucore_registered_staff_v1',
+      'ucore_pending_applications',
+      'sigre_declaracao_servico_v1',
+      'sigre_guias_ferias_records_v1',
+      'sigre_guias_colocacao_records_v1',
+      'sigre_fichas_avaliacao_records_v1',
+      'ucore_registered_users',
+    ].some((k) => {
+      try {
+        const raw = localStorage.getItem(k);
+        if (raw === null) return true;
+        const parsed = JSON.parse(raw);
+        return !Array.isArray(parsed) || parsed.length === 0;
+      } catch {
+        return true;
+      }
+    });
 
-    const localSchools: AdminSchool[] = safeParseArr(STORAGE_KEY_SCHOOLS, CANONICAL_SCHOOLS, 'schools');
-    const localDirs = safeParseArr('ucore_admin_directors', CANONICAL_DIRECTORS, 'directors');
-    const localRegDirs = safeParseArr('ucore_registered_directors_v2', CANONICAL_DIRECTORS, 'directors');
-    const localDmeStaff = safeParseArr('ucore_dme_staff_list', CANONICAL_DME_STAFF, 'dme_staff');
-    const localTeachers = safeParseArr('ucore_admin_teachers', CANONICAL_TEACHERS, 'teachers');
+    let seedMod: CanonicalSeedModule | null = getLoadedCanonicalSeedSync();
+    if (needsSeedFallbackForKeys && !seedMod) {
+      seedMod = await loadCanonicalNetworkSeed();
+      hydrateAdminDataSeed(seedMod);
+    }
+
+    const canonicalRegTeachers = seedMod
+      ? (seedMod.CANONICAL_TEACHERS as any[])
+          .map((t: any) => t?.registrationData || t)
+          .filter((t: any) => t && t.nomeCompleto)
+      : undefined;
+
+    const localSchools: AdminSchool[] = safeParseArr(STORAGE_KEY_SCHOOLS, seedMod?.CANONICAL_SCHOOLS, 'schools');
+    const localDirs = safeParseArr('ucore_admin_directors', seedMod?.CANONICAL_DIRECTORS, 'directors');
+    const localRegDirs = safeParseArr('ucore_registered_directors_v2', seedMod?.CANONICAL_DIRECTORS, 'directors');
+    const localDmeStaff = safeParseArr('ucore_dme_staff_list', seedMod?.CANONICAL_DME_STAFF, 'dme_staff');
+    const localTeachers = safeParseArr('ucore_admin_teachers', seedMod?.CANONICAL_TEACHERS, 'teachers');
     const localRegTeachers = safeParseArr('ucore_registered_teachers_v2', canonicalRegTeachers, 'teachers');
-    const localDirTeachers = safeParseArr('ucore_director_teachers_v1', CANONICAL_TEACHERS, 'teachers');
-    const localStudents = safeParseArr('ucore_admin_students', CANONICAL_STUDENTS, 'students');
+    const localDirTeachers = safeParseArr('ucore_director_teachers_v1', seedMod?.CANONICAL_TEACHERS, 'teachers');
+    const localStudents = safeParseArr('ucore_admin_students', seedMod?.CANONICAL_STUDENTS, 'students');
     const localRegStudents = safeParseArr('ucore_registered_students_v2', undefined, 'students');
     const localDirStudents = safeParseArr('ucore_director_students', undefined, 'students');
     const localTeacherStudents = safeParseArr('ucore_teacher_students', undefined, 'students');
-    const localStaff = safeParseArr('ucore_registered_staff_v1', CANONICAL_STAFF, 'staff');
-    const localApps = safeParseArr('ucore_pending_applications', CANONICAL_APPLICATIONS, 'applications');
+    const localStaff = safeParseArr('ucore_registered_staff_v1', seedMod?.CANONICAL_STAFF, 'staff');
+    const localApps = safeParseArr('ucore_pending_applications', seedMod?.CANONICAL_APPLICATIONS, 'applications');
     const localEfectividade = safeParseArr('sigre_cadastramento_efectividade_v2', undefined, 'efectividade');
-    const localDeclaracao = safeParseArr('sigre_declaracao_servico_v1', CANONICAL_DECLARACAO_SERVICO, 'declaracao_servico');
-    const localGuiasFerias = safeParseArr('sigre_guias_ferias_records_v1', CANONICAL_GUIAS_FERIAS, 'guias_ferias');
-    const localGuiasColocacao = safeParseArr('sigre_guias_colocacao_records_v1', CANONICAL_GUIAS_COLOCACAO, 'guias_colocacao').filter(
+    const localDeclaracao = safeParseArr('sigre_declaracao_servico_v1', seedMod?.CANONICAL_DECLARACAO_SERVICO, 'declaracao_servico');
+    const localGuiasFerias = safeParseArr('sigre_guias_ferias_records_v1', seedMod?.CANONICAL_GUIAS_FERIAS, 'guias_ferias');
+    const localGuiasColocacao = safeParseArr('sigre_guias_colocacao_records_v1', seedMod?.CANONICAL_GUIAS_COLOCACAO, 'guias_colocacao').filter(
       (g) => g?.id !== 'guia-colocacao-default-1'
     );
-    const localFichasAvaliacao = safeParseArr('sigre_fichas_avaliacao_records_v1', CANONICAL_FICHAS_AVALIACAO, 'fichas_avaliacao').filter(
+    const localFichasAvaliacao = safeParseArr('sigre_fichas_avaliacao_records_v1', seedMod?.CANONICAL_FICHAS_AVALIACAO, 'fichas_avaliacao').filter(
       (f) => f?.id !== 'ficha-avaliacao-default-1'
     );
     const localCadastroDocente = safeParseArr('cadastro-docente-registos', undefined, 'cadastro_docente');
     const localMiniPautas = safeParseArr('sigre_teacher_mini_pautas_v5_blank', undefined, 'grades');
     const localRooms = safeParseArr('ucore_director_rooms', undefined, 'rooms');
     const localClasses = safeParseArr('ucore_director_classes', undefined, 'classes');
-    const localUsers = safeParseArr('ucore_registered_users', CANONICAL_USERS, 'users');
+    const localUsers = safeParseArr('ucore_registered_users', seedMod?.CANONICAL_USERS, 'users');
     const localQuickRequests = safeParseArr('sigre_quick_services_local_cache', undefined, 'quickRequests');
     const localAnnouncements = safeParseArr('ucore_school_announcements_v1', undefined, 'announcements');
     const localStudentAttendance = safeParseArr('ucore_student_attendance_records_v2', undefined, 'student_attendance');

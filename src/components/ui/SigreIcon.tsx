@@ -48,6 +48,9 @@ const SYMBOL_ALIASES: Record<string, string> = {
   info_outline: 'info',
   delete_outline: 'delete',
   error_outline: 'error',
+  class: 'book_2',
+  user: 'person',
+  users: 'groups',
 };
 
 export function normalizeGoogleSymbol(name: string): string {
@@ -259,6 +262,19 @@ const HOVER_CLASS_MAP: Record<SigreIconHoverEffect, string> = {
 };
 
 /**
+ * Escala proporcional subtil para melhorar a legibilidade global dos ícones sem quebrar contentores.
+ */
+function scaleSigreIconSize(size: number | string): string {
+  if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) {
+    return typeof size === 'number' ? `${size}px` : size;
+  }
+  if (size <= 16) return `${size + 2}px`;
+  if (size <= 24) return `${Math.round(size * 1.14)}px`;
+  if (size <= 36) return `${Math.round(size * 1.1)}px`;
+  return `${Math.round(size * 1.06)}px`;
+}
+
+/**
  * Ícone oficial Google Material Symbols Rounded com animação semântica específica ao tipo de ícone.
  */
 export const SigreIcon: React.FC<SigreIconProps> = ({
@@ -277,7 +293,7 @@ export const SigreIcon: React.FC<SigreIconProps> = ({
   const normalizedName = normalizeGoogleSymbol(name);
   const resolvedHover = hoverEffect !== undefined ? hoverEffect : inferHoverEffect(normalizedName);
   const hoverClass = spinning ? '' : HOVER_CLASS_MAP[resolvedHover] || '';
-  const sizeValue = typeof size === 'number' ? `${size}px` : size;
+  const sizeValue = scaleSigreIconSize(size);
 
   const stateClasses = [
     'material-symbols-rounded',

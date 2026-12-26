@@ -28,14 +28,16 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ClientProtectionProvider } from './components/security/ClientProtectionProvider.tsx';
 import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary.tsx';
-import 'material-symbols/rounded.css';
+import { SaveFeedbackProvider } from './components/ui/SaveFeedbackProvider.tsx';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <GlobalErrorBoundary>
       <ClientProtectionProvider>
-        <App />
+        <SaveFeedbackProvider>
+          <App />
+        </SaveFeedbackProvider>
       </ClientProtectionProvider>
     </GlobalErrorBoundary>
   </StrictMode>

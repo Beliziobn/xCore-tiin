@@ -40,33 +40,33 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
 
   return (
     <>
-      <div className={`bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 shadow-2xs ${className}`}>
+      <div className={`bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] border border-[#E8E8ED] p-4 sm:p-5 ${className}`}>
         {/* Header with toggle */}
         <div 
           className="flex items-center justify-between gap-3 cursor-pointer select-none" 
           onClick={() => setIsOpen(!isOpen)}
         >
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-[#F2F2F7] text-[#232529] flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0">
               <Megaphone className="w-4 h-4" />
             </div>
             <div>
-              <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+              <h4 className="text-xs sm:text-sm font-bold text-[#232529]">
                 {title}
               </h4>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-[#6E6E73] mt-0.5">
                 {activeCount} edital(is) em prazo regular, {expiredCount} prazo(s) encerrado(s)
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500 hidden sm:inline">
+            <span className="text-xs font-semibold text-[#6E6E73] hidden sm:inline">
               {isOpen ? 'Ocultar' : 'Ver editais'}
             </span>
             <button
               type="button"
-              className="w-7 h-7 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500 transition-colors"
+              className="w-7 h-7 rounded-full hover:bg-[#F2F2F7] flex items-center justify-center text-[#6E6E73] hover:text-[#232529] transition-colors"
               aria-label={isOpen ? 'Recolher mural' : 'Expandir mural'}
             >
               {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -76,7 +76,7 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
 
         {/* Expandable Google Ads List */}
         {isOpen && (
-          <div className="mt-4 space-y-3 pt-3 border-t border-slate-100">
+          <div className="mt-4 space-y-3 pt-3 border-t border-[#E8E8ED]">
             {displayAds.map((ad) => (
               <GoogleAnnouncementCard
                 key={ad.id}

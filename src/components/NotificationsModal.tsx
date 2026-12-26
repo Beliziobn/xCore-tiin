@@ -119,7 +119,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
             item.read ? 'bg-[#F2F2F7] text-[#6E6E73]' : 'bg-[#f75142]/10 text-[#f75142]'
           }`}
         >
-          <MessageSquare className="w-[18px] h-[18px]" strokeWidth={2} />
+          <MessageSquare className="w-[18px] h-[18px]" />
         </span>
       );
     }
@@ -129,7 +129,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           item.read ? 'bg-[#F2F2F7] text-[#6E6E73]' : 'bg-[#F2F2F7] text-[#232529]'
         }`}
       >
-        <span className="material-symbols-rounded ms-icon text-[18px]">notifications</span>
+        <Bell className="w-[18px] h-[18px]" />
       </span>
     );
   };
@@ -367,13 +367,13 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           ) : showGroupedSections ? (
             <>
               <div className="space-y-2">
-                <p className="px-1 text-[11px] font-semibold text-[#6E6E73] uppercase tracking-wider m-0">
+                <p className="px-1 text-[11.5px] font-semibold text-[#6E6E73] m-0">
                   Novas ({unreadItems.length})
                 </p>
                 {unreadItems.map(renderCard)}
               </div>
               <div className="space-y-2 pt-2">
-                <p className="px-1 text-[11px] font-semibold text-[#6E6E73] uppercase tracking-wider m-0">
+                <p className="px-1 text-[11.5px] font-semibold text-[#6E6E73] m-0">
                   Anteriores ({readItems.length})
                 </p>
                 {readItems.map(renderCard)}

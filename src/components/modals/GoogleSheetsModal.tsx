@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, FileSpreadsheet, ExternalLink, CheckCircle2, RefreshCw, LogOut, Layers, Users, GraduationCap, Copy, Check, Eye, AlertCircle, History, ShieldCheck } from 'lucide-react';
+import { FileSpreadsheet, ExternalLink, CheckCircle2, RefreshCw, LogOut, Layers, Users, GraduationCap, Copy, Check, Eye, AlertCircle, History, ShieldCheck } from 'lucide-react';
+import { ModalShell, SoftTabs, StatusPill } from '../ui/SigrePrimitives';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
 import { GoogleSheetsConfirmModal } from './GoogleSheetsConfirmModal';
 import {
@@ -181,7 +182,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
       setSyncHistory(getSavedSpreadsheets());
     } catch (err: any) {
       console.error('Erro ao exportar folha Google:', err);
-      setAuthError(err.message || 'Ocorreu um erro ao exportar os dados para o Google Sheets.');
+      setAuthError(err.message || 'Ocorreu um erro ao exportar os dados para o Google Folhas de Cálculo.');
     } finally {
       setIsExporting(false);
     }
@@ -195,7 +196,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
 
   const handleInitiateSync = () => {
     if (!targetSpreadsheetId.trim()) {
-      setAuthError('Por favor, informe o ID ou o link da planilha Google para sincronizar.');
+      setAuthError('Por favor, indique o ID ou a ligação da folha de cálculo Google para sincronizar.');
       return;
     }
     setAuthError(null);
@@ -219,10 +220,10 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
 
       const sheetDefs = buildFullSystemSheetDefinitions(dataset);
       const res = await updateExistingSpreadsheet(cleanId, sheetDefs);
-      setSyncSuccessMsg(`Planilha atualizada com sucesso! Foram sincronizadas ${res.updatedRows} linhas.`);
+      setSyncSuccessMsg(`Folha de cálculo actualizada com sucesso. Foram sincronizadas ${res.updatedRows} linhas.`);
     } catch (err: any) {
       console.error('Erro na sincronização:', err);
-      setAuthError(err.message || 'Erro ao sincronizar com a planilha informada.');
+      setAuthError(err.message || 'Erro ao sincronizar com a folha de cálculo indicada.');
     } finally {
       setIsSyncing(false);
     }
@@ -276,48 +277,42 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-        <div
-          className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* ================= 1. HEADER LEVE E CONTEXTUAL ================= */}
-          <div className="px-6 py-4.5 bg-white border-b border-slate-200 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center shrink-0 border border-slate-200 shadow-2xs">
-                <FileSpreadsheet className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-                    Google Planilhas (Google Sheets)
-                  </h2>
-                  <span className="text-[10px] bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md font-semibold tracking-wider uppercase">
-                    Nuvem Google
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Exportação direta, sincronização e leitura em tempo real na sua conta Google Drive.
-                </p>
-              </div>
+      <ModalShell
+        isOpen={isOpen}
+        onClose={onClose}
+        title="Google Folhas de Cálculo"
+        subtitle="Exportação directa, sincronização e leitura em tempo real na sua conta Google Drive."
+        icon="table_view"
+        size="lg"
+        headerRight={<StatusPill tone="neutral">Nuvem Google</StatusPill>}
+        bodyClassName="flex-1 overflow-hidden flex flex-col bg-[#F2F2F7]"
+        footer={
+          <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-[13px] text-[#383B42]">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
+              <span>
+                Total de Registos Disponíveis na Rede:{' '}
+                <strong className="text-[#232529] font-semibold tabular-nums">{totalRecords}</strong>
+              </span>
             </div>
 
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-              title="Fechar janela"
+              className="w-full sm:w-auto h-10 px-5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-[13px] transition-colors cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              Fechar Janela
             </button>
           </div>
-
-          {/* ================= 2. STATUS DE CONEXÃO GOOGLE (COMPACTO) ================= */}
-          <div className="bg-slate-50/90 px-6 py-2.5 border-b border-slate-200/90 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+        }
+      >
+        {/* Barra de Estado Google & Navegação */}
+        <div className="px-6 py-3.5 bg-white border-b border-[#E8E8ED] flex flex-col gap-3 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-[12.5px]">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-slate-600 text-[11px] uppercase tracking-wider">Conta Google:</span>
+              <span className="font-medium text-[#6E6E73]">Conta Google:</span>
               {isConnected && googleUser ? (
-                <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-slate-900 font-medium shadow-2xs">
+                <div className="flex items-center gap-2 px-3 py-1 bg-[#FBFBFD] ring-1 ring-[#E8E8ED] rounded-full text-[#232529] font-medium">
                   {googleUser.photoURL ? (
                     <img
                       src={googleUser.photoURL}
@@ -328,11 +323,11 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                   ) : (
                     <span className="w-2 h-2 rounded-full bg-[#f75142]" />
                   )}
-                  <span className="text-xs font-semibold">{googleUser.displayName || googleUser.email}</span>
-                  <span className="text-[10px] text-[#232529] font-bold bg-slate-100 px-1.5 py-0.5 rounded-md">Ativa</span>
+                  <span className="text-[12.5px] font-semibold">{googleUser.displayName || googleUser.email}</span>
+                  <StatusPill tone="coral">Ligada</StatusPill>
                 </div>
               ) : (
-                <span className="text-slate-500 text-xs italic">Não conectada</span>
+                <span className="text-[#6E6E73] text-[12.5px]">Não ligada</span>
               )}
             </div>
 
@@ -341,609 +336,564 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                 <button
                   type="button"
                   onClick={handleDisconnect}
-                  className="text-xs font-semibold text-slate-500 hover:text-rose-600 flex items-center gap-1.5 cursor-pointer transition-colors py-1 px-2 rounded-lg hover:bg-rose-50"
+                  className="text-[12.5px] font-semibold text-[#6E6E73] hover:text-[#f75142] flex items-center gap-1.5 cursor-pointer transition-colors h-8 px-3 rounded-full hover:bg-[#f75142]/10"
                   title="Terminar sessão Google"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Desconectar</span>
+                  <span>Desligar</span>
                 </button>
               ) : (
                 <GoogleSignInButton
                   onClick={handleConnectGoogle}
                   isLoading={isAuthLoading}
-                  label="Conectar Google"
+                  label="Ligar Google"
                 />
               )}
             </div>
           </div>
 
-          {/* ================= 3. NAVEGAÇÃO POR ABAS ================= */}
-          <div className="px-6 bg-white border-b border-slate-200 flex gap-1 sm:gap-2 overflow-x-auto text-xs shrink-0 pt-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab('export')}
-              className={`py-2.5 px-3.5 font-bold transition-all flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap ${
-                activeTab === 'export'
-                  ? 'border-[#232529] text-slate-900 bg-slate-50 rounded-t-lg'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-t-lg'
-              }`}
-            >
-              <FileSpreadsheet className="w-4 h-4 text-[#232529]" />
-              <span>Criar & Exportar</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('sync')}
-              className={`py-2.5 px-3.5 font-bold transition-all flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap ${
-                activeTab === 'sync'
-                  ? 'border-[#232529] text-slate-900 bg-slate-50 rounded-t-lg'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-t-lg'
-              }`}
-            >
-              <RefreshCw className="w-4 h-4 text-[#232529]" />
-              <span>Sincronizar Existente</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('preview')}
-              className={`py-2.5 px-3.5 font-bold transition-all flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap ${
-                activeTab === 'preview'
-                  ? 'border-[#232529] text-slate-900 bg-slate-50 rounded-t-lg'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-t-lg'
-              }`}
-            >
-              <Eye className="w-4 h-4 text-[#232529]" />
-              <span>Visualizar Planilha</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('history')}
-              className={`py-2.5 px-3.5 font-bold transition-all flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap ${
-                activeTab === 'history'
-                  ? 'border-[#232529] text-slate-900 bg-slate-50 rounded-t-lg'
-                  : 'border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-t-lg'
-              }`}
-            >
-              <History className="w-4 h-4 text-[#232529]" />
-              <span>Histórico {syncHistory.length > 0 && `(${syncHistory.length})`}</span>
-            </button>
+          <div className="overflow-x-auto">
+            <SoftTabs
+              activeId={activeTab}
+              onChange={(id) => setActiveTab(id as 'export' | 'sync' | 'preview' | 'history')}
+              items={[
+                { id: 'export', label: 'Criar e Exportar' },
+                { id: 'sync', label: 'Sincronizar Existente' },
+                { id: 'preview', label: 'Visualizar Folha' },
+                {
+                  id: 'history',
+                  label: 'Histórico',
+                  badge: syncHistory.length > 0 ? syncHistory.length : undefined,
+                },
+              ]}
+            />
           </div>
+        </div>
 
-          {/* ================= 4. ÁREA PRINCIPAL DO CONTEÚDO ================= */}
-          <div className="flex-1 overflow-y-auto p-6 sm:p-7 space-y-6 bg-[#fbfcfd]">
-            {authError && (
-              <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-start gap-3">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold">Atenção:</span> {authError}
-                </div>
+        {/* Área Principal do Conteúdo */}
+        <div className="flex-1 overflow-y-auto p-6 sm:p-7 space-y-5">
+          {authError && (
+            <div
+              role="alert"
+              className="p-4 bg-[#f75142]/10 rounded-[20px] text-[#f75142] text-[13px] flex items-start gap-3"
+            >
+              <AlertCircle className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold">Atenção:</span> {authError}
               </div>
-            )}
+            </div>
+          )}
 
-            {/* TAB 1: CRIAR & EXPORTAR */}
-            {activeTab === 'export' && (
-              <div className="space-y-5">
-                {!isConnected && (
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                    <div className="space-y-0.5">
-                      <h4 className="text-xs font-bold text-slate-800">
-                        Conecte a sua conta Google para gravar diretamente no Google Drive
-                      </h4>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Ao autorizar, a planilha será criada no seu Google Sheets com todas as abas e cabeçalhos formatados.
+          {/* TAB 1: CRIAR & EXPORTAR */}
+          {activeTab === 'export' && (
+            <div className="space-y-5">
+              {!isConnected && (
+                <div className="p-5 rounded-[20px] bg-white shadow-[0_6px_20px_-14px_rgba(35,37,41,0.12)] ring-1 ring-[#E8E8ED] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <h4 className="text-[13.5px] font-semibold text-[#232529]">
+                      Ligue a sua conta Google para gravar directamente no Google Drive
+                    </h4>
+                    <p className="text-[12px] text-[#6E6E73] leading-relaxed">
+                      Ao autorizar, a folha de cálculo será criada no seu Google Drive com todas as abas e cabeçalhos formatados.
+                    </p>
+                  </div>
+                  <GoogleSignInButton
+                    onClick={handleConnectGoogle}
+                    isLoading={isAuthLoading}
+                    label="Autorizar Google"
+                  />
+                </div>
+              )}
+
+              {exportResult ? (
+                <div className="p-6 rounded-[28px] bg-white shadow-[0_8px_24px_-14px_rgba(35,37,41,0.12)] ring-1 ring-[#E8E8ED] space-y-4">
+                  <div className="flex items-start gap-3 text-[#232529]">
+                    <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-[15.5px] font-semibold text-[#232529]">
+                        Folha de cálculo criada com sucesso no Google Drive
+                      </h3>
+                      <p className="text-[13px] text-[#6E6E73] mt-0.5">
+                        Documento: <strong className="text-[#232529]">{exportResult.title}</strong> ({exportResult.sheetsCount} abas, {exportResult.totalRows} linhas estruturadas)
                       </p>
                     </div>
-                    <GoogleSignInButton
-                      onClick={handleConnectGoogle}
-                      isLoading={isAuthLoading}
-                      label="Autorizar Google"
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-3 border-t border-[#E8E8ED]">
+                    <a
+                      href={exportResult.spreadsheetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-10 px-5 bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold rounded-full flex items-center gap-2 transition-all cursor-pointer no-underline"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Abrir no Google Folhas de Cálculo</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(exportResult.spreadsheetUrl)}
+                      className="h-10 px-4 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-medium rounded-full transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedLink ? <Check className="w-4 h-4 text-[#232529]" /> : <Copy className="w-4 h-4" />}
+                      <span>{copiedLink ? 'Ligação copiada' : 'Copiar Ligação'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExportResult(null)}
+                      className="h-10 px-4 text-[13px] font-medium text-[#6E6E73] hover:text-[#232529] rounded-full hover:bg-[#F2F2F7] transition-colors cursor-pointer"
+                    >
+                      Criar outra folha de cálculo
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-6 rounded-[28px] bg-white shadow-[0_8px_24px_-14px_rgba(35,37,41,0.12)] space-y-5">
+                  {/* Título da Folha de Cálculo */}
+                  <div>
+                    <label className="block text-[13px] font-medium text-[#383B42] mb-1.5">
+                      Título da Nova Folha de Cálculo no Google Drive
+                    </label>
+                    <input
+                      type="text"
+                      value={spreadsheetTitle}
+                      onChange={(e) => setSpreadsheetTitle(e.target.value)}
+                      placeholder="Ex: SIGE 2026/2027 - Estatística Oficial de Quêssua"
+                      className="w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition"
                     />
                   </div>
-                )}
 
-                {exportResult ? (
-                  <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4 animate-in fade-in">
-                    <div className="flex items-start gap-3 text-slate-900">
-                      <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center shrink-0 border border-slate-200">
-                        <CheckCircle2 className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-base font-bold text-slate-900">
-                          Planilha criada com sucesso no Google Sheets!
-                        </h3>
-                        <p className="text-xs text-slate-600 mt-0.5">
-                          Documento: <strong className="text-slate-800">{exportResult.title}</strong> ({exportResult.sheetsCount} abas, {exportResult.totalRows} linhas estruturadas)
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100">
-                      <a
-                        href={exportResult.spreadsheetUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="h-10 px-4 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-2 transition-all cursor-pointer no-underline"
-                      >
-                        <ExternalLink className="w-4 h-4" />
-                        <span>Abrir no Google Planilhas</span>
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyLink(exportResult.spreadsheetUrl)}
-                        className="h-10 px-4 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
-                      >
-                        {copiedLink ? <Check className="w-4 h-4 text-[#232529]" /> : <Copy className="w-4 h-4" />}
-                        <span>{copiedLink ? 'Link copiado!' : 'Copiar Link'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setExportResult(null)}
-                        className="h-10 px-3 text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
-                      >
-                        Criar outra planilha
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {/* Título da Planilha */}
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Título da Nova Planilha no Google Drive
+                  {/* Modelos de Exportação */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-[13px] font-medium text-[#383B42]">
+                        Seleccione o Modelo de Exportação
                       </label>
-                      <input
-                        type="text"
-                        value={spreadsheetTitle}
-                        onChange={(e) => setSpreadsheetTitle(e.target.value)}
-                        placeholder="Ex: SIGE 2026/2027 - Estatística Oficial de Quêssua"
-                        className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all shadow-2xs font-medium"
-                      />
+                      <span className="text-[12px] text-[#6E6E73]">
+                        Escolha conforme o destino da informação
+                      </span>
                     </div>
 
-                    {/* Modelos de Exportação */}
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <label className="block text-xs font-bold text-slate-700">
-                          Selecione o Modelo de Exportação
-                        </label>
-                        <span className="text-[11px] text-slate-400">
-                          Escolha conforme o destino da informação
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      {/* Opção 1: SIGE OFICIAL */}
+                      <div
+                        onClick={() => {
+                          setExportScope('sige_official');
+                          setSpreadsheetTitle(`SIGE 2026/2027 - Estatística Oficial de Quêssua (${new Date().toLocaleDateString('pt-PT')})`);
+                        }}
+                        className={`p-4 rounded-[20px] transition-all cursor-pointer flex flex-col justify-between ${
+                          exportScope === 'sige_official'
+                            ? 'bg-[#FBFBFD] ring-2 ring-[#f75142] text-[#232529]'
+                            : 'bg-[#FBFBFD] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]/60 text-[#383B42]'
+                        }`}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <ShieldCheck className={`w-4 h-4 ${exportScope === 'sige_official' ? 'text-[#f75142]' : 'text-[#232529]'}`} />
+                              <span className="text-[14px] font-semibold text-[#232529]">Instrumento Oficial SIGE</span>
+                            </div>
+                            <StatusPill tone={exportScope === 'sige_official' ? 'coral' : 'neutral'}>
+                              Oficial GEPE
+                            </StatusPill>
+                          </div>
+                          <p className="text-[12px] text-[#6E6E73] leading-relaxed">
+                            <strong className="text-[#383B42]">8 Abas Estatísticas:</strong> Capa, 1-Alunos, 2-Docentes, 3-Infra, 4-Aproveitamento, 5-Repetentes, 6-NEE e 7-Não Docentes.
+                          </p>
+                          <div className="p-2.5 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-[11.5px] text-[#383B42] flex items-start gap-1.5">
+                            <Check className="w-3.5 h-3.5 text-[#232529] shrink-0 mt-0.5" />
+                            <span><strong>Zero Dados Nominais:</strong> Agregações por nível, classe, idade e género.</span>
+                          </div>
+                        </div>
+                        <span className="text-[11.5px] font-semibold text-[#232529] mt-3 flex items-center gap-1.5">
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${exportScope === 'sige_official' ? 'bg-[#f75142]' : 'bg-[#232529]'}`} aria-hidden="true" />
+                          Recomendado para o Ministério da Educação
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        {/* Opção 1: SIGE OFICIAL */}
-                        <div
-                          onClick={() => {
-                            setExportScope('sige_official');
-                            setSpreadsheetTitle(`SIGE 2026/2027 - Estatística Oficial de Quêssua (${new Date().toLocaleDateString('pt-PT')})`);
-                          }}
-                          className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
-                            exportScope === 'sige_official'
-                              ? 'border-[#232529] bg-slate-50 text-slate-900 shadow-xs'
-                              : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                          }`}
-                        >
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
-                                <ShieldCheck className="w-4 h-4 text-[#232529]" />
-                                <span className="text-sm font-bold text-slate-900">Instrumento Oficial SIGE</span>
-                              </div>
-                              <span className="px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 text-[10px] font-bold">
-                                Oficial GEPE
-                              </span>
+                      {/* Opção 2: LISTAGEM INTERNA */}
+                      <div
+                        onClick={() => {
+                          setExportScope('all');
+                          setSpreadsheetTitle(`Sigre - Gestão Operacional Interna (${new Date().toLocaleDateString('pt-PT')})`);
+                        }}
+                        className={`p-4 rounded-[20px] transition-all cursor-pointer flex flex-col justify-between ${
+                          exportScope === 'all'
+                            ? 'bg-[#FBFBFD] ring-2 ring-[#f75142] text-[#232529]'
+                            : 'bg-[#FBFBFD] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]/60 text-[#383B42]'
+                        }`}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Layers className={`w-4 h-4 ${exportScope === 'all' ? 'text-[#f75142]' : 'text-[#383B42]'}`} />
+                              <span className="text-[14px] font-semibold text-[#232529]">Listagem de Gestão Interna</span>
                             </div>
-                            <p className="text-[11px] text-slate-600 leading-relaxed">
-                              <strong>8 Abas Estatísticas:</strong> Capa, 1-Alunos, 2-Docentes, 3-Infra, 4-Aproveitamento, 5-Repetentes, 6-NEE e 7-Não Docentes.
-                            </p>
-                            <div className="p-2 bg-slate-100 rounded-lg border border-slate-200 text-[10px] text-slate-700 font-medium">
-                              ✓ <strong>Zero Dados Nominais:</strong> Agregações por nível, classe, idade e género.
-                            </div>
+                            <StatusPill tone={exportScope === 'all' ? 'coral' : 'neutral'}>
+                              Secretaria
+                            </StatusPill>
                           </div>
-                          <span className="text-[10px] font-bold text-[#232529] mt-2.5">
-                            ● Recomendado para o Ministério da Educação
-                          </span>
-                        </div>
-
-                        {/* Opção 2: LISTAGEM INTERNA */}
-                        <div
-                          onClick={() => {
-                            setExportScope('all');
-                            setSpreadsheetTitle(`Sigre - Gestão Operacional Interna (${new Date().toLocaleDateString('pt-PT')})`);
-                          }}
-                          className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
-                            exportScope === 'all'
-                              ? 'border-slate-900 bg-slate-50 text-slate-900 shadow-xs'
-                              : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                          }`}
-                        >
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
-                                <Layers className="w-4 h-4 text-slate-700" />
-                                <span className="text-sm font-bold text-slate-900">Listagem de Gestão Interna</span>
-                              </div>
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
-                                Secretaria
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-600 leading-relaxed">
-                              <strong>5 Abas Operacionais:</strong> Resumo Geral, Alunos, Professores, Directores e Escolas da Rede.
-                            </p>
-                            <div className="p-2 bg-slate-100 rounded-lg border border-slate-200 text-[10px] text-slate-600">
-                              ℹ Contém dados nominais completos para suporte e administração escolar.
-                            </div>
+                          <p className="text-[12px] text-[#6E6E73] leading-relaxed">
+                            <strong className="text-[#383B42]">5 Abas Operacionais:</strong> Resumo Geral, Alunos, Professores, Directores e Escolas da Rede.
+                          </p>
+                          <div className="p-2.5 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-[11.5px] text-[#6E6E73]">
+                            Contém dados nominais completos para suporte e administração escolar.
                           </div>
-                          <span className="text-[10px] font-bold text-slate-600 mt-2.5">
-                            {totalRecords} registos cadastrados
-                          </span>
                         </div>
-                      </div>
-
-                      {/* Sub-seletores compactos */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                        <div
-                          onClick={() => {
-                            setExportScope('students');
-                            setSpreadsheetTitle(`Sigre - Registo de Alunos (${new Date().toLocaleDateString('pt-PT')})`);
-                          }}
-                          className={`px-3 py-2 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${
-                            exportScope === 'students'
-                              ? 'border-[#232529] bg-slate-100 font-bold text-slate-900'
-                              : 'border-slate-200 bg-white hover:border-slate-300 text-slate-600'
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <GraduationCap className="w-3.5 h-3.5 text-[#232529]" />
-                            Apenas Pauta de Alunos (Nominal)
-                          </span>
-                          <span className="text-[10px] text-slate-500 font-semibold">{totalStudents}</span>
-                        </div>
-
-                        <div
-                          onClick={() => {
-                            setExportScope('teachers');
-                            setSpreadsheetTitle(`Sigre - Quadro de Professores (${new Date().toLocaleDateString('pt-PT')})`);
-                          }}
-                          className={`px-3 py-2 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${
-                            exportScope === 'teachers'
-                              ? 'border-[#232529] bg-slate-100 font-bold text-slate-900'
-                              : 'border-slate-200 bg-white hover:border-slate-300 text-slate-600'
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <Users className="w-3.5 h-3.5 text-[#232529]" />
-                            Apenas Quadro Docente (Nominal)
-                          </span>
-                          <span className="text-[10px] text-slate-500 font-semibold">{totalTeachers}</span>
-                        </div>
+                        <span className="text-[11.5px] font-semibold text-[#6E6E73] mt-3 tabular-nums">
+                          {totalRecords} registos na rede
+                        </span>
                       </div>
                     </div>
 
-                    {/* Botão de Ação */}
-                    <div className="pt-2">
+                    {/* Sub-selectores compactos */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                       <button
                         type="button"
-                        onClick={handleExecuteExport}
-                        disabled={isExporting}
-                        className="h-11 px-6 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2.5 disabled:opacity-50"
+                        onClick={() => {
+                          setExportScope('students');
+                          setSpreadsheetTitle(`Sigre - Registo de Alunos (${new Date().toLocaleDateString('pt-PT')})`);
+                        }}
+                        className={`px-4 h-10 rounded-full text-[12.5px] cursor-pointer flex items-center justify-between transition-all ${
+                          exportScope === 'students'
+                            ? 'bg-[#f75142] text-white font-semibold'
+                            : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] font-medium'
+                        }`}
                       >
-                        {isExporting ? (
-                          <>
-                            <RefreshCw className="w-4 h-4 animate-spin" />
-                            <span>A criar e formatar planilha Google...</span>
-                          </>
-                        ) : (
-                          <>
-                            <FileSpreadsheet className="w-4 h-4" />
-                            <span>Exportar para o Google Planilhas</span>
-                          </>
-                        )}
+                        <span className="flex items-center gap-2">
+                          <GraduationCap className={`w-4 h-4 ${exportScope === 'students' ? 'text-white' : 'text-[#383B42]'}`} />
+                          Apenas Pauta de Alunos (Nominal)
+                        </span>
+                        <span className={`text-[11.5px] font-semibold tabular-nums ${exportScope === 'students' ? 'text-white/90' : 'text-[#6E6E73]'}`}>
+                          {totalStudents}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExportScope('teachers');
+                          setSpreadsheetTitle(`Sigre - Quadro de Professores (${new Date().toLocaleDateString('pt-PT')})`);
+                        }}
+                        className={`px-4 h-10 rounded-full text-[12.5px] cursor-pointer flex items-center justify-between transition-all ${
+                          exportScope === 'teachers'
+                            ? 'bg-[#f75142] text-white font-semibold'
+                            : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] font-medium'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Users className={`w-4 h-4 ${exportScope === 'teachers' ? 'text-white' : 'text-[#383B42]'}`} />
+                          Apenas Quadro Docente (Nominal)
+                        </span>
+                        <span className={`text-[11.5px] font-semibold tabular-nums ${exportScope === 'teachers' ? 'text-white/90' : 'text-[#6E6E73]'}`}>
+                          {totalTeachers}
+                        </span>
                       </button>
                     </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* TAB 2: SINCRONIZAR EXISTENTE */}
-            {activeTab === 'sync' && (
-              <div className="space-y-5">
-                <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs text-slate-900">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <RefreshCw className="w-4 h-4 text-[#232529]" />
-                    Sincronizar Planilha Existente
                   </div>
-                </div>
 
-                {syncSuccessMsg && (
-                  <div className="p-3.5 bg-slate-100 border border-slate-300 rounded-xl text-slate-900 text-xs flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
-                    <span>{syncSuccessMsg}</span>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    ID ou Link da Planilha Google (URL)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={targetSpreadsheetId}
-                      onChange={(e) => setTargetSpreadsheetId(e.target.value)}
-                      placeholder="Ex: https://docs.google.com/spreadsheets/d/1BxiMVs... ou o ID"
-                      className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 text-xs focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all shadow-2xs font-mono"
-                    />
+                  {/* Botão de Acção */}
+                  <div className="pt-2">
                     <button
                       type="button"
-                      onClick={handleInitiateSync}
-                      disabled={isSyncing || !targetSpreadsheetId.trim()}
-                      className="h-11 px-5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 disabled:opacity-50 shrink-0"
+                      onClick={handleExecuteExport}
+                      disabled={isExporting}
+                      className="h-11 px-6 bg-[#f75142] hover:brightness-95 text-white text-[13.5px] font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2.5 disabled:opacity-50"
                     >
-                      <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-                      <span>{isSyncing ? 'A sincronizar...' : 'Sincronizar'}</span>
+                      {isExporting ? (
+                        <>
+                          <RefreshCw className="w-4 h-4 animate-spin text-white" />
+                          <span>A criar e formatar folha de cálculo...</span>
+                        </>
+                      ) : (
+                        <>
+                          <FileSpreadsheet className="w-4 h-4 text-white" />
+                          <span>Exportar para o Google Folhas de Cálculo</span>
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
+              )}
+            </div>
+          )}
 
-                {syncHistory.length > 0 && (
-                  <div className="space-y-2 pt-2">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Planilhas Criadas Recentemente:
-                    </label>
-                    <div className="space-y-2">
-                      {syncHistory.map((item) => (
-                        <div
-                          key={item.id}
-                          className="p-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-center justify-between gap-3 text-xs hover:border-slate-300 transition-colors shadow-2xs"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 truncate">{item.title}</div>
-                            <div className="text-[11px] text-slate-400 font-mono truncate">
-                              ID: {item.id}, {item.sheets.join(', ')}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setTargetSpreadsheetId(item.id)}
-                              className="px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100 rounded-lg border border-slate-300 cursor-pointer"
-                            >
-                              Selecionar
-                            </button>
-                            <a
-                              href={item.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="p-1 text-slate-400 hover:text-slate-700"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+          {/* TAB 2: SINCRONIZAR EXISTENTE */}
+          {activeTab === 'sync' && (
+            <div className="p-6 rounded-[28px] bg-white shadow-[0_8px_24px_-14px_rgba(35,37,41,0.12)] space-y-5">
+              <div className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] text-[13px] text-[#232529]">
+                <div className="font-semibold flex items-center gap-2">
+                  <RefreshCw className="w-4 h-4 text-[#f75142]" />
+                  <span>Sincronizar Folha de Cálculo Existente</span>
+                </div>
               </div>
-            )}
 
-            {/* TAB 3: VISUALIZAR PLANILHA */}
-            {activeTab === 'preview' && (
-              <div className="space-y-5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Informar ID ou URL da Planilha Google para Leitura
+              {syncSuccessMsg && (
+                <div className="p-3.5 bg-[#FBFBFD] ring-1 ring-[#E8E8ED] rounded-[14px] text-[#232529] text-[13px] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
+                  <span>{syncSuccessMsg}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[13px] font-medium text-[#383B42] mb-1.5">
+                  ID ou Ligação da Folha de Cálculo Google (URL)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    value={targetSpreadsheetId}
+                    onChange={(e) => setTargetSpreadsheetId(e.target.value)}
+                    placeholder="Ex: https://docs.google.com/spreadsheets/d/1BxiMVs... ou o ID"
+                    className="flex-1 h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleInitiateSync}
+                    disabled={isSyncing || !targetSpreadsheetId.trim()}
+                    className="h-11 px-6 bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                  >
+                    <RefreshCw className={`w-4 h-4 text-white ${isSyncing ? 'animate-spin' : ''}`} />
+                    <span>{isSyncing ? 'A sincronizar...' : 'Sincronizar'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {syncHistory.length > 0 && (
+                <div className="space-y-2.5 pt-2">
+                  <label className="block text-[13px] font-medium text-[#383B42]">
+                    Folhas de Cálculo Criadas Recentemente:
                   </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={previewId}
-                      onChange={(e) => setPreviewId(e.target.value)}
-                      placeholder="Ex: 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms ou URL completa"
-                      className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 text-xs focus:border-[#0b3d5c] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all shadow-2xs font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleLoadPreview()}
-                      disabled={isLoadingPreview || !previewId.trim()}
-                      className="h-11 px-5 bg-[#0b3d5c] hover:bg-[#F2F2F7] text-[#232529] text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 disabled:opacity-50 shrink-0"
-                    >
-                      <Eye className="w-4 h-4" />
-                      <span>{isLoadingPreview ? 'A carregar...' : 'Ler Planilha'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {previewError && (
-                  <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800">
-                    {previewError}
-                  </div>
-                )}
-
-                {previewMetadata && (
-                  <div className="space-y-3 pt-2">
-                    <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-2xs">
-                      <div>
-                        <div className="text-sm font-bold text-slate-900">{previewMetadata.title}</div>
-                        <div className="text-xs text-slate-500">
-                          {previewMetadata.sheets.length} abas disponíveis no documento
-                        </div>
-                      </div>
-                      <a
-                        href={`https://docs.google.com/spreadsheets/d/${previewMetadata.id}/edit`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs font-bold text-[#232529] hover:text-slate-900 flex items-center gap-1 no-underline"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Abrir no Google Sheets</span>
-                      </a>
-                    </div>
-
-                    {/* Abas disponíveis */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                      {previewMetadata.sheets.map((sheet: any) => (
-                        <button
-                          key={sheet.id}
-                          type="button"
-                          onClick={() => handleSelectPreviewSheet(sheet.title)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                            previewSelectedSheet === sheet.title
-                              ? 'bg-[#0b3d5c] text-white'
-                              : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {sheet.title} ({sheet.rowCount} lins)
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Tabela de valores */}
-                    {previewValues && previewValues.headers.length > 0 ? (
-                      <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                        <div className="max-h-72 overflow-auto">
-                          <table className="w-full text-left text-xs border-collapse">
-                            <thead className="bg-[#0b3d5c] text-white sticky top-0">
-                              <tr>
-                                {previewValues.headers.map((h, i) => (
-                                  <th key={i} className="px-3.5 py-2 font-bold whitespace-nowrap border-r border-slate-700 last:border-r-0">
-                                    {h}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 bg-white">
-                              {previewValues.rows.map((row, rIdx) => (
-                                <tr key={rIdx} className="hover:bg-slate-50 transition-colors">
-                                  {row.map((cell, cIdx) => (
-                                    <td key={cIdx} className="px-3.5 py-1.5 whitespace-nowrap text-slate-700 border-r border-slate-100 last:border-r-0 text-[11px]">
-                                      {cell}
-                                    </td>
-                                  ))}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-center py-6 text-xs text-slate-400 italic">
-                        Nenhum registo retornado para esta aba.
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* TAB 4: HISTÓRICO */}
-            {activeTab === 'history' && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-bold text-slate-900">
-                    Planilhas Geradas Nesta Sessão
-                  </h4>
-                  <span className="text-xs text-slate-500">
-                    {syncHistory.length} documento{syncHistory.length === 1 ? '' : 's'}
-                  </span>
-                </div>
-
-                {syncHistory.length === 0 ? (
-                  <div className="p-8 text-center bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs text-slate-500">
-                    Ainda não gerou planilhas no Google Sheets nesta sessão. Utilize a aba "Criar & Exportar".
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {syncHistory.map((item) => (
                       <div
                         key={item.id}
-                        className="p-3.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-2xs hover:border-slate-300 transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                        className="p-3.5 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] flex items-center justify-between gap-3 text-[13px]"
                       >
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <FileSpreadsheet className="w-4 h-4 text-[#232529] shrink-0" />
-                            <h5 className="text-xs sm:text-sm font-bold text-slate-900 truncate">{item.title}</h5>
-                          </div>
-                          <p className="text-[11px] text-slate-400">
-                            {new Date(item.createdAt).toLocaleString('pt-PT')}, {item.totalRows} registos
-                          </p>
-                          <div className="flex flex-wrap gap-1 pt-0.5">
-                            {item.sheets.map((s, idx) => (
-                              <span key={idx} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded font-medium">
-                                {s}
-                              </span>
-                            ))}
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#232529] truncate">{item.title}</div>
+                          <div className="text-[11.5px] text-[#6E6E73] font-mono truncate">
+                            ID: {item.id} — {item.sheets.join(', ')}
                           </div>
                         </div>
-
                         <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
-                            onClick={() => {
-                              setPreviewId(item.id);
-                              setActiveTab('preview');
-                              handleLoadPreview(item.id);
-                            }}
-                            className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors cursor-pointer"
+                            onClick={() => setTargetSpreadsheetId(item.id)}
+                            className="h-8 px-3.5 text-[12px] font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
                           >
-                            Visualizar
+                            Seleccionar
                           </button>
                           <a
                             href={item.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3.5 py-1.5 text-xs font-bold text-white bg-[#f75142] hover:brightness-95 rounded-lg shadow-2xs transition-colors flex items-center gap-1.5 no-underline"
+                            className="w-8 h-8 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
-                            <span>Abrir</span>
                           </a>
                         </div>
                       </div>
                     ))}
                   </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* ================= 5. FOOTER FIXO E LIMPO ================= */}
-          <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 shrink-0">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
-              <span>
-                Total de Registos Disponíveis na Rede: <strong className="text-slate-900">{totalRecords}</strong>
-              </span>
+                </div>
+              )}
             </div>
+          )}
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full sm:w-auto px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
-            >
-              Fechar Janela
-            </button>
-          </div>
+          {/* TAB 3: VISUALIZAR FOLHA */}
+          {activeTab === 'preview' && (
+            <div className="p-6 rounded-[28px] bg-white shadow-[0_8px_24px_-14px_rgba(35,37,41,0.12)] space-y-5">
+              <div>
+                <label className="block text-[13px] font-medium text-[#383B42] mb-1.5">
+                  Indicar ID ou URL da Folha de Cálculo Google para Leitura
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    value={previewId}
+                    onChange={(e) => setPreviewId(e.target.value)}
+                    placeholder="Ex: 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms ou URL completa"
+                    className="flex-1 h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleLoadPreview()}
+                    disabled={isLoadingPreview || !previewId.trim()}
+                    className="h-11 px-6 bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                  >
+                    <Eye className="w-4 h-4 text-white" />
+                    <span>{isLoadingPreview ? 'A carregar...' : 'Ler Folha'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {previewError && (
+                <div className="p-3.5 bg-[#f75142]/10 rounded-[14px] text-[13px] text-[#f75142]">
+                  {previewError}
+                </div>
+              )}
+
+              {previewMetadata && (
+                <div className="space-y-3.5 pt-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED]">
+                    <div>
+                      <div className="text-[14px] font-semibold text-[#232529]">{previewMetadata.title}</div>
+                      <div className="text-[12px] text-[#6E6E73]">
+                        {previewMetadata.sheets.length} abas disponíveis no documento
+                      </div>
+                    </div>
+                    <a
+                      href={`https://docs.google.com/spreadsheets/d/${previewMetadata.id}/edit`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-9 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[12.5px] font-semibold text-[#232529] flex items-center gap-1.5 no-underline transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Abrir no Google Folhas de Cálculo</span>
+                    </a>
+                  </div>
+
+                  {/* Abas disponíveis */}
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {previewMetadata.sheets.map((sheet: any) => (
+                      <button
+                        key={sheet.id}
+                        type="button"
+                        onClick={() => handleSelectPreviewSheet(sheet.title)}
+                        className={`px-3.5 h-8 rounded-full text-[12px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                          previewSelectedSheet === sheet.title
+                            ? 'bg-[#f75142] text-white'
+                            : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42]'
+                        }`}
+                      >
+                        {sheet.title} ({sheet.rowCount} lins)
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Tabela de valores */}
+                  {previewValues && previewValues.headers.length > 0 ? (
+                    <div className="rounded-[20px] ring-1 ring-[#E8E8ED] overflow-hidden bg-white">
+                      <div className="max-h-72 overflow-auto">
+                        <table className="w-full text-left text-[12.5px] border-collapse">
+                          <thead className="bg-[#FBFBFD] text-[#6E6E73] border-b border-[#E8E8ED] sticky top-0">
+                            <tr>
+                              {previewValues.headers.map((h, i) => (
+                                <th key={i} className="px-3.5 py-2.5 font-semibold whitespace-nowrap border-r border-[#E8E8ED] last:border-r-0">
+                                  {h}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#E8E8ED] bg-white">
+                            {previewValues.rows.map((row, rIdx) => (
+                              <tr key={rIdx} className="hover:bg-[#FBFBFD] transition-colors">
+                                {row.map((cell, cIdx) => (
+                                  <td key={cIdx} className="px-3.5 py-2 whitespace-nowrap text-[#383B42] border-r border-[#E8E8ED] last:border-r-0 text-[12px]">
+                                    {cell}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-6 text-[13px] text-[#6E6E73]">
+                      Nenhum registo retornado para esta aba.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: HISTÓRICO */}
+          {activeTab === 'history' && (
+            <div className="p-6 rounded-[28px] bg-white shadow-[0_8px_24px_-14px_rgba(35,37,41,0.12)] space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-[14px] font-semibold text-[#232529]">
+                  Folhas de Cálculo Geradas Nesta Sessão
+                </h4>
+                <span className="text-[12.5px] text-[#6E6E73] tabular-nums">
+                  {syncHistory.length} documento{syncHistory.length === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              {syncHistory.length === 0 ? (
+                <div className="p-8 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] text-[13px] text-[#6E6E73]">
+                  Ainda não gerou folhas de cálculo no Google Drive nesta sessão. Utilize a aba "Criar e Exportar".
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {syncHistory.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <FileSpreadsheet className="w-4 h-4 text-[#232529] shrink-0" />
+                          <h5 className="text-[13.5px] font-semibold text-[#232529] truncate">{item.title}</h5>
+                        </div>
+                        <p className="text-[12px] text-[#6E6E73]">
+                          {new Date(item.createdAt).toLocaleString('pt-PT')} — {item.totalRows} registos
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {item.sheets.map((s, idx) => (
+                            <span key={idx} className="text-[11px] px-2.5 py-0.5 bg-[#F2F2F7] text-[#383B42] rounded-full font-medium">
+                              {s}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewId(item.id);
+                            setActiveTab('preview');
+                            handleLoadPreview(item.id);
+                          }}
+                          className="h-9 px-4 text-[12.5px] font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
+                        >
+                          Visualizar
+                        </button>
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="h-9 px-4 text-[12.5px] font-semibold text-white bg-[#f75142] hover:brightness-95 rounded-full transition-colors inline-flex items-center gap-1.5 no-underline"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-white" />
+                          <span>Abrir</span>
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      </div>
+      </ModalShell>
 
       {/* Confirmação explícita de sobrescrita */}
       <GoogleSheetsConfirmModal
         isOpen={isSyncConfirmOpen}
         onClose={() => setIsSyncConfirmOpen(false)}
         onConfirm={handleConfirmSync}
-        title="Confirmar Sobrescrita de Dados na Planilha Google"
-        description="Esta ação substituirá e atualizará os dados das abas correspondentes na planilha Google indicada com os dados educacionais mais recentes do Sigre."
-        affectedItem={`Planilha ID: ${targetSpreadsheetId}`}
+        title="Confirmar Sobrescrita de Dados na Folha Google"
+        description="Esta acção substituirá e actualizará os dados das abas correspondentes na folha de cálculo Google indicada com os dados educacionais mais recentes do SIGRE."
+        affectedItem={`Folha ID: ${targetSpreadsheetId}`}
         details={[
-          'Os dados das abas (Resumo, Alunos, Professores, Directores e Escolas) serão sobrescritos com a versão atual.',
+          'Os dados das abas (Resumo, Alunos, Professores, Directores e Escolas) serão sobrescritos com a versão actual.',
           'Esta alteração é irreversível no documento Google.',
-          'Recomendamos verificar se o documento está correto antes de prosseguir.',
+          'Recomendamos verificar se o documento está correcto antes de prosseguir.',
         ]}
         confirmLabel="Confirmar Sobrescrita"
         cancelLabel="Cancelar"

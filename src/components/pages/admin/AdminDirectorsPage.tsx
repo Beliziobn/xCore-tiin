@@ -19,6 +19,7 @@ import { DirectorRegistrationModal } from '../../modals/DirectorRegistrationModa
 import { DirectorApplicationModal } from '../../modals/DirectorApplicationModal';
 import { countCanonicalDirectors } from '../../../utils/networkCounts';
 import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
+import { VerifiedBadge } from '../../ui/VerifiedBadge';
 
 interface AdminDirectorsPageProps {
   onOpenGetStarted: () => void;
@@ -320,6 +321,8 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             <h2 className="text-sm font-semibold text-[#232529] mb-2">Situação dos Mandatos</h2>
             <VariableRadiusSemiDonut
               height={138}
+              centerValue={activeDirectorsCount}
+              centerLabel={activeDirectorsCount === 1 ? 'Activo' : 'Activos'}
               segments={[
                 { label: 'Activos', value: activeDirectorsCount, count: activeDirectorsCount, color: '#f75142' },
                 { label: 'Em avaliação', value: evaluatingDirectorsCount, count: evaluatingDirectorsCount, color: '#383B42' },
@@ -616,7 +619,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
           </div>
 
           {/* Visualização Desktop */}
-          <div className="hidden md:block w-full overflow-x-clip px-2 sm:px-3 pb-3">
+          <div className="hidden md:block w-full overflow-x-auto px-2 sm:px-3 pb-3">
             <table className="soft-table w-full text-left border-collapse">
               <thead>
                 <tr>
@@ -660,8 +663,9 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                       >
                         {/* 1. Director */}
                         <td>
-                          <div className="font-semibold text-[#232529] text-sm">
-                            {d.name}
+                          <div className="font-semibold text-[#232529] text-sm inline-flex items-center gap-1.5">
+                            <span>{d.name}</span>
+                            <VerifiedBadge category="director" size={15} />
                           </div>
                           <div className="text-xs text-[#6E6E73] font-mono mt-0.5">
                             BI: {dossier?.biNif || '—'}
@@ -674,7 +678,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                             {d.schoolName}
                           </div>
                           <div className="text-xs text-[#6E6E73] mt-0.5 flex items-center gap-1.5">
-                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F2F2F7] text-[#6E6E73]">
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#6E6E73]">
                               {dossier?.naturezaEscola || 'Pública'}
                             </span>
                             <span>{dossier?.municipioEscola || 'Quêssua'}</span>
@@ -782,8 +786,9 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h3 className="text-sm font-bold text-[#232529] leading-tight">
-                          {d.name}
+                        <h3 className="text-sm font-bold text-[#232529] leading-tight inline-flex items-center gap-1.5">
+                          <span>{d.name}</span>
+                          <VerifiedBadge category="director" size={15} />
                         </h3>
                         <p className="text-xs text-[#6E6E73] font-mono mt-0.5">
                           BI: {dossier?.biNif || '—'}

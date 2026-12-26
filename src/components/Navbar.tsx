@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, ChevronDown, User, Menu, X, BookOpen, Users, LogOut, MessageSquare, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Zap, RefreshCw, MapPin, HelpCircle } from 'lucide-react';
 import type { NotificationItem, UserAccount } from '../types';
-import { getPendingApplications, deduplicateApplicationsList, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
+import { getPendingApplications, deduplicateApplicationsList, isSchoolDirectorApproval, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
 import { canUserAccessView } from '../utils/authGuard';
 import { getMobileDockPinnedViews } from './MobileFloatingNav';
 import { getCachedQuickRequests } from '../utils/quickServicesStorage';
@@ -11,7 +11,6 @@ import {
   loadVagaDocenteRecords,
   recordBelongsToDirectorSchool,
   recordBelongsToProfessor,
-  syncVagasDocentesFromFirestore,
   formatDateTimePt,
 } from '../utils/vagaDocenteStorage';
 import {
@@ -25,6 +24,15 @@ import {
 } from '../utils/notificationsCenter';
 import { getPrefetchHandlers } from '../utils/routePrefetch';
 import { NotificationsModal } from './NotificationsModal';
+import { VerifiedBadge, getVerificationStatus } from './ui/VerifiedBadge';
+import {
+  formatWorkflowDateTime,
+  getOperationalNotificationsForUser,
+  markOperationalNotificationRead,
+  setPendingMiniPautaDeepLink,
+  syncOperationalNotificationsFromSupabase,
+  type OperationalNotificationRecord,
+} from '../services/miniPautaWorkflowService';
 
 let lastNavbarCloudSyncAt = 0;
 
@@ -98,6 +106,20 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   const [pendingAppsCount, setPendingAppsCount] = useState({ director: 0, admin: 0 });
   const [pendingQuickRequestsCount, setPendingQuickRequestsCount] = useState(0);
   const [vagasBadgeCount, setVagasBadgeCount] = useState(0);
+  const [verificationTick, setVerificationTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setVerificationTick((t) => t + 1);
+    window.addEventListener('ucore-teachers-updated', bump);
+    window.addEventListener('sigre-data-synced', bump);
+    return () => {
+      window.removeEventListener('ucore-teachers-updated', bump);
+      window.removeEventListener('sigre-data-synced', bump);
+    };
+  }, []);
+  const currentUserVerification = useMemo(
+    () => (currentUser ? getVerificationStatus(currentUser) : null),
+    [currentUser, verificationTick]
+  );
   const dockPinnedViews = useMemo(
     () => new Set(getMobileDockPinnedViews(currentUser ?? null, activeRole || 'admin')),
     [currentUser, activeRole]
@@ -145,12 +167,14 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             actionLabel: 'Ver homologações',
           });
         } else if (role === 'diretor') {
-          const allApps = getPendingApplications();
+          const allApps = deduplicateApplicationsList(getPendingApplications());
           const userSchool = currentUser?.schoolName || '';
+          const userSchoolId = currentUser?.schoolId;
           const dirPending = allApps.filter((a) => {
-            if (a.status !== 'pendente') return false;
-            if (!userSchool) return true;
-            return schoolsMatch(a.schoolName, userSchool);
+            if (String(a.status || 'pendente').toLowerCase() !== 'pendente') return false;
+            if (!isSchoolDirectorApproval(a)) return false;
+            if (!userSchool && !userSchoolId) return true;
+            return schoolsMatch(a.schoolName, userSchool, a.schoolId, userSchoolId);
           }).length;
           if (dirPending > 0) {
             dynamicNotifs.push({
@@ -281,7 +305,30 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           setVagasBadgeCount(0);
         }
 
-        // 5. Eventos recentes disparados pelas acções do utilizador
+        // 5. Notificações operacionais persistentes (fluxo de Mini-Pautas)
+        const opNotifs = getOperationalNotificationsForUser(currentUser);
+        opNotifs.slice(0, 15).forEach((op: OperationalNotificationRecord) => {
+          const targetPage =
+            op.tipo === 'mini_pauta_devolvida' || op.tipo === 'mini_pauta_aprovada'
+              ? 'minha-turma'
+              : 'diretor-pautas';
+          const opItem: NotificationItem & { operationalRecord?: OperationalNotificationRecord } = {
+            id: `op-notif-${op.id}`,
+            title: op.titulo,
+            message: op.mensagem,
+            time: formatWorkflowDateTime(op.createdAt),
+            read: Boolean(op.lida),
+            type: op.tipo === 'mini_pauta_devolvida' ? 'alert' : 'academic',
+            targetPage,
+            actionLabel: 'Abrir mini-pauta',
+            operationalRecord: op,
+          };
+          if (!dynamicNotifs.some((d) => d.id === opItem.id)) {
+            dynamicNotifs.push(opItem);
+          }
+        });
+
+        // 6. Eventos recentes disparados pelas acções do utilizador
         const storedEvents = getStoredActionNotifications(uid);
         storedEvents.forEach((evt) => {
           if (!dynamicNotifs.some((d) => d.id === evt.id)) {
@@ -335,11 +382,33 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       buildUnifiedNotifications(latestAppsCount, latestQuickCount);
     };
 
+    let livePendingUpdatedAt = 0;
+
+    const computeDirectorPendingCount = (appsList = getPendingApplications()): number => {
+      try {
+        const deduped = deduplicateApplicationsList(appsList);
+        const userSchool = currentUser?.schoolName || '';
+        const userSchoolId = currentUser?.schoolId;
+        return deduped.filter((a) => {
+          if (String(a.status || 'pendente').toLowerCase() !== 'pendente') return false;
+          if (!isSchoolDirectorApproval(a)) return false;
+          if (!userSchool && !userSchoolId) return true;
+          return schoolsMatch(a.schoolName, userSchool, a.schoolId, userSchoolId);
+        }).length;
+      } catch {
+        return 0;
+      }
+    };
+
     const applyDashboardStats = (stats?: DashboardStats | null) => {
       if (!stats) return;
-      if (typeof stats.pendingApplications === 'number') {
+      const isFreshLive = Date.now() - livePendingUpdatedAt < 120000;
+      const dirPending = computeDirectorPendingCount();
+      if (typeof stats.pendingApplications === 'number' && !isFreshLive) {
         latestAppsCount = stats.pendingApplications;
-        setPendingAppsCount({ director: 0, admin: stats.pendingApplications });
+        setPendingAppsCount({ director: dirPending, admin: stats.pendingApplications });
+      } else {
+        setPendingAppsCount((prev) => ({ ...prev, director: dirPending }));
       }
       if (
         (activeRole === 'admin' || currentUser?.role === 'admin') &&
@@ -357,9 +426,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       try {
         const all = deduplicateApplicationsList(getPendingApplications());
         const admPending = all.filter((a) => String(a.status || 'pendente').toLowerCase() === 'pendente').length;
+        const dirPending = computeDirectorPendingCount(all);
         latestAppsCount = admPending;
         setPendingAppsCount({
-          director: 0,
+          director: dirPending,
           admin: admPending,
         });
       } catch {}
@@ -374,9 +444,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       const now = Date.now();
       if (now - lastNavbarCloudSyncAt > 60000) {
         lastNavbarCloudSyncAt = now;
-        syncVagasDocentesFromFirestore()
-          .then(() => buildUnifiedNotifications(latestAppsCount, latestQuickCount))
-          .catch((err) => console.error('[Navbar] Erro ao sincronizar vagas docentes:', err));
         if (currentUser.role === 'admin') {
           fetchDashboardStats()
             .then((stats) => applyDashboardStats(stats))
@@ -395,8 +462,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       }, 150);
     };
     const handleStatsUpdated = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ stats?: DashboardStats }>).detail;
-      if (detail?.stats) applyDashboardStats(detail.stats);
+      const detail = (ev as CustomEvent<any>).detail;
+      const resolvedStats = (detail?.stats ?? (typeof detail?.totalSchools === 'number' ? detail : null)) as DashboardStats | null;
+      if (resolvedStats) applyDashboardStats(resolvedStats);
     };
     const handlePushNotif = () => {
       buildUnifiedNotifications(latestAppsCount, latestQuickCount);
@@ -404,8 +472,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     const handlePendingUpdated = (ev: Event) => {
       const pending = (ev as CustomEvent<{ pending?: number }>).detail?.pending;
       if (typeof pending === 'number') {
+        livePendingUpdatedAt = Date.now();
         latestAppsCount = pending;
-        setPendingAppsCount({ director: 0, admin: pending });
+        const dirPending = computeDirectorPendingCount();
+        setPendingAppsCount({ director: dirPending, admin: pending });
         buildUnifiedNotifications(pending, latestQuickCount);
       }
     };
@@ -416,6 +486,13 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     window.addEventListener('sigre_quick_request_created', updateQuickRequests);
     window.addEventListener('sigre_quick_request_updated', updateQuickRequests);
     window.addEventListener('sigre-push-notification', handlePushNotif);
+    window.addEventListener('sigre-operational-notifications-updated', updateVagasWorkflow);
+    window.addEventListener('sigre-minipauta-workflow-updated', updateVagasWorkflow);
+    if (currentUser?.id) {
+      void syncOperationalNotificationsFromSupabase().then(() => {
+        buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+      });
+    }
     return () => {
       if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
@@ -425,6 +502,8 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       window.removeEventListener('sigre_quick_request_created', updateQuickRequests);
       window.removeEventListener('sigre_quick_request_updated', updateQuickRequests);
       window.removeEventListener('sigre-push-notification', handlePushNotif);
+      window.removeEventListener('sigre-operational-notifications-updated', updateVagasWorkflow);
+      window.removeEventListener('sigre-minipauta-workflow-updated', updateVagasWorkflow);
     };
   }, [activeRole, unreadChatCount, currentUser?.id, currentUser?.email, currentUser?.role, currentUser?.status, currentUser?.schoolName, currentUser?.schoolId]);
 
@@ -550,6 +629,18 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
 
   const handleOpenNotification = (item: NotificationItem) => {
     markNotificationRead(notifUserId, item.id);
+    const opRec = (item as any).operationalRecord as OperationalNotificationRecord | undefined;
+    if (opRec) {
+      void markOperationalNotificationRead(opRec.id);
+      setPendingMiniPautaDeepLink({
+        miniPautaId: opRec.entidadeId,
+        classe: opRec.classe,
+        turma: opRec.turma,
+        disciplina: opRec.disciplina,
+        trimestre: opRec.trimestre,
+        schoolName: opRec.schoolName,
+      });
+    }
     setNotifications((prev) =>
       prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
     );
@@ -600,7 +691,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         <nav
           id="sigre-navbar"
           aria-label="Navegação principal"
-          className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-[72px] flex items-center justify-between gap-4"
+          className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-[72px] flex items-center justify-end gap-1.5 sm:gap-2"
         >
         {/* Dynamic Scroll Progress Bar (GPU scaleX via ref — zero React re-renders) */}
         <div
@@ -611,9 +702,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           style={{ transform: 'scaleX(0)' }}
         />
 
-        {/* Zona Central: Navegação */}
+        {/* Navegação: Dropdown Páginas posicionado junto a Homologações / Inscrições */}
         {currentUser && (
-          <div className="hidden md:flex items-center justify-center">
+          <div className="hidden md:flex items-center shrink-0">
             {/* Páginas dropdown */}
             <div className="relative">
               <button
@@ -624,7 +715,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-controls="nav-paginas-menu"
                 onClick={() => setShowPagesDropdown((prev) => !prev)}
                 onBlur={() => setTimeout(() => setShowPagesDropdown(false), 200)}
-                className={`inline-flex items-center gap-1.5 rounded-full pr-3.5 pl-[14px] pt-[8px] pb-[8px] ml-[500px] text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 h-9 rounded-full px-3.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   showPagesDropdown
                     ? 'bg-white/20 text-white'
                     : 'text-white/95 hover:bg-white/15 hover:text-white'
@@ -644,7 +735,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   id="nav-paginas-menu"
                   role="menu"
                   aria-label="Menu de páginas do sistema"
-                  className="absolute top-full left-1/2 -translate-x-1/2 mt-2.5 w-68 bg-white rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.12)] border border-[#E8E8ED] p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
+                  className="absolute top-full right-0 mt-2.5 w-[272px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-88px)] overflow-y-auto bg-white rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.12)] border border-[#E8E8ED] p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
                 >
                   {activeRole === 'admin' ? (
                     <>
@@ -959,9 +1050,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                           <ClipboardCheck className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
                           <span>Chamada Diária</span>
                         </span>
-                        <span className="text-[11px] bg-[#F2F2F7] text-[#6E6E73] font-medium px-2 py-0.5 rounded-full">
-                          Diário
-                        </span>
                       </button>
                       <div className="my-1 border-t border-[#E8E8ED]" />
                       <button
@@ -1001,16 +1089,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                               : 'Avaliação e Parecer de Vagas'}
                           </span>
                         </span>
-                        <span className="flex items-center gap-1.5">
-                          {vagasBadgeCount > 0 && (
-                            <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
-                              {vagasBadgeCount}
-                            </span>
-                          )}
-                          <span className="text-[11px] bg-[#F2F2F7] text-[#6E6E73] font-medium px-2 py-0.5 rounded-full">
-                            Vagas
+                        {vagasBadgeCount > 0 && (
+                          <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
+                            {vagasBadgeCount}
                           </span>
-                        </span>
+                        )}
                       </button>
                     </>
                   )}
@@ -1035,16 +1118,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                             <FileText className="w-4 h-4 text-[#6E6E73]" />
                             <span>Serviços SIGRE</span>
                           </span>
-                          <span className="flex items-center gap-1.5">
-                            {pendingQuickRequestsCount > 0 && (
-                              <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
-                                {pendingQuickRequestsCount}
-                              </span>
-                            )}
-                            <span className="text-[11px] bg-[#F2F2F7] text-[#6E6E73] font-medium px-2 py-0.5 rounded-full">
-                              Oficial
+                          {pendingQuickRequestsCount > 0 && (
+                            <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
+                              {pendingQuickRequestsCount}
                             </span>
-                          </span>
+                          )}
                         </button>
                       </>
                     )}
@@ -1070,9 +1148,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                             <ClipboardCheck className="w-4 h-4 text-[#6E6E73]" />
                             <span>Ficha de Avaliação</span>
                           </span>
-                          <span className="text-[11px] bg-[#F2F2F7] text-[#6E6E73] font-medium px-2 py-0.5 rounded-full">
-                            SIGRE
-                          </span>
                         </button>
                       </>
                     )}
@@ -1094,16 +1169,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                           <Zap className="w-4 h-4 text-[#6E6E73]" />
                           <span>Serviços Rápidos</span>
                         </span>
-                        <span className="flex items-center gap-1.5">
-                          {currentUser && activeRole === 'diretor' && pendingQuickRequestsCount > 0 && (
-                            <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
-                              {pendingQuickRequestsCount}
-                            </span>
-                          )}
-                          <span className="text-[11px] bg-[#F2F2F7] text-[#6E6E73] font-medium px-2 py-0.5 rounded-full">
-                            {currentUser ? 'Escola' : 'Sem login'}
+                        {currentUser && activeRole === 'diretor' && pendingQuickRequestsCount > 0 && (
+                          <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
+                            {pendingQuickRequestsCount}
                           </span>
-                        </span>
+                        )}
                       </button>
                     </>
                   )}
@@ -1114,7 +1184,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         )}
 
         {/* Zona Direita: Utilitários e Perfil */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {currentUser && (
             <>
               {/* Quick Approvals Button for Director */}
@@ -1125,7 +1195,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       id="navbar-director-quick-approvals-btn"
                       {...getPrefetchHandlers('diretor-aprovacoes')}
                       onClick={() => onSelectPage('diretor-aprovacoes')}
-                      className={`hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                         currentView === 'diretor-aprovacoes' || currentView === 'diretor-inscricoes'
                           ? 'bg-white text-[#f75142]'
                           : 'bg-white/15 hover:bg-white/25 text-white'
@@ -1153,7 +1223,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       id="navbar-director-quick-services-btn"
                       {...getPrefetchHandlers('diretor-servicos-rapidos')}
                       onClick={() => onSelectPage('diretor-servicos-rapidos')}
-                      className={`hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`hidden lg:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                         currentView === 'diretor-servicos-rapidos'
                           ? 'bg-white text-[#f75142]'
                           : 'bg-white/15 hover:bg-white/25 text-white'
@@ -1173,7 +1243,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   id="navbar-admin-quick-approvals-btn"
                   {...getPrefetchHandlers('admin-aprovacoes')}
                   onClick={() => onSelectPage('admin-aprovacoes')}
-                  className={`hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     currentView === 'admin-aprovacoes' || currentView === 'admin-inscricoes'
                       ? 'bg-white text-[#f75142]'
                       : 'bg-white/15 hover:bg-white/25 text-white'
@@ -1230,7 +1300,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 >
                   <Bell className="w-5 h-5" strokeWidth={2} />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-[#f75142] text-[10px] font-semibold flex items-center justify-center ring-2 ring-[#f75142] tabular-nums">
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-[#f75142] text-[11px] font-semibold flex items-center justify-center ring-2 ring-[#f75142] tabular-nums">
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
@@ -1257,7 +1327,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   id="navbar-settings-btn"
                   type="button"
                   onClick={onOpenSettings}
-                  className="hidden sm:inline-flex p-2 text-white/95 hover:bg-white/15 hover:text-white rounded-full transition-colors cursor-pointer"
+                  className="hidden sm:inline-flex items-center justify-center p-2 min-w-[40px] min-h-[40px] text-white/95 hover:bg-white/15 hover:text-white rounded-full transition-colors cursor-pointer shrink-0"
                   title="Configurações do Perfil"
                   aria-label="Configurações do Perfil"
                 >
@@ -1281,8 +1351,16 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 <div className="w-7 h-7 rounded-full bg-white text-[#f75142] flex items-center justify-center text-xs font-semibold uppercase shrink-0">
                   {currentUser.firstName.charAt(0)}
                 </div>
-                <span className="text-sm font-medium text-white hidden sm:inline truncate max-w-[130px]">
-                  {currentUser.firstName}
+                <span className="text-sm font-medium text-white hidden sm:inline-flex items-center gap-1 max-w-[155px]">
+                  <span className="truncate">{currentUser.firstName}</span>
+                  {currentUserVerification?.isVerified && (
+                    <VerifiedBadge
+                      verified
+                      onBrand
+                      size={15}
+                      tooltip={currentUserVerification.tooltip}
+                    />
+                  )}
                 </span>
               </button>
               {onLogout && (
@@ -1290,7 +1368,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   id="navbar-logout-btn"
                   type="button"
                   onClick={onLogout}
-                  className="hidden sm:inline-flex p-2 text-white/85 hover:text-white hover:bg-white/15 rounded-full transition-colors cursor-pointer"
+                  className="hidden sm:inline-flex items-center justify-center p-2 min-w-[40px] min-h-[40px] text-white/85 hover:text-white hover:bg-white/15 rounded-full transition-colors cursor-pointer shrink-0"
                   title="Encerrar sessão"
                   aria-label="Encerrar sessão"
                 >

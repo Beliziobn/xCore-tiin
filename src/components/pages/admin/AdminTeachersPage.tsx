@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Plus, User as UserIcon, ShieldCheck, FileText, Edit3, CheckCircle2, Trash2, AlertCircle } from 'lucide-react';
+import { Search, Plus, User as UserIcon, ShieldCheck, FileText, Edit3, CheckCircle2, Trash2 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import type { AdminSchool, AdminTeacher, TeacherRegistrationData } from '../../../types';
@@ -26,6 +26,8 @@ import {
   type TeacherAccountStatusKey,
 } from '../../teacher/TeacherAccountStatusBadge';
 import { DuplicateTeachersBanner } from '../../teacher/DuplicateTeachersBanner';
+import { VerifiedBadge, isTeacherRecordComplete } from '../../ui/VerifiedBadge';
+import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
 
 interface AdminTeachersPageProps {
   onOpenGetStarted: () => void;
@@ -317,18 +319,18 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 tabular-nums">
-              <div className="rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
-                <span className="text-[11px] font-medium text-[#6E6E73] block">Declarados</span>
-                <strong className="text-xl font-semibold text-[#232529] mt-0.5 block">{totalDeclaredAllSchools}</strong>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 tabular-nums">
+              <div className="rounded-[20px] bg-[#FBFBFD] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
+                <span className="text-[11px] font-medium text-[#6E6E73] block truncate">Declarados</span>
+                <strong className="text-lg sm:text-xl font-semibold text-[#232529] mt-0.5 block truncate">{totalDeclaredAllSchools}</strong>
               </div>
-              <div className="rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
-                <span className="text-[11px] font-medium text-[#6E6E73] block">Registados</span>
-                <strong className="text-xl font-semibold text-[#232529] mt-0.5 block">{totalRegisteredAllSchools}</strong>
+              <div className="rounded-[20px] bg-[#FBFBFD] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
+                <span className="text-[11px] font-medium text-[#6E6E73] block truncate">Registados</span>
+                <strong className="text-lg sm:text-xl font-semibold text-[#232529] mt-0.5 block truncate">{totalRegisteredAllSchools}</strong>
               </div>
-              <div className="rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
-                <span className="text-[11px] font-medium text-[#6E6E73] block">Pendentes</span>
-                <strong className={`text-xl font-semibold mt-0.5 block ${totalPendingAllSchools > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`}>
+              <div className="rounded-[20px] bg-[#FBFBFD] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
+                <span className="text-[11px] font-medium text-[#6E6E73] block truncate">Pendentes</span>
+                <strong className={`text-lg sm:text-xl font-semibold mt-0.5 block truncate ${totalPendingAllSchools > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`}>
                   {totalPendingAllSchools}
                 </strong>
               </div>
@@ -351,7 +353,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
         {/* Expansão das Quotas por Escola */}
         {showSchoolQuotas && (
         <div className="bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-[#232529]">Quotas por Unidade Escolar</h3>
             <button
               type="button"
@@ -372,13 +374,13 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                     <h4 className="text-xs font-semibold text-[#232529] leading-snug line-clamp-2" title={school.name}>
                       {school.name}
                     </h4>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2 tabular-nums">
+                    <div className="flex items-center justify-between text-[11px] text-[#6E6E73] mt-2 tabular-nums">
                       <span><strong className="text-[#232529]">{quota.registeredCount}</strong>/{quota.declaredTotal}</span>
                       <span>Pendentes: <strong className="text-[#f75142]">{quota.pendingCount}</strong></span>
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div className="flex-1 h-1.5 bg-[#E8E8ED] rounded-full overflow-hidden">
                       <div
                         className="h-full bg-[#f75142] rounded-full transition-all"
                         style={{ width: `${quota.progressPercent}%` }}
@@ -495,8 +497,13 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                 <UserIcon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#232529] truncate">
-                  {activeTeacher.nomeCompleto}
+                <h3 className="text-sm font-bold text-[#232529] truncate inline-flex items-center gap-1.5 max-w-full">
+                  <span className="truncate">{activeTeacher.nomeCompleto}</span>
+                  <VerifiedBadge
+                    entity={activeTeacher}
+                    category={isSubdirectorOrNonTeachingRole(activeTeacher) ? 'subdirector' : 'teacher_complete'}
+                    size={16}
+                  />
                 </h3>
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6E6E73] min-w-0 mt-0.5">
                   <span className="truncate">{activeTeacher.funcaoCategoria}</span>
@@ -513,10 +520,18 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                   setEditingTeacherData(activeTeacher);
                   setIsRegisterModalOpen(true);
                 }}
-                className="px-4 py-2 min-h-[36px] bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold border-0 transition-colors cursor-pointer flex items-center gap-1.5"
+                className={`px-4 py-2 min-h-[36px] rounded-full text-xs font-semibold border-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  !isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher)
+                    ? 'bg-[#f75142] hover:brightness-95 text-white'
+                    : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
+                }`}
               >
-                <Edit3 className="w-3.5 h-3.5 text-[#f75142]" />
-                <span>Editar</span>
+                <Edit3 className={`w-3.5 h-3.5 ${!isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher) ? 'text-white' : 'text-[#f75142]'}`} />
+                <span>
+                  {!isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher)
+                    ? 'Completar'
+                    : 'Editar'}
+                </span>
               </button>
               <button
                 type="button"
@@ -543,18 +558,18 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
             </span>
           </div>
 
-          <div className="w-full overflow-x-clip px-2 sm:px-3 pb-3">
+          <div className="w-full overflow-x-auto px-2 sm:px-3 pb-3">
             <table className="soft-table w-full text-left text-xs">
               <thead>
                 <tr>
-                  <th>Docente e BI/NIF</th>
-                  <th>Escola e Natureza</th>
-                  <th>Níveis Lecciona</th>
-                  <th>Classificação Pedagógica</th>
-                  <th>Nível Académico</th>
-                  <th className="text-right">Faixa Etária</th>
-                  <th className="text-left min-w-[120px]">Validação</th>
-                  <th className="text-right min-w-[120px]">Acções</th>
+                  <th className="whitespace-nowrap">Docente e B.I./NIF</th>
+                  <th className="whitespace-nowrap">Escola e Natureza</th>
+                  <th className="whitespace-nowrap">Níveis</th>
+                  <th className="whitespace-nowrap">Classificação</th>
+                  <th className="whitespace-nowrap">Nível Académico</th>
+                  <th className="text-right whitespace-nowrap">Faixa Etária</th>
+                  <th className="text-left min-w-[110px] whitespace-nowrap">Validação</th>
+                  <th className="text-right min-w-[110px] whitespace-nowrap">Acções</th>
                 </tr>
               </thead>
               <tbody>
@@ -576,8 +591,15 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                           }`}>
                             <UserIcon className="w-3.5 h-3.5" />
                           </div>
-                          <div className="space-y-0.5">
-                            <span className="block text-[#232529] font-semibold">{t.nomeCompleto}</span>
+                          <div className="space-y-0.5 min-w-0">
+                            <span className="inline-flex items-center gap-1.5 text-[#232529] font-semibold">
+                              <span className="truncate">{t.nomeCompleto}</span>
+                              <VerifiedBadge
+                                entity={t}
+                                category={isSubdirectorOrNonTeachingRole(t) ? 'subdirector' : 'teacher_complete'}
+                                size={15}
+                              />
+                            </span>
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-[11px] font-mono text-[#6E6E73]">{t.biNif}</span>
                               <TeacherAccountStatusBadge teacher={t} compact />
@@ -589,7 +611,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                       {/* Escola & Natureza */}
                       <td className="text-[#383B42]">
                         <span className="block font-medium truncate max-w-[210px]" title={t.nomeEscola}>{t.nomeEscola}</span>
-                        <span className="text-[10px] font-semibold text-[#6E6E73] uppercase">
+                        <span className="text-[11px] font-medium text-[#6E6E73]">
                           {t.naturezaEscola}
                         </span>
                       </td>
@@ -603,7 +625,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                             </span>
                           ))}
                           {(t.niveisLecciona || []).length > 2 && (
-                            <span className="text-[10px] text-[#6E6E73] font-medium">
+                            <span className="text-[11px] text-[#6E6E73] font-medium">
                               +{(t.niveisLecciona || []).length - 2} outro(s)
                             </span>
                           )}
@@ -734,46 +756,19 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
         teachers={detailedTeachers}
       />
 
-      {/* 4. Modal: Confirmação de Exclusão de Professor */}
-      {teacherToDelete && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
-                <AlertCircle className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-[#232529]">
-                  Apagar Registo do Professor(a)?
-                </h3>
-                <p className="text-xs text-[#6E6E73] mt-1 leading-relaxed">
-                  Confirma a eliminação de{' '}
-                  <strong className="text-[#232529]">{teacherToDelete.nomeCompleto}</strong> (BI:{' '}
-                  <span className="font-mono font-bold">{teacherToDelete.biNif}</span>)? O registo será removido da planilha oficial e o nº do BI ficará livre para novo registo.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-3">
-              <button
-                type="button"
-                onClick={() => setTeacherToDelete(null)}
-                className="px-5 py-2 rounded-full border-0 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={confirmDeleteTeacher}
-                className="px-5 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-[var(--shadow-soft-cta)]"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Confirmar e Apagar</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 4. Modal: Confirmação de Eliminação de Professor */}
+      <ConfirmDestructiveAction
+        isOpen={Boolean(teacherToDelete)}
+        onClose={() => setTeacherToDelete(null)}
+        onConfirm={confirmDeleteTeacher}
+        title="Apagar Registo do Professor(a)?"
+        description={
+          teacherToDelete
+            ? `Confirma a eliminação de ${teacherToDelete.nomeCompleto} (BI: ${teacherToDelete.biNif})? O registo será removido da planilha oficial e o n.º do BI ficará livre para novo registo.`
+            : ''
+        }
+        confirmLabel="Confirmar e Apagar"
+      />
     </div>
   );
 };

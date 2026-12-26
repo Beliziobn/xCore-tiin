@@ -359,4 +359,88 @@ describe('SIGRE: Isolamento de Escolas (Escola vs Admin) & Duplicação por Iden
     assert.equal(teacherBiDup.isDuplicate, true);
     assert.equal(teacherBiDup.existingName, 'Docente Dois B');
   });
+
+  test('permite editar professor existente ou proveniente de candidatura sem acusar BI já cadastrado, mas bloqueia outro professor com o mesmo BI', () => {
+    localStorage.setItem(
+      'ucore_active_user',
+      JSON.stringify({ id: 'adm-1', role: 'admin', email: 'admin@sigre.ao' })
+    );
+
+    saveTeacher(
+      makeTeacher({
+        id: 'prof-candidatura-101',
+        nomeCompleto: 'Beatriz António Ndala',
+        biNif: '009182736LA044',
+        email: 'beatriz.ndala@sigre.ao',
+        escolaId: SCHOOL_A.id,
+        nomeEscola: SCHOOL_A.name,
+      }),
+      'Administrador Geral'
+    );
+
+    // Simular candidatura aprovada/pendente espelhada com id app-professor-...
+    localStorage.setItem(
+      'ucore_pending_applications',
+      JSON.stringify([
+        {
+          id: 'app-professor-101',
+          fullName: 'Beatriz António Ndala',
+          email: 'beatriz.ndala@sigre.ao',
+          biNumber: '009182736LA044',
+          roleRequested: 'Professor',
+          status: 'aprovado',
+        },
+      ])
+    );
+
+    // Ao editar o próprio registo (mesmo mantendo BI original e alterando outros campos), NÃO deve bloquear
+    const selfEditCheck = checkDuplicateTeacherBI('009182736LA044', {
+      id: 'prof-candidatura-101',
+      applicationId: 'app-professor-101',
+      originalBiNif: '009182736LA044',
+      nomeCompleto: 'Beatriz António Ndala',
+      email: 'beatriz.ndala@sigre.ao',
+      isEditing: true,
+    });
+    assert.equal(selfEditCheck.isDuplicate, false);
+
+    // Mesmo quando applicationId não veio no initialData (caso de registos antigos), deve excluir pela candidatura/nome/BI original
+    const legacyEditCheck = checkDuplicateTeacherBI('009182736LA044', {
+      id: 'prof-outro-id-antigo',
+      originalBiNif: '009182736LA044',
+      nomeCompleto: 'Beatriz António Ndala',
+      email: 'beatriz.ndala@sigre.ao',
+      isEditing: true,
+    });
+    assert.equal(legacyEditCheck.isDuplicate, false);
+
+    // Se editar e tentar usar o BI de OUTRO professor já registado, deve continuar a bloquear
+    saveTeacher(
+      makeTeacher({
+        id: 'prof-terceiro-202',
+        nomeCompleto: 'Mateus Kiala',
+        biNif: '008877665ME099',
+        email: 'mateus.kiala@sigre.ao',
+        escolaId: SCHOOL_A.id,
+        nomeEscola: SCHOOL_A.name,
+      }),
+      'Administrador Geral'
+    );
+
+    const crossTeacherConflict = checkDuplicateTeacherBI('008877665ME099', {
+      id: 'prof-candidatura-101',
+      applicationId: 'app-professor-101',
+      originalBiNif: '009182736LA044',
+      nomeCompleto: 'Beatriz António Ndala',
+      email: 'beatriz.ndala@sigre.ao',
+      isEditing: true,
+    });
+    assert.equal(crossTeacherConflict.isDuplicate, true);
+    assert.equal(crossTeacherConflict.existingName, 'Mateus Kiala');
+
+    // Novo cadastro sem contexto de edição continua bloqueando BI já existente
+    const newSignupConflict = checkDuplicateTeacherBI('009182736LA044');
+    assert.equal(newSignupConflict.isDuplicate, true);
+  });
 });
+

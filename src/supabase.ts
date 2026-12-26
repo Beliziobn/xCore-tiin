@@ -57,11 +57,29 @@ export function getActiveCloudBackend(): 'supabase' {
   return 'supabase';
 }
 
+let preconnectInjected = false;
+function injectSupabasePreconnect(url: string): void {
+  if (preconnectInjected || typeof document === 'undefined' || !url) return;
+  try {
+    const origin = new URL(url).origin;
+    if (!origin) return;
+    if (!document.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
+      const link = document.createElement('link');
+      link.rel = 'preconnect';
+      link.href = origin;
+      link.crossOrigin = 'anonymous';
+      document.head.appendChild(link);
+    }
+    preconnectInjected = true;
+  } catch {}
+}
+
 let supabaseInstance: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
   if (!hasSupabaseCredentials()) return null;
   if (!supabaseInstance) {
+    injectSupabasePreconnect(SUPABASE_URL);
     supabaseInstance = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
         persistSession: false,

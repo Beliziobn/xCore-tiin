@@ -14,6 +14,7 @@ import type { MeetingRoomSummary } from '../../types/meeting';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../../utils/apiAvailability';
 import { listActiveFirestoreMeetingRooms } from '../../utils/firestoreMeetingsService';
 import { MeetingsRoomsListSkeleton } from '../common/ViewSkeletons';
+import { SigreDatePicker } from '../ui/SigreDatePicker';
 
 interface MeetingsHubPageProps {
   currentUser: {
@@ -214,14 +215,14 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="relative flex-1 sm:w-56">
-                <Search className="w-3.5 h-3.5 text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="relative flex-1 min-w-0 sm:w-56">
+                <Search className="w-3.5 h-3.5 text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Pesquisar sala..."
-                  className="w-full pl-8 pr-3 py-2 bg-white border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:border-[#f75142]"
+                  className="w-full pl-9 pr-3 py-2 bg-white border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:border-[#f75142]"
                 />
               </div>
 
@@ -342,11 +343,10 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
                   <label className="block text-xs font-semibold text-[#383B42] mb-1">
                     Data de referência
                   </label>
-                  <input
-                    type="date"
+                  <SigreDatePicker
                     value={scheduleData.date}
-                    onChange={(e) => setScheduleData({ ...scheduleData, date: e.target.value })}
-                    className="w-full px-3 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
+                    onChange={(val) => setScheduleData({ ...scheduleData, date: val })}
+                    aria-label="Data de referência"
                   />
                 </div>
                 <div>

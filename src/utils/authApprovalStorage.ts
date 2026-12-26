@@ -7,7 +7,7 @@ import type {
   SchoolStaffRole,
 } from '../types';
 import { initialAdminSchools, initialAdminDirectors } from '../data/adminData';
-import { CANONICAL_APPLICATIONS, CANONICAL_USERS } from '../data/canonicalNetworkSeed';
+import { getLoadedCanonicalSeedSync } from './canonicalSeedLoader';
 import { directorTeachersData } from '../data/directorData';
 import { saveApplicationToFirestore, fetchApplicationsFromFirestoreWithStatus, fetchApplicationsByStatusPage, fetchCollectionCount, fetchDashboardStats, type CloudPageCursor, type FirestorePageResult, PAGINATION_PAGE_SIZE, deleteApplicationFromFirestore, clearApprovedApplicationsFromFirestore, subscribeToApplications, saveSchoolToFirestore, saveTeacherToFirestore, saveDirectorToFirestore, saveDmeStaffToFirestore, saveStaffToFirestore, saveUserToFirestore, deleteUserFromFirestore, deleteTeacherFromFirestore, deleteDirectorFromFirestore, deleteDmeStaffFromFirestore, deleteStaffFromFirestore, isBannedSchoolOrEntity, isEntityTombstoned, removeEntityTombstone } from './firestoreSync';
 import { encodePasswordVerifier, deleteUserCredentials } from './passwordService';
@@ -372,8 +372,13 @@ export function removeDeletedApplicationId(...ids: (string | undefined | null)[]
   } catch {}
 }
 
-// Seed initial canonical municipal applications so new devices immediately have the synchronized roster
-export const SEED_PENDING_APPLICATIONS: PendingApplication[] = CANONICAL_APPLICATIONS as PendingApplication[];
+// Seed initial canonical municipal applications hydrated dynamically when fallback seed is needed
+export const SEED_PENDING_APPLICATIONS: PendingApplication[] = [];
+
+export function hydrateAuthApprovalSeed(seed: { CANONICAL_APPLICATIONS?: unknown[] }): void {
+  if (SEED_PENDING_APPLICATIONS.length > 0 || !Array.isArray(seed.CANONICAL_APPLICATIONS)) return;
+  SEED_PENDING_APPLICATIONS.push(...(seed.CANONICAL_APPLICATIONS as PendingApplication[]));
+}
 
 export function stripAppIdPrefix(val?: string): string {
   return String(val || '')
@@ -1062,21 +1067,29 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
 export function getPendingApplications(type?: string): PendingApplication[] {
   let list: PendingApplication[] = [];
   try {
+    const seedMod = getLoadedCanonicalSeedSync();
+    const seedUsers = seedMod?.CANONICAL_USERS;
     const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
-    if (!rawUsers || rawUsers === '[]') {
-      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(CANONICAL_USERS));
+    if ((!rawUsers || rawUsers === '[]') && Array.isArray(seedUsers) && seedUsers.length > 0) {
+      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(seedUsers));
     }
+    const seedApps =
+      SEED_PENDING_APPLICATIONS.length > 0
+        ? SEED_PENDING_APPLICATIONS
+        : ((seedMod?.CANONICAL_APPLICATIONS as PendingApplication[]) || []);
     const userBackedApps = reconcileUsersIntoApplications();
     const raw = localStorage.getItem(STORAGE_KEY_APPLICATIONS);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        list = deduplicateApplicationsList([...parsed, ...userBackedApps, ...SEED_PENDING_APPLICATIONS]);
+        list = deduplicateApplicationsList([...parsed, ...userBackedApps, ...seedApps]);
       }
     }
     if (list.length === 0) {
-      list = deduplicateApplicationsList([...userBackedApps, ...SEED_PENDING_APPLICATIONS]);
-      writeApplicationsWithoutDirtyEcho(list);
+      list = deduplicateApplicationsList([...userBackedApps, ...seedApps]);
+      if (list.length > 0) {
+        writeApplicationsWithoutDirtyEcho(list);
+      }
     }
   } catch {
     list = deduplicateApplicationsList(SEED_PENDING_APPLICATIONS);

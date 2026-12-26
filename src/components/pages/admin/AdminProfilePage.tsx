@@ -3,12 +3,15 @@ import { ShieldCheck, Mail, Phone, Settings, Edit3, BarChart3, ArrowRight, Arrow
 import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
 import { ConcentricRingsChart } from '../../charts/SigreCharts';
 import { SigreIcon } from '../../ui/SigreIcon';
+import { VerifiedBadge } from '../../ui/VerifiedBadge';
+import { ModalShell } from '../../ui/SigrePrimitives';
 import {
   countRealActiveTeachers,
   countCanonicalSchools,
   countCanonicalDirectors,
   countCanonicalStudents,
 } from '../../../utils/networkCounts';
+import { doesTeacherBelongToSchool, doesStudentBelongToSchool } from '../../../utils/schoolMatcher';
 import {
   ProfileOptionsSection,
   UserProfileData,
@@ -302,7 +305,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
       });
 
       if (!res.success) {
-        setStaffModalError(res.error || 'Erro ao cadastrar quadro técnico da DME.');
+        setStaffModalError(res.error || 'Erro ao registar quadro técnico da DME.');
         return;
       }
 
@@ -515,6 +518,20 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
   const totalTeachers = countRealActiveTeachers(teachers);
   const totalDirectors = countCanonicalDirectors(directors, schools);
 
+  const schoolsWithDataCount = schools.filter(
+    (sc) =>
+      students.some((st) => doesStudentBelongToSchool(st as any, sc, schools)) ||
+      teachers.some((tc) => doesTeacherBelongToSchool(tc as any, sc, schools))
+  ).length;
+  const schoolsWithDirectorCount = schools.filter((sc) => Boolean(sc.directorName && sc.directorName.trim())).length;
+  const schoolsWithTeachersCount = schools.filter((sc) =>
+    teachers.some((tc) => doesTeacherBelongToSchool(tc as any, sc, schools))
+  ).length;
+
+  const schoolsCoveragePct = totalSchools > 0 ? Math.round((schoolsWithDataCount / totalSchools) * 100) : 0;
+  const directorsCoveragePct = totalSchools > 0 ? Math.min(100, Math.round((schoolsWithDirectorCount / totalSchools) * 100)) : 0;
+  const teachersCoveragePct = totalSchools > 0 ? Math.round((schoolsWithTeachersCount / totalSchools) * 100) : 0;
+
   const initials =
     adminData.name
       .replace(/^Dr\.?\s+/i, '')
@@ -591,12 +608,12 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
           </div>
         </div>
 
-        {/* Row 1 Bento: 8/4 (Identity | Compact ConcentricRingsChart) */}
+        {/* Row 1 Bento: 7/5 (Identity | ConcentricRingsChart) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <section
             id="admin-profile-summary"
             aria-label="Resumo do Perfil do Administrador Geral"
-            className="lg:col-span-8 bg-white rounded-[28px] p-6 sm:p-8 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between gap-5"
+            className="lg:col-span-7 bg-white rounded-[28px] p-6 sm:p-8 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between gap-5"
           >
             <div className="flex flex-col-reverse sm:flex-row items-center sm:items-start justify-between gap-5 sm:gap-6">
               <div className="flex-1 text-center sm:text-left min-w-0 w-full">
@@ -604,8 +621,13 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                   <SigreIcon name="location_on" size={14} filled className="text-[#f75142]" />
                   <span>Quêssua</span>
                 </div>
-                <h1 className="text-xl sm:text-3xl font-semibold text-[#232529] tracking-tight break-words m-0">
-                  {adminData.name}
+                <h1 className="text-xl sm:text-3xl font-semibold text-[#232529] tracking-tight break-words m-0 inline-flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                  <span>{adminData.name}</span>
+                  <VerifiedBadge
+                    category={isMasterAdminUser ? 'admin' : 'admin_staff'}
+                    size={22}
+                    showLabel
+                  />
                 </h1>
                 <p className="text-sm text-[#6E6E73] mt-1 break-words m-0">{adminData.roleTitle}</p>
 
@@ -638,30 +660,30 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
             </div>
           </section>
 
-          <div className="lg:col-span-4 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-center">
+          <div className="lg:col-span-5 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-center">
             <ConcentricRingsChart
-              size={148}
-              showLegend={false}
+              size={184}
+              showLegend={true}
               centerValue={String(totalSchools)}
               centerLabel="Escolas"
               rings={[
-                { label: 'Escolas', value: totalSchools > 0 ? 100 : 0, icon: 'school', color: '#f75142' },
-                { label: 'Directores', value: totalSchools > 0 ? Math.min(100, Math.round((totalDirectors / totalSchools) * 100)) : 0, icon: 'badge', color: '#232529' },
-                { label: 'Docentes', value: totalTeachers > 0 ? 100 : 0, icon: 'groups', color: '#6E6E73' },
+                { label: 'Escolas', value: schoolsCoveragePct, icon: 'school', color: '#f75142' },
+                { label: 'Directores', value: directorsCoveragePct, icon: 'badge', color: '#232529' },
+                { label: 'Docentes', value: teachersCoveragePct, icon: 'groups', color: '#6E6E73' },
               ]}
             />
-            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1">
-                <span className="text-[11px] text-[#6E6E73] block">Directores</span>
-                <span className="text-sm font-semibold text-[#232529] tabular-nums">{totalDirectors}</span>
+            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1 min-w-0">
+                <span className="text-[11px] text-[#6E6E73] block truncate">Directores</span>
+                <span className="text-sm font-semibold text-[#232529] tabular-nums block truncate">{totalDirectors}</span>
               </div>
-              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1">
-                <span className="text-[11px] text-[#6E6E73] block">Docentes</span>
-                <span className="text-sm font-semibold text-[#232529] tabular-nums">{totalTeachers}</span>
+              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1 min-w-0">
+                <span className="text-[11px] text-[#6E6E73] block truncate">Docentes</span>
+                <span className="text-sm font-semibold text-[#232529] tabular-nums block truncate">{totalTeachers}</span>
               </div>
-              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1">
-                <span className="text-[11px] text-[#6E6E73] block">Alunos</span>
-                <span className="text-sm font-semibold text-[#232529] tabular-nums">{totalStudents.toLocaleString('pt-AO')}</span>
+              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1 min-w-0">
+                <span className="text-[11px] text-[#6E6E73] block truncate">Alunos</span>
+                <span className="text-sm font-semibold text-[#232529] tabular-nums block truncate">{totalStudents.toLocaleString('pt-AO')}</span>
               </div>
             </div>
           </div>
@@ -770,8 +792,16 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                         className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-[#F2F2F7] transition-colors"
                       >
                         <div className="min-w-0 space-y-0.5">
-                          <p className="text-sm font-bold text-[#232529] break-words">
-                            {member.name}
+                          <p className="text-sm font-bold text-[#232529] break-words inline-flex items-center gap-1.5 flex-wrap">
+                            <span>{member.name}</span>
+                            <VerifiedBadge
+                              category={
+                                member.role === 'admin_sistema' || member.role === 'diretor_municipal'
+                                  ? 'admin'
+                                  : 'admin_staff'
+                              }
+                              size={16}
+                            />
                           </p>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#383B42]">
                             <span>{member.cargoTitle}</span>
@@ -792,16 +822,16 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                                 setEditMemberRole(member.role || 'chefe_reparticao');
                               }}
                               title="Atribuir / alterar cargo deste funcionário"
-                              className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 text-[#232529] hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              className="px-3 py-1.5 min-h-[36px] rounded-full bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
-                              <Briefcase className="w-3.5 h-3.5 text-slate-600" />
+                              <Briefcase className="w-3.5 h-3.5 text-[#6E6E73]" />
                               <span>Alterar Cargo</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteStaff(member)}
                               title="Remover funcionário e revogar acesso DME"
-                              className="p-2 rounded-lg text-gray-400 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                              className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#6E6E73] hover:text-[#f75142] hover:bg-[#f75142]/10 flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <X className="w-4 h-4" />
                             </button>
@@ -817,82 +847,82 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
             {/* Right Column (5 cols): Conta e Definições */}
             <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-20">
               <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden">
-                <div className="px-5 py-4 border-b border-gray-100">
+                <div className="px-5 py-4 border-b border-[#E8E8ED]">
                   <h2 className="text-sm font-semibold text-[#232529]">
-                    Conta & Configurações
+                    Conta e Configurações
                   </h2>
                 </div>
 
-                <div className="divide-y divide-gray-100">
+                <div className="divide-y divide-[#E8E8ED]">
                   <button
                     type="button"
                     onClick={() => setActiveModal('manage-profile')}
-                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
+                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3">
-                      <User className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                      <User className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
                       <span className="text-xs font-medium text-[#232529]">
                         Gerir perfil
                       </span>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-400" />
+                    <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setActiveModal('personal-info')}
-                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
+                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3">
-                      <IdCard className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                      <IdCard className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
                       <span className="text-xs font-medium text-[#232529]">
                         Informações pessoais
                       </span>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-400" />
+                    <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setActiveModal('notifications')}
-                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
+                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3">
-                      <Bell className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                      <Bell className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
                       <span className="text-xs font-medium text-[#232529]">
                         Notificações
                       </span>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-400" />
+                    <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setActiveModal('change-password')}
-                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
+                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3">
-                      <Lock className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                      <Lock className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
                       <span className="text-xs font-medium text-[#232529]">
                         Alterar palavra-passe
                       </span>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-400" />
+                    <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
                   </button>
 
                   {onOpenSettings && (
                     <button
                       type="button"
                       onClick={onOpenSettings}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
+                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <Settings className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <Settings className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
                         <span className="text-xs font-medium text-[#232529]">
                           Definições da sessão
                         </span>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-gray-400" />
+                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
                     </button>
                   )}
 
@@ -900,10 +930,10 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectPage('admin-aprovacoes')}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
+                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <ClipboardCheck className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <ClipboardCheck className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
                         <span className="text-xs font-medium text-[#232529]">
                           Homologações de contas
                           {pendingApprovalsCount > 0
@@ -911,7 +941,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                             : ''}
                         </span>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-gray-400" />
+                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
                     </button>
                   )}
 
@@ -919,15 +949,15 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectPage('declaracao-efectividade')}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
+                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <FileText className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <FileText className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
                         <span className="text-xs font-medium text-[#232529]">
                           Declarações de efectividade
                         </span>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-gray-400" />
+                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
                     </button>
                   )}
 
@@ -935,15 +965,15 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     <button
                       type="button"
                       onClick={onOpenBackupManager}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
+                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <Archive className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <Archive className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
                         <span className="text-xs font-medium text-[#232529]">
                           Cofre de backups
                         </span>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-gray-400" />
+                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
                     </button>
                   )}
 
@@ -951,15 +981,15 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     <button
                       type="button"
                       onClick={onOpenAuditLogs}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
+                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <ShieldAlert className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <ShieldAlert className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
                         <span className="text-xs font-medium text-[#232529]">
                           Registos de auditoria
                         </span>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-gray-400" />
+                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
                     </button>
                   )}
                 </div>
@@ -968,10 +998,10 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
           </div>
         ) : (
           /* Full-width Settings View when "Configurações" tab is selected */
-          <div id="zona-dados-senha" className="scroll-mt-24 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-8">
-            <div className="pb-4 mb-6 border-b border-gray-100 flex items-center justify-between">
+          <div id="zona-dados-senha" className="scroll-mt-24 bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-8">
+            <div className="pb-4 mb-6 border-b border-[#E8E8ED] flex items-center justify-between">
               <h2 className="text-lg font-semibold text-[#232529]">
-                Configurações da Conta & Segurança
+                Configurações da Conta e Segurança
               </h2>
               <button
                 type="button"
@@ -1012,232 +1042,200 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
       </main>
 
       {/* Modal: Registar Funcionário da DME */}
-      {isAddStaffModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#232529]/55 backdrop-blur-xs">
-          <div className="bg-white rounded-[28px] w-full max-w-lg shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden">
-            <div className="bg-white border-b border-[#E8E8ED] px-6 py-4 flex items-center justify-between text-[#232529]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-                  <UserPlus className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold text-[#232529]">
-                    Registar Funcionário da DME
-                  </h3>
-                  <p className="text-xs text-[#6E6E73]">
-                    Direcção Municipal da Educação de Quêssua
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddStaffModalOpen(false)}
-                className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <ModalShell
+        isOpen={isAddStaffModalOpen}
+        onClose={() => setIsAddStaffModalOpen(false)}
+        title="Registar Funcionário da DME"
+        subtitle="Direcção Municipal da Educação de Quêssua"
+        icon="person_add"
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleAddStaff} className="space-y-4">
+          {staffModalError && (
+            <div className="p-3.5 rounded-[16px] bg-[#f75142]/10 text-[#f75142] text-xs font-medium">
+              {staffModalError}
             </div>
+          )}
 
-            <form onSubmit={handleAddStaff} className="p-6 space-y-4">
-              {staffModalError && (
-                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                  {staffModalError}
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-medium text-[#232529] mb-1.5">
-                  Cargo / Função na Direcção Municipal (DME)</label>
-                <select
-                  value={newStaffRole}
-                  onChange={(e) => {
-                    setNewStaffRole(e.target.value as AdminStaffRole);
-                    setStaffModalError(null);
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
-                >
-                  <option value="chefe_reparticao">
-                    Chefe de Repartição / Ensino Geral{' '}
-                    {occupiedDmeCargos['chefe_reparticao']?.occupied ? '(Já Ocupado)' : ''}
-                  </option>
-                  <option value="inspetor_escolar">
-                    Inspector(a) Escolar Municipal{' '}
-                    {occupiedDmeCargos['inspetor_escolar']?.occupied ? '(Já Ocupado)' : ''}
-                  </option>
-                  <option value="tecnico_estatistica">
-                    Técnico(a) de Planeamento & Estatística{' '}
-                    {occupiedDmeCargos['tecnico_estatistica']?.occupied ? '(Já Ocupado)' : ''}
-                  </option>
-                  <option value="tecnico_recursos_humanos">
-                    Técnico(a) de Recursos Humanos / Secretaria{' '}
-                    {occupiedDmeCargos['tecnico_recursos_humanos']?.occupied ? '(Já Ocupado)' : ''}
-                  </option>
-                  <option value="diretor_municipal" disabled>
-                    Director(a) Municipal da Educação (Já Ocupado)
-                  </option>
-                  <option value="admin_sistema" disabled>
-                    Administrador(a) Geral do Sistema Sigre (Já Ocupado)
-                  </option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#232529] mb-1.5">
-                  Nome Completo</label>
-                <input
-                  type="text"
-                  required
-                  value={newStaffName}
-                  onChange={(e) => setNewStaffName(e.target.value)}
-                  placeholder="Ex: Dra. Helena Sebastião"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#232529] mb-1.5">
-                  Repartição / Gabinete
-                </label>
-                <input
-                  type="text"
-                  value={newStaffDept}
-                  onChange={(e) => setNewStaffDept(e.target.value)}
-                  placeholder="Ex: Repartição de Inspecção Escolar"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-[#232529] mb-1.5">
-                    E-mail Institucional</label>
-                  <input
-                    type="email"
-                    required
-                    value={newStaffEmail}
-                    onChange={(e) => setNewStaffEmail(e.target.value)}
-                    placeholder="nome@sigre.edu.ao"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#232529] mb-1.5">
-                    Telefone
-                  </label>
-                  <input
-                    type="tel"
-                    value={newStaffPhone}
-                    onChange={(e) => setNewStaffPhone(e.target.value)}
-                    placeholder="9XX XXX XXX"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#232529] mb-1.5">
-                  Palavra-passe Inicial (Opcional — para acesso imediato)
-                </label>
-                <input
-                  type="password"
-                  value={newStaffPassword}
-                  onChange={(e) => setNewStaffPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres (deixe vazio se já tiver conta)"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E8E8ED]">
-                <button
-                  type="button"
-                  disabled={isSavingStaff}
-                  onClick={() => setIsAddStaffModalOpen(false)}
-                  className="px-4 py-2 rounded-full bg-[#F2F2F7] text-[#232529] font-semibold text-xs hover:bg-[#E8E8ED] transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingStaff}
-                  className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>{isSavingStaff ? 'A sincronizar...' : 'Guardar e Activar Cargo'}</span>
-                </button>
-              </div>
-            </form>
+          <div>
+            <label className="block text-xs font-medium text-[#232529] mb-1.5">
+              Cargo / Função na Direcção Municipal (DME)
+            </label>
+            <select
+              value={newStaffRole}
+              onChange={(e) => {
+                setNewStaffRole(e.target.value as AdminStaffRole);
+                setStaffModalError(null);
+              }}
+              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] focus:outline-none transition"
+            >
+              <option value="chefe_reparticao">
+                Chefe de Repartição / Ensino Geral{' '}
+                {occupiedDmeCargos['chefe_reparticao']?.occupied ? '(Já Ocupado)' : ''}
+              </option>
+              <option value="inspetor_escolar">
+                Inspector(a) Escolar Municipal{' '}
+                {occupiedDmeCargos['inspetor_escolar']?.occupied ? '(Já Ocupado)' : ''}
+              </option>
+              <option value="tecnico_estatistica">
+                Técnico(a) de Planeamento e Estatística{' '}
+                {occupiedDmeCargos['tecnico_estatistica']?.occupied ? '(Já Ocupado)' : ''}
+              </option>
+              <option value="tecnico_recursos_humanos">
+                Técnico(a) de Recursos Humanos / Secretaria{' '}
+                {occupiedDmeCargos['tecnico_recursos_humanos']?.occupied ? '(Já Ocupado)' : ''}
+              </option>
+              <option value="diretor_municipal" disabled>
+                Director(a) Municipal da Educação (Já Ocupado)
+              </option>
+              <option value="admin_sistema" disabled>
+                Administrador(a) Geral do Sistema Sigre (Já Ocupado)
+              </option>
+            </select>
           </div>
-        </div>
-      )}
+
+          <div>
+            <label className="block text-xs font-medium text-[#232529] mb-1.5">
+              Nome Completo
+            </label>
+            <input
+              type="text"
+              required
+              value={newStaffName}
+              onChange={(e) => setNewStaffName(e.target.value)}
+              placeholder="Ex: Dra. Helena Sebastião"
+              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#232529] mb-1.5">
+              Repartição / Gabinete
+            </label>
+            <input
+              type="text"
+              value={newStaffDept}
+              onChange={(e) => setNewStaffDept(e.target.value)}
+              placeholder="Ex: Repartição de Inspecção Escolar"
+              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#232529] mb-1.5">
+                E-mail Institucional
+              </label>
+              <input
+                type="email"
+                required
+                value={newStaffEmail}
+                onChange={(e) => setNewStaffEmail(e.target.value)}
+                placeholder="nome@sigre.edu.ao"
+                className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#232529] mb-1.5">
+                Telefone
+              </label>
+              <input
+                type="tel"
+                value={newStaffPhone}
+                onChange={(e) => setNewStaffPhone(e.target.value)}
+                placeholder="9XX XXX XXX"
+                className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#232529] mb-1.5">
+              Palavra-passe Inicial (Opcional — para acesso imediato)
+            </label>
+            <input
+              type="password"
+              value={newStaffPassword}
+              onChange={(e) => setNewStaffPassword(e.target.value)}
+              placeholder="Mínimo 6 caracteres (deixe vazio se já tiver conta)"
+              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E8E8ED]">
+            <button
+              type="button"
+              disabled={isSavingStaff}
+              onClick={() => setIsAddStaffModalOpen(false)}
+              className="px-5 py-2.5 rounded-full bg-[#F2F2F7] text-[#232529] font-semibold text-xs hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={isSavingStaff}
+              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>{isSavingStaff ? 'A sincronizar...' : 'Guardar e Activar Cargo'}</span>
+            </button>
+          </div>
+        </form>
+      </ModalShell>
 
       {/* Modal: Alterar Cargo de Funcionário da DME */}
-      {editingDmeMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#232529]/55 backdrop-blur-xs">
-          <div className="bg-white rounded-[28px] w-full max-w-md shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden">
-            <div className="bg-white border-b border-[#E8E8ED] px-6 py-4 flex items-center justify-between text-[#232529]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-                  <Briefcase className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold text-[#232529]">Alterar Cargo na DME</h3>
-                  <p className="text-xs text-[#6E6E73]">{editingDmeMember.name}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingDmeMember(null)}
-                className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      <ModalShell
+        isOpen={Boolean(editingDmeMember)}
+        onClose={() => setEditingDmeMember(null)}
+        title="Alterar Cargo na DME"
+        subtitle={editingDmeMember?.name || ''}
+        icon="work"
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={isUpdatingMemberCargo}
+              onClick={() => setEditingDmeMember(null)}
+              className="px-5 py-2.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs cursor-pointer transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={isUpdatingMemberCargo}
+              onClick={handleConfirmEditMemberCargo}
+              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>{isUpdatingMemberCargo ? 'A actualizar...' : 'Guardar Cargo'}</span>
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-[#232529] mb-1.5">
+              Novo Cargo Funcional na Direcção Municipal
+            </label>
+            <select
+              value={editMemberRole}
+              onChange={(e) => setEditMemberRole(e.target.value as AdminStaffRole)}
+              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] focus:outline-none transition"
+            >
+              <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
+              <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
+              <option value="tecnico_estatistica">Técnico(a) de Planeamento e Estatística</option>
+              <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
+            </select>
+          </div>
 
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-[#232529] mb-1.5">
-                  Novo Cargo Funcional na Direcção Municipal
-                </label>
-                <select
-                  value={editMemberRole}
-                  onChange={(e) => setEditMemberRole(e.target.value as AdminStaffRole)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
-                >
-                  <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
-                  <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
-                  <option value="tecnico_estatistica">Técnico(a) de Planeamento & Estatística</option>
-                  <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
-                </select>
-              </div>
-
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
-                <p className="font-bold text-[#232529]">{ADMIN_CARGO_PROFILES[editMemberRole].department}</p>
-                <p className="text-gray-600">{ADMIN_CARGO_PROFILES[editMemberRole].accessScope}</p>
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  disabled={isUpdatingMemberCargo}
-                  onClick={() => setEditingDmeMember(null)}
-                  className="px-4 py-2 rounded-lg border border-gray-200 text-gray-600 font-medium text-xs hover:bg-gray-50 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={isUpdatingMemberCargo}
-                  onClick={handleConfirmEditMemberCargo}
-                  className="px-4 py-2 rounded-lg bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>{isUpdatingMemberCargo ? 'A atualizar...' : 'Guardar Cargo'}</span>
-                </button>
-              </div>
-            </div>
+          <div className="p-4 rounded-[20px] bg-[#FBFBFD] text-xs space-y-1">
+            <p className="font-semibold text-[#232529]">{ADMIN_CARGO_PROFILES[editMemberRole].department}</p>
+            <p className="text-[#6E6E73] leading-relaxed">{ADMIN_CARGO_PROFILES[editMemberRole].accessScope}</p>
           </div>
         </div>
-      )}
+      </ModalShell>
     </div>
   );
 };

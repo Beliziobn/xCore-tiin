@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  X,
   Save,
   CheckCircle2,
   Search,
@@ -8,6 +7,7 @@ import {
   ShieldCheck,
   Lock,
 } from 'lucide-react';
+import { ModalShell, ActionProgressButton, StatusPill } from '../ui/SigrePrimitives';
 import type { UserAccount } from '../../types';
 import {
   buildCanonicalMiniPautaId,
@@ -339,9 +339,8 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       };
     });
 
+    const isCoadjuvada = ['5ª Classe', '6ª Classe'].includes(normClasse);
     const isPluri = [
-      '5ª Classe',
-      '6ª Classe',
       '7ª Classe',
       '8ª Classe',
       '9ª Classe',
@@ -365,7 +364,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         sala: effectiveSala,
         turno: effectiveTurno,
         anoLectivo: '2026/2027',
-        regimeClasse: isPluri ? 'pluridocente' : 'monodocente',
+        regimeClasse: isCoadjuvada ? 'monodocencia_coadjuvada' : isPluri ? 'pluridocente' : 'monodocente',
         disciplina: selectedDiscipline,
         trimestresSubmetidos: [selectedTrimestre],
         status: 'submetida',
@@ -419,336 +418,197 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     }
   };
 
-  if (!isOpen) return null;
-
   const leadershipRoleLabel = resolveLeadershipRoleLabel(currentUser);
   const displayTeacherName =
     responsibleTeacherName || rosterInfo?.responsibleTeacherName || 'Sem docente atribuído';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#232529]/55 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-5xl bg-white rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden flex flex-col max-h-[92dvh]"
-      >
-        {/* Header locked to the specific Classe & Turma */}
-        <div className="px-4 py-4 sm:px-6 bg-white text-[#232529] flex items-start sm:items-center justify-between gap-3 shrink-0 border-b border-[#E8E8ED]">
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm sm:text-base font-bold text-[#232529] truncate">
-                Lançar Notas — {normClasse} ({normTurma})
-              </h3>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full">
-                <ShieldCheck className="w-3 h-3 text-[#f75142]" />
-                <span>{leadershipRoleLabel}</span>
-              </span>
-            </div>
-            <p className="text-xs text-[#6E6E73] truncate">
-              {sala || rosterInfo?.sala || 'Sala 01'} — {turno || rosterInfo?.turno || 'Manhã'} — Prof.: {displayTeacherName}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-4.5 h-4.5" />
-          </button>
-        </div>
-
-        {!canLaunch ? (
-          <div className="p-8 text-center space-y-2">
-            <Lock className="w-8 h-8 text-slate-400 mx-auto" />
-            <p className="text-sm font-bold text-slate-900">Acesso restrito</p>
-            <p className="text-xs text-slate-600">
-              Apenas Directores e Subdirectores podem lançar notas por turma.
-            </p>
-          </div>
-        ) : (
-          <>
-            {/* Scoped Controls Bar (Discipline + Trimester + Search) */}
-            <div className="p-3.5 sm:px-6 sm:py-4 bg-slate-50 border-b border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3 shrink-0">
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                  Disciplina
-                </label>
-                <select
-                  value={selectedDiscipline}
-                  onChange={(e) => setSelectedDiscipline(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-[#f75142] cursor-pointer"
-                >
-                  {availableDisciplines.map((disc) => {
-                    const submittedTrims = submittedDisciplinesMap.get(disc) || [];
-                    const hasTrim = submittedTrims.includes(selectedTrimestre);
-                    return (
-                      <option key={disc} value={disc}>
-                        {hasTrim ? `✓ ${disc}` : disc}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                  Trimestre
-                </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['I', 'II', 'III'] as const).map((trim) => {
-                    const submitted = Boolean(existingRecord?.trimestresSubmetidos?.includes(trim));
-                    const active = selectedTrimestre === trim;
-                    return (
-                      <button
-                        key={trim}
-                        type="button"
-                        onClick={() => setSelectedTrimestre(trim)}
-                        className={`h-10 rounded-xl text-xs font-bold border transition-colors cursor-pointer flex items-center justify-center gap-1 ${
-                          active
-                            ? 'bg-[#f75142] text-white border-[#232529]'
-                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                        }`}
-                      >
-                        <span>{trim}º Trim</span>
-                        {submitted && (
-                          <CheckCircle2
-                            className={`w-3 h-3 ${active ? 'text-[#f75142]' : 'text-[#232529]'}`}
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-                  Pesquisar Aluno
-                </label>
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Nome ou código..."
-                    className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 outline-none focus:border-[#f75142]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Compact Scale Indicator */}
-            <div className="px-4 sm:px-6 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600 shrink-0">
-              <span>
-                Escala: <strong className="text-slate-900">{gradingScale.badgeText}</strong>
-              </span>
-              <span className="tabular-nums">
-                {isExamThirdTrim
-                  ? `MT3 = (MT1 + MT2 + MAC3) ÷ 3, MFED = ${isTwelfth ? '50/50' : '60/40'}`
-                  : 'MT = (MAC + NPT) ÷ 2'}
-              </span>
-            </div>
-
-            {saveNotice && (
-              <div className="px-4 sm:px-6 py-2.5 bg-[#F2F2F7] border-b border-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-2 shrink-0">
-                <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
-                <span>{saveNotice}</span>
-              </div>
-            )}
-
-            {saveError && (
-              <div
-                role="alert"
-                className="px-4 sm:px-6 py-2.5 bg-[#f75142] text-white border-b border-[#f75142] text-xs font-bold flex items-center justify-between gap-2 shrink-0"
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title={`Lançar Notas — ${normClasse} (${normTurma})`}
+      subtitle={`${sala || rosterInfo?.sala || 'Sala 01'} · ${turno || rosterInfo?.turno || 'Manhã'} · Prof.: ${displayTeacherName}`}
+      icon={<ShieldCheck className="w-5 h-5" />}
+      size="lg"
+      headerRight={
+        <StatusPill tone="neutral">{leadershipRoleLabel}</StatusPill>
+      }
+      footer={
+        canLaunch ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+            <span className="text-xs font-semibold text-[#6E6E73] tabular-nums">
+              {evaluatedCount} / {students.length} alunos com nota
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] transition-colors cursor-pointer"
               >
-                <span>{saveError}</span>
-                <button
-                  type="button"
-                  onClick={() => setSaveError(null)}
-                  className="underline text-white/90 hover:text-white shrink-0 cursor-pointer"
-                >
-                  Fechar
-                </button>
+                Fechar
+              </button>
+              <ActionProgressButton
+                type="button"
+                onClick={() => void handleSaveGrades()}
+                busy={isSaving}
+                busyLabel="A gravar..."
+                disabled={students.length === 0 || !selectedDiscipline}
+                variant="primary"
+                icon={<Save className="w-3.5 h-3.5" />}
+              >
+                Guardar Notas ({selectedTrimestre}º Trim.)
+              </ActionProgressButton>
+            </div>
+          </div>
+        ) : undefined
+      }
+    >
+      {!canLaunch ? (
+        <div className="p-8 text-center space-y-2">
+          <Lock className="w-8 h-8 text-[#6E6E73] mx-auto" />
+          <p className="text-sm font-bold text-[#232529]">Acesso restrito</p>
+          <p className="text-xs text-[#6E6E73]">
+            Apenas Directores e Subdirectores podem lançar notas por turma.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {/* Scoped Controls Bar (Discipline + Trimester + Search) */}
+          <div className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">
+                Disciplina
+              </label>
+              <select
+                value={selectedDiscipline}
+                onChange={(e) => setSelectedDiscipline(e.target.value)}
+                className="w-full h-10 px-3.5 rounded-[14px] ring-1 ring-[#E8E8ED] bg-white text-xs font-semibold text-[#232529] outline-none focus:ring-2 focus:ring-[#f75142] cursor-pointer"
+              >
+                {availableDisciplines.map((disc) => {
+                  const submittedTrims = submittedDisciplinesMap.get(disc) || [];
+                  const hasTrim = submittedTrims.includes(selectedTrimestre);
+                  return (
+                    <option key={disc} value={disc}>
+                      {hasTrim ? `✓ ${disc}` : disc}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">
+                Trimestre
+              </label>
+              <div className="grid grid-cols-3 gap-1.5 bg-[#F2F2F7] p-1 rounded-full">
+                {(['I', 'II', 'III'] as const).map((trim) => {
+                  const submitted = Boolean(existingRecord?.trimestresSubmetidos?.includes(trim));
+                  const active = selectedTrimestre === trim;
+                  return (
+                    <button
+                      key={trim}
+                      type="button"
+                      onClick={() => setSelectedTrimestre(trim)}
+                      className={`h-8 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                        active
+                          ? 'bg-[#f75142] text-white'
+                          : 'text-[#383B42] hover:bg-white'
+                      }`}
+                    >
+                      <span>{trim}º Trim</span>
+                      {submitted && (
+                        <CheckCircle2
+                          className={`w-3 h-3 ${active ? 'text-white' : 'text-[#f75142]'}`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-            )}
+            </div>
 
-            {/* Students List */}
-            <div className="p-3.5 sm:p-6 overflow-y-auto flex-1">
-              {filteredStudents.length === 0 ? (
-                <div className="py-10 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-300">
-                  <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <p className="text-sm font-bold text-slate-800">
-                    Nenhum aluno matriculado em {normClasse}, {normTurma}
-                  </p>
-                </div>
-              ) : (
-                <>
-                  {/* Desktop Table */}
-                  <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
-                    <table className="w-full border-collapse text-xs tabular-nums">
-                      <thead>
-                        <tr className="bg-slate-100 text-slate-800 font-bold uppercase text-[11px] border-b border-slate-200">
-                          <th className="px-3 py-2.5 text-center w-12">Nº</th>
-                          <th className="px-3 py-2.5 text-left">Aluno</th>
-                          <th className="px-2 py-2.5 text-center w-12">Gén.</th>
-                          <th className="px-3 py-2.5 text-center w-36">MAC</th>
-                          <th className="px-3 py-2.5 text-center w-36">
-                            {isExamThirdTrim ? 'EN (Exame)' : 'NPT'}
-                          </th>
-                          <th className="px-2 py-2.5 text-center w-20">Faltas</th>
-                          <th className="px-3 py-2.5 text-center w-28 bg-slate-200/70">
-                            {isExamThirdTrim ? 'MFED' : `MT${selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}`}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredStudents.map((stu, idx) => {
-                          const d = getStudentTrimDraft(stu.studentId, selectedTrimestre);
-                          const t1 = getStudentTrimDraft(stu.studentId, 'I');
-                          const t2 = getStudentTrimDraft(stu.studentId, 'II');
-                          const mt = isExamThirdTrim
-                            ? (d.en ?? 0) > 0
-                              ? calcOfficialMFED(
-                                  calcOfficialMT3ExamClass(calcMT(t1.mac, t1.nt), calcMT(t2.mac, t2.nt), d.mac),
-                                  d.en!,
-                                  normClasse
-                                )
-                              : calcOfficialMT3ExamClass(calcMT(t1.mac, t1.nt), calcMT(t2.mac, t2.nt), d.mac)
-                            : calcMT(d.mac, d.nt);
-                          const isPass = mt <= 0 || isPassingGradeForClass(mt, normClasse);
+            <div>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">
+                Pesquisar Aluno
+              </label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Nome ou código..."
+                  className="w-full h-10 pl-9 pr-3.5 rounded-[14px] ring-1 ring-[#E8E8ED] bg-white text-xs text-[#232529] outline-none focus:ring-2 focus:ring-[#f75142]"
+                />
+              </div>
+            </div>
+          </div>
 
-                          return (
-                            <tr
-                              key={stu.studentId}
-                              className={idx % 2 === 1 ? 'bg-slate-50/50' : 'bg-white'}
-                            >
-                              <td className="px-3 py-2 text-center font-bold text-slate-600">
-                                {stu.numero}
-                              </td>
-                              <td className="px-3 py-2 font-bold text-slate-900">
-                                {stu.nomeCompleto}
-                              </td>
-                              <td className="px-2 py-2 text-center font-semibold text-slate-500">
-                                {stu.genero}
-                              </td>
-                              <td className="px-3 py-2 text-center">
-                                {isQualScale ? (
-                                  <select
-                                    value={d.mac > 0 ? String(d.mac) : ''}
-                                    onChange={(e) =>
-                                      updateDraftField(stu.studentId, 'mac', Number(e.target.value) || 0)
-                                    }
-                                    className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
-                                  >
-                                    <option value="">—</option>
-                                    {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                                      <option key={opt.sigla} value={opt.score}>
-                                        {opt.label} ({opt.sigla})
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : (
-                                  <input
-                                    type="number"
-                                    min={gradingScale.min}
-                                    max={gradingScale.max}
-                                    step="0.5"
-                                    value={getNumericDisplayValue(stu.studentId, 'mac', d.mac)}
-                                    onChange={(e) =>
-                                      handleNumericInputChange(stu.studentId, 'mac', e.target.value)
-                                    }
-                                    placeholder="0"
-                                    className="w-20 h-8 px-2 text-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
-                                  />
-                                )}
-                              </td>
-                              <td className="px-3 py-2 text-center">
-                                {isQualScale ? (
-                                  <select
-                                    value={d.nt > 0 ? String(d.nt) : ''}
-                                    onChange={(e) =>
-                                      updateDraftField(stu.studentId, 'nt', Number(e.target.value) || 0)
-                                    }
-                                    className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
-                                  >
-                                    <option value="">—</option>
-                                    {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                                      <option key={opt.sigla} value={opt.score}>
-                                        {opt.label} ({opt.sigla})
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : isExamThirdTrim ? (
-                                  <input
-                                    type="number"
-                                    min={gradingScale.min}
-                                    max={gradingScale.max}
-                                    step="0.5"
-                                    value={getNumericDisplayValue(stu.studentId, 'en', d.en ?? 0)}
-                                    onChange={(e) =>
-                                      handleNumericInputChange(stu.studentId, 'en', e.target.value)
-                                    }
-                                    placeholder="0"
-                                    className="w-20 h-8 px-2 text-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
-                                  />
-                                ) : (
-                                  <input
-                                    type="number"
-                                    min={gradingScale.min}
-                                    max={gradingScale.max}
-                                    step="0.5"
-                                    value={getNumericDisplayValue(stu.studentId, 'nt', d.nt)}
-                                    onChange={(e) =>
-                                      handleNumericInputChange(stu.studentId, 'nt', e.target.value)
-                                    }
-                                    placeholder="0"
-                                    className="w-20 h-8 px-2 text-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
-                                  />
-                                )}
-                              </td>
-                              <td className="px-2 py-2 text-center">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={99}
-                                  value={d.faltasInjustificadas || ''}
-                                  onChange={(e) =>
-                                    updateDraftField(
-                                      stu.studentId,
-                                      'faltasInjustificadas',
-                                      Number(e.target.value) || 0
-                                    )
-                                  }
-                                  placeholder="0"
-                                  className="w-14 h-8 px-1.5 text-center rounded-lg border border-slate-200 bg-white text-xs text-slate-800"
-                                />
-                              </td>
-                              <td className="px-3 py-2 text-center bg-slate-50 font-bold">
-                                <span
-                                  className={
-                                    mt <= 0
-                                      ? 'text-slate-400'
-                                      : isPass
-                                      ? 'text-slate-900'
-                                      : 'text-rose-700'
-                                  }
-                                >
-                                  {mt <= 0 ? '—' : formatGradeForClass(mt, normClasse, 'compact')}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+          {/* Compact Scale Indicator */}
+          <div className="px-4 py-2.5 rounded-[14px] bg-[#F2F2F7] flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#6E6E73]">
+            <span>
+              Escala: <strong className="text-[#232529]">{gradingScale.badgeText}</strong>
+            </span>
+            <span className="tabular-nums font-mono text-[#383B42]">
+              {isExamThirdTrim
+                ? `MT3 = (MT1 + MT2 + MAC3) ÷ 3 · MFED = ${isTwelfth ? '50/50' : '60/40'}`
+                : 'MT = (MAC + NPT) ÷ 2'}
+            </span>
+          </div>
 
-                  {/* Mobile Cards */}
-                  <div className="md:hidden space-y-2.5">
-                    {filteredStudents.map((stu) => {
+          {saveNotice && (
+            <div className="px-4 py-3 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
+              <span>{saveNotice}</span>
+            </div>
+          )}
+
+          {saveError && (
+            <div
+              role="alert"
+              className="px-4 py-3 rounded-[16px] bg-[#f75142] text-white text-xs font-semibold flex items-center justify-between gap-2"
+            >
+              <span>{saveError}</span>
+              <button
+                type="button"
+                onClick={() => setSaveError(null)}
+                className="underline text-white/90 hover:text-white shrink-0 cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          )}
+
+          {/* Students List */}
+          {filteredStudents.length === 0 ? (
+            <div className="py-10 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED]">
+              <Users className="w-8 h-8 text-[#6E6E73] mx-auto mb-2" />
+              <p className="text-sm font-bold text-[#232529]">
+                Nenhum aluno matriculado em {normClasse}, {normTurma}
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto ring-1 ring-[#E8E8ED] rounded-[20px] bg-white">
+                <table className="w-full border-collapse text-xs tabular-nums">
+                  <thead>
+                    <tr className="bg-[#FBFBFD] text-[#6E6E73] font-semibold text-[11px] border-b border-[#E8E8ED]">
+                      <th className="px-3 py-3 text-center w-12">N.º</th>
+                      <th className="px-3 py-3 text-left">Aluno</th>
+                      <th className="px-2 py-3 text-center w-12">Gén.</th>
+                      <th className="px-3 py-3 text-center w-36">MAC</th>
+                      <th className="px-3 py-3 text-center w-36">
+                        {isExamThirdTrim ? 'EN (Exame)' : 'NPT'}
+                      </th>
+                      <th className="px-2 py-3 text-center w-20">Faltas</th>
+                      <th className="px-3 py-3 text-center w-28 bg-[#F2F2F7]">
+                        {isExamThirdTrim ? 'MFED' : `MT${selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}`}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E8E8ED]">
+                    {filteredStudents.map((stu, idx) => {
                       const d = getStudentTrimDraft(stu.studentId, selectedTrimestre);
                       const t1 = getStudentTrimDraft(stu.studentId, 'I');
                       const t2 = getStudentTrimDraft(stu.studentId, 'II');
@@ -764,172 +624,289 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                       const isPass = mt <= 0 || isPassingGradeForClass(mt, normClasse);
 
                       return (
-                        <div
+                        <tr
                           key={stu.studentId}
-                          className="p-3 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white space-y-2.5"
+                          className={idx % 2 === 1 ? 'bg-[#FBFBFD]' : 'bg-white'}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <span className="text-[11px] font-bold text-slate-400 mr-1.5">
-                                #{stu.numero}
-                              </span>
-                              <span className="text-xs font-bold text-slate-900 break-words">
-                                {stu.nomeCompleto}
-                              </span>
-                            </div>
+                          <td className="px-3 py-2 text-center font-mono font-semibold text-[#6E6E73]">
+                            {stu.numero}
+                          </td>
+                          <td className="px-3 py-2 font-semibold text-[#232529]">
+                            {stu.nomeCompleto}
+                          </td>
+                          <td className="px-2 py-2 text-center font-semibold text-[#6E6E73]">
+                            {stu.genero}
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            {isQualScale ? (
+                              <select
+                                value={d.mac > 0 ? String(d.mac) : ''}
+                                onChange={(e) =>
+                                  updateDraftField(stu.studentId, 'mac', Number(e.target.value) || 0)
+                                }
+                                className="w-full h-8 px-2 rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-semibold text-[#232529]"
+                              >
+                                <option value="">—</option>
+                                {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
+                                  <option key={opt.sigla} value={opt.score}>
+                                    {opt.label} ({opt.sigla})
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type="number"
+                                min={gradingScale.min}
+                                max={gradingScale.max}
+                                step="0.5"
+                                value={getNumericDisplayValue(stu.studentId, 'mac', d.mac)}
+                                onChange={(e) =>
+                                  handleNumericInputChange(stu.studentId, 'mac', e.target.value)
+                                }
+                                placeholder="0"
+                                className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono font-bold text-[#232529]"
+                              />
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            {isQualScale ? (
+                              <select
+                                value={d.nt > 0 ? String(d.nt) : ''}
+                                onChange={(e) =>
+                                  updateDraftField(stu.studentId, 'nt', Number(e.target.value) || 0)
+                                }
+                                className="w-full h-8 px-2 rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-semibold text-[#232529]"
+                              >
+                                <option value="">—</option>
+                                {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
+                                  <option key={opt.sigla} value={opt.score}>
+                                    {opt.label} ({opt.sigla})
+                                  </option>
+                                ))}
+                              </select>
+                            ) : isExamThirdTrim ? (
+                              <input
+                                type="number"
+                                min={gradingScale.min}
+                                max={gradingScale.max}
+                                step="0.5"
+                                value={getNumericDisplayValue(stu.studentId, 'en', d.en ?? 0)}
+                                onChange={(e) =>
+                                  handleNumericInputChange(stu.studentId, 'en', e.target.value)
+                                }
+                                placeholder="0"
+                                className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono font-bold text-[#232529]"
+                              />
+                            ) : (
+                              <input
+                                type="number"
+                                min={gradingScale.min}
+                                max={gradingScale.max}
+                                step="0.5"
+                                value={getNumericDisplayValue(stu.studentId, 'nt', d.nt)}
+                                onChange={(e) =>
+                                  handleNumericInputChange(stu.studentId, 'nt', e.target.value)
+                                }
+                                placeholder="0"
+                                className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono font-bold text-[#232529]"
+                              />
+                            )}
+                          </td>
+                          <td className="px-2 py-2 text-center">
+                            <input
+                              type="number"
+                              min={0}
+                              max={99}
+                              value={d.faltasInjustificadas || ''}
+                              onChange={(e) =>
+                                updateDraftField(
+                                  stu.studentId,
+                                  'faltasInjustificadas',
+                                  Number(e.target.value) || 0
+                                )
+                              }
+                              placeholder="0"
+                              className="w-14 h-8 px-1.5 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono text-[#383B42]"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-center bg-[#FBFBFD] font-bold">
                             <span
-                              className={`text-xs font-bold px-2 py-0.5 rounded-md border shrink-0 tabular-nums ${
+                              className={
                                 mt <= 0
-                                  ? 'bg-slate-50 text-slate-400 border-slate-200'
+                                  ? 'text-[#6E6E73]'
                                   : isPass
-                                  ? 'bg-slate-100 text-slate-900 border-slate-300'
-                                  : 'bg-rose-50 text-rose-700 border-rose-200'
-                              }`}
+                                  ? 'text-[#232529]'
+                                  : 'text-[#f75142]'
+                              }
                             >
                               {mt <= 0 ? '—' : formatGradeForClass(mt, normClasse, 'compact')}
                             </span>
-                          </div>
-
-                          <div className="grid grid-cols-3 gap-2">
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                MAC
-                              </label>
-                              {isQualScale ? (
-                                <select
-                                  value={d.mac > 0 ? String(d.mac) : ''}
-                                  onChange={(e) =>
-                                    updateDraftField(stu.studentId, 'mac', Number(e.target.value) || 0)
-                                  }
-                                  className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
-                                >
-                                  <option value="">—</option>
-                                  {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                                    <option key={opt.sigla} value={opt.score}>
-                                      {opt.sigla}, {opt.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : (
-                                <input
-                                  type="number"
-                                  min={gradingScale.min}
-                                  max={gradingScale.max}
-                                  step="0.5"
-                                  value={getNumericDisplayValue(stu.studentId, 'mac', d.mac)}
-                                  onChange={(e) =>
-                                    handleNumericInputChange(stu.studentId, 'mac', e.target.value)
-                                  }
-                                  placeholder="0"
-                                  className="w-full h-9 px-2 text-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
-                                />
-                              )}
-                            </div>
-
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                {isExamThirdTrim ? 'EN' : 'NPT'}
-                              </label>
-                              {isQualScale ? (
-                                <select
-                                  value={d.nt > 0 ? String(d.nt) : ''}
-                                  onChange={(e) =>
-                                    updateDraftField(stu.studentId, 'nt', Number(e.target.value) || 0)
-                                  }
-                                  className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
-                                >
-                                  <option value="">—</option>
-                                  {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                                    <option key={opt.sigla} value={opt.score}>
-                                      {opt.sigla}, {opt.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : isExamThirdTrim ? (
-                                <input
-                                  type="number"
-                                  min={gradingScale.min}
-                                  max={gradingScale.max}
-                                  step="0.5"
-                                  value={getNumericDisplayValue(stu.studentId, 'en', d.en ?? 0)}
-                                  onChange={(e) =>
-                                    handleNumericInputChange(stu.studentId, 'en', e.target.value)
-                                  }
-                                  placeholder="0"
-                                  className="w-full h-9 px-2 text-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
-                                />
-                              ) : (
-                                <input
-                                  type="number"
-                                  min={gradingScale.min}
-                                  max={gradingScale.max}
-                                  step="0.5"
-                                  value={getNumericDisplayValue(stu.studentId, 'nt', d.nt)}
-                                  onChange={(e) =>
-                                    handleNumericInputChange(stu.studentId, 'nt', e.target.value)
-                                  }
-                                  placeholder="0"
-                                  className="w-full h-9 px-2 text-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900"
-                                />
-                              )}
-                            </div>
-
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                Faltas
-                              </label>
-                              <input
-                                type="number"
-                                min={0}
-                                max={99}
-                                value={d.faltasInjustificadas || ''}
-                                onChange={(e) =>
-                                  updateDraftField(
-                                    stu.studentId,
-                                    'faltasInjustificadas',
-                                    Number(e.target.value) || 0
-                                  )
-                                }
-                                placeholder="0"
-                                className="w-full h-9 px-2 text-center rounded-lg border border-slate-200 bg-white text-xs text-slate-800"
-                              />
-                            </div>
-                          </div>
-                        </div>
+                          </td>
+                        </tr>
                       );
                     })}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-4 py-3 sm:px-6 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <span className="text-xs font-semibold text-slate-600 tabular-nums">
-                {evaluatedCount} / {students.length} alunos com nota
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="h-10 px-4 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
-                >
-                  Fechar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSaveGrades()}
-                  disabled={isSaving || students.length === 0 || !selectedDiscipline}
-                  className="h-10 px-4 rounded-xl bg-[#f75142] hover:brightness-95 disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{isSaving ? 'A gravar...' : `Guardar Notas (${selectedTrimestre}º Trim.)`}</span>
-                </button>
+                  </tbody>
+                </table>
               </div>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+
+              {/* Mobile Cards */}
+              <div className="md:hidden space-y-2.5">
+                {filteredStudents.map((stu) => {
+                  const d = getStudentTrimDraft(stu.studentId, selectedTrimestre);
+                  const t1 = getStudentTrimDraft(stu.studentId, 'I');
+                  const t2 = getStudentTrimDraft(stu.studentId, 'II');
+                  const mt = isExamThirdTrim
+                    ? (d.en ?? 0) > 0
+                      ? calcOfficialMFED(
+                          calcOfficialMT3ExamClass(calcMT(t1.mac, t1.nt), calcMT(t2.mac, t2.nt), d.mac),
+                          d.en!,
+                          normClasse
+                        )
+                      : calcOfficialMT3ExamClass(calcMT(t1.mac, t1.nt), calcMT(t2.mac, t2.nt), d.mac)
+                    : calcMT(d.mac, d.nt);
+                  const isPass = mt <= 0 || isPassingGradeForClass(mt, normClasse);
+
+                  return (
+                    <div
+                      key={stu.studentId}
+                      className="p-3.5 rounded-[20px] ring-1 ring-[#E8E8ED] bg-[#FBFBFD] space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-mono font-bold text-[#6E6E73] mr-1.5">
+                            #{stu.numero}
+                          </span>
+                          <span className="text-xs font-bold text-[#232529] break-words">
+                            {stu.nomeCompleto}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 tabular-nums ${
+                            mt <= 0
+                              ? 'bg-[#F2F2F7] text-[#6E6E73]'
+                              : isPass
+                              ? 'bg-white ring-1 ring-[#E8E8ED] text-[#232529]'
+                              : 'bg-[#f75142]/12 text-[#f75142]'
+                          }`}
+                        >
+                          {mt <= 0 ? '—' : formatGradeForClass(mt, normClasse, 'compact')}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                            MAC
+                          </label>
+                          {isQualScale ? (
+                            <select
+                              value={d.mac > 0 ? String(d.mac) : ''}
+                              onChange={(e) =>
+                                updateDraftField(stu.studentId, 'mac', Number(e.target.value) || 0)
+                              }
+                              className="w-full h-9 px-2 rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-semibold text-[#232529]"
+                            >
+                              <option value="">—</option>
+                              {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
+                                <option key={opt.sigla} value={opt.score}>
+                                  {opt.sigla}, {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type="number"
+                              min={gradingScale.min}
+                              max={gradingScale.max}
+                              step="0.5"
+                              value={getNumericDisplayValue(stu.studentId, 'mac', d.mac)}
+                              onChange={(e) =>
+                                handleNumericInputChange(stu.studentId, 'mac', e.target.value)
+                              }
+                              placeholder="0"
+                              className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono font-bold text-[#232529]"
+                            />
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                            {isExamThirdTrim ? 'EN' : 'NPT'}
+                          </label>
+                          {isQualScale ? (
+                            <select
+                              value={d.nt > 0 ? String(d.nt) : ''}
+                              onChange={(e) =>
+                                updateDraftField(stu.studentId, 'nt', Number(e.target.value) || 0)
+                              }
+                              className="w-full h-9 px-2 rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-semibold text-[#232529]"
+                            >
+                              <option value="">—</option>
+                              {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
+                                <option key={opt.sigla} value={opt.score}>
+                                  {opt.sigla}, {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : isExamThirdTrim ? (
+                            <input
+                              type="number"
+                              min={gradingScale.min}
+                              max={gradingScale.max}
+                              step="0.5"
+                              value={getNumericDisplayValue(stu.studentId, 'en', d.en ?? 0)}
+                              onChange={(e) =>
+                                handleNumericInputChange(stu.studentId, 'en', e.target.value)
+                              }
+                              placeholder="0"
+                              className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono font-bold text-[#232529]"
+                            />
+                          ) : (
+                            <input
+                              type="number"
+                              min={gradingScale.min}
+                              max={gradingScale.max}
+                              step="0.5"
+                              value={getNumericDisplayValue(stu.studentId, 'nt', d.nt)}
+                              onChange={(e) =>
+                                handleNumericInputChange(stu.studentId, 'nt', e.target.value)
+                              }
+                              placeholder="0"
+                              className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono font-bold text-[#232529]"
+                            />
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                            Faltas
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={99}
+                            value={d.faltasInjustificadas || ''}
+                            onChange={(e) =>
+                              updateDraftField(
+                                stu.studentId,
+                                'faltasInjustificadas',
+                                Number(e.target.value) || 0
+                              )
+                            }
+                            placeholder="0"
+                            className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono text-[#383B42]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </ModalShell>
   );
 };
+

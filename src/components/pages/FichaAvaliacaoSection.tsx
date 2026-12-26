@@ -1,4 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { SigreDatePicker } from '../ui/SigreDatePicker';
+import { SigreLocationSelect } from '../ui/SigreLocationSelect';
+import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import { ModalShell } from '../ui/SigrePrimitives';
+import {
+  getMunicipalityOptionsForProvince,
+  normalizeGeoText,
+  normalizeProvinceName,
+  normalizeMunicipioName,
+} from '../../data/angolaLocations';
 import {
   FileText,
   Printer,
@@ -597,18 +607,18 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
   }, [records, searchQuery, isLoggedIn, currentUser?.role, currentUser?.schoolName]);
 
   const pillInputClass = (hasError?: boolean) =>
-    `w-full h-11 px-4 rounded-full border bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all ${
+    `w-full h-11 px-4 rounded-[14px] border bg-[#F2F2F7] focus:bg-white text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all ${
       hasError
-        ? 'border-[#d92d20] bg-red-50/20 focus:border-[#d92d20] focus:ring-2 focus:ring-[#d92d20]/15'
-        : 'border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10'
+        ? 'border-[#f75142] bg-[#f75142]/5 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/15'
+        : 'border-[#E8E8ED] focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/15'
     }`;
 
   return (
     <div id="ficha-avaliacao-module" className="w-full space-y-6 animate-in fade-in duration-150">
       {/* Toast Feedback */}
       {toastMsg && (
-        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#F2F2F7] text-[#232529] px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-          <Check className="w-4 h-4 text-slate-300 shrink-0" />
+        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-white text-[#232529] px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-modal)] border border-[#E8E8ED] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+          <Check className="w-4 h-4 text-[#f75142] shrink-0" />
           <span className="min-w-0 break-words">{toastMsg}</span>
         </div>
       )}
@@ -616,16 +626,16 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       {/* ================================================================= */}
       {/* EXEMPLAR HEADER: Circular Icon + Title + Actions + Hairline       */}
       {/* ================================================================= */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E8ED]">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-full bg-[#f2f4f7] border border-slate-200/80 flex items-center justify-center text-slate-800 shrink-0">
+          <div className="w-11 h-11 rounded-full bg-[#F2F2F7] border border-[#E8E8ED] flex items-center justify-center text-[#232529] shrink-0">
             <ClipboardCheck className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
               Ficha de Avaliação de Desempenho Docente
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#6E6E73]">
               Modelo Oficial: Diário da República, I Série — N.º 18, de 27 de Janeiro de 2022 (Anexo III)
             </p>
           </div>
@@ -636,7 +646,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             <button
               type="button"
               onClick={handleResetForm}
-              className="h-10 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Novo Registo</span>
@@ -644,24 +654,24 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadFichaAvaliacaoPdf(livePreviewRecord)}
-              className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
-              <span>Baixar PDF</span>
+              <span>Transferir PDF</span>
             </button>
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('ficha-avaliacao-a4-sheet')}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
             </button>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#232529] border border-slate-200 text-xs font-bold">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#232529]" />
-            <span>Envio Direto para a Admin Municipal</span>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] text-xs font-bold">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#f75142]" />
+            <span>Envio Directo para a Administração Municipal</span>
           </div>
         )}
       </div>
@@ -670,14 +680,14 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
       {/* ================================================================= */}
       {isAdminOrDirector && (
-        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-2xl sm:rounded-full border border-slate-200 w-full sm:w-fit shadow-xs">
+        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E8E8ED] w-full sm:w-fit shadow-[var(--shadow-soft-card)]">
           <button
             type="button"
             onClick={() => setAvaliacaoSubView('database')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               avaliacaoSubView === 'database'
-                ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
             }`}
           >
             <Database className="w-4 h-4 shrink-0" />
@@ -687,10 +697,10 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
           <button
             type="button"
             onClick={() => setAvaliacaoSubView('preview')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               avaliacaoSubView === 'preview'
-                ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
             }`}
           >
             <FileText className="w-4 h-4 shrink-0" />
@@ -700,10 +710,10 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
           <button
             type="button"
             onClick={() => setAvaliacaoSubView('form')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               avaliacaoSubView === 'form'
-                ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
             }`}
           >
             <Edit className="w-4 h-4 shrink-0" />
@@ -718,28 +728,28 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       {avaliacaoSubView === 'database' && (
         <section
           id="ficha-avaliacao-admin-list"
-          className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4"
+          className="no-print bg-white rounded-[28px] border border-[#E8E8ED] p-4 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
+              <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529]">
                 <Database className="w-4 h-4" />
               </div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
                 Registos ({filteredRecords.length})
               </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Procurar nome, agente ou escola..."
-                  aria-label="Procurar nas fichas de avaliação"
-                  className="w-full h-9 pl-9 pr-3.5 rounded-full border border-slate-300 bg-white text-xs text-slate-900 outline-none focus:border-slate-900"
+                  placeholder="Pesquisar nome, agente ou escola..."
+                  aria-label="Pesquisar nas fichas de avaliação"
+                  className="w-full h-9 pl-10 pr-3.5 rounded-full border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs text-[#232529] placeholder:text-[#6E6E73] outline-none focus:border-[#f75142]"
                 />
               </div>
 
@@ -747,7 +757,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="h-9 px-3.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-9 px-3.5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-xs font-semibold text-[#232529] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Exportar CSV</span>
@@ -756,40 +766,40 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[20px] ring-1 ring-[#232529]/[0.05]">
             <table className="w-full border-collapse text-xs min-w-[860px]">
-              <thead className="sticky top-0 z-10 bg-[#f8f9fa]">
+              <thead className="sticky top-0 z-10 bg-[#FBFBFD]">
                 <tr>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Nome do Avaliado
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
-                    Agente nº
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                    Agente n.º
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Escola / Instituição
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Categoria
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Data
                   </th>
-                  <th className="text-center px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-center px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Final Quant.
                   </th>
-                  <th className="text-center px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-center px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Final Qual.
                   </th>
-                  <th className="text-right px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-right px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Acções
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#E8E8ED]">
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={8} className="px-4 py-8 text-center text-[#6E6E73]">
                       Nenhuma ficha de avaliação registada.
                     </td>
                   </tr>
@@ -799,31 +809,31 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                     return (
                       <tr
                         key={r.id}
-                        className={`hover:bg-slate-50/90 transition-colors ${
+                        className={`hover:bg-[#FBFBFD] transition-colors ${
                           formData.id === r.id || submittedRecord?.id === r.id
-                            ? 'bg-slate-100/80'
+                            ? 'bg-[#F2F2F7]/70'
                             : ''
                         }`}
                       >
-                        <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#c00000]">
+                        <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#232529]">
                           {r.nome}
                         </td>
-                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-slate-700">
+                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#383B42]">
                           {r.agente}
                         </td>
-                        <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700 max-w-[230px] truncate">
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42] max-w-[230px] truncate">
                           {r.escola || '—'}
                         </td>
-                        <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700 max-w-[180px] truncate">
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42] max-w-[180px] truncate">
                           {r.categoria}
                         </td>
-                        <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42]">
                           {formatAvaliacaoDateShort(r.dataAval)}
                         </td>
-                        <td className="px-3.5 py-2.5 text-center font-mono font-bold text-slate-900">
+                        <td className="px-3.5 py-2.5 text-center font-mono font-bold text-[#232529]">
                           {formatAvaliacaoNumber(m.finalQuant) || '—'}
                         </td>
-                        <td className="px-3.5 py-2.5 text-center font-semibold text-slate-800">
+                        <td className="px-3.5 py-2.5 text-center font-semibold text-[#232529]">
                           {m.finalQual || r.finalQual || '—'}
                         </td>
                         <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
@@ -849,7 +859,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                                 }, 60);
                               }}
                               className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:brightness-95 cursor-pointer inline-flex items-center gap-1"
-                              title="Baixar PDF (1 Página A4)"
+                              title="Transferir PDF (1 Página A4)"
                             >
                               <FileDown className="w-3 h-3" />
                               <span>PDF</span>
@@ -857,7 +867,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => handleEditRecord(r)}
-                              className="p-1.5 rounded-full border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                              className="p-1.5 rounded-full border border-[#E8E8ED] text-[#383B42] hover:bg-[#F2F2F7] cursor-pointer"
                               title="Editar no formulário"
                             >
                               <Edit className="w-3.5 h-3.5" />
@@ -865,7 +875,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => setRecordToDelete(r)}
-                              className="p-1.5 rounded-full border border-red-200 text-[#d92d20] hover:bg-red-50 cursor-pointer"
+                              className="p-1.5 rounded-full border border-[#f75142]/30 text-[#f75142] hover:bg-[#f75142]/10 cursor-pointer"
                               title="Eliminar registo"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -890,19 +900,19 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
         aria-live="polite"
         className={`${
           avaliacaoSubView === 'preview' ? 'block' : 'hidden print:block'
-        } bg-white rounded-[24px] border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4 print:border-0 print:p-0 print:shadow-none`}
+        } bg-white rounded-[28px] border border-[#E8E8ED] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-4 print:border-0 print:p-0 print:shadow-none`}
       >
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
+            <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529]">
               <FileText className="w-4 h-4" />
             </div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
                 Pré-visualização A4
               </h2>
               {livePreviewRecord.nome && (
-                <span className="text-xs font-bold text-[#c00000]">— {livePreviewRecord.nome}</span>
+                <span className="text-xs font-bold text-[#f75142]">— {livePreviewRecord.nome}</span>
               )}
             </div>
           </div>
@@ -914,7 +924,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
               className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
-              <span>Baixar PDF</span>
+              <span>Transferir PDF</span>
             </button>
 
             <button
@@ -928,7 +938,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
           </div>
         </div>
 
-        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#f8f9fa] p-2.5 sm:p-8 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
+        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#FBFBFD] p-2.5 sm:p-8 rounded-[20px] border border-[#E8E8ED] print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
           <div
             id="ficha-avaliacao-a4-sheet"
             className="bg-white w-full max-w-[210mm] p-6 sm:p-10 md:px-[16mm] md:py-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto font-normal"
@@ -1814,17 +1824,17 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       {/* OPÇÃO 3: FORMULÁRIO DE CADASTRO (ESTRUTURA COMPLETA ANEXO III)    */}
       {/* ================================================================= */}
       {avaliacaoSubView === 'form' && (
-        <div className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs space-y-6 sm:space-y-7">
+        <div className="no-print bg-white rounded-[28px] border border-[#E8E8ED] p-4 sm:p-6 md:p-8 shadow-[var(--shadow-soft-card)] space-y-6 sm:space-y-7">
           {/* Duplicate Warning */}
           {duplicateWarning && duplicateWarning.duplicateRecord && (
             <div
               role="alert"
-              className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#232529]"
+              className="bg-[#FBFBFD] border border-[#E8E8ED] rounded-[20px] p-4 flex items-start gap-3 text-[#232529]"
             >
               <AlertTriangle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm space-y-1 flex-1">
                 <p className="font-bold">
-                  Já existe uma Ficha de Avaliação registada para o Agente nº{' '}
+                  Já existe uma Ficha de Avaliação registada para o Agente n.º{' '}
                   {duplicateWarning.duplicateRecord.agente}
                 </p>
                 <p>
@@ -1835,7 +1845,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEditRecord(duplicateWarning.duplicateRecord!)}
-                    className="px-3.5 py-1.5 bg-[#F2F2F7] text-[#232529] rounded-full text-xs font-semibold cursor-pointer"
+                    className="px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold cursor-pointer transition-colors"
                   >
                     Carregar Registo Existente
                   </button>
@@ -1847,7 +1857,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
           {formErrorBanner && (
             <div
               role="alert"
-              className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center gap-3 text-[#d92d20] text-xs sm:text-sm font-semibold"
+              className="bg-[#f75142]/10 border border-[#f75142]/25 rounded-[16px] p-4 flex items-center gap-3 text-[#f75142] text-xs sm:text-sm font-semibold"
             >
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span>{formErrorBanner}</span>
@@ -1866,64 +1876,80 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             {/* SECÇÃO 1: Identificação do avaliado */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   1. Identificação do avaliado
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-aval-provincia"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     a) Província
                   </label>
-                  <input
+                  <SigreLocationSelect
                     id="f-aval-provincia"
-                    type="text"
-                    value={formData.provincia}
-                    onChange={(e) => handleFieldChange('provincia', e.target.value)}
-                    placeholder="Ex.: Malanje"
-                    className={pillInputClass(false)}
+                    kind="provincia"
+                    value={formData.provincia || 'Malanje'}
+                    onChange={(nextProv) => {
+                      const normProv = normalizeProvinceName(nextProv);
+                      handleFieldChange('provincia', normProv);
+                      const allowedMuns = getMunicipalityOptionsForProvince(normProv);
+                      if (
+                        !allowedMuns.some(
+                          (m) => normalizeGeoText(m.name) === normalizeGeoText(formData.municipio)
+                        )
+                      ) {
+                        handleFieldChange(
+                          'municipio',
+                          normProv === 'Malanje' ? 'Quêssua' : allowedMuns[0]?.name || ''
+                        );
+                      }
+                    }}
+                    aria-label="Província do avaliado"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-aval-municipio"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     b) Município
                   </label>
-                  <input
+                  <SigreLocationSelect
                     id="f-aval-municipio"
-                    type="text"
-                    value={formData.municipio}
-                    onChange={(e) => handleFieldChange('municipio', e.target.value)}
-                    placeholder="Ex.: Quêssua"
-                    className={pillInputClass(false)}
+                    kind="municipio"
+                    province={formData.provincia || 'Malanje'}
+                    value={formData.municipio || 'Quêssua'}
+                    onChange={(nextMun) =>
+                      handleFieldChange(
+                        'municipio',
+                        normalizeMunicipioName(nextMun, formData.provincia || 'Malanje')
+                      )
+                    }
+                    aria-label="Município do avaliado"
                   />
                 </div>
 
                 <div className="md:col-span-1">
                   <label
                     htmlFor="f-aval-dataAval"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Data de avaliação
                   </label>
-                  <input
+                  <SigreDatePicker
                     id="f-aval-dataAval"
-                    type="date"
                     value={formData.dataAval}
-                    onChange={(e) => handleFieldChange('dataAval', e.target.value)}
-                    onBlur={() => handleFieldBlur('dataAval')}
-                    className={pillInputClass(Boolean(errors.dataAval))}
+                    onChange={(val) => handleFieldChange('dataAval', val)}
+                    aria-label="Data de avaliação"
                   />
                   {errors.dataAval && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.dataAval}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.dataAval}</p>
                   )}
                 </div>
 
@@ -1932,12 +1958,12 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                   <div className="flex items-center justify-between mb-1.5">
                     <label
                       htmlFor="f-aval-escola"
-                      className="block text-[13px] font-semibold text-slate-800"
+                      className="block text-[13px] font-semibold text-[#232529]"
                     >
                       c) Escola / instituição
                     </label>
-                    <span className="text-[11px] text-slate-500">
-                      (Pode selecionar da lista oficial ou escrever qualquer escola)
+                    <span className="text-[11px] text-[#6E6E73]">
+                      (Pode seleccionar da lista oficial ou escrever qualquer escola)
                     </span>
                   </div>
 
@@ -1953,7 +1979,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                           setShowSchoolSuggestions(true);
                         }}
                         onFocus={() => setShowSchoolSuggestions(true)}
-                        placeholder="Selecione uma escola do Quêssua ou escreva o nome da instituição..."
+                        placeholder="Seleccione uma escola do Quêssua ou escreva o nome da instituição..."
                         className={`${pillInputClass(false)} pr-20`}
                       />
                       <div className="absolute right-2.5 flex items-center gap-1">
@@ -1964,7 +1990,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                               handleFieldChange('escola', '');
                               setShowSchoolSuggestions(true);
                             }}
-                            className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                            className="p-1 rounded-full text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
                             title="Limpar campo"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -1973,8 +1999,8 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowSchoolSuggestions((prev) => !prev)}
-                          className="p-1.5 rounded-full text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                          title="Ver escolas cadastradas"
+                          className="p-1.5 rounded-full text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
+                          title="Ver escolas registadas"
                         >
                           <ChevronDown
                             className={`w-4 h-4 transition-transform duration-200 ${
@@ -1986,31 +2012,31 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                     </div>
 
                     {showSchoolSuggestions && (
-                      <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 max-h-64 overflow-y-auto p-1.5 animate-in fade-in zoom-in-95 duration-150">
-                        <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between border-b border-slate-100 mb-1">
-                          <span>Escolas Disponíveis ({schoolSuggestions.length})</span>
+                      <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-[20px] shadow-[var(--shadow-soft-modal)] border border-[#E8E8ED] z-50 max-h-64 overflow-y-auto p-1.5 animate-in fade-in zoom-in-95 duration-150">
+                        <div className="px-3 py-1.5 text-[11px] font-bold text-[#6E6E73] flex items-center justify-between border-b border-[#E8E8ED] mb-1">
+                          <span>Escolas disponíveis ({schoolSuggestions.length})</span>
                           {formData.escola.trim() && !isExactRegisteredSchool && (
-                            <span className="text-[#f75142] font-semibold normal-case">
+                            <span className="text-[#f75142] font-semibold">
                               Escola personalizada
                             </span>
                           )}
                         </div>
 
                         {formData.escola.trim() && !isExactRegisteredSchool && (
-                          <div className="p-2.5 mb-1.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs flex items-center justify-between gap-2">
+                          <div className="p-2.5 mb-1.5 bg-[#FBFBFD] rounded-[16px] border border-[#E8E8ED] text-xs flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <div className="font-bold text-[#232529] flex items-center gap-1.5 truncate">
                                 <School className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                                 <span className="truncate">Usar «{formData.escola}»</span>
                               </div>
-                              <p className="text-[11px] text-[#232529] truncate">
+                              <p className="text-[11px] text-[#6E6E73] truncate">
                                 Esta escola personalizada será utilizada na Ficha de Avaliação.
                               </p>
                             </div>
                             <button
                               type="button"
                               onClick={() => setShowSchoolSuggestions(false)}
-                              className="px-2.5 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer"
+                              className="px-3 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-full text-[11px] font-bold shrink-0 cursor-pointer"
                             >
                               Confirmar
                             </button>
@@ -2028,22 +2054,22 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                                 handleFieldChange('escola', schoolName);
                                 setShowSchoolSuggestions(false);
                               }}
-                              className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              className={`w-full text-left px-3 py-2 rounded-[12px] text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                                 isSelected
                                   ? 'bg-[#f75142] text-white font-bold'
-                                  : 'hover:bg-slate-100 text-slate-800'
+                                  : 'hover:bg-[#F2F2F7] text-[#232529]'
                               }`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
                                 <School
                                   className={`w-3.5 h-3.5 shrink-0 ${
-                                    isSelected ? 'text-slate-300' : 'text-slate-400'
+                                    isSelected ? 'text-white' : 'text-[#6E6E73]'
                                   }`}
                                 />
                                 <span className="truncate">{schoolName}</span>
                               </div>
                               {isSelected && (
-                                <Check className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                                <Check className="w-3.5 h-3.5 text-white shrink-0" />
                               )}
                             </button>
                           );
@@ -2056,7 +2082,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-aval-nome"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Nome completo
                   </label>
@@ -2070,16 +2096,16 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                     className={pillInputClass(Boolean(errors.nome))}
                   />
                   {errors.nome && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.nome}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.nome}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-aval-agente"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
-                    Agente nº
+                    Agente n.º
                   </label>
                   <input
                     id="f-aval-agente"
@@ -2091,14 +2117,14 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                     className={`${pillInputClass(Boolean(errors.agente))} font-mono`}
                   />
                   {errors.agente && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.agente}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.agente}</p>
                   )}
                 </div>
 
                 <div className="md:col-span-3">
                   <label
                     htmlFor="f-aval-categoria"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Categoria
                   </label>
@@ -2123,14 +2149,14 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                         key={cat}
                         type="button"
                         onClick={() => handleFieldChange('categoria', cat)}
-                        className="text-[11px] bg-[#f2f4f7] hover:bg-slate-200/80 text-slate-800 font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
+                        className="text-[11px] bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
                       >
                         {cat}
                       </button>
                     ))}
                   </div>
                   {errors.categoria && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.categoria}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.categoria}</p>
                   )}
                 </div>
               </div>
@@ -2139,42 +2165,40 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             {/* SECÇÃO 2: Período a que respeita a avaliação */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   2. Período a que respeita a avaliação
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-aval-de"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     De
                   </label>
-                  <input
+                  <SigreDatePicker
                     id="f-aval-de"
-                    type="date"
                     value={formData.de}
-                    onChange={(e) => handleFieldChange('de', e.target.value)}
-                    className={pillInputClass(false)}
+                    onChange={(val) => handleFieldChange('de', val)}
+                    aria-label="Data de início"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-aval-ate"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     A
                   </label>
-                  <input
+                  <SigreDatePicker
                     id="f-aval-ate"
-                    type="date"
                     value={formData.ate}
-                    onChange={(e) => handleFieldChange('ate', e.target.value)}
-                    className={pillInputClass(false)}
+                    onChange={(val) => handleFieldChange('ate', val)}
+                    aria-label="Data de fim"
                   />
                 </div>
               </div>
@@ -2183,10 +2207,10 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             {/* SECÇÃO 3: Classificação dos indicadores (por trimestre) */}
             <div className="space-y-4">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   3. Classificação dos indicadores (por trimestre)
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <datalist id="qualitativa-suggestions-list">
@@ -2195,40 +2219,41 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 ))}
               </datalist>
 
-              <div className="overflow-x-auto rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+              <div className="overflow-x-auto rounded-[20px] ring-1 ring-[#232529]/[0.05]">
                 <table className="w-full border-collapse text-xs min-w-[680px]">
-                  <thead className="bg-[#f8f9fa]">
+                  <thead className="bg-[#FBFBFD]">
                     <tr>
-                      <th className="w-12 px-3 py-2.5 border-b border-r border-slate-200 text-center font-bold text-slate-700">
-                        N.º                       </th>
-                      <th className="px-3.5 py-2.5 border-b border-r border-slate-200 text-left font-bold text-slate-700">
+                      <th className="w-12 px-3 py-2.5 border-b border-r border-[#E8E8ED] text-center font-bold text-[#6E6E73]">
+                        N.º
+                      </th>
+                      <th className="px-3.5 py-2.5 border-b border-r border-[#E8E8ED] text-left font-bold text-[#6E6E73]">
                         Indicadores
                       </th>
-                      <th className="w-28 px-2.5 py-2.5 border-b border-r border-slate-200 text-center font-bold text-slate-700">
+                      <th className="w-28 px-2.5 py-2.5 border-b border-r border-[#E8E8ED] text-center font-bold text-[#6E6E73]">
                         I Trim
                       </th>
-                      <th className="w-28 px-2.5 py-2.5 border-b border-r border-slate-200 text-center font-bold text-slate-700">
+                      <th className="w-28 px-2.5 py-2.5 border-b border-r border-[#E8E8ED] text-center font-bold text-[#6E6E73]">
                         II Trim
                       </th>
-                      <th className="w-28 px-2.5 py-2.5 border-b border-r border-slate-200 text-center font-bold text-slate-700">
+                      <th className="w-28 px-2.5 py-2.5 border-b border-r border-[#E8E8ED] text-center font-bold text-[#6E6E73]">
                         III Trim
                       </th>
-                      <th className="w-28 px-2.5 py-2.5 border-b border-slate-200 text-center font-bold text-slate-700">
+                      <th className="w-28 px-2.5 py-2.5 border-b border-[#E8E8ED] text-center font-bold text-[#6E6E73]">
                         Média
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-[#E8E8ED]">
                     {INDICADORES_AVALIACAO.map((indLabel, i) => (
-                      <tr key={indLabel} className="hover:bg-slate-50/60">
-                        <td className="px-3 py-2 border-r border-slate-200 text-center font-bold text-slate-600">
+                      <tr key={indLabel} className="hover:bg-[#FBFBFD]">
+                        <td className="px-3 py-2 border-r border-[#E8E8ED] text-center font-bold text-[#6E6E73]">
                           {i + 1}
                         </td>
-                        <td className="px-3.5 py-2 border-r border-slate-200 font-medium text-slate-900">
+                        <td className="px-3.5 py-2 border-r border-[#E8E8ED] font-medium text-[#232529]">
                           {indLabel}
                         </td>
                         {[0, 1, 2].map((t) => (
-                          <td key={t} className="p-1.5 border-r border-slate-200">
+                          <td key={t} className="p-1.5 border-r border-[#E8E8ED]">
                             <input
                               type="number"
                               step="any"
@@ -2236,31 +2261,31 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                               value={formData.notas[i]?.[t] ?? ''}
                               onChange={(e) => handleNotaChange(i, t, e.target.value)}
                               placeholder="—"
-                              className="w-full h-9 px-2 rounded-lg border border-slate-300 text-center font-mono text-xs text-slate-900 focus:border-slate-900 outline-none"
+                              className="w-full h-9 px-2 rounded-[10px] border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-center font-mono text-xs text-[#232529] focus:border-[#f75142] outline-none"
                             />
                           </td>
                         ))}
-                        <td className="px-3 py-2 text-center font-mono font-bold text-slate-900 bg-slate-50">
+                        <td className="px-3 py-2 text-center font-mono font-bold text-[#232529] bg-[#FBFBFD]">
                           {formatAvaliacaoNumber(formMetrics.mediasIndicadores[i]) || '—'}
                         </td>
                       </tr>
                     ))}
 
                     {/* Classificação quantitativa */}
-                    <tr className="bg-slate-50 font-bold">
+                    <tr className="bg-[#FBFBFD] font-bold">
                       <td
                         colSpan={2}
-                        className="px-3.5 py-2.5 border-r border-slate-200 text-center text-slate-900"
+                        className="px-3.5 py-2.5 border-r border-[#E8E8ED] text-center text-[#232529]"
                       >
                         Classificação quantitativa
                       </td>
-                      <td className="px-2.5 py-2.5 border-r border-slate-200 text-center font-mono text-slate-900">
+                      <td className="px-2.5 py-2.5 border-r border-[#E8E8ED] text-center font-mono text-[#232529]">
                         {formatAvaliacaoNumber(formMetrics.quantTrim[0]) || '—'}
                       </td>
-                      <td className="px-2.5 py-2.5 border-r border-slate-200 text-center font-mono text-slate-900">
+                      <td className="px-2.5 py-2.5 border-r border-[#E8E8ED] text-center font-mono text-[#232529]">
                         {formatAvaliacaoNumber(formMetrics.quantTrim[1]) || '—'}
                       </td>
-                      <td className="px-2.5 py-2.5 border-r border-slate-200 text-center font-mono text-slate-900">
+                      <td className="px-2.5 py-2.5 border-r border-[#E8E8ED] text-center font-mono text-[#232529]">
                         {formatAvaliacaoNumber(formMetrics.quantTrim[2]) || '—'}
                       </td>
                       <td className="px-2.5 py-2.5 text-center font-mono text-[#232529]">
@@ -2269,17 +2294,17 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                     </tr>
 
                     {/* Classificação qualitativa (preenchimento automático) */}
-                    <tr className="bg-slate-50/70">
+                    <tr className="bg-[#FBFBFD]">
                       <td
                         colSpan={2}
-                        className="px-3.5 py-2 border-r border-slate-200 text-center font-bold text-slate-900"
+                        className="px-3.5 py-2 border-r border-[#E8E8ED] text-center font-bold text-[#232529]"
                       >
                         Classificação qualitativa
                       </td>
                       {([0, 1, 2, 3] as const).map((colIdx) => (
                         <td
                           key={colIdx}
-                          className={`p-1.5 ${colIdx < 3 ? 'border-r border-slate-200' : ''}`}
+                          className={`p-1.5 ${colIdx < 3 ? 'border-r border-[#E8E8ED]' : ''}`}
                         >
                           <input
                             type="text"
@@ -2287,9 +2312,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                             tabIndex={-1}
                             value={formMetrics.qualTrim[colIdx] || '—'}
                             aria-label={`Classificação qualitativa automática coluna ${colIdx + 1}`}
-                            className={`w-full h-9 px-2 rounded-lg border border-slate-200 bg-slate-100/80 text-center text-xs font-bold outline-none cursor-default ${
-                              colIdx === 3 ? 'text-[#232529]' : 'text-slate-900'
-                            }`}
+                            className="w-full h-9 px-2 rounded-[10px] border border-[#E8E8ED] bg-[#F2F2F7] text-center text-xs font-bold text-[#232529] outline-none cursor-default"
                           />
                         </td>
                       ))}
@@ -2302,44 +2325,45 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             {/* SECÇÃO 4: Classificação anual dos indicadores */}
             <div className="space-y-4">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   4. Classificação anual dos indicadores
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
-              <div className="overflow-x-auto rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+              <div className="overflow-x-auto rounded-[20px] ring-1 ring-[#232529]/[0.05]">
                 <table className="w-full border-collapse text-xs min-w-[540px]">
-                  <thead className="bg-[#f8f9fa]">
+                  <thead className="bg-[#FBFBFD]">
                     <tr>
-                      <th className="w-12 px-3 py-2.5 border-b border-r border-slate-200 text-center font-bold text-slate-700">
-                        N.º                       </th>
-                      <th className="px-3.5 py-2.5 border-b border-r border-slate-200 text-left font-bold text-slate-700">
+                      <th className="w-12 px-3 py-2.5 border-b border-r border-[#E8E8ED] text-center font-bold text-[#6E6E73]">
+                        N.º
+                      </th>
+                      <th className="px-3.5 py-2.5 border-b border-r border-[#E8E8ED] text-left font-bold text-[#6E6E73]">
                         Indicadores
                       </th>
-                      <th className="w-40 px-3 py-2.5 border-b border-slate-200 text-center font-bold text-slate-700">
+                      <th className="w-40 px-3 py-2.5 border-b border-[#E8E8ED] text-center font-bold text-[#6E6E73]">
                         Média final
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-[#E8E8ED]">
                     {ANUAL_INDICADORES_ORDER.map((indIdx, pos) => (
                       <tr key={indIdx}>
-                        <td className="px-3 py-2 border-r border-slate-200 text-center font-bold text-slate-600">
+                        <td className="px-3 py-2 border-r border-[#E8E8ED] text-center font-bold text-[#6E6E73]">
                           {pos + 1}
                         </td>
-                        <td className="px-3.5 py-2 border-r border-slate-200 text-slate-900">
+                        <td className="px-3.5 py-2 border-r border-[#E8E8ED] text-[#232529]">
                           {INDICADORES_AVALIACAO[indIdx]}
                         </td>
-                        <td className="px-3 py-2 text-center font-mono font-bold text-slate-900 bg-slate-50">
+                        <td className="px-3 py-2 text-center font-mono font-bold text-[#232529] bg-[#FBFBFD]">
                           {formatAvaliacaoNumber(formMetrics.anualMedias[pos]) || '—'}
                         </td>
                       </tr>
                     ))}
-                    <tr className="bg-slate-50 font-bold">
+                    <tr className="bg-[#FBFBFD] font-bold">
                       <td
                         colSpan={2}
-                        className="px-3.5 py-2.5 border-r border-slate-200 text-center text-slate-900"
+                        className="px-3.5 py-2.5 border-r border-[#E8E8ED] text-center text-[#232529]"
                       >
                         Final quantitativa
                       </td>
@@ -2347,10 +2371,10 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                         {formatAvaliacaoNumber(formMetrics.finalQuant) || '—'}
                       </td>
                     </tr>
-                    <tr className="bg-slate-50/70">
+                    <tr className="bg-[#FBFBFD]">
                       <td
                         colSpan={2}
-                        className="px-3.5 py-2 border-r border-slate-200 text-center font-bold text-slate-900"
+                        className="px-3.5 py-2 border-r border-[#E8E8ED] text-center font-bold text-[#232529]"
                       >
                         Final qualitativa
                       </td>
@@ -2361,7 +2385,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                           tabIndex={-1}
                           value={formMetrics.finalQual || '—'}
                           aria-label="Classificação final qualitativa automática"
-                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-100/80 text-center font-bold text-xs text-[#232529] outline-none cursor-default"
+                          className="w-full h-9 px-2.5 rounded-[10px] border border-[#E8E8ED] bg-[#F2F2F7] text-center font-bold text-xs text-[#232529] outline-none cursor-default"
                         />
                       </td>
                     </tr>
@@ -2373,78 +2397,78 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             {/* SECÇÃO 5: Apreciação geral */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   5. Apreciação geral (Comentários dos avaliadores por trimestre)
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
                 <div>
                   <label
                     htmlFor="f-aval-c1"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Comentário 1 (I Trimestre)
                   </label>
-                  <textarea
+                  <SigreAutoTextarea
                     id="f-aval-c1"
-                    rows={2}
+                    minRows={2}
                     value={formData.c1}
                     onChange={(e) => handleFieldChange('c1', e.target.value)}
                     placeholder="Apreciação do I Trimestre..."
-                    className="w-full p-3 rounded-2xl border border-slate-300 bg-white text-sm text-slate-900 focus:border-slate-900 outline-none"
+                    className="w-full p-3 rounded-[14px] border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-sm text-[#232529] focus:border-[#f75142] outline-none"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-aval-c2"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Comentário 2 (II Trimestre)
                   </label>
-                  <textarea
+                  <SigreAutoTextarea
                     id="f-aval-c2"
-                    rows={2}
+                    minRows={2}
                     value={formData.c2}
                     onChange={(e) => handleFieldChange('c2', e.target.value)}
                     placeholder="Apreciação do II Trimestre..."
-                    className="w-full p-3 rounded-2xl border border-slate-300 bg-white text-sm text-slate-900 focus:border-slate-900 outline-none"
+                    className="w-full p-3 rounded-[14px] border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-sm text-[#232529] focus:border-[#f75142] outline-none"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-aval-c3"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Comentário 3 (III Trimestre)
                   </label>
-                  <textarea
+                  <SigreAutoTextarea
                     id="f-aval-c3"
-                    rows={2}
+                    minRows={2}
                     value={formData.c3}
                     onChange={(e) => handleFieldChange('c3', e.target.value)}
                     placeholder="Apreciação do III Trimestre..."
-                    className="w-full p-3 rounded-2xl border border-slate-300 bg-white text-sm text-slate-900 focus:border-slate-900 outline-none"
+                    className="w-full p-3 rounded-[14px] border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-sm text-[#232529] focus:border-[#f75142] outline-none"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-aval-cf"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Comentário final
                   </label>
-                  <textarea
+                  <SigreAutoTextarea
                     id="f-aval-cf"
-                    rows={2}
+                    minRows={2}
                     value={formData.cf}
                     onChange={(e) => handleFieldChange('cf', e.target.value)}
                     placeholder="Síntese anual do desempenho docente..."
-                    className="w-full p-3 rounded-2xl border border-slate-300 bg-white text-sm text-slate-900 focus:border-slate-900 outline-none"
+                    className="w-full p-3 rounded-[14px] border border-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-sm text-[#232529] focus:border-[#f75142] outline-none"
                   />
                 </div>
               </div>
@@ -2453,17 +2477,17 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             {/* SECÇÃO 6: Avaliador */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   6. Avaliador
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-aval-avNome"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Nome
                   </label>
@@ -2480,7 +2504,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-aval-avFuncao"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Função
                   </label>
@@ -2497,16 +2521,15 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-aval-avData"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Data
                   </label>
-                  <input
+                  <SigreDatePicker
                     id="f-aval-avData"
-                    type="date"
                     value={formData.avData}
-                    onChange={(e) => handleFieldChange('avData', e.target.value)}
-                    className={pillInputClass(false)}
+                    onChange={(val) => handleFieldChange('avData', val)}
+                    aria-label="Data"
                   />
                 </div>
               </div>
@@ -2515,35 +2538,35 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             {/* SECÇÃO 7: Concordância com a avaliação */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   7. Concordância com a avaliação
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5 items-end">
                 <div>
-                  <span className="block text-[13px] font-semibold text-slate-800 mb-2">
+                  <span className="block text-[13px] font-semibold text-[#232529] mb-2">
                     Posição do avaliado
                   </span>
                   <div className="flex flex-wrap items-center gap-4">
-                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-slate-300 bg-white text-sm font-medium text-slate-800 cursor-pointer hover:bg-slate-50">
+                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-[#F2F2F7] text-sm font-medium text-[#232529] cursor-pointer hover:bg-[#E8E8ED] transition-colors">
                       <input
                         type="radio"
                         name="conc"
                         checked={formData.conc === 'Sim'}
                         onChange={() => handleFieldChange('conc', 'Sim')}
-                        className="accent-slate-900"
+                        className="accent-[#f75142]"
                       />
                       <span>Concordo</span>
                     </label>
-                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-slate-300 bg-white text-sm font-medium text-slate-800 cursor-pointer hover:bg-slate-50">
+                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-[#F2F2F7] text-sm font-medium text-[#232529] cursor-pointer hover:bg-[#E8E8ED] transition-colors">
                       <input
                         type="radio"
                         name="conc"
                         checked={formData.conc === 'Não'}
                         onChange={() => handleFieldChange('conc', 'Não')}
-                        className="accent-slate-900"
+                        className="accent-[#f75142]"
                       />
                       <span>Não concordo</span>
                     </label>
@@ -2553,27 +2576,26 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-aval-avdData"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Data (assinatura do avaliado)
                   </label>
-                  <input
+                  <SigreDatePicker
                     id="f-aval-avdData"
-                    type="date"
                     value={formData.avdData}
-                    onChange={(e) => handleFieldChange('avdData', e.target.value)}
-                    className={pillInputClass(false)}
+                    onChange={(val) => handleFieldChange('avdData', val)}
+                    aria-label="Data de assinatura do avaliado"
                   />
                 </div>
               </div>
             </div>
 
             {/* Submit & Action Buttons */}
-            <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-4 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  className="h-11 px-7 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
+                  className="h-11 px-7 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2"
                 >
                   <Check className="w-4 h-4" />
                   <span>
@@ -2588,9 +2610,9 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleResetForm}
-                  className="h-11 px-5 rounded-full bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm border border-slate-300 transition-colors cursor-pointer flex items-center gap-2"
+                  className="h-11 px-5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#383B42] font-semibold text-sm border border-[#E8E8ED] transition-colors cursor-pointer flex items-center gap-2"
                 >
-                  <RotateCcw className="w-4 h-4 text-slate-500" />
+                  <RotateCcw className="w-4 h-4 text-[#6E6E73]" />
                   <span>Limpar</span>
                 </button>
               </div>
@@ -2601,32 +2623,17 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
 
       {/* Modal de Confirmação de Eliminação */}
       {recordToDelete && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="no-print fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-slate-200 shadow-2xl space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-full bg-red-100 text-[#d92d20] flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Eliminar Ficha de Avaliação?
-                </h3>
-                <p className="text-xs text-slate-600 mt-1">
-                  Tem a certeza que pretende eliminar a ficha de avaliação de{' '}
-                  <strong>{recordToDelete.nome}</strong> (Agente nº {recordToDelete.agente})?
-                </p>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
+        <ModalShell
+          open={true}
+          onClose={() => setRecordToDelete(null)}
+          title="Eliminar Ficha de Avaliação?"
+          size="sm"
+          footer={
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRecordToDelete(null)}
-                className="h-9 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                className="h-9 px-4 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-xs font-semibold text-[#232529] cursor-pointer transition-colors"
               >
                 Cancelar
               </button>
@@ -2641,13 +2648,24 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                   reloadRecords();
                   showToast('Ficha de Avaliação eliminada.');
                 }}
-                className="h-9 px-4 rounded-full bg-[#d92d20] hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer transition-all"
               >
                 Confirmar Eliminação
               </button>
             </div>
+          }
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+              Tem a certeza de que pretende eliminar a ficha de avaliação de{' '}
+              <strong className="text-[#232529]">{recordToDelete.nome}</strong> (Agente n.º{' '}
+              {recordToDelete.agente})?
+            </p>
           </div>
-        </div>
+        </ModalShell>
       )}
     </div>
   );

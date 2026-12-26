@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { SigreDatePicker } from '../ui/SigreDatePicker';
+import { ModalShell } from '../ui/SigrePrimitives';
 import {
   FileText,
   Printer,
@@ -414,7 +416,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
     showToast(
       formData.id
         ? `Guia de Colocação de ${saveRes.record.nome} actualizada!`
-        : `Guia de Colocação de ${saveRes.record.nome} cadastrada com sucesso!`
+        : `Guia de Colocação de ${saveRes.record.nome} registada com sucesso!`
     );
   };
 
@@ -508,18 +510,18 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
   }, [records, searchQuery, isLoggedIn, currentUser?.role, currentUser?.schoolName]);
 
   const pillInputClass = (hasError?: boolean) =>
-    `w-full h-11 px-4 rounded-full border bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all ${
+    `w-full h-11 px-4 rounded-[14px] border bg-[#FBFBFD] text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all ${
       hasError
-        ? 'border-[#d92d20] bg-red-50/20 focus:border-[#d92d20] focus:ring-2 focus:ring-[#d92d20]/15'
-        : 'border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10'
+        ? 'border-[#f75142] bg-[#f75142]/5 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/15'
+        : 'border-[#E8E8ED] focus:bg-[#FFFFFF] focus:border-[#232529] focus:ring-2 focus:ring-[#232529]/10'
     }`;
 
   return (
     <div id="guia-colocacao-module" className="w-full space-y-6 animate-in fade-in duration-150">
       {/* Toast Feedback */}
       {toastMsg && (
-        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#F2F2F7] text-[#232529] px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-          <Check className="w-4 h-4 text-slate-300 shrink-0" />
+        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#FFFFFF] text-[#232529] px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-card)] border border-[#E8E8ED] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+          <Check className="w-4 h-4 text-[#f75142] shrink-0" />
           <span className="min-w-0 break-words">{toastMsg}</span>
         </div>
       )}
@@ -527,13 +529,13 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       {/* ================================================================= */}
       {/* EXEMPLAR HEADER: Circular Icon + Title + Actions + Hairline       */}
       {/* ================================================================= */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E8ED]">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-full bg-[#f2f4f7] border border-slate-200/80 flex items-center justify-center text-slate-800 shrink-0">
+          <div className="w-11 h-11 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529] shrink-0">
             <MapPin className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
               Guia de Colocação
             </h1>
           </div>
@@ -544,7 +546,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             <button
               type="button"
               onClick={handleResetForm}
-              className="h-10 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Novo Registo</span>
@@ -552,24 +554,24 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadGuiaColocacaoPdf(livePreviewRecord)}
-              className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
-              <span>Baixar PDF</span>
+              <span>Transferir PDF</span>
             </button>
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('guia-colocacao-a4-sheet')}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
             </button>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#232529] border border-slate-200 text-xs font-bold">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#232529]" />
-            <span>Envio Direto para a Admin Municipal</span>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FBFBFD] text-[#232529] border border-[#E8E8ED] text-xs font-bold">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#f75142]" />
+            <span>Envio Directo para a Administração Municipal</span>
           </div>
         )}
       </div>
@@ -578,14 +580,14 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
       {/* ================================================================= */}
       {isAdminOrDirector && (
-        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-2xl sm:rounded-full border border-slate-200 w-full sm:w-fit shadow-xs">
+        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-[#FFFFFF] p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E8E8ED] w-full sm:w-fit shadow-[var(--shadow-soft-card)]">
           <button
             type="button"
             onClick={() => setColocacaoSubView('database')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               colocacaoSubView === 'database'
-                ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
             }`}
           >
             <Database className="w-4 h-4 shrink-0" />
@@ -595,10 +597,10 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
           <button
             type="button"
             onClick={() => setColocacaoSubView('preview')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               colocacaoSubView === 'preview'
-                ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
             }`}
           >
             <FileText className="w-4 h-4 shrink-0" />
@@ -608,10 +610,10 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
           <button
             type="button"
             onClick={() => setColocacaoSubView('form')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               colocacaoSubView === 'form'
-                ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
             }`}
           >
             <Edit className="w-4 h-4 shrink-0" />
@@ -626,28 +628,28 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       {colocacaoSubView === 'database' && (
         <section
           id="guia-colocacao-admin-list"
-          className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4"
+          className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] p-4 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
+              <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529]">
                 <Database className="w-4 h-4" />
               </div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
                 Registos ({records.length})
               </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Procurar professor, guia, agente ou escola..."
-                  aria-label="Procurar registos de guia de colocação"
-                  className="w-full h-9 pl-9 pr-3.5 rounded-full border border-slate-300 bg-white text-xs text-slate-900 outline-none focus:border-slate-900"
+                  placeholder="Pesquisar professor, guia, agente ou escola..."
+                  aria-label="Pesquisar registos de guia de colocação"
+                  className="w-full h-9 pl-10 pr-3.5 rounded-full border border-[#E8E8ED] bg-[#FBFBFD] text-xs text-[#232529] placeholder:text-[#6E6E73] outline-none focus:bg-[#FFFFFF] focus:border-[#232529]"
                 />
               </div>
 
@@ -655,7 +657,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="h-9 px-3.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Exportar CSV</span>
@@ -664,66 +666,66 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[20px] border border-[#E8E8ED]">
             <table className="w-full border-collapse text-xs min-w-[780px]">
-              <thead className="sticky top-0 z-10 bg-[#f8f9fa]">
+              <thead className="sticky top-0 z-10 bg-[#FBFBFD]">
                 <tr>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Guia
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Professor
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Categoria
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Agente
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Escola de Destino
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Data
                   </th>
-                  <th className="text-right px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-right px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Acções
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#E8E8ED]">
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                      Ainda não há guias cadastradas. Preencha o formulário e escolha Guardar.
+                    <td colSpan={7} className="px-4 py-8 text-center text-[#6E6E73]">
+                      Ainda não há guias registadas. Preencha o formulário e escolha Guardar.
                     </td>
                   </tr>
                 ) : (
                   filteredRecords.map((r) => (
                     <tr
                       key={r.id}
-                      className={`hover:bg-slate-50/90 transition-colors ${
+                      className={`hover:bg-[#FBFBFD] transition-colors ${
                         formData.id === r.id || submittedRecord?.id === r.id
-                          ? 'bg-slate-100/80'
+                          ? 'bg-[#F2F2F7]/70'
                           : ''
                       }`}
                     >
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-slate-900">
+                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-[#232529]">
                         {r.num || '—'}/{r.ano}
                       </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#c00000]">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#232529]">
                         {r.nome}
                       </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42]">
                         {formatCategoriaGrauColocacao(r.cat, r.grau)}
                       </td>
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-slate-700">
+                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#383B42]">
                         {r.agente}
                       </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700 max-w-[260px] truncate">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42] max-w-[260px] truncate">
                         {r.escola}
                       </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42]">
                         {formatColocacaoDateShort(r.data)}
                       </td>
                       <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
@@ -749,7 +751,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                               }, 60);
                             }}
                             className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:brightness-95 cursor-pointer inline-flex items-center gap-1"
-                            title="Baixar PDF (1 Página A4)"
+                            title="Transferir PDF (1 Página A4)"
                           >
                             <FileDown className="w-3 h-3" />
                             <span>PDF</span>
@@ -757,7 +759,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => handleEditRecord(r)}
-                            className="p-1.5 rounded-full border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            className="p-1.5 rounded-full border border-[#E8E8ED] text-[#383B42] hover:bg-[#F2F2F7] cursor-pointer"
                             title="Editar no formulário"
                           >
                             <Edit className="w-3.5 h-3.5" />
@@ -765,7 +767,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => setRecordToDelete(r)}
-                            className="p-1.5 rounded-full border border-red-200 text-[#d92d20] hover:bg-red-50 cursor-pointer"
+                            className="p-1.5 rounded-full border border-[#f75142]/30 text-[#f75142] hover:bg-[#f75142]/10 cursor-pointer"
                             title="Eliminar registo"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -789,29 +791,29 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
         aria-live="polite"
         className={`${
           colocacaoSubView === 'preview' ? 'block' : 'hidden print:block'
-        } bg-white rounded-[24px] border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4 print:border-0 print:p-0 print:shadow-none`}
+        } bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-4 print:border-0 print:p-0 print:shadow-none`}
       >
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
+            <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529]">
               <FileText className="w-4 h-4" />
             </div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
                 Pré-visualização A4
               </h2>
-              <span className="text-xs font-bold text-[#c00000]">— {livePreviewRecord.nome}</span>
+              <span className="text-xs font-semibold text-[#6E6E73]">— {livePreviewRecord.nome}</span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="Selecionar tratamento na pré-visualização"
+              aria-label="Seleccionar tratamento na pré-visualização"
               value={livePreviewRecord.trat}
               onChange={(e) =>
                 handleFieldChange('trat', e.target.value as GuiaColocacaoTratamento)
               }
-              className="h-9 px-3 rounded-full bg-[#f2f4f7] border border-slate-200 text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-300"
+              className="h-9 px-3 rounded-full bg-[#F2F2F7] border border-[#E8E8ED] text-xs font-semibold text-[#232529] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#232529]/10"
             >
               {GUIA_COLOCACAO_TRATAMENTO_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -826,7 +828,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
               className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
-              <span>Baixar PDF</span>
+              <span>Transferir PDF</span>
             </button>
 
             <button
@@ -840,7 +842,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
           </div>
         </div>
 
-        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#f8f9fa] p-2.5 sm:p-6 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
+        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#F2F2F7] p-2.5 sm:p-6 rounded-[20px] border border-[#E8E8ED] print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
           <div
             id="guia-colocacao-a4-sheet"
             className="bg-white w-full max-w-[210mm] p-6 sm:p-10 md:px-[20mm] md:py-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto"
@@ -979,31 +981,31 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       {/* OPÇÃO 3: FORMULÁRIO NO ESTILO DO EXEMPLAR                         */}
       {/* ================================================================= */}
       {colocacaoSubView === 'form' && (
-        <div className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs space-y-6 sm:space-y-7">
+        <div className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] p-4 sm:p-6 md:p-8 shadow-[var(--shadow-soft-card)] space-y-6 sm:space-y-7">
           {/* Duplicate Alert */}
           {duplicateWarning && duplicateWarning.duplicateRecord && (
             <div
               role="alert"
-              className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#232529]"
+              className="bg-[#FBFBFD] border border-[#E8E8ED] rounded-[20px] p-4 flex items-start gap-3 text-[#232529]"
             >
               <AlertTriangle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm space-y-1 flex-1">
                 <p className="font-bold">
-                  Esta guia já foi cadastrada (Nº{' '}
+                  Esta guia já foi registada (N.º{' '}
                   {duplicateWarning.duplicateRecord.num || '—'}/
                   {duplicateWarning.duplicateRecord.ano})
                 </p>
-                <p>
-                  Já consta <strong>{duplicateWarning.duplicateRecord.nome}</strong>{' '}
+                <p className="text-[#383B42]">
+                  Já consta <strong className="text-[#232529]">{duplicateWarning.duplicateRecord.nome}</strong>{' '}
                   {duplicateWarning.reason === 'guia'
                     ? 'com o mesmo número e ano de guia.'
-                    : `cadastrado para o mesmo agente, escola (${duplicateWarning.duplicateRecord.escola}) e data.`}
+                    : `registado para o mesmo agente, escola (${duplicateWarning.duplicateRecord.escola}) e data.`}
                 </p>
                 <div className="pt-1 flex gap-2">
                   <button
                     type="button"
                     onClick={() => handleEditRecord(duplicateWarning.duplicateRecord!)}
-                    className="px-3.5 py-1.5 bg-[#F2F2F7] text-[#232529] rounded-full text-xs font-semibold cursor-pointer"
+                    className="px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold cursor-pointer"
                   >
                     Carregar Registo Existente
                   </button>
@@ -1024,17 +1026,17 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             {/* SECÇÃO 1: Guia */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   Guia
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-colocacao-num"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Número da guia
                   </label>
@@ -1048,7 +1050,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     placeholder="Ex.: 112"
                     className={`${pillInputClass(false)} font-mono`}
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-[11px] text-[#6E6E73] mt-1">
                     Pode ficar em branco e ser preenchido na assinatura.
                   </p>
                 </div>
@@ -1056,7 +1058,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-colocacao-ano"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Ano
                   </label>
@@ -1072,7 +1074,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     className={`${pillInputClass(Boolean(errors.ano))} font-mono`}
                   />
                   {errors.ano && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.ano}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.ano}</p>
                   )}
                 </div>
               </div>
@@ -1081,17 +1083,17 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             {/* SECÇÃO 2: Professor */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   Professor
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-colocacao-trat"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Tratamento
                   </label>
@@ -1114,7 +1116,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-colocacao-agente"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Número de agente
                   </label>
@@ -1129,16 +1131,16 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     placeholder="Ex.: 88212320"
                     className={`${pillInputClass(Boolean(errors.agente))} font-mono`}
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">Apenas algarismos.</p>
+                  <p className="text-[11px] text-[#6E6E73] mt-1">Apenas algarismos.</p>
                   {errors.agente && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.agente}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.agente}</p>
                   )}
                 </div>
 
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-colocacao-nome"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Nome completo
                   </label>
@@ -1153,14 +1155,14 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     className={pillInputClass(Boolean(errors.nome))}
                   />
                   {errors.nome && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.nome}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.nome}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-colocacao-cat"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Categoria
                   </label>
@@ -1173,16 +1175,16 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     placeholder="Ex.: P.E.P.E.S."
                     className={pillInputClass(Boolean(errors.cat))}
                   />
-                  <p className="text-[11px] text-slate-500 mt-1">Categoria profissional.</p>
+                  <p className="text-[11px] text-[#6E6E73] mt-1">Categoria profissional.</p>
                   {errors.cat && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.cat}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.cat}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-colocacao-grau"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Grau
                   </label>
@@ -1207,14 +1209,14 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         key={g}
                         type="button"
                         onClick={() => handleFieldChange('grau', g)}
-                        className="text-[11px] bg-[#f2f4f7] hover:bg-slate-200/80 text-slate-800 font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
+                        className="text-[11px] bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
                       >
                         {g}
                       </button>
                     ))}
                   </div>
                   {errors.grau && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.grau}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.grau}</p>
                   )}
                 </div>
               </div>
@@ -1223,17 +1225,17 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             {/* SECÇÃO 3: Colocação */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                   Colocação
                 </h3>
-                <div className="h-px bg-slate-200 flex-1" />
+                <div className="h-px bg-[#E8E8ED] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-colocacao-escola"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Escola de destino
                   </label>
@@ -1251,7 +1253,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         }}
                         onFocus={() => setShowSchoolSuggestions(true)}
                         onBlur={() => handleFieldBlur('escola')}
-                        placeholder="Ex.: Escola Primária nº 9 – 1 de Junho ou Liceu N.º 314 MJE..."
+                        placeholder="Ex.: Escola Primária N.º 9 – 1 de Junho ou Liceu N.º 314 MJE..."
                         className={`${pillInputClass(Boolean(errors.escola))} pr-20`}
                       />
                       <div className="absolute right-2.5 flex items-center gap-1">
@@ -1262,7 +1264,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                               handleFieldChange('escola', '');
                               setShowSchoolSuggestions(true);
                             }}
-                            className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                            className="p-1 rounded-full text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
                             title="Limpar campo"
                             aria-label="Limpar campo da escola"
                           >
@@ -1272,9 +1274,9 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowSchoolSuggestions((prev) => !prev)}
-                          className="p-1.5 rounded-full text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                          title="Ver escolas cadastradas"
-                          aria-label="Ver lista de escolas cadastradas"
+                          className="p-1.5 rounded-full text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
+                          title="Ver escolas registadas"
+                          aria-label="Ver lista de escolas registadas"
                         >
                           <ChevronDown
                             className={`w-4 h-4 transition-transform duration-200 ${
@@ -1286,31 +1288,31 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     </div>
 
                     {showSchoolSuggestions && (
-                      <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 z-50 max-h-64 overflow-y-auto p-1.5 animate-in fade-in zoom-in-95 duration-150">
-                        <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between border-b border-slate-100 mb-1">
-                          <span>Sugestões de Escolas ({schoolSuggestions.length})</span>
+                      <div className="absolute left-0 right-0 top-full mt-1.5 bg-[#FFFFFF] rounded-[20px] shadow-[var(--shadow-soft-card)] border border-[#E8E8ED] z-50 max-h-64 overflow-y-auto p-1.5 animate-in fade-in zoom-in-95 duration-150">
+                        <div className="px-3 py-1.5 text-[11px] font-semibold text-[#6E6E73] flex items-center justify-between border-b border-[#E8E8ED] mb-1">
+                          <span>Sugestões de escolas ({schoolSuggestions.length})</span>
                           {formData.escola.trim() && !isExactRegisteredSchool && (
-                            <span className="text-[#f75142] font-semibold normal-case">
+                            <span className="text-[#f75142] font-semibold">
                               Escola nova/personalizada
                             </span>
                           )}
                         </div>
 
                         {formData.escola.trim() && !isExactRegisteredSchool && (
-                          <div className="p-2.5 mb-1.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs flex items-center justify-between gap-2">
+                          <div className="p-2.5 mb-1.5 bg-[#FBFBFD] rounded-[16px] border border-[#E8E8ED] text-xs flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <div className="font-bold text-[#232529] flex items-center gap-1.5 truncate">
                                 <School className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                                 <span className="truncate">Usar «{formData.escola}»</span>
                               </div>
-                              <p className="text-[11px] text-[#232529] truncate">
-                                Esta escola será registada diretamente na Guia de Colocação.
+                              <p className="text-[11px] text-[#6E6E73] truncate">
+                                Esta escola será registada directamente na Guia de Colocação.
                               </p>
                             </div>
                             <button
                               type="button"
                               onClick={() => setShowSchoolSuggestions(false)}
-                              className="px-2.5 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
+                              className="px-3 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-full text-[11px] font-semibold shrink-0 cursor-pointer"
                             >
                               Confirmar
                             </button>
@@ -1318,11 +1320,11 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         )}
 
                         {schoolSuggestions.length === 0 ? (
-                          <div className="p-4 text-center text-xs text-slate-500">
-                            Nenhuma escola cadastrada coincide com «
-                            <strong className="text-slate-800">{formData.escola}</strong>».
-                            <div className="text-[11px] text-[#232529] font-medium mt-1">
-                              O nome escrito será utilizado diretamente na emissão da guia.
+                          <div className="p-4 text-center text-xs text-[#6E6E73]">
+                            Nenhuma escola registada coincide com «
+                            <strong className="text-[#232529]">{formData.escola}</strong>».
+                            <div className="text-[11px] text-[#383B42] font-medium mt-1">
+                              O nome escrito será utilizado directamente na emissão da guia.
                             </div>
                           </div>
                         ) : (
@@ -1338,22 +1340,22 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                                     handleFieldChange('escola', schoolName);
                                     setShowSchoolSuggestions(false);
                                   }}
-                                  className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                  className={`w-full text-left px-3 py-2 rounded-[14px] text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                                     isSelected
                                       ? 'bg-[#f75142] text-white font-bold'
-                                      : 'hover:bg-slate-100 text-slate-800'
+                                      : 'hover:bg-[#F2F2F7] text-[#232529]'
                                   }`}
                                 >
                                   <div className="flex items-center gap-2 min-w-0">
                                     <School
                                       className={`w-3.5 h-3.5 shrink-0 ${
-                                        isSelected ? 'text-slate-300' : 'text-slate-400'
+                                        isSelected ? 'text-white' : 'text-[#6E6E73]'
                                       }`}
                                     />
                                     <span className="truncate">{schoolName}</span>
                                   </div>
                                   {isSelected && (
-                                    <Check className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                                    <Check className="w-3.5 h-3.5 text-white shrink-0" />
                                   )}
                                 </button>
                               );
@@ -1364,14 +1366,14 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     )}
                   </div>
                   {errors.escola && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.escola}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.escola}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-colocacao-local"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Local de emissão
                   </label>
@@ -1390,41 +1392,39 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         key={loc}
                         type="button"
                         onClick={() => handleFieldChange('local', loc)}
-                        className="text-[11px] bg-[#f2f4f7] hover:bg-slate-200/80 text-slate-800 font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
+                        className="text-[11px] bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
                       >
                         {loc}
                       </button>
                     ))}
                   </div>
                   {errors.local && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.local}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.local}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-colocacao-data"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Data de emissão
                   </label>
-                  <input
+                  <SigreDatePicker
                     id="f-colocacao-data"
-                    type="date"
                     value={formData.data}
-                    onChange={(e) => handleFieldChange('data', e.target.value)}
-                    onBlur={() => handleFieldBlur('data')}
-                    className={pillInputClass(Boolean(errors.data))}
+                    onChange={(val) => handleFieldChange('data', val)}
+                    aria-label="Data de emissão"
                   />
                   {errors.data && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.data}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.data}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-colocacao-dir"
-                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                   >
                     Director Municipal
                   </label>
@@ -1443,14 +1443,14 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         key={dName}
                         type="button"
                         onClick={() => handleFieldChange('dir', dName)}
-                        className="text-[11px] bg-[#f2f4f7] hover:bg-slate-200/80 text-slate-800 font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
+                        className="text-[11px] bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
                       >
                         {dName}
                       </button>
                     ))}
                   </div>
                   {errors.dir && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.dir}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.dir}</p>
                   )}
                 </div>
 
@@ -1458,7 +1458,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-colocacao-prov"
-                      className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                     >
                       Governo Provincial de
                     </label>
@@ -1475,7 +1475,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-colocacao-mun"
-                      className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
                     >
                       Município (Direcção)
                     </label>
@@ -1493,7 +1493,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                           key={mName}
                           type="button"
                           onClick={() => handleFieldChange('mun', mName)}
-                          className="text-[11px] bg-[#f2f4f7] hover:bg-slate-200/80 text-slate-800 font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
+                          className="text-[11px] bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer"
                         >
                           {mName}
                         </button>
@@ -1505,17 +1505,17 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             </div>
 
             {formErrorBanner && (
-              <p role="alert" className="text-[#d92d20] font-semibold text-xs sm:text-sm m-0">
+              <p role="alert" className="text-[#f75142] font-semibold text-xs sm:text-sm m-0">
                 {formErrorBanner}
               </p>
             )}
 
             {/* Submit Footer */}
-            <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-4 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  className="h-11 px-7 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
+                  className="h-11 px-7 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2"
                 >
                   <Check className="w-4 h-4" />
                   <span>
@@ -1523,16 +1523,16 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                       ? 'Enviar Requerimento à Administração Municipal'
                       : formData.id
                       ? 'Guardar alterações na guia'
-                      : 'Cadastrar Guia de Colocação'}
+                      : 'Registar Guia de Colocação'}
                   </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleResetForm}
-                  className="h-11 px-5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm transition-colors cursor-pointer flex items-center gap-2"
+                  className="h-11 px-5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-colors cursor-pointer flex items-center gap-2"
                 >
-                  <RotateCcw className="w-4 h-4 text-slate-500" />
+                  <RotateCcw className="w-4 h-4 text-[#6E6E73]" />
                   <span>Limpar campos</span>
                 </button>
               </div>
@@ -1542,15 +1542,17 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       )}
 
       {/* Delete Confirmation Modal */}
-      {recordToDelete && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200 space-y-4">
-            <h3 className="text-lg font-bold text-slate-900">
-              Eliminar Guia de Colocação?
-            </h3>
-            <p className="text-sm text-slate-600">
+      <ModalShell
+        isOpen={Boolean(recordToDelete)}
+        onClose={() => setRecordToDelete(null)}
+        title="Eliminar Guia de Colocação?"
+        maxWidth="max-w-md"
+      >
+        {recordToDelete && (
+          <div className="space-y-4">
+            <p className="text-sm text-[#383B42]">
               Tem a certeza que deseja eliminar o registo de{' '}
-              <strong className="text-slate-900">{recordToDelete.nome}</strong> (Guia Nº{' '}
+              <strong className="text-[#232529]">{recordToDelete.nome}</strong> (Guia N.º{' '}
               <span className="font-mono">
                 {recordToDelete.num || '—'}/{recordToDelete.ano}
               </span>
@@ -1560,7 +1562,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setRecordToDelete(null)}
-                className="flex-1 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold cursor-pointer"
+                className="flex-1 h-10 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-sm font-semibold cursor-pointer transition-colors"
               >
                 Cancelar
               </button>
@@ -1575,14 +1577,14 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                   reloadRecords();
                   showToast('Registo eliminado da Guia de Colocação.');
                 }}
-                className="flex-1 h-10 rounded-full bg-[#d92d20] hover:brightness-110 text-white text-sm font-semibold cursor-pointer"
+                className="flex-1 h-10 rounded-full bg-[#f75142] hover:brightness-95 text-white text-sm font-semibold cursor-pointer transition-all"
               >
                 Eliminar
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
     </div>
   );
 };

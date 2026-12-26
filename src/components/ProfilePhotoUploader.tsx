@@ -33,7 +33,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
 
   const processFile = async (file: File) => {
     if (!file.type.startsWith('image/')) {
-      setErrorMsg('Por favor selecione um arquivo de imagem (JPEG, PNG, etc).');
+      setErrorMsg('Por favor seleccione um ficheiro de imagem (JPEG, PNG, etc).');
       setTimeout(() => setErrorMsg(null), 3500);
       return;
     }
@@ -150,7 +150,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
             {fallbackIcon}
           </div>
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-slate-100 text-slate-400">
+          <div className="w-full h-full flex items-center justify-center bg-[#F2F2F7] text-[#6E6E73]">
             <User className="w-1/2 h-1/2" />
           </div>
         )}
@@ -160,18 +160,18 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
           className={`absolute inset-0 flex flex-col items-center justify-center transition-all duration-200 text-white p-1 text-center ${
             isDragging
               ? 'bg-[#f75142]/85 opacity-100 backdrop-blur-2xs'
-              : 'bg-black/45 opacity-0 group-hover:opacity-100 backdrop-blur-2xs'
+              : 'bg-[#232529]/50 opacity-0 group-hover:opacity-100 backdrop-blur-2xs'
           }`}
         >
           {isDragging ? (
             <div className="flex flex-col items-center gap-0.5">
               <Upload className="w-5 h-5 animate-bounce" />
-              <span className="text-[10px] font-bold tracking-tight">Solte aqui</span>
+              <span className="text-[11px] font-bold tracking-tight">Solte aqui</span>
             </div>
           ) : (
             <div className="flex flex-col items-center gap-0.5">
               <Camera className="w-5 h-5" />
-              <span className="text-[9px] font-bold tracking-tight px-1 leading-tight line-clamp-1">
+              <span className="text-[11px] font-bold tracking-tight px-1 leading-tight line-clamp-1">
                 {photo ? 'Alterar' : 'Anexar'}
               </span>
             </div>
@@ -185,7 +185,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
           type="button"
           onClick={handleRemovePhoto}
           title="Remover foto"
-          className="absolute -top-1.5 -right-1.5 bg-rose-600 hover:bg-rose-700 text-white p-1 rounded-full shadow-md z-10 transition-transform active:scale-90 cursor-pointer"
+          className="absolute -top-1.5 -right-1.5 bg-[#f75142] hover:brightness-95 text-white p-1 rounded-full shadow-md z-10 transition-transform active:scale-90 cursor-pointer"
         >
           <Trash2 className="w-3 h-3" />
         </button>
@@ -201,7 +201,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
 
       {/* Error Message Toast/Label if any */}
       {errorMsg && (
-        <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-rose-600 text-white text-[10px] font-bold px-2.5 py-1 rounded-md shadow-lg whitespace-nowrap z-30">
+        <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-[#f75142] text-white text-[11px] font-semibold px-3 py-1 rounded-full shadow-lg whitespace-nowrap z-30">
           {errorMsg}
         </div>
       )}

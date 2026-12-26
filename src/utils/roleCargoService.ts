@@ -876,3 +876,40 @@ export function mapDirectorCargoToSchoolRole(cargo?: string): SchoolStaffRole {
   if (norm.includes('pedagog')) return 'subdiretor_pedagogico';
   return 'diretor_geral';
 }
+
+/**
+ * Helper único de permissões usado na UI e espelhado no SQL/RLS (`sigre_can_manage_school_structure_and_pautas`):
+ * Permite gerir salas/turmas, ajustar capacidade acima de 45 e rever/aprovar/devolver/reabrir mini-pautas.
+ * Inclui Admin/DME, Director Geral, Subdirector Pedagógico e Subdirector Administrativo.
+ */
+export function canManageSchoolStructureAndPautas(
+  user?: Pick<UserAccount, 'role' | 'schoolRole' | 'cargoTitle'> | null
+): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (user.role === 'diretor') {
+    const sr = user.schoolRole;
+    if (!sr) return true;
+    if (
+      sr === 'diretor_geral' ||
+      sr === 'subdiretor_pedagogico' ||
+      sr === 'subdiretor_administrativo'
+    ) {
+      return true;
+    }
+    const cargoNorm = String(user.cargoTitle || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    if (
+      cargoNorm.includes('subdirector') ||
+      cargoNorm.includes('subdiretor') ||
+      cargoNorm.includes('director') ||
+      cargoNorm.includes('diretor')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+

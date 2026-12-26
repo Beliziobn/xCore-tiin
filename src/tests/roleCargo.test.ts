@@ -326,9 +326,11 @@ describe('TDD: Cargos Administrativos e Escolares Funcionais nas Sessões', () =
       getPendingApplications,
       deduplicateApplicationsList,
       SEED_PENDING_APPLICATIONS,
+      hydrateAuthApprovalSeed,
       rejectApplication,
     } = await import('../utils/authApprovalStorage');
-    const { CANONICAL_USERS } = await import('../data/canonicalNetworkSeed');
+    const { CANONICAL_USERS, CANONICAL_APPLICATIONS } = await import('../data/canonicalNetworkSeed');
+    hydrateAuthApprovalSeed({ CANONICAL_APPLICATIONS });
 
     store.set('ucore_registered_users', JSON.stringify(CANONICAL_USERS));
     store.set('ucore_pending_applications', JSON.stringify(SEED_PENDING_APPLICATIONS));

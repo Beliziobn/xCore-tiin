@@ -11,7 +11,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   onOpenQuickServices,
 }) => {
   return (
-    <div className="w-full min-h-[calc(100dvh-56px)] sm:min-h-[calc(100dvh-72px)] flex flex-col items-center justify-center bg-[#fafbfc] text-[#232529] selection:bg-[#f75142] selection:text-white">
+    <div className="w-full min-h-[calc(100dvh-56px)] sm:min-h-[calc(100dvh-72px)] flex flex-col items-center justify-center bg-[#F2F2F7] text-[#232529] selection:bg-[#f75142] selection:text-white">
       <section
         id="hero-public-landing"
         className="w-full flex flex-col items-center justify-center px-4 sm:px-6 pt-12 sm:pt-20 pb-24 sm:pb-20"
@@ -35,7 +35,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               id="landing-btn-entrar-portal"
               type="button"
               onClick={onAcessarPlataforma}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm sm:text-base px-8 h-13 sm:h-14 rounded-2xl shadow-[0_10px_24px_-6px_rgba(247,81,66,0.38)] active:scale-[0.98] transition-all cursor-pointer border-0"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm sm:text-base px-8 h-13 sm:h-14 rounded-full shadow-[0_10px_24px_-6px_rgba(247,81,66,0.38)] active:scale-[0.98] transition-all cursor-pointer border-0"
             >
               <span>Entrar no Portal</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
@@ -45,7 +45,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               id="landing-btn-servicos-rapidos"
               type="button"
               onClick={onOpenQuickServices || onAcessarPlataforma}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-white hover:bg-[#F2F2F7] text-[#232529] font-semibold text-sm sm:text-base px-8 h-13 sm:h-14 rounded-2xl border border-[#E8E8ED] shadow-[0_2px_10px_rgba(35,37,41,0.04)] active:scale-[0.98] transition-all cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-white hover:bg-[#FBFBFD] text-[#232529] font-semibold text-sm sm:text-base px-8 h-13 sm:h-14 rounded-full border border-[#E8E8ED] shadow-[0_2px_10px_rgba(35,37,41,0.04)] active:scale-[0.98] transition-all cursor-pointer"
             >
               <Zap className="w-4 h-4 text-[#f75142] shrink-0" />
               <span>Serviços Rápidos</span>
@@ -53,7 +53,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
           </div>
 
           {/* Selos Institucionais */}
-          <div className="pt-8 border-t border-slate-200/60 flex flex-wrap items-center justify-center gap-10 sm:gap-14 w-full max-w-xl">
+          <div className="pt-8 border-t border-[#232529]/[0.06] flex flex-wrap items-center justify-center gap-10 sm:gap-14 w-full max-w-xl">
             <div
               id="hero-quessua-logo-badge"
               className="flex flex-col items-center gap-2"

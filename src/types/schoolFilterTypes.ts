@@ -14,10 +14,10 @@ export interface AdvancedSchoolFilterCriteria {
   isComplexo: 'all' | 'sim' | 'nao';
 
   // 5. Desempenho
-  performanceRange: 'all' | '<70' | '<80' | '70-84' | '85-89' | '90+';
+  performanceRange: 'all' | '<70' | '70-79' | '80-84' | '85-89' | '90+';
 
   // 6. Dimensão da Escola (Alunos)
-  dimension: 'all' | 'pequena' | 'media' | 'grande' | '>300';
+  dimension: 'all' | 'pequena' | 'media' | 'grande';
 
   // 7. Documentação
   documentStatus: 'all' | 'regularizada' | 'em_tratamento' | 'pendente';

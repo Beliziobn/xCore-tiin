@@ -1,16 +1,21 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { SigreAutoTextarea } from "./SigreAutoTextarea"
 
 export interface TextareaProps
-  extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {}
+  extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  minRows?: number
+}
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, ...props }, ref) => {
+  ({ className, minRows = 2, ...props }, ref) => {
     return (
-      <textarea
+      <SigreAutoTextarea
+        variant="bare"
+        minRows={minRows}
         className={cn(
-          "flex min-h-[56px] w-full rounded-3xl bg-black/5 dark:bg-white/5 px-5 py-3.5 text-sm text-black dark:text-white border-none ring-1 ring-black/10 dark:ring-white/10 placeholder:text-black/60 dark:placeholder:text-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/30 dark:focus-visible:ring-white/30 disabled:cursor-not-allowed disabled:opacity-50 resize-none transition-all",
+          "flex w-full rounded-[14px] bg-[#F2F2F7] px-4 py-3 text-sm text-[#232529] border border-transparent placeholder:text-[#6E6E73]/70 focus-visible:outline-none focus-visible:bg-white focus-visible:border-[#f75142]/45 focus-visible:ring-2 focus-visible:ring-[#f75142]/15 disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         ref={ref}

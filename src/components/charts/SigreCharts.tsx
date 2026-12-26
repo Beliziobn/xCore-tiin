@@ -42,6 +42,20 @@ const PETAL_PALETTE = [
   { fill: 'rgba(35, 37, 41, 0.72)', icon: '#FFFFFF' },
 ];
 
+function isLightFillColor(fill?: string): boolean {
+  if (!fill) return false;
+  const f = fill.trim().toLowerCase();
+  if (f === '#e8e8ed' || f === '#f2f2f7' || f === '#fbfbfd' || f === '#ffffff' || f === '#fff') {
+    return true;
+  }
+  const rgbaMatch = f.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\s*\)/);
+  if (rgbaMatch) {
+    const alpha = Number(rgbaMatch[1]);
+    if (Number.isFinite(alpha) && alpha < 0.55) return true;
+  }
+  return false;
+}
+
 export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
   data,
   size = 240,
@@ -112,13 +126,15 @@ export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
               const animatedPct = mounted ? pct : 0;
               const palette = PETAL_PALETTE[idx % PETAL_PALETTE.length];
               const fillColor = item.color || palette.fill;
-              const iconColor = palette.icon;
+              const iconColor = isLightFillColor(fillColor) ? '#232529' : palette.icon;
               const isHighlighted = effectiveIdx === idx;
               const isDimmed = hoveredIdx !== null && hoveredIdx !== idx;
               const fillLen = Math.max(20, (animatedPct / 100) * maxPetalLen);
               const fillHalfW = (count >= 7 ? 20 : 25) * (0.48 + 0.52 * Math.max(0.25, animatedPct / 100));
               const fillPath = buildTeardrop(fillLen, fillHalfW);
-              const iconDist = innerR + Math.max(14, fillLen * 0.58);
+              const iconDist = pct > 0
+                ? innerR + Math.max(18, fillLen * 0.58)
+                : innerR + maxPetalLen * 0.54;
 
               return (
                 <g
@@ -175,16 +191,13 @@ export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
                           className="w-[22px] h-[22px] flex items-center justify-center"
                           style={{ transform: `rotate(${-angle}deg)` }}
                         >
-                          <span
-                            className="material-symbols-rounded"
-                            style={{
-                              fontSize: '14px',
-                              color: pct > 0 ? iconColor : '#6E6E73',
-                              fontVariationSettings: "'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20",
-                            }}
-                          >
-                            {item.icon}
-                          </span>
+                          <SigreIcon
+                            name={item.icon}
+                            size={12}
+                            filled
+                            hoverEffect="none"
+                            color={pct > 0 ? iconColor : '#6E6E73'}
+                          />
                         </div>
                       </foreignObject>
                     </g>
@@ -519,29 +532,22 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
                     }}
                   />
                 )}
-                {/* Ícone branco perfeitamente centrado às 12h */}
+                {/* Ícone centrado às 12h */}
                 <foreignObject
-                  x={c - 8}
-                  y={c - r - 8}
-                  width={16}
-                  height={16}
+                  x={c - 9}
+                  y={c - r - 9}
+                  width={18}
+                  height={18}
                   className="pointer-events-none"
                 >
-                  <div className="w-[16px] h-[16px] flex items-center justify-center leading-none">
-                    <span
-                      className="material-symbols-rounded block"
-                      style={{
-                        fontSize: '12px',
-                        width: '12px',
-                        height: '12px',
-                        lineHeight: '12px',
-                        textAlign: 'center',
-                        color: pct > 0 ? '#FFFFFF' : '#6E6E73',
-                        fontVariationSettings: "'FILL' 1, 'wght' 600, 'GRAD' 0, 'opsz' 20",
-                      }}
-                    >
-                      {ring.icon}
-                    </span>
+                  <div className="w-[18px] h-[18px] flex items-center justify-center leading-none">
+                    <SigreIcon
+                      name={ring.icon}
+                      size={12}
+                      filled
+                      hoverEffect="none"
+                      color={pct > 0 ? (isLightFillColor(color) ? '#232529' : '#FFFFFF') : '#6E6E73'}
+                    />
                   </div>
                 </foreignObject>
               </g>
@@ -578,7 +584,7 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200"
+                    className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200"
                     style={{
                       backgroundColor: color,
                       transform: isHighlighted ? 'scale(1.08)' : 'scale(1)',
@@ -615,20 +621,24 @@ export interface VariableRadiusSegment {
 export interface VariableRadiusSemiDonutProps {
   segments: VariableRadiusSegment[];
   height?: number;
+  centerValue?: string | number;
+  centerLabel?: string;
 }
 
-const SEMI_COLORS = ['#f75142', '#232529', 'rgba(110, 110, 115, 0.35)', '#E8E8ED'];
+const SEMI_COLORS = ['#f75142', '#232529', '#383B42', '#6E6E73'];
 
 export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = ({
   segments,
   height = 195,
+  centerValue,
+  centerLabel = 'Total',
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [autoIdx, setAutoIdx] = useState<number | null>(null);
   const reducedMotion = usePrefersReducedMotion();
 
   const normalized = useMemo(() => {
-    const clean = (segments || []).filter((s) => s.value >= 0);
+    const clean = (segments || []).filter((s) => s.value > 0);
     const total = clean.reduce((acc, s) => acc + s.value, 0);
     const maxVal = Math.max(...clean.map((s) => s.value), 1);
     return {
@@ -644,11 +654,15 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
 
   useEffect(() => {
     if (reducedMotion || hoveredIdx !== null || normalized.items.length < 2) {
-      if (hoveredIdx !== null) setAutoIdx(null);
+      if (hoveredIdx !== null || normalized.items.length < 2) setAutoIdx(null);
       return;
     }
     const timer = window.setInterval(() => {
-      setAutoIdx((prev) => (prev === null ? 0 : (prev + 1) % normalized.items.length));
+      setAutoIdx((prev) => {
+        if (prev === null) return 0;
+        if (prev + 1 >= normalized.items.length) return null; // pause back on total between cycles
+        return prev + 1;
+      });
     }, 3600);
     return () => window.clearInterval(timer);
   }, [reducedMotion, hoveredIdx, normalized.items.length]);
@@ -662,11 +676,11 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
     );
   }
 
-  const cx = 170;
+  const cx = 195;
   const cy = 148;
-  const innerR = 44;
+  const innerR = 46;
   const minOuterR = 72;
-  const maxOuterR = 112;
+  const maxOuterR = 108;
 
   const arcPath = (startAngle: number, endAngle: number, rIn: number, rOut: number) => {
     const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -690,7 +704,7 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
   };
 
   let cursor = 180;
-  const slices = normalized.items.map((item, idx) => {
+  const rawSlices = normalized.items.map((item, idx) => {
     const span = Math.max(0.5, (item.pct / 100) * 180);
     const startA = cursor;
     const endA = idx === normalized.items.length - 1 ? 360 : Math.min(360, cursor + span);
@@ -700,22 +714,49 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
     const midRad = (midA * Math.PI) / 180;
     const lx1 = cx + (rOut + 2) * Math.cos(midRad);
     const ly1 = cy + (rOut + 2) * Math.sin(midRad);
-    const lx2 = cx + (maxOuterR + 12) * Math.cos(midRad);
-    const ly2 = cy + (maxOuterR + 12) * Math.sin(midRad);
+    const lx2 = cx + (maxOuterR + 10) * Math.cos(midRad);
+    const ly2 = Math.max(20, Math.min(cy - 8, cy + (maxOuterR + 10) * Math.sin(midRad)));
     const isRight = Math.cos(midRad) >= 0;
-    const lx3 = isRight ? lx2 + 20 : lx2 - 20;
+    const lx3 = isRight ? Math.min(346, lx2 + 16) : Math.max(44, lx2 - 16);
 
-    return { item, idx, startA, endA, rOut, lx1, ly1, lx2, ly2, lx3, isRight };
+    return { item, idx, startA, endA, rOut, lx1, ly1, lx2, ly2, lx3, labelY: ly2, isRight };
   });
+
+  // Passagem anti-colisão vertical separada por lado (esquerdo e direito)
+  const resolveSideCollisions = (sideItems: typeof rawSlices) => {
+    const sorted = [...sideItems].sort((a, b) => a.labelY - b.labelY);
+    const MIN_GAP = 15;
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i].labelY - sorted[i - 1].labelY < MIN_GAP) {
+        sorted[i].labelY = sorted[i - 1].labelY + MIN_GAP;
+      }
+    }
+    const maxY = cy - 6;
+    if (sorted.length > 0 && sorted[sorted.length - 1].labelY > maxY) {
+      sorted[sorted.length - 1].labelY = maxY;
+      for (let i = sorted.length - 2; i >= 0; i--) {
+        if (sorted[i + 1].labelY - sorted[i].labelY < MIN_GAP) {
+          sorted[i].labelY = sorted[i + 1].labelY - MIN_GAP;
+        }
+      }
+    }
+    sorted.forEach((s) => {
+      s.labelY = Math.max(16, Math.min(maxY, s.labelY));
+    });
+  };
+  resolveSideCollisions(rawSlices.filter((s) => s.isRight));
+  resolveSideCollisions(rawSlices.filter((s) => !s.isRight));
+  const slices = rawSlices;
 
   const effectiveIdx = hoveredIdx !== null ? hoveredIdx : autoIdx;
   const activeSlice = effectiveIdx !== null ? slices[effectiveIdx] : null;
+  const showHoveredOnly = hoveredIdx !== null && activeSlice !== null;
 
   return (
     <div className="flex flex-col items-center w-full relative">
-      <div className="w-full max-w-[360px] relative" style={{ minHeight: height }}>
-        <svg viewBox="0 0 340 170" className="w-full h-auto overflow-visible">
-          {slices.map(({ item, idx, startA, endA, rOut, lx1, ly1, lx2, ly2, lx3, isRight }) => {
+      <div className="w-full max-w-[390px] px-1 relative" style={{ minHeight: height }}>
+        <svg viewBox="0 0 390 176" preserveAspectRatio="xMidYMid meet" className="w-full h-auto overflow-visible">
+          {slices.map(({ item, idx, startA, endA, rOut, lx1, ly1, lx2, lx3, labelY, isRight }) => {
             const isHighlighted = effectiveIdx === idx;
             const isDimmed = hoveredIdx !== null && hoveredIdx !== idx;
 
@@ -739,29 +780,30 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
                     stroke="#FFFFFF"
                     strokeWidth={2}
                     style={{
-                      transform: isHighlighted ? 'translateY(-4px)' : 'translateY(0)',
+                      transform: isHighlighted ? 'scale(1.035)' : 'scale(1)',
+                      transformOrigin: `${cx}px ${cy}px`,
                       transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                   />
-                  {item.pct >= 6 && (
+                  {item.pct > 0 && (
                     <>
                       <polyline
-                        points={`${lx1.toFixed(1)},${ly1.toFixed(1)} ${lx2.toFixed(1)},${ly2.toFixed(1)} ${lx3.toFixed(1)},${ly2.toFixed(1)}`}
+                        points={`${lx1.toFixed(1)},${ly1.toFixed(1)} ${lx2.toFixed(1)},${labelY.toFixed(1)} ${lx3.toFixed(1)},${labelY.toFixed(1)}`}
                         fill="none"
-                        stroke="rgba(56, 59, 66, 0.35)"
+                        stroke="rgba(56, 59, 66, 0.38)"
                         strokeWidth={1}
                       />
                       <circle cx={lx1} cy={ly1} r={2} fill="#383B42" />
                       <text
                         x={isRight ? lx3 + 4 : lx3 - 4}
-                        y={ly2 + 4}
+                        y={labelY + 4}
                         textAnchor={isRight ? 'start' : 'end'}
-                        fontSize="12"
+                        fontSize="11.5"
                         fontWeight="600"
                         fill="#232529"
                         style={{ fontVariantNumeric: 'tabular-nums' }}
                       >
-                        {Math.round(item.pct)}%
+                        {item.pct > 0 && item.pct < 1 ? '<1%' : `${Math.round(item.pct)}%`}
                       </text>
                     </>
                   )}
@@ -770,7 +812,7 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
             );
           })}
 
-          {/* Base central com leitura */}
+          {/* Base central com leitura (sem duplicar % quando não há hover explícito) */}
           <text
             x={cx}
             y={cy - 10}
@@ -780,21 +822,25 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
             fill="#232529"
             style={{ fontVariantNumeric: 'tabular-nums' }}
           >
-            {activeSlice ? `${Math.round(activeSlice.item.pct)}%` : `${normalized.total.toLocaleString('pt-AO')}`}
+            {showHoveredOnly
+              ? `${Math.round(activeSlice.item.pct)}%`
+              : centerValue !== undefined
+              ? String(centerValue)
+              : `${normalized.total.toLocaleString('pt-AO')}`}
           </text>
           <text
             x={cx}
             y={cy + 6}
             textAnchor="middle"
-            fontSize="10"
+            fontSize="11"
             fontWeight="500"
             fill="#6E6E73"
           >
-            {activeSlice ? activeSlice.item.label : 'Total'}
+            {showHoveredOnly ? activeSlice.item.label : centerLabel}
           </text>
         </svg>
 
-        {hoveredIdx !== null && activeSlice && (
+        {showHoveredOnly && (
           <div className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-20 rounded-[14px] bg-white px-3 py-1.5 shadow-[var(--shadow-soft-hover)] ring-1 ring-[#232529]/[0.04] whitespace-nowrap">
             <span className="text-[12px] font-semibold text-[#232529]">{activeSlice.item.label}</span>
             <span className="ml-2 text-[11px] font-medium text-[#6E6E73] tabular-nums">

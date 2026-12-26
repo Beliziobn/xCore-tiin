@@ -1,4 +1,4 @@
-import ExcelJS from 'exceljs';
+import type ExcelJS from 'exceljs';
 import { getOfficialSigeFileName, type SystemDataset } from './excelExport';
 import { aggregateSigeDataset, buildSigeAlunosMatriculadosRows, buildSigePessoalDocenteRows, buildSigeInfraestruturasRows, buildSigeAproveitamentoRows, buildSigeAlunosRepetentesRows, buildSigeNeeRows, buildSigePessoalNaoDocenteRows, buildSigeVagasAprovadasRows, buildSigeConsolidadoRows, buildSigeEscolasSemDadosRows, type SigeAggregatedReport } from './sigeAggregation';
 import {
@@ -456,7 +456,11 @@ export async function exportOfficialSigeExcel(
     async (report) => {
       report(15, 'A agregar indicadores e carregar insígnia...');
       const reportData = aggregateSigeDataset(dataset);
-      const emblemData = await getAngolaEmblemPngDataUrl();
+      const [emblemData, excelJsMod] = await Promise.all([
+        getAngolaEmblemPngDataUrl(),
+        import('exceljs'),
+      ]);
+      const ExcelJS = excelJsMod.default;
       const wb = new ExcelJS.Workbook();
       wb.creator = 'SIGE - Ministério da Educação (GEPE)';
       wb.lastModifiedBy = 'DME Quêssua';

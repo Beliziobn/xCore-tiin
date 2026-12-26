@@ -1,24 +1,11 @@
-import React, { useMemo } from 'react';
-import {
-  X,
-  RotateCcw,
-  Check,
-  Search,
-  MapPin,
-  Award,
-  Users,
-  FileCheck,
-  Layers,
-  SlidersHorizontal,
-  Activity,
-  School,
-  Building2,
-} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
 import type { AdminSchool } from '../../../types';
 import { QUESSUA_ZONES_LIST } from '../../../data/municipalitiesData';
 import type { AdvancedSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
 import { defaultSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
 import { matchesSchool } from '../../../utils/schoolFilterHelper';
+import { SigreIcon } from '../../ui/SigreIcon';
+import { SmoothCollapse } from '../../ui/SmoothCollapse';
 
 interface SchoolAdvancedFilterDrawerProps {
   isOpen: boolean;
@@ -28,6 +15,55 @@ interface SchoolAdvancedFilterDrawerProps {
   schools: AdminSchool[];
 }
 
+interface FilterGroupProps {
+  title: string;
+  icon: string;
+  open: boolean;
+  onToggle: () => void;
+  active?: boolean;
+  children: React.ReactNode;
+}
+
+const CollapsibleFilterGroup: React.FC<FilterGroupProps> = ({
+  title,
+  icon,
+  open,
+  onToggle,
+  active = false,
+  children,
+}) => (
+  <div className="pt-4 border-t border-[#E8E8ED]">
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="w-full flex items-center justify-between gap-2 py-1 text-left cursor-pointer group"
+    >
+      <span className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
+        <SigreIcon
+          name={icon}
+          size={17}
+          hoverEffect="none"
+          className={active ? 'text-[#f75142]' : 'text-[#6E6E73]'}
+        />
+        <span>{title}</span>
+        {active && (
+          <span className="w-1.5 h-1.5 rounded-full bg-[#f75142]" aria-hidden="true" />
+        )}
+      </span>
+      <SigreIcon
+        name="expand_more"
+        size={18}
+        hoverEffect="none"
+        className={`text-[#6E6E73] transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+      />
+    </button>
+    <SmoothCollapse open={open}>
+      <div className="pt-3">{children}</div>
+    </SmoothCollapse>
+  </div>
+);
+
 export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProps> = ({
   isOpen,
   onClose,
@@ -35,7 +71,18 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
   onFilterChange,
   schools,
 }) => {
-  // Extract unique directors for identification dropdown
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    tipo: false,
+    desempenho: false,
+    dimensao: false,
+    docs: false,
+    frequencia: false,
+    estado: false,
+  });
+
+  const toggleGroup = (key: string) =>
+    setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+
   const directorsList = useMemo(() => {
     const set = new Set<string>();
     schools.forEach((s) => {
@@ -43,10 +90,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
         set.add(s.directorName.trim());
       }
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt'));
   }, [schools]);
 
-  // Preview match count with current filters
   const previewCount = useMemo(() => {
     return schools.filter((s) => matchesSchool(s, filters)).length;
   }, [schools, filters]);
@@ -67,49 +113,55 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
 
   if (!isOpen) return null;
 
+  const chipClass = (isActive: boolean) =>
+    `px-3.5 py-2 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+      isActive
+        ? 'bg-[#f75142] text-white'
+        : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+    }`;
+
   return (
     <div
       id="school-advanced-filter-drawer"
-      className="fixed inset-0 z-50 overflow-hidden bg-slate-900/50 backdrop-blur-xs flex justify-end transition-opacity duration-300 animate-fadeIn"
+      className="fixed inset-0 z-50 overflow-hidden bg-[#232529]/45 backdrop-blur-xs flex justify-end transition-opacity duration-200"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col justify-between overflow-hidden relative transform transition-transform duration-300"
+        className="w-full max-w-[460px] bg-white h-full shadow-[0_24px_64px_rgba(35,37,41,0.18)] flex flex-col justify-between overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-200/80 bg-slate-50/70 flex items-center justify-between shrink-0">
+        {/* Clean Light Header */}
+        <div className="px-6 py-5 border-b border-[#E8E8ED] bg-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#F2F2F7] text-[#f75142] flex items-center justify-center border border-[#E8E8ED] shadow-2xs">
-              <SlidersHorizontal className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+              <SigreIcon name="tune" size={20} filled hoverEffect="none" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-semibold text-[#232529] tracking-tight">
-                Filtros Avançados de Escolas
+              <h2 className="text-[17px] font-bold text-[#232529] tracking-tight">
+                Filtros de Escolas
               </h2>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer"
-            title="Fechar"
+            aria-label="Fechar filtros"
+            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <SigreIcon name="close" size={18} />
           </button>
         </div>
 
-        {/* Body (Scrollable filter sections) */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1 text-slate-800 custom-scrollbar">
-          {/* Grupo 1: Identificação */}
+        {/* Scrollable Body */}
+        <div className="px-6 py-5 overflow-y-auto space-y-5 flex-1 text-[#232529]">
+          {/* 1. Identificação (open by default) */}
           <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Search className="w-4 h-4 text-[#232529]" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Identificação da Instituição
-              </h3>
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-700 block">
+            <h3 className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
+              <SigreIcon name="search" size={17} className="text-[#6E6E73]" hoverEffect="none" />
+              <span>Identificação da Instituição</span>
+            </h3>
+            <div>
+              <label className="text-[12.5px] font-medium text-[#383B42] block mb-1.5">
                 Nome da escola ou código SIGE
               </label>
               <input
@@ -117,59 +169,56 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                 value={filters.search}
                 onChange={(e) => updateField('search', e.target.value)}
                 placeholder="Pesquisar escola ou código..."
-                className="w-full text-xs font-medium px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                className="w-full h-10 text-[13px] px-3.5 bg-[#F2F2F7] rounded-[14px] border-0 text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#232529]/10 transition"
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Director Responsável
+            <div>
+              <label className="text-[12.5px] font-medium text-[#383B42] block mb-1.5">
+                Director responsável
               </label>
-              <select
-                value={filters.directorName}
-                onChange={(e) => updateField('directorName', e.target.value)}
-                className="w-full text-xs font-medium px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] cursor-pointer"
-              >
-                <option value="all">Todos os Directores da Rede</option>
-                {directorsList.map((dir) => (
-                  <option key={dir} value={dir}>
-                    {dir}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  value={filters.directorName}
+                  onChange={(e) => updateField('directorName', e.target.value)}
+                  className="no-soft-select appearance-none cursor-pointer w-full h-10 text-[13px] pl-3.5 pr-9 bg-[#F2F2F7] rounded-[14px] border-0 text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#232529]/10 transition"
+                >
+                  <option value="all">Todos os directores</option>
+                  {directorsList.map((dir) => (
+                    <option key={dir} value={dir}>
+                      {dir}
+                    </option>
+                  ))}
+                </select>
+                <SigreIcon
+                  name="expand_more"
+                  size={18}
+                  hoverEffect="none"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6E6E73]"
+                />
+              </div>
             </div>
           </div>
 
-          {/* Grupo 2: Localização & Região */}
-          <div className="space-y-3 pt-4 border-t border-slate-100">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-slate-500" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Localização / Zona de Quêssua
-              </h3>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* 2. Zona (open by default — flex-wrap so zero truncation / 2-line wrap) */}
+          <div className="space-y-3 pt-4 border-t border-[#E8E8ED]">
+            <h3 className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
+              <SigreIcon name="location_on" size={17} className="text-[#6E6E73]" hoverEffect="none" />
+              <span>Localização / Zona</span>
+            </h3>
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => updateField('zone', 'all')}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-center ${
-                  filters.zone === 'all'
-                    ? 'bg-[#f75142] text-white border-[#232529]'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                }`}
+                className={chipClass(filters.zone === 'all')}
               >
-                Todas as Zonas
+                Todas as zonas
               </button>
               {QUESSUA_ZONES_LIST.map((z) => (
                 <button
                   key={z}
                   type="button"
                   onClick={() => updateField('zone', z)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-center truncate ${
-                    filters.zone === z
-                      ? 'bg-[#f75142] text-white border-[#f75142]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
-                  title={z}
+                  className={chipClass(filters.zone === z)}
                 >
                   {z}
                 </button>
@@ -177,19 +226,17 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
             </div>
           </div>
 
-          {/* Grupo 3: Natureza da Escola */}
-          <div className="space-y-3 pt-4 border-t border-slate-100">
-            <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-slate-500" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Natureza da Instituição
-              </h3>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+          {/* 3. Natureza (open by default) */}
+          <div className="space-y-3 pt-4 border-t border-[#E8E8ED]">
+            <h3 className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
+              <SigreIcon name="apartment" size={17} className="text-[#6E6E73]" hoverEffect="none" />
+              <span>Natureza da Instituição</span>
+            </h3>
+            <div className="flex flex-wrap gap-2">
               {[
-                { id: 'all', label: 'Todas as Naturezas' },
-                { id: 'Pública', label: 'Pública Oficial' },
-                { id: 'Público-Privada', label: 'Comparticipada (Público-Privada)' },
+                { id: 'all', label: 'Todas' },
+                { id: 'Pública', label: 'Pública' },
+                { id: 'Público-Privada', label: 'Público-Privada' },
                 { id: 'Privada', label: 'Privada' },
                 { id: 'Comunitária', label: 'Comunitária' },
               ].map((item) => (
@@ -197,11 +244,7 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={item.id}
                   type="button"
                   onClick={() => updateField('natureza', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
-                    filters.natureza === item.id
-                      ? 'bg-[#f75142] text-white border-[#232529]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
+                  className={chipClass(filters.natureza === item.id)}
                 >
                   {item.label}
                 </button>
@@ -209,233 +252,212 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
             </div>
           </div>
 
-          {/* Grupo 4: Complexo Escolar & Tipo de Instituição */}
-          <div className="space-y-3 pt-4 border-t border-slate-100">
-            <div className="flex items-center gap-2">
-              <School className="w-4 h-4 text-slate-500" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Tipo & Complexidade
-              </h3>
+          {/* 4. Tipo & Modalidade (collapsible) */}
+          <CollapsibleFilterGroup
+            title="Tipo e Modalidade"
+            icon="school"
+            open={openGroups.tipo}
+            onToggle={() => toggleGroup('tipo')}
+            active={filters.isComplexo !== 'all' || filters.institutionType !== 'all'}
+          >
+            <div className="space-y-3">
+              <div>
+                <span className="block text-[12px] font-medium text-[#6E6E73] mb-1.5">Tipo</span>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: 'all', label: 'Todos' },
+                    { id: 'sim', label: 'Complexo escolar' },
+                    { id: 'nao', label: 'Escola singular' },
+                  ].map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => updateField('isComplexo', item.id as any)}
+                      className={chipClass(filters.isComplexo === item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <span className="block text-[12px] font-medium text-[#6E6E73] mb-1.5">Modalidade</span>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: 'all', label: 'Todas' },
+                    { id: 'regular', label: 'Regular' },
+                    { id: 'sede', label: 'Sede / Central' },
+                    { id: 'especial', label: 'Ensino Especial' },
+                  ].map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => updateField('institutionType', item.id as any)}
+                      className={chipClass(filters.institutionType === item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {[
-                { id: 'all', label: 'Todos os Tipos' },
-                { id: 'sim', label: 'Complexo Escolar' },
-                { id: 'nao', label: 'Escola Singular' },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => updateField('isComplexo', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-center ${
-                    filters.isComplexo === item.id
-                      ? 'bg-[#f75142] text-white border-[#232529]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2 mt-2">
-              {[
-                { id: 'all', label: 'Todas as modalidades' },
-                { id: 'regular', label: 'Escola Regular' },
-                { id: 'sede', label: 'Escola Sede / Central' },
-                { id: 'especial', label: 'Ensino Especial' },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => updateField('institutionType', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
-                    filters.institutionType === item.id
-                      ? 'bg-[#f75142] text-white border-[#232529]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          </CollapsibleFilterGroup>
 
-          {/* Grupo 5: Desempenho Escolar */}
-          <div className="space-y-3 pt-4 border-t border-slate-100">
-            <div className="flex items-center gap-2">
-              <Award className="w-4 h-4 text-slate-500" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Faixas de Desempenho Escolar
-              </h3>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+          {/* 5. Desempenho (exclusive ranges) */}
+          <CollapsibleFilterGroup
+            title="Desempenho Escolar"
+            icon="workspace_premium"
+            open={openGroups.desempenho}
+            onToggle={() => toggleGroup('desempenho')}
+            active={filters.performanceRange !== 'all'}
+          >
+            <div className="flex flex-wrap gap-2">
               {[
-                { id: 'all', label: 'Qualquer Desempenho' },
-                { id: '<70', label: 'Abaixo de 70%' },
-                { id: '<80', label: 'Abaixo de 80%' },
-                { id: '70-84', label: '70% a 84%' },
-                { id: '85-89', label: '85% a 89%' },
-                { id: '90+', label: '90% ou mais' },
+                { id: 'all', label: 'Todos' },
+                { id: '<70', label: '< 70%' },
+                { id: '70-79', label: '70%–79%' },
+                { id: '80-84', label: '80%–84%' },
+                { id: '85-89', label: '85%–89%' },
+                { id: '90+', label: '≥ 90%' },
               ].map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => updateField('performanceRange', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
-                    filters.performanceRange === item.id
-                      ? 'bg-[#f75142] text-white border-[#232529]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
+                  className={chipClass(filters.performanceRange === item.id)}
                 >
                   {item.label}
                 </button>
               ))}
             </div>
-          </div>
+          </CollapsibleFilterGroup>
 
-          {/* Grupo 6: Dimensão da Escola & Alunos */}
-          <div className="space-y-3 pt-4 border-t border-slate-100">
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-slate-500" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Dimensão da Escola (População Discente)
-              </h3>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+          {/* 6. Dimensão (exclusive ranges) */}
+          <CollapsibleFilterGroup
+            title="Dimensão da Escola"
+            icon="groups"
+            open={openGroups.dimensao}
+            onToggle={() => toggleGroup('dimensao')}
+            active={filters.dimension !== 'all'}
+          >
+            <div className="flex flex-wrap gap-2">
               {[
-                { id: 'all', label: 'Todas as Dimensões' },
-                { id: 'pequena', label: 'Pequena (< 300 alunos)' },
-                { id: '>300', label: 'Mais de 300 alunos' },
-                { id: 'media', label: 'Média (300–800 alunos)' },
-                { id: 'grande', label: 'Grande (> 800 alunos)' },
+                { id: 'all', label: 'Todas' },
+                { id: 'pequena', label: '< 300 alunos' },
+                { id: 'media', label: '300–800 alunos' },
+                { id: 'grande', label: '> 800 alunos' },
               ].map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => updateField('dimension', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
-                    filters.dimension === item.id
-                      ? 'bg-[#f75142] text-white border-[#232529]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
+                  className={chipClass(filters.dimension === item.id)}
                 >
                   {item.label}
                 </button>
               ))}
             </div>
-          </div>
+          </CollapsibleFilterGroup>
 
-          {/* Grupo 7: Documentação & Registo Civil */}
-          <div className="space-y-3 pt-4 border-t border-slate-100">
-            <div className="flex items-center gap-2">
-              <FileCheck className="w-4 h-4 text-slate-500" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Regularização Documental
-              </h3>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+          {/* 7. Documentação */}
+          <CollapsibleFilterGroup
+            title="Regularização Documental"
+            icon="fact_check"
+            open={openGroups.docs}
+            onToggle={() => toggleGroup('docs')}
+            active={filters.documentStatus !== 'all'}
+          >
+            <div className="flex flex-wrap gap-2">
               {[
-                { id: 'all', label: 'Todas as Situações' },
+                { id: 'all', label: 'Todas' },
                 { id: 'regularizada', label: 'Regularizada (≥ 80%)' },
-                { id: 'em_tratamento', label: 'Em Tratamento (50–79%)' },
-                { id: 'pendente', label: 'Com Pendências / Crítica' },
+                { id: 'em_tratamento', label: 'Em tratamento (50–79%)' },
+                { id: 'pendente', label: 'Com pendências' },
               ].map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => updateField('documentStatus', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
-                    filters.documentStatus === item.id
-                      ? 'bg-[#f75142] text-white border-[#232529]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
+                  className={chipClass(filters.documentStatus === item.id)}
                 >
                   {item.label}
                 </button>
               ))}
             </div>
-          </div>
+          </CollapsibleFilterGroup>
 
-          {/* Grupo 8: Frequência Escolar */}
-          <div className="space-y-3 pt-4 border-t border-slate-100">
-            <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-slate-500" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Taxa de Frequência / Assiduidade
-              </h3>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+          {/* 8. Frequência */}
+          <CollapsibleFilterGroup
+            title="Taxa de Frequência"
+            icon="monitoring"
+            open={openGroups.frequencia}
+            onToggle={() => toggleGroup('frequencia')}
+            active={filters.attendanceRange !== 'all'}
+          >
+            <div className="flex flex-wrap gap-2">
               {[
-                { id: 'all', label: 'Todas as Taxas' },
-                { id: '<90', label: 'Abaixo de 90%' },
-                { id: '90-95', label: '90% a 95%' },
-                { id: '>95', label: 'Acima de 95%' },
+                { id: 'all', label: 'Todas' },
+                { id: '<90', label: '< 90%' },
+                { id: '90-95', label: '90%–95%' },
+                { id: '>95', label: '> 95%' },
               ].map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => updateField('attendanceRange', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
-                    filters.attendanceRange === item.id
-                      ? 'bg-[#f75142] text-white border-[#232529]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
+                  className={chipClass(filters.attendanceRange === item.id)}
                 >
                   {item.label}
                 </button>
               ))}
             </div>
-          </div>
+          </CollapsibleFilterGroup>
 
-          {/* Grupo 9: Estado da Rede */}
-          <div className="space-y-3 pt-4 border-t border-slate-100">
-            <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-slate-500" />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Estado da Rede & Actualização
-              </h3>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+          {/* 9. Estado da Rede */}
+          <CollapsibleFilterGroup
+            title="Estado da Rede"
+            icon="layers"
+            open={openGroups.estado}
+            onToggle={() => toggleGroup('estado')}
+            active={filters.networkStatus !== 'all'}
+          >
+            <div className="flex flex-wrap gap-2">
               {[
-                { id: 'all', label: 'Todos os Estados' },
-                { id: 'ativa', label: 'Rede Ativa (Pleno Funcionamento)' },
-                { id: 'sem_dados_recentes', label: 'Sem Dados Recentes' },
-                { id: 'pendente_atualizacao', label: 'Com Actualização Pendente' },
+                { id: 'all', label: 'Todos' },
+                { id: 'ativa', label: 'Rede Activa' },
+                { id: 'sem_dados_recentes', label: 'Sem dados recentes' },
+                { id: 'pendente_atualizacao', label: 'Actualização pendente' },
               ].map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => updateField('networkStatus', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
-                    filters.networkStatus === item.id
-                      ? 'bg-[#f75142] text-white border-[#232529]'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                  }`}
+                  className={chipClass(filters.networkStatus === item.id)}
                 >
                   {item.label}
                 </button>
               ))}
             </div>
-          </div>
+          </CollapsibleFilterGroup>
         </div>
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-200/80 bg-slate-50/90 flex items-center justify-between gap-4 shrink-0">
+        {/* Clean Footer */}
+        <div className="px-6 py-4 border-t border-[#E8E8ED] bg-[#FBFBFD] flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={handleReset}
-            className="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-            Limpar Filtros
+            <SigreIcon name="restart_alt" size={17} hoverEffect="none" />
+            <span>Limpar</span>
           </button>
 
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 px-5 bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+            className="flex-1 h-10 px-5 bg-[#f75142] hover:brightness-95 text-white rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer"
           >
-            <Check className="w-4 h-4" />
+            <SigreIcon name="check" size={17} hoverEffect="none" />
             <span>
               Ver {previewCount} {previewCount === 1 ? 'Escola' : 'Escolas'}
             </span>

@@ -1,8 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { X, Save, Loader2, Edit3, User, School, FileText } from 'lucide-react';
+import { Save, Loader2, User, School, FileText } from 'lucide-react';
 import type { QuickServiceRequest, QuickServiceStatus } from '../../types';
 import { updateSubmittedQuickServiceRequest } from '../../utils/quickServicesStorage';
 import { runWithActionProgress } from '../../utils/actionProgress';
+import { SigreDatePicker } from '../ui/SigreDatePicker';
+import { SigreLocationSelect } from '../ui/SigreLocationSelect';
+import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import { ModalShell } from '../ui/SigrePrimitives';
+import { normalizeProvinceName, normalizeMunicipioName } from '../../data/angolaLocations';
 
 interface EditQuickRequestModalProps {
   isOpen: boolean;
@@ -111,7 +116,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
     setStudentTurma(d.studentTurma || d.enrolledTurma || '');
     setStudentPeriodo(d.studentPeriodo || d.enrolledPeriodo || '');
     setTrimestre(d.trimestre || '');
-    setAcademicYear(d.academicYear || '2025/2026');
+    setAcademicYear(d.academicYear || '2026/2027');
 
     setEmployeeName(ef.nome || sv.nome || gf.nome || gc.nome || d.employeeName || request.requesterName || '');
     const rawTrat = ef.tratamento || sv.tratamento || gf.tratamento || gc.tratamento || d.tratamento || 'Senhor';
@@ -284,7 +289,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
       }
 
       onSaved(res.request);
-      showToast?.(`Pedido ${request.protocol} atualizado e sincronizado na nuvem!`);
+      showToast?.(`Pedido ${request.protocol} actualizado e sincronizado na nuvem!`);
       onClose();
     } catch (err: any) {
       const msg = err?.message || 'Erro inesperado ao guardar alterações do pedido.';
@@ -300,52 +305,54 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
   const labelClass = 'block text-[11px] font-semibold text-[#6E6E73] mb-1';
 
   return (
-    <div
-      className="fixed inset-0 z-[170] flex items-center justify-center p-2.5 sm:p-4 bg-[#232529]/55 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="edit-quick-request-title"
-    >
-      <div className="bg-white w-full max-w-3xl rounded-[24px] shadow-2xl border border-[#E8E8ED] flex flex-col max-h-[92vh] overflow-hidden text-left">
-        {/* Header */}
-        <div className="px-5 sm:px-6 py-4 bg-white border-b border-[#E8E8ED] flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-              <Edit3 className="w-4.5 h-4.5" />
-            </div>
-            <div className="min-w-0">
-              <h2 id="edit-quick-request-title" className="text-sm sm:text-base font-bold text-[#232529] truncate">
-                Editar Pedido e Documento Oficial
-              </h2>
-              <p className="text-[11px] sm:text-xs text-[#6E6E73] font-medium truncate">
-                Protocolo <span className="font-mono text-[#232529]">{request.protocol}</span> — {request.title}
-              </p>
-            </div>
-          </div>
+    <ModalShell
+      isOpen={isOpen && Boolean(request)}
+      onClose={onClose}
+      title="Editar Pedido e Documento Oficial"
+      subtitle={
+        <>
+          Protocolo <span className="font-mono text-[#232529]">{request.protocol}</span> — {request.title}
+        </>
+      }
+      icon="edit_document"
+      maxWidthClass="max-w-3xl"
+      zIndexClass="z-[170]"
+      bodyClassName="p-5 sm:p-6 overflow-y-auto flex-1 bg-[#FBFBFD]"
+      footer={
+        <div className="w-full flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
+            disabled={isSaving}
             onClick={onClose}
-            aria-label="Fechar edição"
-            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+            className="px-5 h-10 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold cursor-pointer transition-colors"
           >
-            <X className="w-4.5 h-4.5" />
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            form="edit-quick-request-form"
+            disabled={isSaving}
+            className="px-6 h-10 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity disabled:opacity-60 shadow-[0_4px_14px_rgba(247,81,66,0.22)]"
+          >
+            {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            <span>{isSaving ? 'A guardar...' : 'Guardar Alterações'}</span>
           </button>
         </div>
+      }
+    >
+      <form id="edit-quick-request-form" onSubmit={handleSubmit} className="space-y-5 text-left">
+        {errorMsg && (
+          <div className="p-3.5 rounded-[20px] bg-white ring-1 ring-[#f75142]/40 text-xs font-semibold text-[#f75142]">
+            {errorMsg}
+          </div>
+        )}
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 bg-[#FBFBFD]">
-          {errorMsg && (
-            <div className="p-3.5 rounded-[16px] bg-white border border-[#f75142]/40 text-xs font-semibold text-[#f75142]">
-              {errorMsg}
-            </div>
-          )}
-
-          {/* Section 1: Dados do Pedido e Requerente */}
-          <div className="bg-white rounded-[20px] p-4 sm:p-5 border border-[#E8E8ED] space-y-4">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#232529] uppercase tracking-wider">
-              <User className="w-4 h-4 text-[#f75142]" />
-              <span>Dados do Pedido e Requerente</span>
-            </div>
+        {/* Section 1: Dados do Pedido e Requerente */}
+        <div className="bg-white rounded-[20px] p-4 sm:p-5 ring-1 ring-[#232529]/[0.04] space-y-4">
+          <div className="flex items-center gap-2 text-[13px] font-bold text-[#232529]">
+            <User className="w-4 h-4 text-[#f75142]" />
+            <span>Dados do Pedido e Requerente</span>
+          </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
@@ -430,21 +437,21 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
               </div>
               <div className="sm:col-span-2">
                 <label className={labelClass}>Observações / Notas do Pedido</label>
-                <textarea
-                  rows={2}
+                <SigreAutoTextarea
+                  minRows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className={inputClass}
+                  className={inputClass.replace(/\bh-11\b/, '')}
                 />
               </div>
               <div className="sm:col-span-2">
                 <label className={labelClass}>Despacho / Mensagem Administrativa</label>
-                <textarea
-                  rows={2}
+                <SigreAutoTextarea
+                  minRows={2}
                   value={responseMessage}
                   onChange={(e) => setResponseMessage(e.target.value)}
                   placeholder="Opcional: nota de despacho administrativo visível no requerimento."
-                  className={inputClass}
+                  className={inputClass.replace(/\bh-11\b/, '')}
                 />
               </div>
             </div>
@@ -452,8 +459,8 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
 
           {/* Section 2: Student Fields OR RH Document Fields */}
           {isStudentService ? (
-            <div className="bg-white rounded-[20px] p-4 sm:p-5 border border-[#E8E8ED] space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#232529] uppercase tracking-wider">
+            <div className="bg-white rounded-[20px] p-4 sm:p-5 ring-1 ring-[#232529]/[0.04] space-y-4">
+              <div className="flex items-center gap-2 text-[13px] font-bold text-[#232529]">
                 <School className="w-4 h-4 text-[#f75142]" />
                 <span>Dados Académicos do Estudante (Documento Oficial)</span>
               </div>
@@ -525,8 +532,8 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-[20px] p-4 sm:p-5 border border-[#E8E8ED] space-y-4">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#232529] uppercase tracking-wider">
+            <div className="bg-white rounded-[20px] p-4 sm:p-5 ring-1 ring-[#232529]/[0.04] space-y-4">
+              <div className="flex items-center gap-2 text-[13px] font-bold text-[#232529]">
                 <FileText className="w-4 h-4 text-[#f75142]" />
                 <span>Dados do Funcionário & Documento Oficial A4</span>
               </div>
@@ -563,11 +570,10 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
                 </div>
                 <div>
                   <label className={labelClass}>Data de Emissão do B.I.</label>
-                  <input
-                    type="date"
+                  <SigreDatePicker
                     value={biData}
-                    onChange={(e) => setBiData(e.target.value)}
-                    className={inputClass}
+                    onChange={(val) => setBiData(val)}
+                    aria-label="Data de Emissão do B.I."
                   />
                 </div>
                 <div>
@@ -581,11 +587,10 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
                 </div>
                 <div>
                   <label className={labelClass}>Data de Nascimento</label>
-                  <input
-                    type="date"
+                  <SigreDatePicker
                     value={nascimento}
-                    onChange={(e) => setNascimento(e.target.value)}
-                    className={inputClass}
+                    onChange={(val) => setNascimento(val)}
+                    aria-label="Data de Nascimento"
                   />
                 </div>
                 <div>
@@ -617,11 +622,11 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
                 </div>
                 <div>
                   <label className={labelClass}>Província de Naturalidade</label>
-                  <input
-                    type="text"
-                    value={provinciaNaturalidade}
-                    onChange={(e) => setProvinciaNaturalidade(e.target.value)}
-                    className={inputClass}
+                  <SigreLocationSelect
+                    kind="provincia"
+                    value={provinciaNaturalidade || 'Malanje'}
+                    onChange={(val) => setProvinciaNaturalidade(normalizeProvinceName(val))}
+                    aria-label="Província de Naturalidade"
                   />
                 </div>
                 <div>
@@ -662,20 +667,20 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
                 </div>
                 <div>
                   <label className={labelClass}>Município</label>
-                  <input
-                    type="text"
-                    value={municipio}
-                    onChange={(e) => setMunicipio(e.target.value)}
-                    className={inputClass}
+                  <SigreLocationSelect
+                    kind="municipio"
+                    province="Malanje"
+                    value={municipio || 'Quêssua'}
+                    onChange={(val) => setMunicipio(normalizeMunicipioName(val, 'Malanje'))}
+                    aria-label="Município de colocação"
                   />
                 </div>
                 <div>
                   <label className={labelClass}>Data de Emissão do Documento</label>
-                  <input
-                    type="date"
+                  <SigreDatePicker
                     value={dataEmissao}
-                    onChange={(e) => setDataEmissao(e.target.value)}
-                    className={inputClass}
+                    onChange={(val) => setDataEmissao(val)}
+                    aria-label="Data de Emissão do Documento"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -743,20 +748,18 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
                     </div>
                     <div>
                       <label className={labelClass}>Data de Início</label>
-                      <input
-                        type="date"
+                      <SigreDatePicker
                         value={feriasIni}
-                        onChange={(e) => setFeriasIni(e.target.value)}
-                        className={inputClass}
+                        onChange={(val) => setFeriasIni(val)}
+                        aria-label="Data de Início"
                       />
                     </div>
                     <div>
                       <label className={labelClass}>Data de Término</label>
-                      <input
-                        type="date"
+                      <SigreDatePicker
                         value={feriasFim}
-                        onChange={(e) => setFeriasFim(e.target.value)}
-                        className={inputClass}
+                        onChange={(val) => setFeriasFim(val)}
+                        aria-label="Data de Término"
                       />
                     </div>
                   </>
@@ -788,27 +791,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
             </div>
           )}
 
-          {/* Footer Buttons */}
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold cursor-pointer transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="px-6 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity disabled:opacity-60"
-            >
-              {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              <span>{isSaving ? 'A guardar...' : 'Guardar Alterações'}</span>
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

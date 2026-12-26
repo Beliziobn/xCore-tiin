@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { X, Search, User, ArrowRight, Calendar } from 'lucide-react';
 import type { StudentProfile } from '../../data/teacherData';
+import { ModalShell, StatusPill } from '../ui/SigrePrimitives';
+import { SigreIcon } from '../ui/SigreIcon';
 
 export interface DrillDownFilter {
   type: 'gender' | 'docs' | 'attendance' | 'performance';
@@ -31,7 +32,6 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
 
     let list = [...students];
 
-    // Filter by criteria
     if (filter.type === 'gender') {
       const g = filter.value === 'Feminino' || filter.value === 'F' ? 'F' : 'M';
       list = list.filter((s) => s.genero === g);
@@ -58,7 +58,6 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
       }
     }
 
-    // Filter by search query
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       list = list.filter(
@@ -75,60 +74,47 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
   if (!isOpen || !filter) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white text-slate-900 rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden relative max-h-[90vh] flex flex-col">
-        {/* Header */}
-        <div className="bg-slate-50 p-5 sm:p-6 border-b border-slate-200 flex items-start justify-between gap-4 shrink-0">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-[10px] uppercase font-bold tracking-wider bg-slate-200/80 text-[#232529] px-2.5 py-0.5 rounded-md border border-slate-300">
-                Detalhamento Interativo
-              </span>
-              <span className="text-xs font-semibold text-slate-500">
-                {filteredStudents.length} estudante(s) encontrado(s)
-              </span>
-            </div>
-            <h3 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-              {filter.title}
-            </h3>
-            {filter.subtitle && (
-              <p className="text-xs text-slate-500 mt-0.5 font-medium">{filter.subtitle}</p>
-            )}
-          </div>
-
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title={filter.title}
+      subtitle={`${filteredStudents.length} ${filteredStudents.length === 1 ? 'estudante encontrado' : 'estudantes encontrados'}`}
+      size="lg"
+      footer={
+        <div className="flex items-center justify-end w-full">
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer shrink-0"
-            title="Fechar detalhamento"
-            aria-label="Fechar"
+            className="px-5 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            Fechar
           </button>
         </div>
-
-        {/* Search Filter Bar */}
-        <div className="p-4 border-b border-slate-100 bg-white shrink-0">
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar por nome do aluno ou número de chamada..."
-              className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] transition-all"
-            />
-          </div>
+      }
+    >
+      <div className="space-y-4">
+        <div className="relative">
+          <SigreIcon
+            name="search"
+            size={18}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E6E73] pointer-events-none"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Pesquisar por nome do aluno ou número de chamada..."
+            className="w-full pl-10 pr-4 py-2.5 text-xs bg-[#FBFBFD] border border-[#E8E8ED] rounded-[14px] text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] transition-all"
+          />
         </div>
 
-        {/* Student List */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+        <div className="space-y-2.5">
           {filteredStudents.length === 0 ? (
-            <div className="text-center py-12 px-4">
-              <User className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-              <p className="text-sm font-bold text-slate-700">Nenhum estudante encontrado</p>
-              <p className="text-xs text-slate-400 mt-1">
-                Tente ajustar os termos de pesquisa ou selecione outro grupo estatístico.
+            <div className="text-center py-12 px-4 rounded-[20px] bg-[#FBFBFD]">
+              <SigreIcon name="person_search" size={32} className="text-[#6E6E73] mx-auto mb-2.5" />
+              <p className="text-sm font-semibold text-[#232529]">Nenhum estudante encontrado</p>
+              <p className="text-xs text-[#6E6E73] mt-1">
+                Ajuste os termos de pesquisa ou seleccione outro grupo estatístico.
               </p>
             </div>
           ) : (
@@ -143,16 +129,17 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
                   : '—';
 
               return (
-                <div
+                <button
                   key={s.id}
+                  type="button"
                   onClick={() => {
                     onSelectStudent?.(s.id);
                     onClose();
                   }}
-                  className="p-3.5 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:border-slate-400 bg-slate-50/50 hover:bg-slate-100/70 flex items-center justify-between gap-3 transition-all duration-200 cursor-pointer group"
+                  className="w-full text-left p-3.5 rounded-[20px] bg-[#FBFBFD] hover:bg-[#F2F2F7] ring-1 ring-[#232529]/[0.04] flex items-center justify-between gap-3 transition-all duration-200 cursor-pointer group border-0"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 shadow-xs flex items-center justify-center text-xs font-bold text-slate-800 shrink-0 overflow-hidden">
+                    <div className="w-10 h-10 rounded-full bg-white ring-1 ring-[#E8E8ED] flex items-center justify-center text-xs font-semibold text-[#232529] shrink-0 overflow-hidden tabular-nums">
                       {s.foto ? (
                         <img src={s.foto} alt={s.name} className="w-full h-full object-cover" />
                       ) : (
@@ -161,59 +148,44 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
                     </div>
 
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-slate-900 truncate group-hover:text-[#232529] transition-colors">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-semibold text-[#232529] truncate">
                           {s.name}
                         </span>
-                        <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                            s.genero === 'F'
-                              ? 'bg-[#f75142] text-white'
-                              : 'bg-slate-200 text-slate-800'
-                          }`}
-                        >
-                          {s.genero === 'F' ? 'Fem' : 'Masc'}
-                        </span>
+                        <StatusPill
+                          tone={s.genero === 'F' ? 'coral' : 'neutral'}
+                          label={s.genero === 'F' ? 'Fem' : 'Masc'}
+                        />
                       </div>
 
-                      <div className="flex items-center gap-3 text-[11px] text-slate-500 mt-0.5">
-                        <span>Chamada: #{s.numeroChamada}</span> <span>Enc: {s.encarregado}</span>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#6E6E73] mt-0.5">
+                        <span className="font-mono">N.º {s.numeroChamada}</span>
+                        <span className="truncate">Enc. {s.encarregado}</span>
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <div className="text-right hidden sm:block">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 justify-end">
-                        <Calendar className="w-3 h-3 text-slate-400" />
+                    <div className="text-right hidden sm:block tabular-nums">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#232529] justify-end">
+                        <SigreIcon name="calendar_today" size={14} className="text-[#6E6E73]" />
                         <span>{s.presencaPercent}% assiduidade</span>
                       </div>
-                      <div className="text-[10px] font-medium text-slate-500 mt-0.5">
-                        Média Geral: <strong className="text-[#232529] font-mono">{avg}</strong>
+                      <div className="text-[11px] font-medium text-[#6E6E73] mt-0.5">
+                        Média Geral <strong className="text-[#232529] font-mono">{avg}</strong>
                       </div>
                     </div>
 
-                    <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-500 group-hover:text-[#232529] group-hover:border-slate-400 transition-all">
-                      <ArrowRight className="w-3.5 h-3.5" />
+                    <div className="w-8 h-8 rounded-full bg-white ring-1 ring-[#E8E8ED] flex items-center justify-center text-[#6E6E73] group-hover:text-[#232529] transition-colors">
+                      <SigreIcon name="arrow_forward" size={16} />
                     </div>
                   </div>
-                </div>
+                </button>
               );
             })
           )}
         </div>
-
-        {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end text-xs text-slate-500">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold transition-colors cursor-pointer"
-          >
-            Fechar
-          </button>
-        </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

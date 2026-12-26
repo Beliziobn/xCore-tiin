@@ -1,159 +1,304 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Filter, Home, ChevronDown, CheckCircle2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Hero } from '../../Hero';
-import { directorRoomsData as initialRooms } from '../../../data/directorData';
-import { DirectorRegistrationModal } from './DirectorRegistrationModal';
-import type { DirectorRoom } from '../../../types';
-import { StatCardItem } from '../../StatCardItem';
-import { saveRoomToFirestore } from '../../../utils/firestoreSync';
-import { areSameCanonicalSchool } from '../../../utils/schoolMatcher';
+import { SigreIcon } from '../../ui/SigreIcon';
+import {
+  ModalShell,
+  ActionProgressButton,
+  StatusPill,
+} from '../../ui/SigrePrimitives';
+import { ValidatedField, validatedInputClass } from '../../ui/ValidatedField';
+import {
+  showGlobalSaveSpinner,
+  hideGlobalSaveSpinner,
+  showGlobalSaveToast,
+} from '../../ui/SaveFeedbackProvider';
+import { RoomRegistrationModal } from '../../modals/RoomRegistrationModal';
+import {
+  DEFAULT_ANO_LECTIVO,
+  DEFAULT_TURMA_CAPACITY,
+  canManageSchoolStructureAndPautas,
+  fetchRealRoomsAndTurmas,
+  getCachedRealRooms,
+  getCachedRealTurmas,
+  getRealTurmasWithOccupancy,
+  getSchoolDeclaredVsRealCounts,
+  reconcileExistingTeacherTurmas,
+  updateTurmaCapacityConfirmed,
+  type RealSchoolRoom,
+  type RealSchoolTurma,
+  type RealTurmaWithOccupancy,
+  type RealTurno,
+} from '../../../services/schoolStructureService';
+import type { AdminSchool, UserAccount } from '../../../types';
 
 interface DirectorRoomsPageProps {
   onOpenGetStarted: () => void;
   isLoggedIn?: boolean;
   schoolName?: string;
   schoolId?: string;
+  currentUser?: UserAccount | null;
+  school?: AdminSchool | null;
 }
+
+const SHIFT_ORDER: RealTurno[] = ['Manhã', 'Tarde', 'Noite'];
 
 export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
   onOpenGetStarted,
   isLoggedIn,
   schoolName = '',
   schoolId = '',
+  currentUser = null,
+  school = null,
 }) => {
-  const [rooms, setRooms] = useState<DirectorRoom[]>(() => {
-    try {
-      const saved = localStorage.getItem('ucore_director_rooms');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return initialRooms;
-  });
-  const [selectedRoomId, setSelectedRoomId] = useState<string>(rooms[0]?.id || '');
+  const canManage = canManageSchoolStructureAndPautas(currentUser);
+
+  const [rooms, setRooms] = useState<RealSchoolRoom[]>(() =>
+    getCachedRealRooms(schoolId, schoolName)
+  );
+  const [turmas, setTurmas] = useState<RealSchoolTurma[]>(() =>
+    getCachedRealTurmas(schoolId, schoolName, DEFAULT_ANO_LECTIVO)
+  );
   const [searchQuery, setSearchQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState<string>('all');
-  const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [shiftFilter, setShiftFilter] = useState<'all' | RealTurno>('all');
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  // Room/Turma registration & edit modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'room_and_turma' | 'turma_only' | 'room_only'>(
+    'room_and_turma'
+  );
+  const [editingRoom, setEditingRoom] = useState<RealSchoolRoom | null>(null);
+  const [editingTurma, setEditingTurma] = useState<RealSchoolTurma | null>(null);
+  const [prefillRoomId, setPrefillRoomId] = useState<string>('');
+
+  // Capacity modal state (45+ audited)
+  const [capacityTarget, setCapacityTarget] = useState<RealTurmaWithOccupancy | null>(null);
+  const [newCapacityInput, setNewCapacityInput] = useState<string>(String(DEFAULT_TURMA_CAPACITY));
+  const [capacityReason, setCapacityReason] = useState<string>('');
+  const [capacityError, setCapacityError] = useState<string | null>(null);
+  const [isSavingCapacity, setIsSavingCapacity] = useState(false);
+
+  const refreshFromCache = useCallback(() => {
+    setRooms(getCachedRealRooms(schoolId, schoolName));
+    setTurmas(getCachedRealTurmas(schoolId, schoolName, DEFAULT_ANO_LECTIVO));
+  }, [schoolId, schoolName]);
+
+  const syncAndReconcile = useCallback(
+    async (manual = false) => {
+      if (!schoolName) return;
+      setIsSyncing(true);
+      try {
+        await fetchRealRoomsAndTurmas(schoolId, schoolName, DEFAULT_ANO_LECTIVO);
+        const summary = await reconcileExistingTeacherTurmas(
+          schoolId,
+          schoolName,
+          DEFAULT_ANO_LECTIVO
+        );
+        refreshFromCache();
+        if (summary.reconciledCount > 0) {
+          setSyncNotice(
+            `${summary.reconciledCount} turma${summary.reconciledCount > 1 ? 's' : ''} de docentes sincronizada${summary.reconciledCount > 1 ? 's' : ''}.`
+          );
+          if (manual) {
+            showGlobalSaveToast(
+              'success',
+              `${summary.reconciledCount} turma(s) de docentes sincronizadas.`
+            );
+          }
+        } else if (manual) {
+          showGlobalSaveToast('info', 'Salas e turmas já estão actualizadas.');
+        }
+      } catch (err) {
+        console.warn('[DirectorRoomsPage] Erro na sincronização:', err);
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [schoolId, schoolName, refreshFromCache]
+  );
 
   useEffect(() => {
-    const handleSync = () => {
-      try {
-        const saved = localStorage.getItem('ucore_director_rooms');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) setRooms(parsed);
-        }
-      } catch {}
+    refreshFromCache();
+    void syncAndReconcile(false);
+    const onUpdated = () => refreshFromCache();
+    window.addEventListener('sigre-school-structure-updated', onUpdated);
+    window.addEventListener('ucore-students-updated', onUpdated);
+    window.addEventListener('ucore-teachers-updated', onUpdated);
+    window.addEventListener('sigre-data-synced', onUpdated);
+    return () => {
+      window.removeEventListener('sigre-school-structure-updated', onUpdated);
+      window.removeEventListener('ucore-students-updated', onUpdated);
+      window.removeEventListener('ucore-teachers-updated', onUpdated);
+      window.removeEventListener('sigre-data-synced', onUpdated);
     };
-    window.addEventListener('sigre-data-synced', handleSync);
-    return () => window.removeEventListener('sigre-data-synced', handleSync);
-  }, []);
+  }, [refreshFromCache, syncAndReconcile]);
 
-  // Filtered rooms (inclusive for legacy rooms without schoolName so valid records are never hidden)
+  // Resolve AdminSchool if not explicitly passed
+  const resolvedSchool = useMemo<AdminSchool | null>(() => {
+    if (school) return school;
+    try {
+      const raw = localStorage.getItem('ucore_admin_schools');
+      if (raw) {
+        const list: AdminSchool[] = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          return (
+            list.find((s) => (schoolId && s.id === schoolId) || s.name === schoolName) || null
+          );
+        }
+      }
+    } catch {}
+    return null;
+  }, [school, schoolId, schoolName]);
+
+  const counts = useMemo(
+    () => getSchoolDeclaredVsRealCounts(resolvedSchool, rooms, turmas),
+    [resolvedSchool, rooms, turmas]
+  );
+
+  const turmasWithOccupancy = useMemo(
+    () =>
+      getRealTurmasWithOccupancy({
+        schoolId,
+        schoolName,
+        anoLectivo: DEFAULT_ANO_LECTIVO,
+        turmasPool: turmas,
+        roomsPool: rooms,
+      }),
+    [schoolId, schoolName, turmas, rooms]
+  );
+
+  const occByRoomId = useMemo(() => {
+    const map = new Map<string, RealTurmaWithOccupancy[]>();
+    turmasWithOccupancy.forEach((item) => {
+      const rid = item.turma.salaId || '__unassigned__';
+      const arr = map.get(rid) || [];
+      arr.push(item);
+      map.set(rid, arr);
+    });
+    return map;
+  }, [turmasWithOccupancy]);
+
   const filteredRooms = useMemo(() => {
-    return rooms.filter((r) => {
-      const rAny = r as any;
-      if (schoolName && rAny?.schoolName) {
-        const sameById = Boolean(schoolId && rAny?.schoolId && rAny.schoolId === schoolId);
-        const sameByName = areSameCanonicalSchool({ name: rAny.schoolName }, { name: schoolName });
-        if (!sameById && !sameByName) return false;
-      }
+    const q = searchQuery.trim().toLowerCase();
+    return rooms
+      .filter((r) => {
+        if (pendingOnly && !r.salaPendenteConfirmacao) return false;
+        const roomTurmas = occByRoomId.get(r.id) || [];
+        if (shiftFilter !== 'all') {
+          if (!roomTurmas.some((t) => t.turma.turno === shiftFilter)) return false;
+        }
+        if (!q) return true;
+        if (r.nome.toLowerCase().includes(q) || r.numero.toLowerCase().includes(q)) return true;
+        return roomTurmas.some(
+          (t) =>
+            t.turma.classe.toLowerCase().includes(q) ||
+            t.turma.nome.toLowerCase().includes(q) ||
+            t.turma.turno.toLowerCase().includes(q) ||
+            t.turma.teacherNames.some((n) => n.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        if (a.salaPendenteConfirmacao !== b.salaPendenteConfirmacao) {
+          return a.salaPendenteConfirmacao ? -1 : 1;
+        }
+        return a.nome.localeCompare(b.nome, 'pt', { numeric: true });
+      });
+  }, [rooms, occByRoomId, searchQuery, shiftFilter, pendingOnly]);
 
-      const matchesSearch =
-        r.roomNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.classes.some((c) => c.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        r.teachers.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()));
+  const totalEnrolledStudents = useMemo(
+    () => turmasWithOccupancy.reduce((acc, item) => acc + item.activeCount, 0),
+    [turmasWithOccupancy]
+  );
 
-      const matchesType = typeFilter === 'all' || r.type === typeFilter;
-      return matchesSearch && matchesType;
-    });
-  }, [rooms, searchQuery, typeFilter, schoolName, schoolId]);
+  const openCreateRoom = () => {
+    setEditingRoom(null);
+    setEditingTurma(null);
+    setPrefillRoomId('');
+    setModalMode('room_only');
+    setModalOpen(true);
+  };
 
-  const currentRoom =
-    rooms.find((r) => r.id === selectedRoomId) || filteredRooms[0] || rooms[0] || null;
+  const openCreateTurma = (roomId = '') => {
+    setEditingRoom(null);
+    setEditingTurma(null);
+    setPrefillRoomId(roomId);
+    setModalMode(roomId ? 'turma_only' : 'room_and_turma');
+    setModalOpen(true);
+  };
 
-  const handleCreateSuccess = (newRoom: any) => {
-    const resolvedRoomNum =
-      newRoom.room ||
-      (newRoom.name?.startsWith('Sala') ? newRoom.name : `Sala ${newRoom.name || '01'}`);
-    const turmaLabel = newRoom.turma
-      ? `${newRoom.gradeClass || ''} — ${newRoom.turma} (${newRoom.period || 'Manhã'})`.trim()
-      : '';
+  const openEditRoom = (room: RealSchoolRoom) => {
+    setEditingTurma(null);
+    setEditingRoom(room);
+    setPrefillRoomId(room.id);
+    setModalMode('room_only');
+    setModalOpen(true);
+  };
 
-    setRooms((prev) => {
-      const existingIdx = prev.findIndex(
-        (r) => r.roomNumber.trim().toLowerCase() === resolvedRoomNum.trim().toLowerCase()
+  const openEditTurma = (turma: RealSchoolTurma) => {
+    setEditingRoom(null);
+    setEditingTurma(turma);
+    setPrefillRoomId(turma.salaId);
+    setModalMode('turma_only');
+    setModalOpen(true);
+  };
+
+  const openCapacityModal = (item: RealTurmaWithOccupancy) => {
+    setCapacityTarget(item);
+    setNewCapacityInput(String(item.maxCapacity));
+    setCapacityReason(item.turma.capacidadeMotivo || '');
+    setCapacityError(null);
+  };
+
+  const handleSaveCapacity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!capacityTarget) return;
+    setCapacityError(null);
+    const parsed = Math.round(Number(newCapacityInput));
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 300) {
+      setCapacityError('Informe um limite válido entre 1 e 300 alunos.');
+      return;
+    }
+    if (parsed < capacityTarget.activeCount) {
+      setCapacityError(
+        `O limite não pode ser inferior aos ${capacityTarget.activeCount} alunos já matriculados.`
       );
-      let next: DirectorRoom[];
-      if (existingIdx >= 0) {
-        const existing = prev[existingIdx];
-        const nextTurmas = turmaLabel && !existing.turmas.includes(turmaLabel)
-          ? [...existing.turmas, turmaLabel]
-          : existing.turmas;
-        const nextClasses =
-          newRoom.gradeClass && !existing.classes.includes(newRoom.gradeClass)
-            ? [...existing.classes, newRoom.gradeClass]
-            : existing.classes;
-        const updatedRoom: DirectorRoom = {
-          ...existing,
-          ...(schoolName ? { schoolName } : {}),
-          ...(schoolId ? { schoolId } : {}),
-          name: newRoom.name || existing.name,
-          turmas: nextTurmas,
-          turmasCount: nextTurmas.length,
-          classes: nextClasses,
-          capacity: newRoom.studentCount || existing.capacity || 45,
-          type: newRoom.type || existing.type,
-        } as DirectorRoom;
-        next = [...prev];
-        next[existingIdx] = updatedRoom;
-        setSelectedRoomId(updatedRoom.id);
-      } else {
-        const formatted: DirectorRoom = {
-          id: newRoom.id || `room-${Date.now()}`,
-          ...(schoolName ? { schoolName } : {}),
-          ...(schoolId ? { schoolId } : {}),
-          roomNumber: resolvedRoomNum,
-          name: newRoom.name || `Sala de Aula ${newRoom.gradeClass || ''}`.trim(),
-          turmasCount: turmaLabel ? 1 : 0,
-          turmas: turmaLabel ? [turmaLabel] : [],
-          period: newRoom.period === 'Tarde' ? 'Tarde' : newRoom.period === 'Noite' ? 'Noite' : 'Manhã / Tarde',
-          classes: newRoom.gradeClass ? [newRoom.gradeClass] : [],
-          teachers: [],
-          capacity: newRoom.studentCount || 45,
-          currentStudents: 0,
-          status: 'Ativa',
-          type: newRoom.type || 'Regular',
-        } as DirectorRoom;
-        next = [formatted, ...prev];
-        setSelectedRoomId(formatted.id);
-        saveRoomToFirestore(formatted).catch((err) =>
-          console.error('[DirectorRoomsPage] Erro ao gravar sala no Supabase:', err)
-        );
+      return;
+    }
+    if (parsed > DEFAULT_TURMA_CAPACITY && capacityReason.trim().length < 4) {
+      setCapacityError('Indique uma justificação curta para aumentar a lotação acima de 45 alunos.');
+      return;
+    }
+
+    setIsSavingCapacity(true);
+    showGlobalSaveSpinner('A actualizar limite da turma...');
+    try {
+      const res = await updateTurmaCapacityConfirmed({
+        turmaId: capacityTarget.turma.id,
+        newCapacity: parsed,
+        reason: capacityReason.trim() || 'Ajuste de lotação autorizado pela direcção',
+        user: currentUser,
+      });
+      if (!res.ok) {
+        setCapacityError(res.error || 'Não foi possível alterar o limite da turma.');
+        showGlobalSaveToast('error', res.error || 'Erro ao alterar limite.');
+        return;
       }
-      if (existingIdx >= 0 && next[existingIdx]) {
-        saveRoomToFirestore(next[existingIdx]).catch((err) =>
-          console.error('[DirectorRoomsPage] Erro ao atualizar sala no Supabase:', err)
-        );
-      }
-      try {
-        localStorage.setItem('ucore_director_rooms', JSON.stringify(next));
-        localStorage.setItem('sigre_director_rooms', JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+      refreshFromCache();
+      showGlobalSaveToast(
+        'success',
+        `Limite de ${capacityTarget.turma.classe} ${capacityTarget.turma.nome} actualizado para ${parsed} alunos.`
+      );
+      setCapacityTarget(null);
+    } finally {
+      setIsSavingCapacity(false);
+      hideGlobalSaveSpinner();
+    }
   };
 
   return (
     <div id="director-rooms-page" className="w-full min-h-screen bg-[#F2F2F7]">
-      {/* Hero: "Minhas Salas" matching 15.png */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
@@ -161,236 +306,502 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
         customSubtitle=""
       />
 
-      {/* Main Content Area */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        {/* Filter Bar matching 15.png: Filtro: Salas v, Search, Cadastrar button */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-2xs">
-          {/* Left: Filtro Dropdown */}
-          <div className="relative">
-            <button
-              onClick={() => setFilterDropdownOpen((prev) => !prev)}
-              className="w-full md:w-auto min-h-[42px] inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2 min-w-0 truncate">
-                <Filter className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
-                <span className="truncate">
-                  Filtro: {typeFilter === 'all' ? 'Salas' : typeFilter}
-                </span>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+        {/* KPI Strip + Declared vs. Real discreet indicator */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white rounded-[28px] p-5 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+            <span className="text-[11px] font-semibold text-[#6E6E73]">Salas Físicas</span>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-[#232529] tabular-nums">
+                {counts.createdRooms}
               </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              {counts.declaredRooms !== null && (
+                <span className="text-xs font-medium text-[#6E6E73] tabular-nums">
+                  {counts.createdRooms} criadas / {counts.declaredRooms} previstas
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-[28px] p-5 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+            <span className="text-[11px] font-semibold text-[#6E6E73]">Turmas Reais</span>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-[#232529] tabular-nums">
+                {counts.createdTurmas}
+              </span>
+              {counts.declaredTurmas !== null && (
+                <span className="text-xs font-medium text-[#6E6E73] tabular-nums">
+                  {counts.createdTurmas} criadas / {counts.declaredTurmas} previstas
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-[28px] p-5 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+            <span className="text-[11px] font-semibold text-[#6E6E73]">Alunos Alocados</span>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-[#232529] tabular-nums">
+                {totalEnrolledStudents}
+              </span>
+              <span className="text-xs font-medium text-[#6E6E73]">activos</span>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-[28px] p-5 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+            <span className="text-[11px] font-semibold text-[#6E6E73]">Salas por Confirmar</span>
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <span
+                className={`text-2xl font-bold tabular-nums ${
+                  counts.pendingRoomsCount > 0 ? 'text-[#f75142]' : 'text-[#232529]'
+                }`}
+              >
+                {counts.pendingRoomsCount}
+              </span>
+              {counts.pendingRoomsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPendingOnly((v) => !v)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                    pendingOnly
+                      ? 'bg-[#f75142] text-white'
+                      : 'bg-[#f75142]/[0.09] text-[#f75142] hover:bg-[#f75142]/[0.15]'
+                  }`}
+                >
+                  {pendingOnly ? 'Ver todas' : 'Filtrar'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Pending confirmation alert banner */}
+        {counts.pendingRoomsCount > 0 && (
+          <div className="bg-white rounded-[24px] p-4 ring-1 ring-[#f75142]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-[#f75142]/[0.1] flex items-center justify-center shrink-0">
+                <SigreIcon name="warning" size={18} className="text-[#f75142]" />
+              </div>
+              <div className="text-xs text-[#232529] font-medium">
+                Existem <span className="font-bold text-[#f75142]">{counts.pendingRoomsCount}</span>{' '}
+                sala(s) pendentes de confirmação provenientes de turmas de professores existentes.
+                Confirme o número real da sala para organizar a escola.
+              </div>
+            </div>
+          </div>
+        )}
+
+        {syncNotice && (
+          <div className="bg-white rounded-[20px] px-4 py-3 ring-1 ring-[#E8E8ED] flex items-center justify-between gap-3 text-xs text-[#383B42]">
+            <span className="flex items-center gap-2 font-medium">
+              <SigreIcon name="sync" size={16} className="text-[#6E6E73]" />
+              {syncNotice}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSyncNotice(null)}
+              className="text-[#6E6E73] hover:text-[#232529] font-semibold cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+
+        {/* Toolbar */}
+        <div className="bg-white p-4 sm:p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          {/* Search */}
+          <div className="flex-1 min-w-0 relative">
+            <SigreIcon
+              name="search"
+              size={18}
+              className="text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="text"
+              placeholder="Pesquisar sala, classe, turma, turno ou professor..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-10 pl-10 pr-4 rounded-full bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-xs font-medium text-[#232529] placeholder:text-[#6E6E73]"
+            />
+          </div>
+
+          {/* Shift Filter pills */}
+          <div className="flex items-center gap-1.5 bg-[#F2F2F7] p-1 rounded-full self-start lg:self-auto">
+            {(['all', 'Manhã', 'Tarde', 'Noite'] as const).map((sh) => (
+              <button
+                key={sh}
+                type="button"
+                onClick={() => setShiftFilter(sh)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                  shiftFilter === sh
+                    ? 'bg-white text-[#232529] shadow-xs'
+                    : 'text-[#6E6E73] hover:text-[#232529]'
+                }`}
+              >
+                {sh === 'all' ? 'Todos' : sh}
+              </button>
+            ))}
+          </div>
+
+          {/* Actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void syncAndReconcile(true)}
+              disabled={isSyncing}
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <SigreIcon name="sync" size={16} className={isSyncing ? 'animate-spin' : ''} />
+              <span>Sincronizar</span>
             </button>
 
-            {filterDropdownOpen && (
-              <div className="absolute top-full left-0 mt-2 w-full md:w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-30 animate-in fade-in">
+            {canManage && (
+              <>
                 <button
-                  onClick={() => {
-                    setTypeFilter('all');
-                    setFilterDropdownOpen(false);
-                  }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
+                  type="button"
+                  onClick={openCreateRoom}
+                  className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  Todas as Salas ({rooms.length})
+                  <SigreIcon name="meeting_room" size={16} />
+                  <span>Nova Sala</span>
                 </button>
                 <button
-                  onClick={() => {
-                    setTypeFilter('Regular');
-                    setFilterDropdownOpen(false);
-                  }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
+                  id="btn-cadastrar-sala"
+                  type="button"
+                  onClick={() => openCreateTurma('')}
+                  className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
                 >
-                  Salas Regulares de Aula
+                  <SigreIcon name="add" size={16} className="text-white" />
+                  <span>Nova Turma</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Rooms & Nested Real Turmas Grid */}
+        {filteredRooms.length === 0 ? (
+          <div className="bg-white rounded-[28px] p-10 text-center shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+            <div className="w-14 h-14 rounded-full bg-[#F2F2F7] flex items-center justify-center mx-auto mb-3">
+              <SigreIcon name="meeting_room" size={26} className="text-[#6E6E73]" />
+            </div>
+            <h3 className="text-base font-bold text-[#232529]">Nenhuma sala física criada</h3>
+            <p className="text-xs text-[#6E6E73] mt-1 max-w-md mx-auto">
+              Crie as salas físicas reais da escola e adicione as turmas por turno. Uma mesma sala
+              pode alojar várias classes e turmas, inclusive no mesmo turno.
+            </p>
+            {canManage && (
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={openCreateRoom}
+                  className="h-10 px-5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold cursor-pointer"
+                >
+                  Criar primeira sala
                 </button>
                 <button
-                  onClick={() => {
-                    setTypeFilter('Laboratório');
-                    setFilterDropdownOpen(false);
-                  }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
+                  type="button"
+                  onClick={() => openCreateTurma('')}
+                  className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer"
                 >
-                  Laboratórios
-                </button>
-                <button
-                  onClick={() => {
-                    setTypeFilter('Recursos Multifuncionais (AEE)');
-                    setFilterDropdownOpen(false);
-                  }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
-                >
-                  Recursos Multifuncionais (AEE)
-                </button>
-                <button
-                  onClick={() => {
-                    setTypeFilter('Biblioteca');
-                    setFilterDropdownOpen(false);
-                  }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
-                >
-                  Biblioteca & Informática
+                  Criar sala e turma
                 </button>
               </div>
             )}
           </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {filteredRooms.map((room) => {
+              const roomTurmas = (occByRoomId.get(room.id) || []).filter((t) =>
+                shiftFilter === 'all' ? true : t.turma.turno === shiftFilter
+              );
+              const groupedByShift = SHIFT_ORDER.map((shift) => ({
+                shift,
+                items: roomTurmas.filter((t) => t.turma.turno === shift),
+              })).filter((g) => g.items.length > 0);
 
-          {/* Middle: Search input */}
-          <div className="flex-1 md:max-w-lg relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Pesquisar por número da sala, classe, turno ou professor..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full min-h-[42px] pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/20 outline-none text-xs text-slate-800 placeholder:text-slate-400 transition-all bg-white"
-            />
+              return (
+                <div
+                  key={room.id}
+                  className={`bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 flex flex-col justify-between gap-4 ${
+                    room.salaPendenteConfirmacao
+                      ? 'ring-[#f75142]/35'
+                      : 'ring-[#232529]/[0.04]'
+                  }`}
+                >
+                  <div className="space-y-4">
+                    {/* Room Header */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-bold text-[#232529] truncate">
+                            {room.nome}
+                          </h3>
+                          {room.salaPendenteConfirmacao ? (
+                            <StatusPill variant="coral">Confirmar sala</StatusPill>
+                          ) : (
+                            <StatusPill variant="neutral">{room.tipo}</StatusPill>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#6E6E73] mt-0.5 tabular-nums">
+                          {roomTurmas.length}{' '}
+                          {roomTurmas.length === 1 ? 'turma real' : 'turmas reais'} nesta sala
+                        </p>
+                      </div>
+
+                      {canManage && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {room.salaPendenteConfirmacao ? (
+                            <button
+                              type="button"
+                              onClick={() => openEditRoom(room)}
+                              className="h-8 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              Confirmar sala
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditRoom(room)}
+                                className="h-8 px-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[11px] font-semibold cursor-pointer"
+                              >
+                                Editar sala
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openCreateTurma(room.id)}
+                                className="h-8 px-3 rounded-full bg-[#f75142]/[0.1] hover:bg-[#f75142]/[0.16] text-[#f75142] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <SigreIcon name="add" size={14} className="text-[#f75142]" />
+                                <span>Turma</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Nested Turmas grouped by Shift */}
+                    {groupedByShift.length === 0 ? (
+                      <div className="rounded-[20px] bg-[#FBFBFD] p-4 flex items-center justify-between gap-3">
+                        <span className="text-xs text-[#6E6E73]">
+                          Ainda sem turmas criadas nesta sala.
+                        </span>
+                        {canManage && !room.salaPendenteConfirmacao && (
+                          <button
+                            type="button"
+                            onClick={() => openCreateTurma(room.id)}
+                            className="h-8 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold cursor-pointer shrink-0"
+                          >
+                            + Nova turma nesta sala
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {groupedByShift.map(({ shift, items }) => (
+                          <div key={shift} className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-semibold text-[#6E6E73]">
+                                Turno da {shift}
+                                {items.length > 1 ? ` (${items.length} turmas partilhadas)` : ''}
+                              </span>
+                            </div>
+
+                            <div className="space-y-2">
+                              {items.map((occ) => {
+                                const t = occ.turma;
+                                const isIncreased = t.capacidadeMaxima > DEFAULT_TURMA_CAPACITY;
+                                return (
+                                  <div
+                                    key={t.id}
+                                    className="rounded-[20px] bg-[#FBFBFD] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                  >
+                                    <div className="min-w-0 space-y-1">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-sm font-bold text-[#232529]">
+                                          {t.classe} — {t.nome}
+                                        </span>
+                                        {t.curso && (
+                                          <span className="text-[11px] font-medium text-[#6E6E73]">
+                                            {t.curso}
+                                          </span>
+                                        )}
+                                        <span
+                                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tabular-nums ${
+                                            occ.isFull
+                                              ? 'bg-[#f75142]/[0.12] text-[#f75142]'
+                                              : 'bg-[#F2F2F7] text-[#383B42]'
+                                          }`}
+                                        >
+                                          {occ.activeCount}/{occ.maxCapacity}
+                                          {occ.isFull ? ' Lotada' : ''}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#6E6E73]">
+                                        {t.teacherNames.length > 0 ? (
+                                          <span className="font-medium text-[#383B42]">
+                                            Prof. {t.teacherNames.join(', ')}
+                                          </span>
+                                        ) : (
+                                          <span>Sem docente atribuído</span>
+                                        )}
+                                        {t.horarioOpcional && <span>{t.horarioOpcional}</span>}
+                                        {isIncreased && (
+                                          <span className="text-[#383B42] font-medium">
+                                            Limite ajustado ({t.capacidadeMotivo || 'Direcção'})
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {canManage && (
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => openCapacityModal(occ)}
+                                          className="h-8 px-3 rounded-full bg-white hover:bg-[#F2F2F7] text-[#383B42] ring-1 ring-[#E8E8ED] text-[11px] font-semibold cursor-pointer"
+                                        >
+                                          Limite
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditTurma(t)}
+                                          className="h-8 px-3 rounded-full bg-white hover:bg-[#F2F2F7] text-[#232529] ring-1 ring-[#E8E8ED] text-[11px] font-semibold cursor-pointer"
+                                        >
+                                          Editar
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-
-          {/* Right: Cadastrar Button */}
-          <button
-            id="btn-cadastrar-sala"
-            onClick={() => setIsModalOpen(true)}
-            className="w-full md:w-auto min-h-[42px] bg-[#f75142] hover:brightness-95 text-white font-bold text-xs uppercase tracking-wider px-6 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Cadastrar</span>
-          </button>
-        </div>
-
-        {/* Room selector chips */}
-        <div className="mb-6 flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
-            Salas Cadastradas:
-          </span>
-          {filteredRooms.map((r) => (
-            <button
-              key={r.id}
-              onClick={() => setSelectedRoomId(r.id)}
-              className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5 border ${
-                currentRoom?.id === r.id
-                  ? 'bg-[#f75142] text-white border-[#232529]'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <span>{r.roomNumber}</span>
-              <span className="text-[10px] opacity-75 font-normal">({r.type.slice(0, 7)})</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Metric Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-5 mb-8 items-stretch">
-          <StatCardItem
-            id="dr-card-salas"
-            size="sm"
-            card={{
-              id: 'salas',
-              title: currentRoom?.roomNumber || 'Salas',
-              value: String(rooms.length),
-              isClickable: false,
-            }}
-          />
-          <StatCardItem
-            id="dr-card-turmas"
-            size="sm"
-            card={{
-              id: 'turmas',
-              title: 'N.º Turmas',
-              value: String(currentRoom?.turmasCount || 0),
-              isClickable: false,
-            }}
-          />
-          <StatCardItem
-            id="dr-card-capacidade"
-            size="sm"
-            card={{
-              id: 'capacidade',
-              title: 'Capacidade',
-              value: String(currentRoom?.capacity || 0),
-              isClickable: true,
-              actionText: 'Ver',
-            }}
-            onSelect={() => {
-              document.getElementById('room-specs-section')?.scrollIntoView({ behavior: 'smooth' });
-            }}
-          />
-          <StatCardItem
-            id="dr-card-periodo"
-            size="sm"
-            card={{
-              id: 'periodo',
-              title: 'Período',
-              value: currentRoom ? currentRoom.period?.split(' ')[0] || '---' : '---',
-              isClickable: false,
-            }}
-          />
-          <StatCardItem
-            id="dr-card-professores"
-            size="sm"
-            card={{
-              id: 'professores',
-              title: 'Professores',
-              value: String(currentRoom?.teachers?.length || 0),
-              isClickable: false,
-            }}
-          />
-        </div>
-
-        {/* Detailed Room Specifications Panel */}
-        <div id="room-specs-section" className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-6 shadow-2xs">
-          {currentRoom ? (
-            <>
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900">
-                    {currentRoom.roomNumber}, {currentRoom.name}
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {currentRoom.type}, <span className="text-[#232529] font-semibold">{currentRoom.status || 'Ativa'}</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-5 text-xs text-slate-600">
-                <div className="min-w-0">
-                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Turmas Atendidas</span>
-                  {currentRoom.turmas?.length > 0 ? (
-                    <ul className="space-y-1 font-semibold text-slate-800">
-                      {currentRoom.turmas.map((t, idx) => (
-                        <li key={idx} className="flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
-                          <span>{t}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-slate-400">Nenhuma turma</p>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Ocupação</span>
-                  <p className="font-semibold text-slate-800 tabular-nums">
-                    {currentRoom.currentStudents}/{currentRoom.capacity} lugares ({currentRoom.capacity > 0 ? Math.round((currentRoom.currentStudents / currentRoom.capacity) * 100) : 0}%)
-                  </p>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="text-center py-8 text-slate-500">
-              <Home className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <p className="font-bold text-slate-700 text-sm">Nenhuma sala registada</p>
-              <p className="text-xs text-slate-500 mt-1">
-                Nenhuma sala adicionada.
-              </p>
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Registration Modal */}
-      <DirectorRegistrationModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        entityType="salas"
-        onSuccess={handleCreateSuccess}
+      {/* Create / Edit Room or Turma Modal */}
+      <RoomRegistrationModal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onSuccess={() => {
+          refreshFromCache();
+        }}
+        schoolName={schoolName}
+        schoolId={schoolId}
+        currentUser={currentUser}
+        initialMode={modalMode}
+        editingRoom={editingRoom}
+        editingTurma={editingTurma}
+        prefillRoomId={prefillRoomId}
+        existingRooms={rooms}
+        existingTurmas={turmas}
       />
+
+      {/* Audited Capacity Adjustment Modal (45+ for Director / Subdirector / Admin) */}
+      <ModalShell
+        isOpen={Boolean(capacityTarget)}
+        onClose={() => setCapacityTarget(null)}
+        size="sm"
+        icon="tune"
+        title="Alterar Limite da Turma"
+        subtitle={
+          capacityTarget
+            ? `${capacityTarget.turma.classe} ${capacityTarget.turma.nome} — ${capacityTarget.turma.salaNome} (${capacityTarget.turma.turno})`
+            : undefined
+        }
+        footer={
+          <div className="w-full flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setCapacityTarget(null)}
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <ActionProgressButton
+              type="button"
+              onClick={(ev) => void handleSaveCapacity(ev as unknown as React.FormEvent)}
+              isLoading={isSavingCapacity}
+              label="Guardar limite"
+              loadingLabel="A guardar..."
+              icon="check"
+            />
+          </div>
+        }
+      >
+        {capacityTarget && (
+          <form onSubmit={handleSaveCapacity} className="space-y-4">
+            <div className="rounded-[16px] bg-[#FBFBFD] p-3.5 flex items-center justify-between text-xs">
+              <span className="text-[#6E6E73] font-medium">Ocupação actual</span>
+              <span className="font-bold text-[#232529] tabular-nums">
+                {capacityTarget.activeCount} / {capacityTarget.maxCapacity} alunos
+              </span>
+            </div>
+
+            <ValidatedField
+              label="Novo limite máximo de alunos (padrão 45)"
+              htmlFor="cap-new-limit"
+              required
+              error={capacityError || undefined}
+            >
+              <input
+                id="cap-new-limit"
+                type="number"
+                min={Math.max(1, capacityTarget.activeCount)}
+                max={300}
+                value={newCapacityInput}
+                onChange={(e) => setNewCapacityInput(e.target.value)}
+                className={validatedInputClass(undefined, 'tabular-nums')}
+              />
+            </ValidatedField>
+
+            <ValidatedField
+              label="Justificação curta"
+              htmlFor="cap-reason"
+              required={Number(newCapacityInput) > DEFAULT_TURMA_CAPACITY}
+            >
+              <input
+                id="cap-reason"
+                type="text"
+                placeholder="Ex.: Aumento autorizado por procura local"
+                value={capacityReason}
+                onChange={(e) => setCapacityReason(e.target.value)}
+                className={validatedInputClass()}
+              />
+            </ValidatedField>
+
+            {Array.isArray(capacityTarget.turma.capacidadeHistorico) &&
+              capacityTarget.turma.capacidadeHistorico.length > 0 && (
+                <div className="pt-2 border-t border-[#E8E8ED] space-y-1.5">
+                  <span className="text-[11px] font-semibold text-[#6E6E73]">
+                    Histórico de alterações
+                  </span>
+                  <div className="space-y-1.5 max-h-28 overflow-y-auto">
+                    {capacityTarget.turma.capacidadeHistorico.slice(0, 5).map((h, i) => (
+                      <div key={i} className="text-[11px] text-[#383B42] bg-[#FBFBFD] rounded-[12px] px-3 py-2">
+                        <span className="font-bold tabular-nums">
+                          {h.anterior} → {h.novo}
+                        </span>{' '}
+                        por {h.alteradoPor} ({h.cargo}) — {h.motivo}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+          </form>
+        )}
+      </ModalShell>
     </div>
   );
 };

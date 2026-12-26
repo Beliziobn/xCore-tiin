@@ -12,10 +12,10 @@ interface AdminRegistrationModalProps {
   type: AdminModalType;
   isOpen: boolean;
   onClose: () => void;
-  onAddSchool?: (school: AdminSchool) => void;
-  onAddTeacher?: (teacher: AdminTeacher) => void;
-  onAddStudent?: (student: AdminStudent) => void;
-  onAddDirector?: (director: AdminDirector) => void;
+  onAddSchool?: (school: AdminSchool) => void | Promise<void>;
+  onAddTeacher?: (teacher: AdminTeacher) => void | Promise<void>;
+  onAddStudent?: (student: AdminStudent) => void | Promise<void>;
+  onAddDirector?: (director: AdminDirector) => void | Promise<void>;
   availableSchools: string[];
   schools?: AdminSchool[];
 }
@@ -40,8 +40,8 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
         onClose={onClose}
         defaultMunicipality="Quêssua"
         defaultProvince="Malanje"
-        onSuccess={(newSchool) => {
-          onAddSchool?.(newSchool);
+        onSuccess={async (newSchool) => {
+          await onAddSchool?.(newSchool);
           onClose();
         }}
       />
@@ -56,7 +56,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
         onClose={onClose}
         schools={schoolsList}
         lockSchool={false}
-        onSuccess={(regData) => {
+        onSuccess={async (regData) => {
           const newStudent: AdminStudent = {
             id: regData.id || `std-${Date.now()}`,
             name: (regData.nomeCompleto || regData.name).trim(),
@@ -82,7 +82,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             schoolType: regData.naturezaEscola || 'Pública',
             registrationData: regData,
           };
-          onAddStudent?.(newStudent);
+          await onAddStudent?.(newStudent);
         }}
         defaultGradeClass="4ª Classe"
         defaultTurma="Turma A"
@@ -107,7 +107,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
         defaultMunicipality="Quêssua"
         defaultProvince="Malanje"
         authorName="Administrador Municipal"
-        onSuccess={(teacherData) => {
+        onSuccess={async (teacherData) => {
           const existingAssignments = Array.isArray(teacherData.assignedTurmas)
             ? teacherData.assignedTurmas
             : [];
@@ -130,7 +130,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             _clearAssignments: existingAssignments.length === 0,
             registrationData: teacherData,
           };
-          onAddTeacher?.(newTeacher);
+          await onAddTeacher?.(newTeacher);
         }}
       />
     );
@@ -144,7 +144,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
         onClose={onClose}
         schools={schoolsList}
         authorName="Administrador Municipal"
-        onSuccess={(dirData) => {
+        onSuccess={async (dirData) => {
           const newDirector: AdminDirector = {
             id: dirData.id,
             name: dirData.nomeCompleto,
@@ -159,7 +159,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             location: `${dirData.municipioEscola} (${dirData.provinciaEscola})`,
             registrationData: dirData,
           };
-          onAddDirector?.(newDirector);
+          await onAddDirector?.(newDirector);
           onClose();
         }}
       />

@@ -7,7 +7,7 @@
 import { isSupabaseConfigured } from '../supabase';
 import { supabaseDocExists, supabaseFetchCollectionPaginated } from '../utils/supabaseSync';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../utils/apiAvailability';
-import { initialAdminSchools } from '../data/adminData';
+import { initialAdminSchools, ensureAdminDataSeedLoaded } from '../data/adminData';
 import {
   validateAngolaBI,
   validateAngolaPhone,
@@ -51,14 +51,25 @@ async function verifySchoolExistsInCloud(schoolName?: string): Promise<boolean> 
   const target = normalizeStr(schoolName);
   if (!target) return false;
 
-  // Fast path: check canonical municipal catalog synchronously (0ms)
-  const matchesCanonical = initialAdminSchools.some(
-    (s: any) =>
-      normalizeStr(s?.name) === target ||
-      normalizeStr(s?.id) === target ||
-      normalizeStr(s?.codigoSIGE) === target
-  );
-  if (matchesCanonical) return true;
+  // Fast path: check cached/loaded municipal catalog synchronously (0ms)
+  let localSchools: any[] = initialAdminSchools;
+  if (localSchools.length === 0 && typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem('ucore_admin_schools');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) localSchools = parsed;
+      }
+    } catch {}
+  }
+  const matchesSchool = (list: any[]) =>
+    list.some(
+      (s: any) =>
+        normalizeStr(s?.name) === target ||
+        normalizeStr(s?.id) === target ||
+        normalizeStr(s?.codigoSIGE) === target
+    );
+  if (matchesSchool(localSchools)) return true;
 
   // Verify against Supabase (`schools`) only for custom/dynamic schools
   try {
@@ -69,21 +80,52 @@ async function verifySchoolExistsInCloud(schoolName?: string): Promise<boolean> 
       });
       if (list.length > 0) return true;
       const byId = await supabaseDocExists('schools', schoolName?.trim() || '');
-      return Boolean(byId);
+      if (byId) return true;
     }
-    return false;
+    await ensureAdminDataSeedLoaded();
+    return matchesSchool(initialAdminSchools);
   } catch {
     return true; // Do not block on transient offline read
   }
 }
 
+interface DuplicateBIExcludeCtx {
+  id?: string;
+  applicationId?: string;
+  userId?: string;
+  originalBiNif?: string;
+  originalName?: string;
+  email?: string;
+  isEditing?: boolean;
+}
+
 async function checkDuplicateBIInFirestore(
   collectionName: 'students' | 'teachers',
   biValue: string,
-  excludeId?: string
+  excludeIdOrCtx?: string | DuplicateBIExcludeCtx
 ): Promise<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }> {
   const cleanBI = normalizeBI(biValue);
   if (!cleanBI || cleanBI.length < 4) return { isDuplicate: false };
+
+  const ctx: DuplicateBIExcludeCtx =
+    typeof excludeIdOrCtx === 'string'
+      ? { id: excludeIdOrCtx, isEditing: Boolean(excludeIdOrCtx) }
+      : excludeIdOrCtx || {};
+
+  if (ctx.isEditing && ctx.originalBiNif && normalizeBI(ctx.originalBiNif) === cleanBI) {
+    return { isDuplicate: false };
+  }
+
+  const excludeIds = new Set<string>();
+  [ctx.id, ctx.applicationId, ctx.userId].forEach((raw) => {
+    const c = String(raw || '').trim();
+    if (!c) return;
+    excludeIds.add(c);
+    excludeIds.add(c.toLowerCase());
+    if (c.startsWith('prof-')) excludeIds.add(c.slice(5));
+  });
+  const normOrigName = normalizeStr(ctx.originalName);
+  const normOrigEmail = String(ctx.email || '').trim().toLowerCase();
 
   // Check Supabase directly (single source of truth, no stale localStorage checks)
   try {
@@ -118,7 +160,19 @@ async function checkDuplicateBIInFirestore(
       );
       for (const rows of results) {
         for (const data of rows) {
-          if (excludeId && data?.id === excludeId) continue;
+          const rowIds = [data?.id, data?.applicationId, data?.userId]
+            .map((v) => String(v || '').trim())
+            .filter(Boolean);
+          if (rowIds.some((rid) => excludeIds.has(rid) || excludeIds.has(rid.toLowerCase()))) {
+            continue;
+          }
+          if (ctx.isEditing) {
+            const rowName = normalizeStr(data?.nomeCompleto || data?.name);
+            const rowEmail = String(data?.email || '').trim().toLowerCase();
+            if ((normOrigName && rowName === normOrigName) || (normOrigEmail && rowEmail === normOrigEmail)) {
+              continue;
+            }
+          }
           return {
             isDuplicate: true,
             conflictName: data?.nomeCompleto || data?.name,
@@ -141,6 +195,9 @@ export class DualValidationService {
    */
   public static async validateStudent(data: {
     id?: string;
+    isEditing?: boolean;
+    originalBiOuCedula?: string;
+    originalName?: string;
     nomeCompleto: string;
     biOuCedula: string;
     tipoDocumento?: string;
@@ -223,7 +280,12 @@ export class DualValidationService {
       withTimeout(verifySchoolExistsInCloud(data.nomeEscola), true),
       shouldCheckDoc
         ? withTimeout(
-            checkDuplicateBIInFirestore('students', data.biOuCedula, data.id),
+            checkDuplicateBIInFirestore('students', data.biOuCedula, {
+              id: data.id,
+              isEditing: data.isEditing ?? Boolean(data.id),
+              originalBiNif: data.originalBiOuCedula,
+              originalName: data.originalName,
+            }),
             { isDuplicate: false }
           )
         : Promise.resolve<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }>({
@@ -259,6 +321,11 @@ export class DualValidationService {
    */
   public static async validateTeacher(data: {
     id?: string;
+    applicationId?: string;
+    userId?: string;
+    originalBiNif?: string;
+    originalName?: string;
+    isEditing?: boolean;
     nomeCompleto: string;
     biNif: string;
     telefone: string;
@@ -328,7 +395,15 @@ export class DualValidationService {
     const [schoolOk, dupBI] = await Promise.all([
       verifySchoolExistsInCloud(data.nomeEscola),
       data.biNif
-        ? checkDuplicateBIInFirestore('teachers', data.biNif, data.id)
+        ? checkDuplicateBIInFirestore('teachers', data.biNif, {
+            id: data.id,
+            applicationId: data.applicationId,
+            userId: data.userId,
+            originalBiNif: data.originalBiNif,
+            originalName: data.originalName || data.nomeCompleto,
+            email: data.email,
+            isEditing: Boolean(data.isEditing || data.id),
+          })
         : Promise.resolve<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }>({
             isDuplicate: false,
           }),

@@ -325,6 +325,7 @@ export interface StudentRegistrationData {
   idadeEspecificaNivel?: string;
   isEnsinoEspecial?: boolean;
   tiposDeficiencia?: StudentTipoDeficiencia[];
+  cursosCiclo2?: string[];
 
   // Classes & Scheduling
   classe: string; // e.g. "4ª Classe"

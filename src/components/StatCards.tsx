@@ -1,6 +1,7 @@
 import React from 'react';
 import type { SessionCard, SessionProfile } from '../types';
 import { StatCardItem } from './StatCardItem';
+import { SigreIcon } from './ui/SigreIcon';
 
 export interface QuickAccessTile {
   view: string;
@@ -86,27 +87,20 @@ export const StatCards: React.FC<StatCardsProps> = ({
                 >
                   <div className="flex items-center justify-between">
                     <span
-                      className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                         tile.primary
                           ? 'bg-white/20 text-white'
                           : 'bg-[#F2F2F7] group-hover:bg-white text-[#232529] group-hover:text-[#f75142] transition-colors'
                       }`}
                     >
-                      <span
-                        className="material-symbols-rounded ms-icon ms-icon-pop"
-                        style={{ fontSize: 18 }}
-                      >
-                        {tile.icon}
-                      </span>
+                      <SigreIcon name={tile.icon} size={20} hoverEffect="pop" />
                     </span>
-                    <span
-                      className={`material-symbols-rounded ms-icon ms-icon-nudge ${
-                        tile.primary ? 'text-white/85' : 'text-[#6E6E73]'
-                      }`}
-                      style={{ fontSize: 15 }}
-                    >
-                      arrow_outward
-                    </span>
+                    <SigreIcon
+                      name="arrow_outward"
+                      size={16}
+                      hoverEffect="nudge-diag"
+                      className={tile.primary ? 'text-white/85' : 'text-[#6E6E73]'}
+                    />
                   </div>
                   <span className="text-[13px] font-semibold leading-tight truncate">
                     {tile.label}

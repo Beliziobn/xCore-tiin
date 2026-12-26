@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Users, ShieldCheck, Edit3, School, GraduationCap, Download } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
@@ -8,6 +8,10 @@ import { AccessDeniedGuard } from '../../common/AccessDeniedGuard';
 import { directorProfileData as initialProfile } from '../../../data/directorData';
 import { syncUpdatedUserProfileAcrossSystem } from '../../../utils/authApprovalStorage';
 import type { DirectorProfileInfo, UserAccount } from '../../../types';
+import { VerifiedBadge } from '../../ui/VerifiedBadge';
+import { getUnifiedSystemDataset, filterDatasetForSchoolDirector } from '../../../utils/systemDataset';
+import { countRealActiveTeachers, countRealActiveTurmas } from '../../../utils/networkCounts';
+import { ModalShell } from '../../ui/SigrePrimitives';
 
 interface DirectorProfilePageProps {
   onOpenGetStarted: () => void;
@@ -124,6 +128,40 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
     if (!currentUser) return;
     setProfile(loadDirectorProfile(currentUser));
   }, [currentUser?.id]);
+
+  const schoolRingMetrics = useMemo(() => {
+    const raw = getUnifiedSystemDataset();
+    const scoped = filterDatasetForSchoolDirector(
+      raw,
+      currentUser?.schoolId,
+      currentUser?.schoolName || profile.schoolName
+    );
+    const liveStudents = scoped.students.length || profile.studentsCount || 0;
+    const liveTeachers = countRealActiveTeachers(scoped.teachers) || profile.teachersCount || 0;
+    const turmasInfo = countRealActiveTurmas(scoped.teachers, scoped.students, {
+      schools: scoped.schools,
+    });
+    const liveTurmas = turmasInfo.activeTurmasCount || profile.turmasCount || 0;
+    const declaredTurmas = turmasInfo.declaredTurmasCount || Number(profile.turmasCount) || 0;
+    const rooms = scoped.schools.reduce((sum, s) => sum + (Number(s.roomsCount) || 0), 0) || Number(profile.roomsCount) || 0;
+
+    // Rácios reais: alunos face à capacidade de salas (~35 alunos/sala), docentes por turma activa, e turmas formadas vs capacidade
+    const alunosPct = rooms > 0
+      ? Math.min(100, Math.round((liveStudents / (rooms * 35)) * 100))
+      : liveStudents > 0 ? 100 : 0;
+    const docentesPct = liveTurmas > 0
+      ? Math.min(100, Math.round((liveTeachers / liveTurmas) * 100))
+      : rooms > 0
+        ? Math.min(100, Math.round((liveTeachers / rooms) * 100))
+        : 0;
+    const turmasPct = rooms > 0
+      ? Math.min(100, Math.round((liveTurmas / rooms) * 100))
+      : declaredTurmas > 0
+        ? Math.min(100, Math.round((liveTurmas / declaredTurmas) * 100))
+        : 0;
+
+    return { liveStudents, alunosPct, docentesPct, turmasPct };
+  }, [currentUser?.schoolId, currentUser?.schoolName, profile.schoolName, profile.studentsCount, profile.teachersCount, profile.turmasCount, profile.roomsCount]);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(profile.name);
@@ -317,9 +355,9 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
         {activeTab === 'visao-geral' && (
           <div className="space-y-5 mb-8">
-            {/* Bento Row 1 (8/4): Identidade do Director | ConcentricRingsChart */}
+            {/* Bento Row 1 (7/5): Identidade do Director | ConcentricRingsChart */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              <div className="lg:col-span-8 bg-white rounded-[28px] p-6 sm:p-8 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+              <div className="lg:col-span-7 bg-white rounded-[28px] p-6 sm:p-8 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0">
                   <ProfilePhotoUploader
                     id="director-photo-uploader"
@@ -334,8 +372,21 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                     <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-[11px] font-semibold">
                       {profile.roleTitle || 'Director Geral da Instituição'}
                     </span>
-                    <h3 className="text-2xl font-semibold tracking-tight text-[#232529] break-words">
-                      {profile.name}
+                    <h3 className="text-2xl font-semibold tracking-tight text-[#232529] break-words inline-flex items-center gap-2 flex-wrap">
+                      <span>{profile.name}</span>
+                      <VerifiedBadge
+                        entity={currentUser}
+                        category={
+                          currentUser?.schoolRole &&
+                          ['subdiretor_pedagogico', 'subdiretor_administrativo', 'coordenador_pedagogico', 'secretario_escolar'].includes(
+                            currentUser.schoolRole
+                          )
+                            ? 'subdirector'
+                            : 'director'
+                        }
+                        size={20}
+                        showLabel
+                      />
                     </h3>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6E6E73]">
                       <span className="truncate">{profile.email}</span>
@@ -364,31 +415,31 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                 </div>
               </div>
 
-              <div className="lg:col-span-4 bg-white rounded-[28px] p-5 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-center">
+              <div className="lg:col-span-5 bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-center">
                 <ConcentricRingsChart
-                  size={140}
-                  showLegend={false}
-                  centerValue={String(profile.studentsCount || 0)}
+                  size={184}
+                  showLegend={true}
+                  centerValue={String(schoolRingMetrics.liveStudents)}
                   centerLabel="Alunos"
                   rings={[
-                    { label: 'Alunos', value: (profile.studentsCount || 0) > 0 ? 100 : 0, icon: 'school', color: '#f75142' },
-                    { label: 'Docentes', value: (profile.teachersCount || 0) > 0 ? 100 : 0, icon: 'groups', color: '#232529' },
-                    { label: 'Turmas', value: (profile.turmasCount || 0) > 0 ? 100 : 0, icon: 'class', color: '#6E6E73' },
+                    { label: 'Alunos', value: schoolRingMetrics.alunosPct, icon: 'school', color: '#f75142' },
+                    { label: 'Docentes', value: schoolRingMetrics.docentesPct, icon: 'groups', color: '#232529' },
+                    { label: 'Turmas', value: schoolRingMetrics.turmasPct, icon: 'book_2', color: '#6E6E73' },
                   ]}
                 />
               </div>
             </div>
 
             {/* Right Column: Informações da Unidade Escolar & Métricas Principais */}
-            <div className="lg:col-span-8 flex flex-col justify-between gap-6">
-              <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+            <div className="lg:col-span-12 flex flex-col justify-between gap-6">
+              <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#E8E8ED]">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-[#F2F2F7] text-[#f75142] border border-[#E8E8ED] flex items-center justify-center font-bold">
+                    <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#f75142] flex items-center justify-center font-bold">
                       <School className="w-4 h-4" />
                     </div>
                     <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                      <h3 className="text-sm font-semibold text-[#232529]">
                         Informações da Unidade Escolar
                       </h3>
                       <p className="text-xs text-[#6E6E73]">
@@ -396,7 +447,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-md bg-slate-100 text-[#232529] border border-slate-200">
+                  <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[#F2F2F7] text-[#232529]">
                     Unidade Central Sigre
                   </span>
                 </div>
@@ -407,10 +458,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                     <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Nome da Escola
                     </span>
-                    <span className="text-sm font-bold text-slate-900 leading-snug break-words">
+                    <span className="text-sm font-bold text-[#232529] leading-snug break-words">
                       {profile.schoolName}
                     </span>
-                    <span className="text-xs text-slate-500 mt-0.5">
+                    <span className="text-xs text-[#6E6E73] mt-0.5">
                       Rede Pública
                     </span>
                   </div>
@@ -420,10 +471,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                     <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Períodos
                     </span>
-                    <span className="text-sm font-bold text-slate-900 leading-snug">
+                    <span className="text-sm font-bold text-[#232529] leading-snug">
                       {profile.periods}
                     </span>
-                    <span className="text-xs text-slate-500 mt-0.5">
+                    <span className="text-xs text-[#6E6E73] mt-0.5">
                       Regular / Diurno
                     </span>
                   </div>
@@ -433,10 +484,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                     <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Classes
                     </span>
-                    <span className="text-sm font-bold text-slate-900 leading-snug">
+                    <span className="text-sm font-bold text-[#232529] leading-snug">
                       {profile.classesCount}
                     </span>
-                    <span className="text-xs text-slate-500 mt-0.5">
+                    <span className="text-xs text-[#6E6E73] mt-0.5">
                       1ª à 9ª Classe
                     </span>
                   </div>
@@ -446,10 +497,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                     <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Salas
                     </span>
-                    <span className="text-sm font-bold text-slate-900 leading-snug">
+                    <span className="text-sm font-bold text-[#232529] leading-snug">
                       {profile.roomsCount}
                     </span>
-                    <span className="text-xs text-slate-500 mt-0.5">
+                    <span className="text-xs text-[#6E6E73] mt-0.5">
                       Salas Activas
                     </span>
                   </div>
@@ -459,11 +510,11 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                     <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Telefone
                     </span>
-                    <span className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
+                    <span className="text-xs sm:text-sm font-bold text-[#232529] leading-snug">
                       {profile.phone}
                     </span>
-                    <span className="text-xs text-slate-500 mt-0.5">
-                      Linha Direta
+                    <span className="text-xs text-[#6E6E73] mt-0.5">
+                      Linha Directa
                     </span>
                   </div>
 
@@ -472,10 +523,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                     <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Turmas
                     </span>
-                    <span className="text-sm font-bold text-slate-900 leading-snug">
+                    <span className="text-sm font-bold text-[#232529] leading-snug">
                       {profile.turmasCount}
                     </span>
-                    <span className="text-xs text-slate-500 mt-0.5">
+                    <span className="text-xs text-[#6E6E73] mt-0.5">
                       Turmas Formadas
                     </span>
                   </div>
@@ -484,63 +535,63 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
               {/* Bottom Row: 2 Métricas Principais (Alunos & Professores) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 shadow-xs flex flex-col justify-between min-h-[140px]">
+                <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 flex flex-col justify-between min-h-[140px]">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-[#F2F2F7] text-[#f75142] flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#f75142] flex items-center justify-center">
                         <GraduationCap className="w-4 h-4" />
                       </div>
                       <span className="text-xs font-medium text-[#6E6E73]">
                         N.º de Alunos
                       </span>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                    <span className="text-[11px] font-semibold text-[#383B42] bg-[#F2F2F7] px-2.5 py-0.5 rounded-full">
                       Corpo Discente
                     </span>
                   </div>
 
                   <div className="my-2">
-                    <div className="text-3xl sm:text-4xl font-bold text-slate-900">
+                    <div className="text-3xl sm:text-4xl font-bold text-[#232529] tabular-nums">
                       {profile.studentsCount}
                     </div>
-                    <p className="text-xs text-slate-500 mt-1 font-medium">
+                    <p className="text-xs text-[#6E6E73] mt-1 font-medium">
                       Alunos matriculados e regularizados na rede
                     </p>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between">
+                  <div className="pt-2 border-t border-[#E8E8ED] text-[11px] text-[#6E6E73] flex items-center justify-between">
                     <span>Abrangência</span>
-                    <span className="font-semibold text-slate-600">1ª à 9ª Classe</span>
+                    <span className="font-semibold text-[#383B42]">1ª à 9ª Classe</span>
                   </div>
                 </div>
 
-                <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 shadow-xs flex flex-col justify-between min-h-[140px]">
+                <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 flex flex-col justify-between min-h-[140px]">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-[#F2F2F7] text-[#f75142] flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#f75142] flex items-center justify-center">
                         <Users className="w-4 h-4" />
                       </div>
                       <span className="text-xs font-medium text-[#6E6E73]">
                         N.º de Professores
                       </span>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                    <span className="text-[11px] font-semibold text-[#383B42] bg-[#F2F2F7] px-2.5 py-0.5 rounded-full">
                       Quadro Docente
                     </span>
                   </div>
 
                   <div className="my-2">
-                    <div className="text-3xl sm:text-4xl font-bold text-slate-900">
+                    <div className="text-3xl sm:text-4xl font-bold text-[#232529] tabular-nums">
                       {profile.teachersCount}
                     </div>
-                    <p className="text-xs text-slate-500 mt-1 font-medium">
-                      Docentes ativos em regime lectivo integral
+                    <p className="text-xs text-[#6E6E73] mt-1 font-medium">
+                      Docentes activos em regime lectivo integral
                     </p>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between">
+                  <div className="pt-2 border-t border-[#E8E8ED] text-[11px] text-[#6E6E73] flex items-center justify-between">
                     <span>Estatuto</span>
-                    <span className="font-semibold text-slate-600">Especialistas & Regentes</span>
+                    <span className="font-semibold text-[#383B42]">Especialistas & Regentes</span>
                   </div>
                 </div>
               </div>
@@ -551,7 +602,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
         {/* Profile Options and Settings (Account, Preferences, Security) */}
         <div id="zona-dados-senha" className="my-6 scroll-mt-24">
           <div className="mb-4 max-w-xl mx-auto">
-            <h3 className="text-xl font-bold text-slate-900 tracking-tight">
+            <h3 className="text-xl font-bold text-[#232529] tracking-tight">
               Dados e Palavra-passe
             </h3>
           </div>
@@ -597,135 +648,137 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       </div>
 
       {/* Edit Profile & School Registration Modal */}
-      {isEditing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-200 max-h-[92dvh] overflow-y-auto">
-            <h3 className="text-lg font-bold text-slate-900 mb-1">Editar Perfil e Registo da Escola</h3>
-            <p className="text-xs text-slate-500 mb-4">
-              Altere o nome do diretor, contactos, documentos ou capacidade da unidade escolar.
-            </p>
-            <form onSubmit={handleSaveProfile} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Nome Completo do Director</label>
-                <input
-                  type="text"
-                  required
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Telefone Institucional</label>
-                  <input
-                    type="text"
-                    value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">E-mail Institucional</label>
-                  <input
-                    type="email"
-                    required
-                    value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">N.º do Bilhete de Identidade (B.I.)</label>
-                  <input
-                    type="text"
-                    value={editBiNumber}
-                    onChange={(e) => setEditBiNumber(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white font-mono uppercase"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">N.º de Agente / Mecanográfico</label>
-                  <input
-                    type="text"
-                    value={editAgentNumber}
-                    onChange={(e) => setEditAgentNumber(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white font-mono"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Nome da Unidade Escolar</label>
-                <input
-                  type="text"
-                  value={editSchoolName}
-                  onChange={(e) => setEditSchoolName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white"
-                />
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-1">Períodos</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={editPeriods}
-                    onChange={(e) => setEditPeriods(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-1">Classes</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={editClassesCount}
-                    onChange={(e) => setEditClassesCount(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-1">Salas</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={editRoomsCount}
-                    onChange={(e) => setEditRoomsCount(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-600 mb-1">Turmas</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={editTurmasCount}
-                    onChange={(e) => setEditTurmasCount(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-300 focus:border-[#f75142] outline-none text-slate-900 bg-white"
-                  />
-                </div>
-              </div>
-              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(false)}
-                  className="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-full text-slate-600 hover:bg-slate-100 font-bold cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="w-full sm:w-auto min-h-[40px] px-5 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold cursor-pointer"
-                >
-                  Guardar Alterações
-                </button>
-              </div>
-            </form>
+      <ModalShell
+        isOpen={isEditing}
+        onClose={() => setIsEditing(false)}
+        title="Editar Perfil e Registo da Escola"
+        subtitle="Altere o nome do director, contactos, documentos ou capacidade da unidade escolar."
+        icon="edit"
+        size="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="director-profile-edit-form"
+              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer"
+            >
+              Guardar Alterações
+            </button>
+          </>
+        }
+      >
+        <form id="director-profile-edit-form" onSubmit={handleSaveProfile} className="space-y-4 text-xs">
+          <div>
+            <label className="block text-[11px] font-semibold text-[#383B42] mb-1.5">Nome Completo do Director</label>
+            <input
+              type="text"
+              required
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529]"
+            />
           </div>
-        </div>
-      )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#383B42] mb-1.5">Telefone Institucional</label>
+              <input
+                type="text"
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
+                className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#383B42] mb-1.5">E-mail Institucional</label>
+              <input
+                type="email"
+                required
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+                className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529]"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#383B42] mb-1.5">N.º do Bilhete de Identidade (B.I.)</label>
+              <input
+                type="text"
+                value={editBiNumber}
+                onChange={(e) => setEditBiNumber(e.target.value.toUpperCase())}
+                className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529] font-mono uppercase"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#383B42] mb-1.5">N.º de Agente / Mecanográfico</label>
+              <input
+                type="text"
+                value={editAgentNumber}
+                onChange={(e) => setEditAgentNumber(e.target.value)}
+                className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529] font-mono"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-[#383B42] mb-1.5">Nome da Unidade Escolar</label>
+            <input
+              type="text"
+              value={editSchoolName}
+              onChange={(e) => setEditSchoolName(e.target.value)}
+              className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529]"
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">Períodos</label>
+              <input
+                type="number"
+                min={1}
+                value={editPeriods}
+                onChange={(e) => setEditPeriods(e.target.value)}
+                className="w-full h-10 px-3 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529] tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">Classes</label>
+              <input
+                type="number"
+                min={1}
+                value={editClassesCount}
+                onChange={(e) => setEditClassesCount(e.target.value)}
+                className="w-full h-10 px-3 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529] tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">Salas</label>
+              <input
+                type="number"
+                min={1}
+                value={editRoomsCount}
+                onChange={(e) => setEditRoomsCount(e.target.value)}
+                className="w-full h-10 px-3 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529] tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">Turmas</label>
+              <input
+                type="number"
+                min={1}
+                value={editTurmasCount}
+                onChange={(e) => setEditTurmasCount(e.target.value)}
+                className="w-full h-10 px-3 rounded-[14px] bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-[#232529] tabular-nums"
+              />
+            </div>
+          </div>
+        </form>
+      </ModalShell>
     </div>
   );
 };

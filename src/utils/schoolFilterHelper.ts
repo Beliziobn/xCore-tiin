@@ -89,8 +89,8 @@ export function matchesSchool(school: AdminSchool, filters: AdvancedSchoolFilter
   if (filters.performanceRange !== 'all') {
     const perf = school.performanceRate || 0;
     if (filters.performanceRange === '<70' && perf >= 70) return false;
-    if (filters.performanceRange === '<80' && perf >= 80) return false;
-    if (filters.performanceRange === '70-84' && (perf < 70 || perf > 84)) return false;
+    if (filters.performanceRange === '70-79' && (perf < 70 || perf >= 80)) return false;
+    if (filters.performanceRange === '80-84' && (perf < 80 || perf > 84)) return false;
     if (filters.performanceRange === '85-89' && (perf < 85 || perf > 89)) return false;
     if (filters.performanceRange === '90+' && perf < 90) return false;
   }
@@ -101,7 +101,6 @@ export function matchesSchool(school: AdminSchool, filters: AdvancedSchoolFilter
     if (filters.dimension === 'pequena' && totalStudents >= 300) return false;
     if (filters.dimension === 'media' && (totalStudents < 300 || totalStudents > 800)) return false;
     if (filters.dimension === 'grande' && totalStudents <= 800) return false;
-    if (filters.dimension === '>300' && totalStudents <= 300) return false;
   }
 
   // 8. Documentação
@@ -171,8 +170,8 @@ export function filterSchoolsWithCriteria(
   if (filters.performanceRange !== 'all') {
     const map: Record<string, string> = {
       '<70': 'Desempenho < 70%',
-      '<80': 'Desempenho < 80%',
-      '70-84': 'Desempenho 70–84%',
+      '70-79': 'Desempenho 70–79%',
+      '80-84': 'Desempenho 80–84%',
       '85-89': 'Desempenho 85–89%',
       '90+': 'Desempenho ≥ 90%',
     };
@@ -201,7 +200,6 @@ export function filterSchoolsWithCriteria(
       pequena: 'Pequena (< 300 alunos)',
       media: 'Média (300–800 alunos)',
       grande: 'Grande (> 800 alunos)',
-      '>300': 'Mais de 300 alunos',
     };
     activeChips.push({
       key: 'dimension',
@@ -247,9 +245,9 @@ export function filterSchoolsWithCriteria(
 
   if (filters.networkStatus !== 'all') {
     const map: Record<string, string> = {
-      ativa: 'Rede Ativa',
+      ativa: 'Rede Activa',
       sem_dados_recentes: 'Sem Dados Recentes',
-      pendente_atualizacao: 'Atualização Pendente',
+      pendente_atualizacao: 'Actualização Pendente',
     };
     activeChips.push({
       key: 'networkStatus',

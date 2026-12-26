@@ -28,7 +28,7 @@ import {
   isEntityTombstoned,
 } from './firestoreSync';
 import { purgeDeletedAccountCredentials } from './authApprovalStorage';
-import { CANONICAL_TEACHERS } from '../data/canonicalNetworkSeed';
+import { getLoadedCanonicalSeedSync } from './canonicalSeedLoader';
 import { directorClassesData } from '../data/directorData';
 import {
   areSameCanonicalSchool,
@@ -592,9 +592,15 @@ export const TEACHING_LEVELS_CATALOG: {
   { id: 'pre_escola', nome: 'Pré-escola / Classe de Iniciação' },
   {
     id: 'primario',
-    nome: 'Ensino Primário (1.ª a 6.ª classe)',
+    nome: 'Ensino Primário — Monodocência (1.ª a 4.ª classe)',
     tipoDetalhe: 'classe',
-    opcoesDetalhe: ['1ª Classe', '2ª Classe', '3ª Classe', '4ª Classe', '5ª Classe', '6ª Classe'],
+    opcoesDetalhe: ['1ª Classe', '2ª Classe', '3ª Classe', '4ª Classe'],
+  },
+  {
+    id: 'monodocencia_coadjuvada',
+    nome: 'Monodocência Coadjuvada / Assistida (5.ª e 6.ª classe)',
+    tipoDetalhe: 'classe',
+    opcoesDetalhe: ['5ª Classe', '6ª Classe'],
   },
   { id: 'praeer', nome: 'PRAEER', tipoDetalhe: 'etapa', opcoesDetalhe: ['Etapa 1', 'Etapa 2', 'Etapa 3'] },
   { id: 'primario_adultos', nome: 'Ensino Primário de Adultos' },
@@ -922,7 +928,9 @@ let _cachedMergedTeachersKey: {
 
 export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeacher[]): TeacherRegistrationData[] {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
-    return (CANONICAL_TEACHERS as any[])
+    const seedTeachers = (getLoadedCanonicalSeedSync()?.CANONICAL_TEACHERS as any[]) || [];
+    const source = seedTeachers.length > 0 ? seedTeachers : initialTeachersList;
+    return source
       .filter((t: any) => t && (t.nomeCompleto || t.name || t.registrationData?.nomeCompleto))
       .map((t: any) => normalizeTeacherRegistrationRecord(t));
   }
@@ -1009,10 +1017,12 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
     if (Array.isArray(parsedReg)) {
       parsedReg.forEach(ingestCandidate);
     } else {
-      (CANONICAL_TEACHERS as any[]).forEach(ingestCandidate);
+      const seedTeachers = (getLoadedCanonicalSeedSync()?.CANONICAL_TEACHERS as any[]) || initialTeachersList;
+      seedTeachers.forEach(ingestCandidate);
     }
   } catch {
-    (CANONICAL_TEACHERS as any[]).forEach(ingestCandidate);
+    const seedTeachers = (getLoadedCanonicalSeedSync()?.CANONICAL_TEACHERS as any[]) || initialTeachersList;
+    seedTeachers.forEach(ingestCandidate);
   }
 
   try {
@@ -1116,10 +1126,16 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
   return result;
 }
 
-// Initial Seed Data with rich profiles from canonical network baseline
-export const initialTeachersList: TeacherRegistrationData[] = (CANONICAL_TEACHERS as any[])
-  .filter((t: any) => t && (t.nomeCompleto || t.name || t.registrationData?.nomeCompleto))
-  .map((t: any) => normalizeTeacherRegistrationRecord(t));
+// Initial Seed Data hydrated dynamically only when fallback seed is requested
+export const initialTeachersList: TeacherRegistrationData[] = [];
+
+export function hydrateTeacherSeedList(rawSeedTeachers: any[]): void {
+  if (initialTeachersList.length > 0 || !Array.isArray(rawSeedTeachers)) return;
+  const normalized = rawSeedTeachers
+    .filter((t: any) => t && (t.nomeCompleto || t.name || t.registrationData?.nomeCompleto))
+    .map((t: any) => normalizeTeacherRegistrationRecord(t));
+  initialTeachersList.push(...normalized);
+}
 
 // LocalStorage Management
 export function getStoredTeachers(): TeacherRegistrationData[] {
@@ -1128,7 +1144,7 @@ export function getStoredTeachers(): TeacherRegistrationData[] {
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY_TEACHERS);
-    if (raw === null) {
+    if (raw === null && initialTeachersList.length > 0) {
       localStorage.setItem(STORAGE_KEY_TEACHERS, JSON.stringify(initialTeachersList));
     }
     const merged = mergeUnifiedDetailedTeachers();
@@ -1615,17 +1631,93 @@ export function saveTeacher(
   return updatedList;
 }
 
+export interface TeacherDuplicateExcludeContext {
+  id?: string;
+  applicationId?: string;
+  userId?: string;
+  originalBiNif?: string;
+  nomeCompleto?: string;
+  email?: string;
+  isEditing?: boolean;
+}
+
 export function checkDuplicateTeacherBI(
   biNif: string,
-  excludeId?: string
+  excludeIdOrContext?: string | TeacherDuplicateExcludeContext
 ): { isDuplicate: boolean; existingName?: string; existingRole?: string } {
   const normDoc = (val?: string) => (val || '').replace(/[\s./-]+/g, '').trim().toUpperCase();
+  const normName = (val?: string) =>
+    String(val || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  const normEmail = (val?: string) => String(val || '').trim().toLowerCase();
+
   const normBi = normDoc(biNif);
   if (!normBi || normBi.length < 5) return { isDuplicate: false };
 
+  const ctx: TeacherDuplicateExcludeContext =
+    typeof excludeIdOrContext === 'string'
+      ? { id: excludeIdOrContext, isEditing: Boolean(excludeIdOrContext) }
+      : excludeIdOrContext || {};
+
+  const excludeIds = new Set<string>();
+  [ctx.id, ctx.applicationId, ctx.userId].forEach((raw) => {
+    const clean = String(raw || '').trim();
+    if (!clean) return;
+    excludeIds.add(clean);
+    excludeIds.add(clean.toLowerCase());
+    if (clean.startsWith('prof-')) excludeIds.add(clean.slice(5));
+    if (clean.startsWith('dir-')) excludeIds.add(clean.slice(4));
+  });
+
+  const normOrigBi = normDoc(ctx.originalBiNif);
+  const normOrigName = normName(ctx.nomeCompleto);
+  const normOrigEmail = normEmail(ctx.email);
+  const isEditing = Boolean(ctx.isEditing || excludeIds.size > 0 || normOrigBi);
+
+  // Em modo de edição, se o BI não foi alterado em relação ao registo original, pertence ao próprio docente.
+  if (isEditing && normOrigBi && normBi === normOrigBi) {
+    return { isDuplicate: false };
+  }
+
+  const isSameEditedRecord = (rec: {
+    id?: string;
+    applicationId?: string;
+    userId?: string;
+    name?: string;
+    nomeCompleto?: string;
+    fullName?: string;
+    email?: string;
+    emailPessoal?: string;
+    emailInstitucional?: string;
+  }) => {
+    const candidateIds = [rec.id, rec.applicationId, rec.userId]
+      .map((v) => String(v || '').trim())
+      .filter(Boolean);
+    if (candidateIds.some((cid) => excludeIds.has(cid) || excludeIds.has(cid.toLowerCase()))) {
+      return true;
+    }
+    if (isEditing) {
+      const recName = normName(rec.nomeCompleto || rec.name || rec.fullName);
+      if (normOrigName && recName && recName === normOrigName) {
+        return true;
+      }
+      const recEmails = [rec.email, rec.emailPessoal, rec.emailInstitucional]
+        .map(normEmail)
+        .filter(Boolean);
+      if (normOrigEmail && recEmails.includes(normOrigEmail)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const currentTeachers = getStoredTeachers();
   for (const t of currentTeachers) {
-    if (excludeId && t.id === excludeId) continue;
+    if (isSameEditedRecord(t as any)) continue;
     if (normDoc(t.biNif) === normBi) {
       return {
         isDuplicate: true,
@@ -1643,7 +1735,7 @@ export function checkDuplicateTeacherBI(
         const dirList = JSON.parse(rawDir);
         if (Array.isArray(dirList)) {
           for (const dt of dirList) {
-            if (excludeId && dt.id === excludeId) continue;
+            if (isSameEditedRecord({ ...(dt.registrationData || {}), ...dt })) continue;
             const dtBi = normDoc(dt.bi || dt.registrationData?.biNif);
             if (dtBi && dtBi === normBi) {
               return {
@@ -1662,7 +1754,7 @@ export function checkDuplicateTeacherBI(
         const adminList = JSON.parse(rawAdmin);
         if (Array.isArray(adminList)) {
           for (const at of adminList) {
-            if (excludeId && at.id === excludeId) continue;
+            if (isSameEditedRecord({ ...(at.registrationData || {}), ...at })) continue;
             const atBi = normDoc(at.registrationData?.biNif || at.biNumber);
             if (atBi && atBi === normBi) {
               return {
@@ -1682,7 +1774,7 @@ export function checkDuplicateTeacherBI(
         if (Array.isArray(appsList)) {
           for (const app of appsList) {
             if (!app || app.status === 'rejeitado') continue;
-            if (excludeId && (app.id === excludeId || app.userId === excludeId)) continue;
+            if (isSameEditedRecord(app)) continue;
             const appBi = normDoc(app.biNumber);
             if (appBi && appBi === normBi) {
               return {
@@ -1701,7 +1793,7 @@ export function checkDuplicateTeacherBI(
         const dirDossiers = JSON.parse(rawDirectors);
         if (Array.isArray(dirDossiers)) {
           for (const d of dirDossiers) {
-            if (excludeId && d.id === excludeId) continue;
+            if (isSameEditedRecord(d)) continue;
             if (normDoc(d.biNif) === normBi) {
               return {
                 isDuplicate: true,

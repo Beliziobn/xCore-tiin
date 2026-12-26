@@ -198,18 +198,43 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   'modal-rag': loadRagIntelligenceModal,
 };
 
-const EMPTY_PREFETCH_HANDLERS: Record<string, never> = {};
+const prefetchedRoutes = new Set<string>();
 
 /**
- * Prefetching em massa desativado para eliminar contenção de CPU/rede durante a navegação em produção.
+ * Prefetches the JS chunk for a route once on hover/focus without saturating the network.
  */
-export function prefetchRoute(_viewId: string | undefined | null): void {
-  // Intencionalmente sem operação (rotas principais carregadas estaticamente)
+export function prefetchRoute(viewId: string | undefined | null): void {
+  if (!viewId) return;
+  const key = String(viewId).trim().toLowerCase();
+  if (!key || prefetchedRoutes.has(key)) return;
+  const loader = ROUTE_LOADER_MAP[key];
+  if (!loader) return;
+  prefetchedRoutes.add(key);
+  try {
+    void loader().catch(() => {
+      prefetchedRoutes.delete(key);
+    });
+  } catch {
+    prefetchedRoutes.delete(key);
+  }
 }
 
+const handlerCache = new Map<string, { onPointerEnter: () => void; onFocus: () => void }>();
+
 /**
- * Retorna um objecto imutável vazio para evitar alocações de handlers em menus e barras de navegação.
+ * Returns memoized hover/focus prefetch handlers so menus never re-allocate closures.
  */
-export function getPrefetchHandlers(_viewId: string | undefined | null): Record<string, never> {
-  return EMPTY_PREFETCH_HANDLERS;
+export function getPrefetchHandlers(
+  viewId: string | undefined | null
+): { onPointerEnter?: () => void; onFocus?: () => void } {
+  if (!viewId) return {};
+  const key = String(viewId).trim().toLowerCase();
+  if (!key || !ROUTE_LOADER_MAP[key]) return {};
+  let cached = handlerCache.get(key);
+  if (!cached) {
+    const run = () => prefetchRoute(key);
+    cached = { onPointerEnter: run, onFocus: run };
+    handlerCache.set(key, cached);
+  }
+  return cached;
 }

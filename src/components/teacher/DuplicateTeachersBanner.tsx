@@ -198,7 +198,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142] text-[10px] font-bold">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142] text-[11px] font-bold">
                       {KEY_TYPE_LABEL[group.keyType]}
                     </span>
                     <span className="text-xs font-mono font-semibold text-[#232529] truncate">

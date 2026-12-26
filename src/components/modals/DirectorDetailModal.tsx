@@ -1,6 +1,17 @@
-import React, { useState } from 'react';
-import { X, User, School, Briefcase, GraduationCap, Award, ShieldCheck, FileText, Printer, Edit3, History, Users, AlertTriangle, ArrowLeft } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import type { DirectorRegistrationData } from '../../types';
+import { supabaseGetDoc } from '../../utils/supabaseSync';
+import {
+  ModalShell,
+  SoftCard,
+  SoftTabs,
+  StatusPill,
+  ActionProgressButton,
+  type SoftTabItem,
+} from '../ui/SigrePrimitives';
+import { SigreIcon } from '../ui/SigreIcon';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
+import { formatAngolaPhoneDisplay, formatDateTimeNoSeconds } from '../ui/ValidatedField';
 
 interface DirectorDetailModalProps {
   isOpen: boolean;
@@ -9,526 +20,569 @@ interface DirectorDetailModalProps {
   onEdit: (director: DirectorRegistrationData) => void;
 }
 
+type DirectorDetailTab = 'ficha' | 'anteriores' | 'auditoria';
+
+function normalizeSchoolNamePTAO(name?: string | null): string {
+  if (!name) return '';
+  return String(name)
+    .replace(/\bN[º°]\s*/g, 'N.º ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function normalizeNaturezaPTAO(natureza?: string | null): string {
+  if (!natureza) return '';
+  const lower = String(natureza).trim().toLowerCase();
+  if (lower.includes('comparticipada') || lower.includes('público-privada') || lower.includes('publico-privada')) {
+    return 'Público-Privada';
+  }
+  if (lower.includes('privada')) return 'Privada';
+  return 'Pública';
+}
+
+function formatDatePTAO(raw?: string | null): string {
+  if (!raw) return '';
+  const match = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  return String(raw).trim();
+}
+
+function normalizeStatusPTAO(raw?: string | null): string {
+  if (!raw) return 'Activo';
+  const trimmed = String(raw).trim();
+  if (/^ativo$/i.test(trimmed)) return 'Activo';
+  if (/^inativo$/i.test(trimmed)) return 'Inactivo';
+  if (/^atual/i.test(trimmed)) return trimmed.replace(/^Atual/i, 'Actual');
+  return trimmed;
+}
+
+function computeLivePedagogicalSummary(director: DirectorRegistrationData): string {
+  if (!director.temFormacaoPedagogica) {
+    return 'Sem formação pedagógica';
+  }
+  if (director.temMagisterioCompleto && director.temImneCompleto) {
+    return 'Com Magistério e IMNE completo';
+  }
+  if (director.temMagisterioCompleto) {
+    return 'Com Magistério completo';
+  }
+  if (director.temImneCompleto) {
+    return 'Com IMNE completo';
+  }
+  if (director.temOutraFormacaoPedagogica) {
+    return 'Com outra formação pedagógica';
+  }
+  return 'Com formação pedagógica';
+}
+
+function getInitials(name?: string): string {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'DR';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+interface DetailFieldProps {
+  label: string;
+  value?: React.ReactNode;
+  mono?: boolean;
+  className?: string;
+}
+
+const DetailField: React.FC<DetailFieldProps> = ({ label, value, mono = false, className = '' }) => (
+  <div className={`min-w-0 text-left ${className}`.trim()}>
+    <span className="block text-[12px] font-medium text-[#6E6E73] leading-snug">{label}</span>
+    <div
+      className={`mt-1 text-[14px] text-[#232529] leading-snug break-words ${
+        mono ? 'font-mono font-medium' : 'font-normal'
+      }`}
+    >
+      {value}
+    </div>
+  </div>
+);
+
 export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
   isOpen,
   onClose,
   director,
   onEdit,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'ficha' | 'auditoria' | 'anteriores'>('ficha');
+  const [activeSubTab, setActiveSubTab] = useState<DirectorDetailTab>('ficha');
+  const [hydratedDirector, setHydratedDirector] = useState<DirectorRegistrationData | null>(null);
+  const [isHydrating, setIsHydrating] = useState(false);
+
+  useEffect(() => {
+    setHydratedDirector(null);
+    setActiveSubTab('ficha');
+    if (!isOpen || !director?.id) return;
+    if (director.documentosAnexos?.length && director.historicoAlteracoes?.length) return;
+
+    let cancelled = false;
+    setIsHydrating(true);
+    supabaseGetDoc<DirectorRegistrationData>('directors', director.id)
+      .then((remote) => {
+        if (!cancelled && remote) {
+          setHydratedDirector({ ...director, ...remote });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsHydrating(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, director]);
 
   if (!isOpen || !director) return null;
 
-  const handlePrint = () => {
-    window.print();
-  };
+  const current = hydratedDirector || director;
+  const fullName = current.nomeCompleto || 'Director';
+  const schoolName = normalizeSchoolNamePTAO(current.nomeEscola);
+  const natureza = normalizeNaturezaPTAO(current.naturezaEscola);
+  const phoneFormatted = formatAngolaPhoneDisplay(current.telefone);
+  const birthDateFormatted = formatDatePTAO(current.dataNascimento);
+  const nomeacaoFormatted = formatDatePTAO(current.dataNomeacao);
+  const statusLabel = normalizeStatusPTAO(current.situacaoMandato);
+  const isHistorical = statusLabel.toLowerCase().includes('anterior') || statusLabel.toLowerCase().includes('pend');
+  const pedagogicalSummary = computeLivePedagogicalSummary(current);
+  const cargoLabel =
+    current.cargo === 'Outro' ? current.cargoOutro?.trim() || 'Outro' : current.cargo;
+  const regimeLabel =
+    current.regime === 'Outro' ? current.regimeOutro?.trim() || 'Outro' : current.regime;
+  const nivelAcademicoLabel =
+    current.nivelAcademico === 'Outro'
+      ? current.nivelAcademicoOutro?.trim() || 'Outro'
+      : current.nivelAcademico;
+
+  const activeFormations = [
+    current.temFormacaoPedagogica && 'Formação Pedagógica',
+    current.temMagisterioCompleto && 'Magistério Completo',
+    current.temImneCompleto && 'IMNE Completo',
+    current.temOutraFormacaoPedagogica &&
+      (current.outraFormacaoPedagogicaDesc?.trim() || 'Outra Formação Pedagógica'),
+    current.temFormacaoAdministracaoGestao && 'Administração e Gestão Escolar',
+    current.temFormacaoLiderancaSupervisao && 'Liderança e Supervisão Escolar',
+  ].filter(Boolean) as string[];
+
+  const previousDirectors = current.directoresAnteriores || [];
+  const auditLogs = current.historicoAlteracoes || [];
+  const registeredAt = current.criadoEm ? formatDateTimeNoSeconds(current.criadoEm) : '';
+  const updatedAt = current.atualizadoEm ? formatDateTimeNoSeconds(current.atualizadoEm) : '';
+
+  const tabs: ReadonlyArray<SoftTabItem<DirectorDetailTab>> = [
+    { id: 'ficha', label: 'Ficha', icon: 'person' },
+    {
+      id: 'anteriores',
+      label: 'Directores Anteriores',
+      icon: 'group',
+      badge: previousDirectors.length,
+    },
+    { id: 'auditoria', label: 'Auditoria', icon: 'history', badge: auditLogs.length },
+  ];
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-[#232529]/55 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
-      {/* Backdrop overlay */}
-      <div className="absolute inset-0 cursor-pointer" onClick={onClose} />
-
-      {/* Drawer Container: full screen on mobile, right-docked on desktop */}
-      <div
-        className="relative z-10 w-full sm:max-w-2xl lg:max-w-3xl h-[100dvh] bg-white shadow-[var(--shadow-soft-modal)] border-l border-[#E8E8ED] overflow-hidden flex flex-col animate-in slide-in-from-right duration-300"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Mobile top return bar */}
-        <div className="sm:hidden bg-[#FBFBFD] px-4 py-2.5 flex items-center justify-between border-b border-[#E8E8ED] shrink-0">
-          <button
-            onClick={onClose}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Voltar à lista de directores</span>
-          </button>
-          <span className="text-[10px] uppercase font-bold tracking-wider text-[#6E6E73]">Ficha do Director</span>
-        </div>
-
-        {/* Header */}
-        <div className="bg-white px-6 py-4 flex items-center justify-between gap-3 text-[#232529] shrink-0 border-b border-[#E8E8ED]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-              <User className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#232529] truncate max-w-md">
-                  {director.nomeCompleto}
-                </h2>
-                <span className="text-[11px] bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full font-semibold">
-                  {director.situacaoMandato || 'Homologado'}
-                </span>
-              </div>
-              <p className="text-xs text-[#6E6E73] truncate">
-                B.I./NIF: <span className="font-mono font-semibold text-[#232529]">{director.biNif}</span> — {director.cargo} na {director.nomeEscola}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={handlePrint}
-              className="px-3.5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
-              title="Imprimir Ficha de Registo"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Imprimir Ficha</span>
-            </button>
-            <button
-              onClick={() => {
-                onClose();
-                onEdit(director);
-              }}
-              className="px-3.5 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
-              title="Editar Informações"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>Editar</span>
-            </button>
-            <button
-              onClick={onClose}
-              className="w-9 h-9 bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] rounded-full flex items-center justify-center transition-colors cursor-pointer"
-              title="Fechar"
-            >
-              <X className="w-4.5 h-4.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Subtab Toggle */}
-        <div className="bg-slate-100 px-6 py-2 border-b border-slate-200 flex items-center gap-2 text-xs shrink-0">
-          <button
-            onClick={() => setActiveSubTab('ficha')}
-            className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-              activeSubTab === 'ficha'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Ficha Completa (7 Secções)
-          </button>
-          <button
-            onClick={() => setActiveSubTab('anteriores')}
-            className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeSubTab === 'anteriores'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span>Directores Anteriores</span>
-            {director.directoresAnteriores && director.directoresAnteriores.length > 0 && (
-              <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded-md text-[10px]">
-                {director.directoresAnteriores.length}
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title={
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          <span className="truncate">{fullName}</span>
+          <VerifiedBadge category="director" size={18} />
+        </span>
+      }
+      subtitle={current.biNif ? <span className="font-mono">{current.biNif}</span> : undefined}
+      icon="person"
+      size="md"
+      headerRight={
+        <StatusPill tone={isHistorical ? 'warning' : 'neutral'}>{statusLabel}</StatusPill>
+      }
+      footer={
+        <>
+          <div className="text-[12px] text-[#6E6E73]">
+            {registeredAt && (
+              <span>
+                Registado em <span className="font-mono text-[#383B42]">{registeredAt}</span>
               </span>
             )}
-          </button>
-          <button
-            onClick={() => setActiveSubTab('auditoria')}
-            className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-              activeSubTab === 'auditoria'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>Auditoria ({director.historicoAlteracoes?.length || 0})</span>
-          </button>
-        </div>
+            {!registeredAt && updatedAt && (
+              <span>
+                Actualizado em <span className="font-mono text-[#383B42]">{updatedAt}</span>
+              </span>
+            )}
+          </div>
 
-        {/* Scrollable Content */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6 text-slate-800">
-          {activeSubTab === 'ficha' && (
-            <div className="space-y-6">
-              {/* SECTION 1: IDENTIFICAÇÃO */}
-              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                    <User className="w-4 h-4 text-[#f75142]" />
-                    1. Identificação do Director(a)
-                  </h3>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
-                    {director.sexo}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">BI / NIF</span>
-                    <span className="font-mono font-bold text-slate-800 text-sm">{director.biNif}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Data de Nascimento</span>
-                    <span className="font-bold text-slate-800">{director.dataNascimento}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Idade Calculada</span>
-                    <span className="font-bold text-slate-800">{director.idade} anos</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Faixa Etária</span>
-                    <span className="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-200/70 text-slate-800 border border-slate-300">
-                      {director.faixaEtaria}
+          <div className="flex items-center gap-2.5 ml-auto">
+            <ActionProgressButton
+              variant="secondary"
+              icon="print"
+              busyLabel="A preparar..."
+              onClick={async () => {
+                window.print();
+              }}
+            >
+              Imprimir Ficha
+            </ActionProgressButton>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onEdit(current);
+              }}
+              className="h-10 px-5 rounded-full bg-[#f75142] text-white text-[13.5px] font-semibold hover:brightness-95 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
+            >
+              <SigreIcon name="edit" size={16} />
+              <span>Editar</span>
+            </button>
+          </div>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        {/* Top Identity & KPI Strip */}
+        <SoftCard variant="inset" padding="md">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center text-[15px] font-bold shrink-0">
+                {getInitials(fullName)}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {cargoLabel && (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-white text-[#383B42] ring-1 ring-[#E8E8ED]">
+                      {cargoLabel}
                     </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Contacto Telefónico</span>
-                    <span className="font-mono font-bold text-slate-800">{director.telefone}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">E-mail Pessoal</span>
-                    <span className="font-medium text-slate-800 truncate block">{director.emailPessoal || '—'}</span>
-                  </div>
-                  <div className="col-span-2">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Residência Actual</span>
-                    <span className="font-medium text-slate-800">{director.morada}, {director.municipioResidencia} ({director.provinciaResidencia})</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION 2: LIGAÇÃO À ESCOLA */}
-              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                    <School className="w-4 h-4 text-[#f75142]" />
-                    2. Ligação à Escola
-                  </h3>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#F2F2F7] text-[#f75142] border border-[#E8E8ED]">
-                    Natureza: {director.naturezaEscola}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                  <div className="col-span-2">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Instituição de Ensino</span>
-                    <span className="font-bold text-slate-900 text-sm">{director.nomeEscola}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Código da Escola</span>
-                    <span className="font-mono font-bold text-slate-800">{director.codigoEscola || 'Sem código'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Localização</span>
-                    <span className="font-medium text-slate-800">{director.municipioEscola}, {director.provinciaEscola}</span>
-                  </div>
-                  <div className="col-span-4">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Níveis e Cursos Oferecidos</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {director.niveisEscolaOferece?.map((n) => (
-                        <span key={n} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px] font-medium">
-                          {n}
-                        </span>
-                      ))}
-                      {director.niveisEscolaOutro && (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-slate-800 text-[11px]">
-                          {director.niveisEscolaOutro}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION 3: SITUAÇÃO NA DIRECÇÃO */}
-              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                    <Briefcase className="w-4 h-4 text-[#f75142]" />
-                    3. Situação na Direcção
-                  </h3>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
-                    Regime: {director.regime}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Cargo Exacto</span>
-                    <span className="font-bold text-slate-900 text-sm">{director.cargo}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Data de Nomeação</span>
-                    <span className="font-bold text-slate-800">{director.dataNomeacao}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Dedicação</span>
-                    <span className="font-bold text-slate-800">{director.dedicacao}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Experiência Directiva</span>
-                    <span className="font-bold text-slate-800">{director.anosExperienciaDirector} anos</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Tempo de Serviço na Educação</span>
-                    <span className="font-bold text-slate-800">{director.anosServicoEducacao} anos</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Estado do Mandato</span>
-                    <span className="font-bold text-slate-900">{director.situacaoMandato}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION 4: FORMAÇÃO PEDAGÓGICA E ACADÉMICA */}
-              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                    <GraduationCap className="w-4 h-4 text-[#f75142]" />
-                    4. Formação Pedagógica e Académica (Modelo Oficial)
-                  </h3>
-                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-md bg-slate-200/70 text-slate-900 border border-slate-300">
-                    {director.classificacaoPedagogica}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Formação Pedagógica</span>
-                    <span className={`font-bold ${director.temFormacaoPedagogica ? 'text-slate-900' : 'text-slate-500'}`}>
-                      {director.temFormacaoPedagogica ? 'Sim' : 'Não'}
+                  )}
+                  {natureza && (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#F2F2F7] text-[#383B42]">
+                      {natureza}
                     </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Magistério Completo</span>
-                    <span className="font-bold text-slate-800">{director.temMagisterioCompleto ? 'Sim' : 'Não'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">IMNE Completo</span>
-                    <span className="font-bold text-slate-800">{director.temImneCompleto ? 'Sim' : 'Não'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Nível Académico</span>
-                    <span className="font-bold text-slate-900">{director.nivelAcademico}</span>
-                  </div>
-                  {director.temOutraFormacaoPedagogica && (
-                    <div className="col-span-4 p-2.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Outra Formação Pedagógica</span>
-                      <span className="text-xs font-medium text-slate-700">{director.outraFormacaoPedagogicaDesc || 'CFL / Agregação Pedagógica'}</span>
-                    </div>
                   )}
                 </div>
+                {schoolName && (
+                  <p className="text-[13px] text-[#6E6E73] mt-1.5 truncate">{schoolName}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4 sm:gap-5 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#E8E8ED] shrink-0">
+              <div className="text-left sm:text-right">
+                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Experiência</span>
+                <span className="text-[16px] font-semibold text-[#232529] tabular-nums">
+                  {typeof current.anosExperienciaDirector === 'number'
+                    ? `${current.anosExperienciaDirector} anos`
+                    : '—'}
+                </span>
+              </div>
+              <div className="text-left sm:text-right">
+                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Docentes</span>
+                <span className="text-[16px] font-semibold text-[#232529] tabular-nums">
+                  {current.professoresSobDirecao ?? 0}
+                </span>
+              </div>
+              <div className="text-left sm:text-right">
+                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Alunos</span>
+                <span className="text-[16px] font-semibold text-[#232529] tabular-nums">
+                  {current.alunosSobDirecao ?? 0}
+                </span>
+              </div>
+            </div>
+          </div>
+        </SoftCard>
+
+        <SoftTabs items={tabs} activeId={activeSubTab} onChange={setActiveSubTab} />
+
+        {isHydrating && (
+          <div className="h-2 w-28 rounded-full bg-[#F2F2F7] animate-pulse" aria-hidden="true" />
+        )}
+
+        {activeSubTab === 'ficha' && (
+          <div className="space-y-4">
+            {/* Identificação */}
+            <SoftCard padding="md">
+              <h3 className="text-[13px] font-semibold text-[#232529] mb-4">Identificação</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
+                <DetailField label="Nome Completo" value={fullName} className="sm:col-span-2" />
+                {current.biNif && <DetailField label="N.º de B.I. / NIF" value={current.biNif} mono />}
+                {current.sexo && <DetailField label="Sexo" value={current.sexo} />}
+                {birthDateFormatted && (
+                  <DetailField
+                    label="Data de Nascimento"
+                    value={
+                      typeof current.idade === 'number' && current.idade > 0
+                        ? `${birthDateFormatted} (${current.idade} anos)`
+                        : birthDateFormatted
+                    }
+                    mono
+                  />
+                )}
+                {current.faixaEtaria && <DetailField label="Faixa Etária" value={current.faixaEtaria} />}
+                {phoneFormatted && <DetailField label="Telefone" value={phoneFormatted} mono />}
+                {current.emailPessoal && <DetailField label="E-mail Pessoal" value={current.emailPessoal} />}
+                {current.emailInstitucional && (
+                  <DetailField label="E-mail Institucional" value={current.emailInstitucional} />
+                )}
+                {(current.morada || current.municipioResidencia || current.provinciaResidencia) && (
+                  <DetailField
+                    label="Residência"
+                    value={[current.morada, current.municipioResidencia, current.provinciaResidencia]
+                      .filter(Boolean)
+                      .join(', ')}
+                    className="sm:col-span-2 lg:col-span-3"
+                  />
+                )}
+              </div>
+            </SoftCard>
+
+            {/* Ligação à Escola & Mandato */}
+            <SoftCard padding="md">
+              <h3 className="text-[13px] font-semibold text-[#232529] mb-4">Escola e Mandato</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
+                {schoolName && (
+                  <DetailField label="Escola" value={schoolName} className="sm:col-span-2" />
+                )}
+                {current.codigoEscola && (
+                  <DetailField label="Código da Escola" value={current.codigoEscola} mono />
+                )}
+                {natureza && <DetailField label="Natureza" value={natureza} />}
+                {(current.municipioEscola || current.provinciaEscola) && (
+                  <DetailField
+                    label="Localização da Escola"
+                    value={[current.municipioEscola, current.provinciaEscola].filter(Boolean).join(', ')}
+                  />
+                )}
+                {cargoLabel && <DetailField label="Cargo" value={cargoLabel} />}
+                {nomeacaoFormatted && (
+                  <DetailField label="Data de Nomeação" value={nomeacaoFormatted} mono />
+                )}
+                {regimeLabel && <DetailField label="Regime" value={regimeLabel} />}
+                {current.dedicacao && <DetailField label="Dedicação" value={current.dedicacao} />}
+                {typeof current.anosServicoEducacao === 'number' && (
+                  <DetailField
+                    label="Tempo na Educação"
+                    value={`${current.anosServicoEducacao} anos`}
+                    mono
+                  />
+                )}
+                <DetailField label="Situação do Mandato" value={statusLabel} />
               </div>
 
-              {/* SECTION 5: GESTÃO ESCOLAR */}
-              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                    <Award className="w-4 h-4 text-[#f75142]" />
-                    5. Formação Específica em Gestão Escolar
-                  </h3>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Administração e Gestão</span>
-                    <span className={`font-bold ${director.temFormacaoAdministracaoGestao ? 'text-slate-900' : 'text-slate-500'}`}>
-                      {director.temFormacaoAdministracaoGestao ? 'Sim (Capacitado)' : 'Não'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Liderança / Supervisão</span>
-                    <span className={`font-bold ${director.temFormacaoLiderancaSupervisao ? 'text-slate-900' : 'text-slate-500'}`}>
-                      {director.temFormacaoLiderancaSupervisao ? 'Sim (Capacitado)' : 'Não'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Ano da Última Formação</span>
-                    <span className="font-mono font-bold text-slate-800">{director.anoUltimaFormacaoGestao || 'Não especificado'}</span>
-                  </div>
-                  <div className="col-span-4">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Outras Formações em Gestão</span>
-                    <p className="text-xs text-slate-700 mt-0.5">{director.outrasFormacoesGestao || 'Nenhuma outra formação informada.'}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION 6: EXPERIÊNCIA E VALIDAÇÃO */}
-              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-[#f75142]" />
-                    6. Experiência e Validação
-                  </h3>
-                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
-                    director.possuiValidacaoHabilitacoesCargo
-                      ? 'bg-[#f75142] text-white border-[#232529]'
-                      : 'bg-white text-slate-700 border-slate-300'
-                  }`}>
-                    {director.possuiValidacaoHabilitacoesCargo ? 'Habilitações Validadas' : 'Pendente de Validação'}
+              {((current.niveisEscolaOferece && current.niveisEscolaOferece.length > 0) ||
+                current.niveisEscolaOutro) && (
+                <div className="mt-4 pt-4 border-t border-[#E8E8ED]">
+                  <span className="block text-[12px] font-medium text-[#6E6E73] mb-2">
+                    Níveis Oferecidos pela Escola
                   </span>
-                </div>
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Experiência em Outras Instituições</span>
-                    <p className="text-xs text-slate-700 mt-0.5">
-                      {director.foiDirectorOutrasEscolas
-                        ? director.experienciaOutrasEscolasDetalhe || 'Sim, já exerceu direcção em outras escolas.'
-                        : 'Primeiro mandato institucional de direcção escolar.'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Documentos Homologados / Anexos</span>
-                    {director.documentosAnexos && director.documentosAnexos.length > 0 ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {director.documentosAnexos.map((doc) => (
-                          <div key={doc.id} className="p-2.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <FileText className="w-4 h-4 text-[#f75142]" />
-                              <div>
-                                <span className="font-bold text-slate-800 block text-[11px] truncate max-w-[200px]">{doc.nome}</span>
-                                <span className="text-[10px] text-slate-400">{doc.tamanho || 'Documento oficial'}</span>
-                              </div>
-                            </div>
-                            <span className="px-2 py-0.5 text-[10px] bg-slate-100 text-slate-600 rounded font-semibold uppercase">
-                              {doc.tipo}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-slate-400 italic">Nenhum anexo digital anexado.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(current.niveisEscolaOferece || []).map((n) => (
+                      <span
+                        key={n}
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]"
+                      >
+                        {n}
+                      </span>
+                    ))}
+                    {current.niveisEscolaOutro && (
+                      <span className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]">
+                        {current.niveisEscolaOutro}
+                      </span>
                     )}
                   </div>
                 </div>
+              )}
+            </SoftCard>
+
+            {/* Formação & Gestão */}
+            <SoftCard padding="md">
+              <h3 className="text-[13px] font-semibold text-[#232529] mb-4">
+                Formação e Gestão Escolar
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
+                <DetailField label="Classificação Pedagógica" value={pedagogicalSummary} />
+                {nivelAcademicoLabel && (
+                  <DetailField label="Nível Académico" value={nivelAcademicoLabel} />
+                )}
+                <DetailField
+                  label="Validação de Habilitações"
+                  value={current.possuiValidacaoHabilitacoesCargo ? 'Validada' : 'Pendente'}
+                />
+                {current.anoUltimaFormacaoGestao && (
+                  <DetailField
+                    label="Ano da Última Formação em Gestão"
+                    value={String(current.anoUltimaFormacaoGestao)}
+                    mono
+                  />
+                )}
+                {current.disponibilidadeFormacaoContinua && (
+                  <DetailField
+                    label="Disponibilidade para Formação"
+                    value={current.disponibilidadeFormacaoContinua}
+                  />
+                )}
+                {current.outrasFormacoesGestao && (
+                  <DetailField
+                    label="Outras Formações em Gestão"
+                    value={current.outrasFormacoesGestao}
+                    className="sm:col-span-2 lg:col-span-3"
+                  />
+                )}
+                {current.foiDirectorOutrasEscolas && (
+                  <DetailField
+                    label="Experiência Directiva Anterior"
+                    value={
+                      current.experienciaOutrasEscolasDetalhe ||
+                      'Exerceu direcção noutra instituição'
+                    }
+                    className="sm:col-span-2 lg:col-span-3"
+                  />
+                )}
               </div>
 
-              {/* SECTION 7: DADOS COMPLEMENTARES */}
-              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-                    <Users className="w-4 h-4 text-[#f75142]" />
-                    7. Dados Complementares Úteis
-                  </h3>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
-                    Disponibilidade Formação: {director.disponibilidadeFormacaoContinua}
+              {activeFormations.length > 0 && (
+                <div className="mt-4 pt-4 border-t border-[#E8E8ED]">
+                  <span className="block text-[12px] font-medium text-[#6E6E73] mb-2">
+                    Formações Concluídas
                   </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Professores sob Gestão</span>
-                    <span className="font-mono font-bold text-slate-800 text-sm">{director.professoresSobDirecao} docentes</span>
+                  <div className="flex flex-wrap gap-2">
+                    {activeFormations.map((item) => (
+                      <span
+                        key={item}
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]"
+                      >
+                        {item}
+                      </span>
+                    ))}
                   </div>
-                  <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Alunos sob Gestão</span>
-                    <span className="font-mono font-bold text-slate-800 text-sm">{director.alunosSobDirecao} discentes</span>
-                  </div>
-                  <div className="col-span-4">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Principais Desafios Enfrentados na Gestão</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {director.desafiosGestao?.map((d) => (
-                        <span key={d} className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 text-[11px] font-medium flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 text-slate-600" />
-                          {d}
-                        </span>
-                      ))}
-                      {director.desafiosGestaoOutro && (
-                        <span className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-800 text-[11px]">
-                          {director.desafiosGestaoOutro}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* SUBTAB: DIRECTORES ANTERIORES */}
-          {activeSubTab === 'anteriores' && (
-            <div className="space-y-4">
-              <div className="p-4 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
-                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
-                  Galeria e Histórico de Directores da {director.nomeEscola}
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Transições de liderança e directores que exerceram funções nesta instituição de ensino.
-                </p>
-              </div>
-
-              {director.directoresAnteriores && director.directoresAnteriores.length > 0 ? (
-                <div className="space-y-3">
-                  {director.directoresAnteriores.map((prev, idx) => (
-                    <div key={prev.id || idx} className="p-4 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <User className="w-4 h-4 text-slate-400" />
-                          <span className="font-bold text-slate-900 text-sm">{prev.nomeCompleto}</span>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono font-bold text-[11px]">
-                          {prev.periodoInicio} — {prev.periodoFim}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-[11px]">
-                        <div>
-                          <span className="text-slate-400 font-bold uppercase text-[10px] block">Cargo Exercido</span>
-                          <span className="font-medium text-slate-800">{prev.cargo}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 font-bold uppercase text-[10px] block">Motivo da Saída</span>
-                          <span className="font-medium text-slate-800">{prev.motivoSaida || 'Transição regular'}</span>
-                        </div>
-                      </div>
-                      {prev.observacoes && (
-                        <p className="text-slate-600 bg-slate-50 p-2 rounded-lg text-[11px]">
-                          {prev.observacoes}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="p-8 text-center bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-slate-400 text-xs">
-                  Nenhum mandato directivo anterior registado nesta escola.
                 </div>
               )}
-            </div>
-          )}
 
-          {/* SUBTAB: AUDITORIA */}
-          {activeSubTab === 'auditoria' && (
-            <div className="space-y-3">
-              <div className="p-4 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
-                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
-                  Trilha de Auditoria & Alterações Cadastrais
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Registo histórico imutável de todas as ações de criação, atualização e homologação.
-                </p>
-              </div>
-
-              {director.historicoAlteracoes && director.historicoAlteracoes.length > 0 ? (
-                <div className="space-y-2">
-                  {director.historicoAlteracoes.map((log) => (
-                    <div key={log.id} className="p-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900">{log.acao}</span>
-                        <span className="text-slate-400 font-mono text-[10px]">
-                          {new Date(log.data).toLocaleString('pt-PT')}
-                        </span>
-                      </div>
-                      <p className="text-slate-600 text-[11px]">{log.detalhes}</p>
-                      <span className="text-[10px] text-slate-400 block">Autor: {log.autor}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="p-6 text-center text-slate-400 text-xs">
-                  Nenhum registo de auditoria anterior disponível.
+              {((current.desafiosGestao && current.desafiosGestao.length > 0) ||
+                current.desafiosGestaoOutro) && (
+                <div className="mt-4 pt-4 border-t border-[#E8E8ED]">
+                  <span className="block text-[12px] font-medium text-[#6E6E73] mb-2">
+                    Desafios de Gestão
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {(current.desafiosGestao || []).map((d) => (
+                      <span
+                        key={d}
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#f75142]/10 text-[#f75142]"
+                      >
+                        {d}
+                      </span>
+                    ))}
+                    {current.desafiosGestaoOutro && (
+                      <span className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]">
+                        {current.desafiosGestaoOutro}
+                      </span>
+                    )}
+                  </div>
                 </div>
               )}
-            </div>
-          )}
-        </div>
 
-        {/* Footer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-6 py-3 flex items-center justify-between shrink-0">
-          <div className="text-[11px] text-slate-400">
-            Cadastrado em {director.criadoEm ? new Date(director.criadoEm).toLocaleDateString('pt-PT') : 'Janeiro de 2024'}, Actualizado em {new Date(director.atualizadoEm).toLocaleDateString('pt-PT')}
+              {current.documentosAnexos && current.documentosAnexos.length > 0 && (
+                <div className="mt-4 pt-4 border-t border-[#E8E8ED]">
+                  <span className="block text-[12px] font-medium text-[#6E6E73] mb-2">
+                    Documentos Anexos
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {current.documentosAnexos.map((doc) => (
+                      <span
+                        key={doc.id}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#232529]"
+                      >
+                        <SigreIcon name="description" size={14} className="text-[#f75142]" />
+                        <span>{doc.nome}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {current.observacoes && (
+                <div className="mt-4 pt-4 border-t border-[#E8E8ED]">
+                  <DetailField label="Observações" value={current.observacoes} />
+                </div>
+              )}
+            </SoftCard>
           </div>
-          <button
-            onClick={onClose}
-            className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs"
-          >
-            Fechar Ficha
-          </button>
-        </div>
+        )}
+
+        {activeSubTab === 'anteriores' && (
+          <SoftCard padding="md">
+            <h3 className="text-[13px] font-semibold text-[#232529] mb-4">Directores Anteriores</h3>
+            {previousDirectors.length > 0 ? (
+              <div className="space-y-3">
+                {previousDirectors.map((prev, idx) => (
+                  <div
+                    key={prev.id || idx}
+                    className="p-4 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[14px] font-semibold text-[#232529]">
+                        {prev.nomeCompleto}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#383B42] font-mono text-[12px] font-medium">
+                        {formatDatePTAO(prev.periodoInicio)} a {formatDatePTAO(prev.periodoFim)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      {prev.cargo && <DetailField label="Cargo" value={prev.cargo} />}
+                      {prev.motivoSaida && (
+                        <DetailField label="Motivo da Saída" value={prev.motivoSaida} />
+                      )}
+                    </div>
+                    {prev.observacoes && (
+                      <p className="text-[13px] text-[#383B42] pt-1">{prev.observacoes}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[13.5px] text-[#6E6E73]">
+                Nenhum mandato directivo anterior registado nesta escola.
+              </p>
+            )}
+          </SoftCard>
+        )}
+
+        {activeSubTab === 'auditoria' && (
+          <SoftCard padding="md">
+            <h3 className="text-[13px] font-semibold text-[#232529] mb-4">Histórico de Auditoria</h3>
+            {auditLogs.length > 0 ? (
+              <div className="space-y-3">
+                {auditLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="p-3.5 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[13.5px] font-semibold text-[#232529]">{log.acao}</span>
+                      <span className="text-[12px] font-mono text-[#6E6E73]">
+                        {formatDateTimeNoSeconds(log.data)}
+                      </span>
+                    </div>
+                    {log.detalhes && (
+                      <p className="text-[13px] text-[#383B42] mt-1 leading-snug">{log.detalhes}</p>
+                    )}
+                    {log.autor && (
+                      <p className="text-[12px] text-[#6E6E73] mt-1.5">
+                        Autor: <span className="text-[#232529] font-medium">{log.autor}</span>
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[13.5px] text-[#6E6E73]">Sem registos de auditoria adicionais.</p>
+            )}
+          </SoftCard>
+        )}
       </div>
-    </div>
+    </ModalShell>
   );
 };

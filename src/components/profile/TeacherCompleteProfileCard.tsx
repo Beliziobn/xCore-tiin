@@ -14,6 +14,10 @@ import {
 } from '../../utils/teacherIdentity';
 import { saveTeacher } from '../../utils/teacherStorage';
 import { saveTeacherToFirestore } from '../../utils/firestoreSync';
+import { SigreDatePicker } from '../ui/SigreDatePicker';
+import { SigreLocationSelect } from '../ui/SigreLocationSelect';
+import { SigreCheckbox } from '../ui/SigreCheckbox';
+import { VerifiedBadge } from '../ui/VerifiedBadge';
 
 interface TeacherCompleteProfileCardProps {
   currentUser?: UserAccount | null;
@@ -247,6 +251,14 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
             <span className="text-xs font-semibold text-[#f75142] tabular-nums">
               {completeness.percent}%
             </span>
+            {completeness.status === 'completa' && (
+              <VerifiedBadge
+                verified
+                showLabel
+                size={14}
+                tooltip="Professor(a) verificado(a) — ficha completa"
+              />
+            )}
           </div>
 
           <div className="w-full h-2 rounded-full bg-[#F2F2F7] overflow-hidden">
@@ -266,11 +278,11 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
               {completeness.missingFields.length > 4
                 ? ` (+${completeness.missingFields.length - 4})`
                 : ''}
-              . Os dados actualizam a sua ficha oficial sem criar duplicados.
+              . Ao completar os dados, a sua conta recebe o selo de verificação oficial.
             </p>
           ) : (
             <p className="text-xs text-[#6E6E73]">
-              Todos os dados essenciais estão registados na sua ficha oficial.
+              Todos os dados essenciais estão registados — conta verificada no sistema.
             </p>
           )}
         </div>
@@ -346,11 +358,10 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
                   <label className="block text-xs font-semibold text-[#383B42] mb-1">
                     Data de nascimento
                   </label>
-                  <input
-                    type="date"
+                  <SigreDatePicker
                     value={form.dataNascimento}
-                    onChange={(e) => setForm((p) => ({ ...p, dataNascimento: e.target.value }))}
-                    className="w-full h-10 rounded-[12px] border border-[#E8E8ED] bg-[#FBFBFD] px-3 text-sm text-[#232529]"
+                    onChange={(val) => setForm((p) => ({ ...p, dataNascimento: val }))}
+                    aria-label="Data de nascimento"
                   />
                 </div>
 
@@ -448,54 +459,46 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Morada de residência
+                    Morada de residência (Bairro)
                   </label>
-                  <input
-                    type="text"
-                    placeholder="Bairro / zona de residência"
+                  <SigreLocationSelect
+                    kind="bairro"
+                    province="Malanje"
+                    municipality="Quêssua"
                     value={form.morada}
-                    onChange={(e) => setForm((p) => ({ ...p, morada: e.target.value }))}
-                    className="w-full h-10 rounded-[12px] border border-[#E8E8ED] bg-[#FBFBFD] px-3 text-sm text-[#232529]"
+                    onChange={(val) => setForm((p) => ({ ...p, morada: val }))}
+                    aria-label="Morada ou Bairro de residência"
                   />
                 </div>
               </div>
 
-              <div className="rounded-[14px] border border-[#E8E8ED] bg-[#FBFBFD] p-3.5 space-y-2">
+              <div className="rounded-[14px] border border-[#E8E8ED] bg-[#FBFBFD] p-3.5 space-y-2.5">
                 <p className="text-xs font-semibold text-[#383B42]">Formação pedagógica</p>
-                <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-[#383B42]">
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.temFormacaoPedagogica}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, temFormacaoPedagogica: e.target.checked }))
-                      }
-                      className="accent-[#f75142]"
-                    />
-                    Tem formação pedagógica
-                  </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.temMagisterioCompleto}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, temMagisterioCompleto: e.target.checked }))
-                      }
-                      className="accent-[#f75142]"
-                    />
-                    Magistério completo
-                  </label>
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.temImneCompleto}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, temImneCompleto: e.target.checked }))
-                      }
-                      className="accent-[#f75142]"
-                    />
-                    IMNE completo
-                  </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <SigreCheckbox
+                    checked={form.temFormacaoPedagogica}
+                    onChange={(checked) =>
+                      setForm((p) => ({ ...p, temFormacaoPedagogica: checked }))
+                    }
+                    label="Tem formação pedagógica"
+                    containerClassName="bg-white py-2 px-3"
+                  />
+                  <SigreCheckbox
+                    checked={form.temMagisterioCompleto}
+                    onChange={(checked) =>
+                      setForm((p) => ({ ...p, temMagisterioCompleto: checked }))
+                    }
+                    label="Magistério completo"
+                    containerClassName="bg-white py-2 px-3"
+                  />
+                  <SigreCheckbox
+                    checked={form.temImneCompleto}
+                    onChange={(checked) =>
+                      setForm((p) => ({ ...p, temImneCompleto: checked }))
+                    }
+                    label="IMNE completo"
+                    containerClassName="bg-white py-2 px-3"
+                  />
                 </div>
               </div>
 

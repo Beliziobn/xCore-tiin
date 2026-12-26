@@ -1,41 +1,57 @@
-import type { 
-  AdminSchool, 
-  AdminTeacher, 
-  AdminStudent, 
-  AdminDirector 
+import type {
+  AdminSchool,
+  AdminTeacher,
+  AdminStudent,
+  AdminDirector,
 } from '../types';
-import {
-  CANONICAL_SCHOOLS,
-  CANONICAL_TEACHERS,
-  CANONICAL_STUDENTS,
-  CANONICAL_DIRECTORS,
-} from './canonicalNetworkSeed';
 
-// Network Schools - Seeded with the canonical Quêssua municipal network
-export const initialAdminSchools: AdminSchool[] = CANONICAL_SCHOOLS as AdminSchool[];
+// Arranque instantâneo com zero importação estática de canonicalNetworkSeed (~1 MB).
+// Estes arrays servem apenas como fallback em memória caso um consumidor síncrono
+// consulte antes da hidratação do Supabase ou após hydrateAdminDataSeed().
+export const initialAdminSchools: AdminSchool[] = [];
+export const initialAdminTeachers: AdminTeacher[] = [];
+export const initialAdminStudents: AdminStudent[] = [];
+export const initialAdminDirectors: AdminDirector[] = [];
 
-// Network Teachers - Seeded with the canonical Quêssua municipal teaching & leadership roster
-export const initialAdminTeachers: AdminTeacher[] = CANONICAL_TEACHERS as AdminTeacher[];
+let adminDataSeedHydrated = false;
 
-// Network Students - Seeded with the canonical Quêssua municipal student records
-export const initialAdminStudents: AdminStudent[] = CANONICAL_STUDENTS as AdminStudent[];
+export function hydrateAdminDataSeed(seed: {
+  CANONICAL_SCHOOLS?: unknown[];
+  CANONICAL_TEACHERS?: unknown[];
+  CANONICAL_STUDENTS?: unknown[];
+  CANONICAL_DIRECTORS?: unknown[];
+}): void {
+  if (adminDataSeedHydrated) return;
+  adminDataSeedHydrated = true;
+  if (Array.isArray(seed.CANONICAL_SCHOOLS) && initialAdminSchools.length === 0) {
+    initialAdminSchools.push(...(seed.CANONICAL_SCHOOLS as AdminSchool[]));
+  }
+  if (Array.isArray(seed.CANONICAL_TEACHERS) && initialAdminTeachers.length === 0) {
+    initialAdminTeachers.push(...(seed.CANONICAL_TEACHERS as AdminTeacher[]));
+  }
+  if (Array.isArray(seed.CANONICAL_STUDENTS) && initialAdminStudents.length === 0) {
+    initialAdminStudents.push(...(seed.CANONICAL_STUDENTS as AdminStudent[]));
+  }
+  if (Array.isArray(seed.CANONICAL_DIRECTORS) && initialAdminDirectors.length === 0) {
+    initialAdminDirectors.push(...(seed.CANONICAL_DIRECTORS as AdminDirector[]));
+  }
+}
 
-// Historical Performance Trends (%Aprovação vs %Reprovação)
+export async function ensureAdminDataSeedLoaded(): Promise<void> {
+  if (adminDataSeedHydrated) return;
+  const { loadCanonicalNetworkSeed } = await import('../utils/canonicalSeedLoader');
+  const seed = await loadCanonicalNetworkSeed();
+  hydrateAdminDataSeed(seed);
+}
+
+// Real Active Period Performance (no simulated historical years 2022–2025)
 export const historicalSchoolPerformance = [
-  { period: '2022.1', aprovacao: 0, reprovacao: 0 },
-  { period: '2023.1', aprovacao: 0, reprovacao: 0 },
-  { period: '2024.1', aprovacao: 0, reprovacao: 0 },
-  { period: '2025.1', aprovacao: 0, reprovacao: 0 },
-  { period: '2026.1 (Atual)', aprovacao: 0, reprovacao: 0 },
+  { period: '2026/2027', aprovacao: 0, reprovacao: 0 },
 ];
 
-// Historical Attendance Trends (Presencial vs EAD / Alternativo)
+// Real Active Period Attendance (no simulated historical years 2022–2025)
 export const historicalAttendanceTrends = [
-  { year: '2022', presencial: 0, ead: 0 },
-  { year: '2023', presencial: 0, ead: 0 },
-  { year: '2024', presencial: 0, ead: 0 },
-  { year: '2025', presencial: 0, ead: 0 },
-  { year: '2026', presencial: 0, ead: 0 },
+  { year: '2026/2027', presencial: 0, ead: 0 },
 ];
 
 // Calculation helper for real dynamic admin statistics
@@ -75,22 +91,22 @@ export function computeAdminStats(
   // Escolas com menor desempenho (performance < 70%)
   const lowPerfSchools = schools.filter((s) => (s.performanceRate || 0) < 70);
   const lowPerformanceSchoolsCount = lowPerfSchools.length;
-  const lowPerformanceSchoolsPercentage = totalSchools > 0 
-    ? Math.round((lowPerformanceSchoolsCount / totalSchools) * 100) 
+  const lowPerformanceSchoolsPercentage = totalSchools > 0
+    ? Math.round((lowPerformanceSchoolsCount / totalSchools) * 100)
     : 0;
 
   // Average attendance
   const sumAttendance = schools.reduce((acc, s) => acc + (s.attendanceRate || 0), 0);
-  const averageAttendanceRate = totalSchools > 0 
-    ? Number((sumAttendance / totalSchools).toFixed(1)) 
+  const averageAttendanceRate = totalSchools > 0
+    ? Number((sumAttendance / totalSchools).toFixed(1))
     : 0;
 
-  const studentsDocRate = totalStudents > 0 
-    ? Number(((totalStudentsWithDocs / totalStudents) * 100).toFixed(1)) 
+  const studentsDocRate = totalStudents > 0
+    ? Number(((totalStudentsWithDocs / totalStudents) * 100).toFixed(1))
     : 0;
 
-  const femaleSampleCount = students.filter(s => s.gender === 'F').length;
-  const maleSampleCount = students.filter(s => s.gender === 'M').length;
+  const femaleSampleCount = students.filter((s) => s.gender === 'F').length;
+  const maleSampleCount = students.filter((s) => s.gender === 'M').length;
   const totalSample = femaleSampleCount + maleSampleCount;
   const femaleRatio = totalSample > 0 ? femaleSampleCount / totalSample : 0;
 
@@ -123,8 +139,3 @@ export function computeAdminStats(
     maleWithDocs,
   };
 }
-
-// Seeded with the canonical Quêssua municipal directors
-export const initialAdminDirectors: AdminDirector[] = CANONICAL_DIRECTORS as AdminDirector[];
-
-

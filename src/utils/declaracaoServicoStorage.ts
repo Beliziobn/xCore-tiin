@@ -4,6 +4,7 @@ import {
   fetchDeclaracaoServicoFromFirestore,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
+import { ANGOLA_PROVINCIAS_NAMES } from '../data/angolaLocations';
 
 export interface DeclaracaoServicoRecord {
   id: string;
@@ -55,29 +56,7 @@ export interface DeclaracaoServicoRecord {
   director: string;
 }
 
-export const ANGOLA_PROVINCIAS_SERVICO = [
-  'Bengo',
-  'Benguela',
-  'Bié',
-  'Cabinda',
-  'Cuando',
-  'Cubango',
-  'Cuanza Norte',
-  'Cuanza Sul',
-  'Cunene',
-  'Huambo',
-  'Huíla',
-  'Icolo e Bengo',
-  'Luanda',
-  'Lunda Norte',
-  'Lunda Sul',
-  'Malanje',
-  'Moxico',
-  'Moxico Leste',
-  'Namibe',
-  'Uíge',
-  'Zaire',
-];
+export const ANGOLA_PROVINCIAS_SERVICO: string[] = [...ANGOLA_PROVINCIAS_NAMES];
 
 export const ANGOLA_BANCOS_SERVICO = [
   'BPC',

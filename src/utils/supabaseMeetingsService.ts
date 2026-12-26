@@ -19,7 +19,7 @@ export async function listActiveSupabaseMeetingRooms(): Promise<MeetingRoomSumma
   try {
     const { data, error } = await client
       .from('meetings')
-      .select('*')
+      .select('id, title, host_name, school_name, participant_count, status, created_at, updated_at, data')
       .order('updated_at', { ascending: false })
       .limit(30);
     if (error || !Array.isArray(data)) return [];
@@ -228,7 +228,7 @@ export function subscribeSupabaseParticipants(
     if (!active) return;
     const { data } = await client
       .from('meeting_participants')
-      .select('*')
+      .select('id, room_id, socket_id, last_seen, data')
       .eq('room_id', safeRoomId)
       .limit(50);
     if (!active || !Array.isArray(data)) return;
@@ -349,7 +349,7 @@ export function subscribeSupabaseSignals(
     try {
       const { data } = await client
         .from('meeting_signals')
-        .select('*')
+        .select('id, from_peer_id, to_peer_id, payload, created_at_ms, data')
         .eq('room_id', safeRoomId)
         .eq('to_peer_id', safeMyPeer)
         .limit(50);
@@ -450,7 +450,7 @@ export function subscribeSupabaseMeetingChat(
     if (!active) return;
     const { data } = await client
       .from('meeting_chat')
-      .select('*')
+      .select('id, created_at_ms, data')
       .eq('room_id', safeRoomId)
       .order('created_at_ms', { ascending: true })
       .limit(50);
@@ -543,7 +543,7 @@ export function subscribeSupabaseRoomMeta(
     try {
       const { data } = await client
         .from('meetings')
-        .select('*')
+        .select('id, data')
         .eq('id', safeRoomId)
         .maybeSingle();
       if (active && data?.data) onMeta(data.data);

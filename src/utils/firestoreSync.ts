@@ -47,6 +47,7 @@ import {
   supabaseBatchUpsertDetailed,
   supabaseDeleteAllFiltered,
   supabaseFetchCollectionCount,
+  supabaseFetchBadgeCounts,
   supabaseFetchCollectionPage,
   supabaseFetchCollectionPaginated,
   supabaseSubscribeCollection,
@@ -186,16 +187,17 @@ function buildTypedCloudError(res: { error?: string; code?: string; details?: st
   return err;
 }
 
-async function strictSupabaseSetDoc(
+async function strictSupabaseSetDoc<T = any>(
   colName: string,
   docId: string,
   payload: Record<string, any>,
   merge: boolean = false
-): Promise<void> {
+): Promise<T | null> {
   const res = await supabaseSetDocDetailed(colName, docId, payload, merge);
   if (!res.ok) {
     throw buildTypedCloudError(res, `Falha ao gravar em "${colName}/${docId}" no Supabase.`);
   }
+  return (res.data as T) ?? null;
 }
 
 async function strictSupabaseDeleteDoc(
@@ -579,6 +581,31 @@ export async function fetchDashboardStats(): Promise<DashboardStats | null> {
     return cached.value as DashboardStats;
   }
   if (isSupabaseConfigured()) {
+    const rpcCounts = await supabaseFetchBadgeCounts();
+    if (rpcCounts) {
+      const rpcStats: DashboardStats = {
+        totalSchools: rpcCounts.escolas,
+        totalDirectors: rpcCounts.directores,
+        totalTeachers: rpcCounts.professores,
+        totalStudents: rpcCounts.alunos,
+        totalStaff: 0,
+        totalUsers: 0,
+        totalApplications: rpcCounts.homologacoes_pendentes,
+        pendingApplications: rpcCounts.homologacoes_pendentes,
+        approvedApplications: 0,
+        rejectedApplications: 0,
+        totalQuickRequests: rpcCounts.servicos_pendentes,
+        pendingQuickRequests: rpcCounts.servicos_pendentes,
+        totalEfectividade: 0,
+        totalDeclaracaoServico: 0,
+        updatedAt: new Date().toISOString(),
+      };
+      firestoreReadTtlCache.set(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`, {
+        value: rpcStats,
+        expiresAt: Date.now() + 30_000,
+      });
+      return rpcStats;
+    }
     return supabaseGetDoc<DashboardStats>(STATS_COL, DASHBOARD_STATS_DOC_ID);
   }
   return null;
@@ -702,40 +729,55 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
     lastStatsServerRefreshAt = Date.now();
     const countOpts = force ? { forceServer: true } : undefined;
     const [
+      rpcCounts,
+      totalStaff,
+      totalUsers,
+      totalApplications,
+      approvedApplications,
+      rejectedApplications,
+      totalQuickRequests,
+      totalEfectividade,
+      totalDeclaracaoServico,
+    ] = await Promise.all([
+      isSupabaseConfigured() ? supabaseFetchBadgeCounts(force) : Promise.resolve(null),
+      fetchCollectionCount(STAFF_COL, undefined, countOpts),
+      fetchCollectionCount(USERS_COL, undefined, countOpts),
+      fetchCollectionCount(APPLICATIONS_COL, undefined, countOpts),
+      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['aprovado', 'homologado'] }], countOpts),
+      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['rejeitado', 'indeferido'] }], countOpts),
+      fetchCollectionCount(QUICK_REQUESTS_COL, undefined, countOpts),
+      fetchCollectionCount(EFECTIVIDADE_COL, undefined, countOpts),
+      fetchCollectionCount(DECLARACAO_SERVICO_COL, undefined, countOpts),
+    ]);
+
+    const [
       totalSchools,
       totalTeachers,
       totalStudents,
       totalDirectors,
-      totalStaff,
-      totalUsers,
-      totalApplications,
       pendingApplications,
-      approvedApplications,
-      rejectedApplications,
-      totalQuickRequests,
       pendingQuickRequests,
-      totalEfectividade,
-      totalDeclaracaoServico,
-    ] = await Promise.all([
-      fetchCollectionCount(SCHOOLS_COL, undefined, countOpts),
-      fetchCollectionCount(TEACHERS_COL, undefined, countOpts),
-      fetchCollectionCount(STUDENTS_COL, undefined, countOpts),
-      fetchCollectionCount(DIRECTORS_COL, undefined, countOpts),
-      fetchCollectionCount(STAFF_COL, undefined, countOpts),
-      fetchCollectionCount(USERS_COL, undefined, countOpts),
-      fetchCollectionCount(APPLICATIONS_COL, undefined, countOpts),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'pendente' }], countOpts),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['aprovado', 'homologado'] }], countOpts),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['rejeitado', 'indeferido'] }], countOpts),
-      fetchCollectionCount(QUICK_REQUESTS_COL, undefined, countOpts),
-      fetchCollectionCount(
-        QUICK_REQUESTS_COL,
-        [{ field: 'status', op: 'in', value: [...ACTIVE_QUICK_REQUEST_STATUSES] }],
-        countOpts
-      ),
-      fetchCollectionCount(EFECTIVIDADE_COL, undefined, countOpts),
-      fetchCollectionCount(DECLARACAO_SERVICO_COL, undefined, countOpts),
-    ]);
+    ] = rpcCounts
+      ? [
+          rpcCounts.escolas,
+          rpcCounts.professores,
+          rpcCounts.alunos,
+          rpcCounts.directores,
+          rpcCounts.homologacoes_pendentes,
+          rpcCounts.servicos_pendentes,
+        ]
+      : await Promise.all([
+          fetchCollectionCount(SCHOOLS_COL, undefined, countOpts),
+          fetchCollectionCount(TEACHERS_COL, undefined, countOpts),
+          fetchCollectionCount(STUDENTS_COL, undefined, countOpts),
+          fetchCollectionCount(DIRECTORS_COL, undefined, countOpts),
+          fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'pendente' }], countOpts),
+          fetchCollectionCount(
+            QUICK_REQUESTS_COL,
+            [{ field: 'status', op: 'in', value: [...ACTIVE_QUICK_REQUEST_STATUSES] }],
+            countOpts
+          ),
+        ]);
 
     const payload: DashboardStats = {
       totalSchools,
@@ -890,8 +932,11 @@ export function sanitizeDocId(rawId: string | undefined | null): string {
   if (!rawId) return '';
   return String(rawId)
     .trim()
-    .replace(/[\/\\.#$[\]]/g, '_')
-    .slice(0, 120);
+    .replace(/\s+/g, '_')
+    .replace(/[\/\\?#%$[\]]/g, '_')
+    .replace(/\.{2,}/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 128);
 }
 
 // Recursively remove undefined values from objects and arrays for safe Firestore serialization
@@ -3060,22 +3105,24 @@ export function subscribeToAttendance(onUpdate: (records: any[]) => void): Unsub
 // 11. ANNOUNCEMENTS, ROOMS, CLASSES & CHAT - SUPABASE CLOUD STORE
 // ============================================================================
 
-export async function saveAnnouncementToFirestore(announcement: SchoolAnnouncement): Promise<void> {
+export async function saveAnnouncementToFirestore(announcement: SchoolAnnouncement): Promise<CloudWriteResult> {
   try {
     const docId = sanitizeDocId(announcement.id);
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'Identificador do comunicado inválido.' };
     removeEntityTombstone(ANNOUNCEMENTS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(
-        strictSupabaseSetDoc(ANNOUNCEMENTS_COL, docId, cleanObject({ ...announcement, _updatedAt: nowTs, updatedAt: nowIso }), false)
+        strictSupabaseSetDoc(ANNOUNCEMENTS_COL, docId, cleanObject({ ...announcement, id: docId, _updatedAt: nowTs, updatedAt: nowIso }), false)
       );
-      return;
+      return { ok: true, id: docId };
     }
-    return;
+    return { ok: false, error: 'Supabase não configurado.' };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, ANNOUNCEMENTS_COL);
-    notifyCloudWriteError(ANNOUNCEMENTS_COL, formatCloudWriteError(error, 'Erro ao gravar comunicado no Supabase.'));
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar comunicado no Supabase.');
+    notifyCloudWriteError(ANNOUNCEMENTS_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 

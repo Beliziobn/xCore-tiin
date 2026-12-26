@@ -11,10 +11,12 @@ import { EditQuickRequestModal } from './EditQuickRequestModal';
 import { PaginationControls } from '../PaginationControls';
 import { isFemaleFirstName } from '../../utils/genderGrammar';
 import {
+  ModalShell,
   StatusPill,
   ConfirmDestructiveAction,
   SoftCard,
 } from '../ui/SigrePrimitives';
+import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
 
 const DIRECTOR_ALLOWED_SERVICES: QuickServiceType[] = [
   'BOLETIM_NOTAS',
@@ -1045,7 +1047,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 type="button"
                 onClick={() => setConfirmClearAll(true)}
                 disabled={isLoading}
-                className="px-4 py-2 bg-[#F2F2F7] hover:bg-rose-100 border border-[#f75142]/25 text-[#f75142] font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ml-auto"
+                className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#f75142]/15 border border-[#f75142]/25 text-[#f75142] font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ml-auto"
                 title="Zerar e eliminar permanentemente todos os pedidos"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -1057,7 +1059,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
 
         {/* Direct Document Emission Action Bar */}
         <div className="pt-4 border-t border-[#E8E8ED] flex flex-wrap items-center gap-2.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#6E6E73] mr-1">
+          <span className="text-[11px] font-semibold text-[#6E6E73] mr-1">
             Emissão Directa:
           </span>
           <button
@@ -1129,7 +1131,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <ArrowRightLeft className="w-4 h-4" />
           <span>Vagas Solicitadas (Destino) ({destinationVacancyRequests.length})</span>
           {pendingIncomingVacancyCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#f75142] text-white tabular-nums">
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#f75142] text-white tabular-nums">
               {pendingIncomingVacancyCount}
             </span>
           )}
@@ -1198,7 +1200,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Pesquisar protocolo, nome, telefone, aluno, escola ou B.I..."
-              className="w-full pl-9 pr-8 py-2.5 bg-white border border-[#E8E8ED] rounded-[12px] text-xs sm:text-sm text-[#232529] placeholder:text-[#6E6E73] focus:border-[#f75142] outline-none transition-colors"
+              className="w-full pl-10 pr-8 py-2.5 bg-white border border-[#E8E8ED] rounded-[12px] text-xs sm:text-sm text-[#232529] placeholder:text-[#6E6E73] focus:border-[#f75142] outline-none transition-colors"
             />
             {searchQuery && (
               <button
@@ -1212,7 +1214,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <div className="flex items-center gap-2 bg-white border border-[#E8E8ED] rounded-[12px] px-3 py-2.5">
               <Filter className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
               <select
@@ -1340,13 +1342,13 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
       {isLoading && requests.length === 0 ? (
         <QuickRequestsListSkeleton />
       ) : displayedRequests.length === 0 ? (
-        <div className="bg-white rounded-[14px] p-12 border border-[#e8e8ea] text-center space-y-3">
+        <div className="bg-[#FFFFFF] rounded-[28px] p-12 ring-1 ring-[#232529]/[0.04] shadow-[var(--shadow-soft-card)] text-center space-y-3">
           <h3 className="text-base font-semibold text-[#232529]">
             {managementTab === 'CONSULTAS_VAGA_DESTINO'
               ? 'Nenhuma consulta de vaga de transferência recebida para esta escola'
               : 'Nenhuma solicitação encontrada com os filtros actuais'}
           </h3>
-          <p className="text-xs text-[#52606d] max-w-md mx-auto">
+          <p className="text-xs text-[#6E6E73] max-w-md mx-auto">
             {managementTab === 'CONSULTAS_VAGA_DESTINO'
               ? 'Quando outra escola enviar um pedido de consulta de vaga para transferir um aluno para a sua instituição, ele aparecerá aqui para validação de vagas por turma.'
               : searchQuery || statusFilter !== 'TODOS' || typeFilter !== 'TODOS'
@@ -1361,7 +1363,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 setStatusFilter('TODOS');
                 setTypeFilter('TODOS');
               }}
-              className="btn--secondary text-xs"
+              className="btn--secondary text-xs rounded-full"
             >
               Limpar Filtros
             </button>
@@ -1410,22 +1412,22 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
             return (
               <div
                 key={req.id}
-                className={`bg-white rounded-[14px] p-5 border transition-colors space-y-4 ${
-                  isCancelled ? 'border-red-200 bg-red-50/15' : 'border-[#e8e8ea] hover:border-[#d1d1d6]'
+                className={`bg-[#FFFFFF] rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 transition-colors space-y-4 ${
+                  isCancelled ? 'ring-[#f75142]/30 bg-[#f75142]/[0.03]' : 'ring-[#232529]/[0.04]'
                 }`}
               >
                 {/* Zona 1: Header Limpo — Protocolo, Título, Badge Semântico e Metadados */}
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3.5 border-b border-[#e8e8ea]">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3.5 border-b border-[#E8E8ED]">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleCopyProtocol(req.protocol)}
-                        className="font-mono font-semibold text-xs bg-[#f4f4f6] hover:bg-[#e8e8ea] text-[#232529] px-2.5 py-1 rounded-md inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                        className="font-mono font-semibold text-xs bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-3 py-1 rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                         title="Clique para copiar protocolo"
                       >
                         <span>{req.protocol}</span>
-                        <Copy className="w-3 h-3 text-[#52606d]" />
+                        <Copy className="w-3 h-3 text-[#6E6E73]" />
                       </button>
 
                       <h3 className="text-base font-semibold text-[#232529]">{req.title}</h3>
@@ -1483,11 +1485,11 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 </div>
 
                 {isCancelled && (
-                  <div className="rounded-[10px] p-3.5 border border-red-200 bg-red-50/70 text-xs text-red-900 flex items-start gap-2.5">
-                    <Ban className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                  <div className="rounded-[20px] p-3.5 border border-[#f75142]/20 bg-[#f75142]/[0.06] text-xs text-[#232529] flex items-start gap-2.5">
+                    <Ban className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
                     <div>
                       <div className="font-bold">Pedido Cancelado pelo Requerente</div>
-                      <p className="text-[11px] mt-0.5">
+                      <p className="text-[11px] text-[#383B42] mt-0.5">
                         {details.cancelReason || details.responseMessage || 'O requerente cancelou este pedido antes da emissão final.'}
                       </p>
                     </div>
@@ -1497,17 +1499,17 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 {/* Banner de Verificação Automática de Matrícula / Vínculo Escolar */}
                 {isStudentService && enrollmentCheck && (
                   <div
-                    className={`rounded-[10px] p-3.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    className={`rounded-[20px] p-3.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       enrollmentCheck.isEnrolled
-                        ? 'bg-slate-50 border-slate-300 text-[#232529]'
-                        : 'bg-red-50/80 border-red-200 text-red-950'
+                        ? 'bg-[#FBFBFD] border-[#E8E8ED] text-[#232529]'
+                        : 'bg-[#f75142]/[0.06] border-[#f75142]/25 text-[#232529]'
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
                       {enrollmentCheck.isEnrolled ? (
                         <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
                       ) : (
-                        <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
                       )}
                       <div className="space-y-0.5">
                         <div className="font-bold">
@@ -1515,7 +1517,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                             ? `Matrícula Comprovada na Escola, ${enrollmentCheck.classe} (${enrollmentCheck.turma}, ${enrollmentCheck.turno}, ${enrollmentCheck.sala})`
                             : 'Emissão Bloqueada — Aluno Não Consta como Matriculado nesta Escola'}
                         </div>
-                        <p className="text-[11px] opacity-90">
+                        <p className="text-[11px] text-[#6E6E73]">
                           {enrollmentCheck.isEnrolled
                             ? `Vínculo confirmado nos registos da turma (${enrollmentCheck.matchedName}), N.º Matrícula/Processo: ${enrollmentCheck.codigoMatricula}`
                             : enrollmentCheck.reason}
@@ -1527,7 +1529,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       <button
                         type="button"
                         onClick={() => handleAutoRejectUnenrolled(req, enrollmentCheck.reason)}
-                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                        className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white font-bold text-xs rounded-full flex items-center gap-1.5 shrink-0 cursor-pointer transition-all"
                       >
                         <Ban className="w-3.5 h-3.5" />
                         <span>Indeferir Automaticamente (Sem Matrícula)</span>
@@ -1540,26 +1542,26 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 {req.serviceType === 'BOLETIM_NOTAS' &&
                   enrollmentCheck?.isEnrolled &&
                   boletimGradesPreview && (
-                    <div className="rounded-[10px] p-3.5 bg-slate-50 border border-slate-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="rounded-[20px] p-3.5 bg-[#FBFBFD] border border-[#E8E8ED] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-start gap-2.5">
                         <BookOpen className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
                         <div>
                           <div className="font-bold text-[#232529]">
                             Notas Puxadas Automaticamente das Mini-Pautas & Pauta da Turma ({details.trimestre || '1º Trimestre'})
                           </div>
-                          <p className="text-[11px] text-[#52606d] mt-0.5">
+                          <p className="text-[11px] text-[#6E6E73] mt-0.5">
                             {boletimGradesPreview.launchedDisciplinesCount} de{' '}
-                            {boletimGradesPreview.totalDisciplinesCount} disciplinas com notas lançadas pelos professores, 
-                            <strong>Média Geral: {boletimGradesPreview.overallAverage}</strong> (
+                            {boletimGradesPreview.totalDisciplinesCount} disciplinas com notas lançadas pelos professores,{' '}
+                            <strong className="text-[#232529]">Média Geral: {boletimGradesPreview.overallAverage}</strong> (
                             {boletimGradesPreview.gradingScaleLabel}), Situação:{' '}
-                            <strong>{boletimGradesPreview.academicStatus}</strong>
+                            <strong className="text-[#232529]">{boletimGradesPreview.academicStatus}</strong>
                           </p>
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleOpenOfficialDocumentWithVerification(req, enrollmentCheck)}
-                        className="px-3 py-1.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer"
+                        className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-full flex items-center gap-1.5 shrink-0 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>Ver / Imprimir Boletim Real</span>
@@ -1570,17 +1572,15 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 {/* Painel do Fluxo Inter-Escolar de Vaga para Transferência */}
                 {req.serviceType === 'GUIA_TRANSFERENCIA' && (
                   <div
-                    className={`rounded-[10px] p-3.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      req.status === 'VAGA_CONFIRMADA' || details.reservedTurma
-                        ? 'bg-slate-50 border-[#E8E8ED] text-[#232529]'
-                        : req.status === 'SEM_VAGA_DESTINO'
-                        ? 'bg-red-50/80 border-red-200 text-red-950'
-                        : 'bg-slate-50 border-slate-300 text-slate-900'
+                    className={`rounded-[20px] p-3.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      req.status === 'SEM_VAGA_DESTINO'
+                        ? 'bg-[#f75142]/[0.06] border-[#f75142]/25 text-[#232529]'
+                        : 'bg-[#FBFBFD] border-[#E8E8ED] text-[#232529]'
                     }`}
                   >
                     <div className="space-y-1">
                       <div className="font-bold flex items-center gap-1.5">
-                        <ArrowRightLeft className="w-4 h-4 shrink-0" />
+                        <ArrowRightLeft className={`w-4 h-4 shrink-0 ${req.status === 'SEM_VAGA_DESTINO' ? 'text-[#f75142]' : 'text-[#383B42]'}`} />
                         <span>
                           {req.status === 'VAGA_CONFIRMADA' || details.reservedTurma
                             ? `Vaga Confirmada na Escola Destino (${destSchoolName}), Lugar Reservado na ${details.reservedTurma} (${details.reservedTurno || 'Manhã'}, ${details.reservedSala || 'Sala 1'})`
@@ -1591,13 +1591,13 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                             : `Passo Obrigatório: Consultar Disponibilidade de Vaga na Escola Destino (${destSchoolName})`}
                         </span>
                       </div>
-                      <p className="text-[11px] opacity-90">
+                      <p className="text-[11px] text-[#6E6E73]">
                         {req.status === 'VAGA_CONFIRMADA' || details.reservedTurma
-                          ? `Confirmado por ${details.vacancyRespondedBy || 'Direção da Escola Destino'}. ${details.vacancyNotes || ''} A Guia de Transferência já pode ser emitida e comunicada ao encarregado.`
+                          ? `Confirmado por ${details.vacancyRespondedBy || 'Direcção da Escola Destino'}. ${details.vacancyNotes || ''} A Guia de Transferência já pode ser emitida e comunicada ao encarregado.`
                           : req.status === 'SEM_VAGA_DESTINO'
                           ? `Motivo: ${details.vacancyNotes || 'Turmas da classe pretendida sem vagas disponíveis.'} Comunique a resposta ao encarregado de educação.`
                           : req.status === 'AGUARDANDO_VAGA_DESTINO'
-                          ? `Solicitação enviada por ${details.vacancyRequestedBy || 'Direção da Escola de Origem'}. O Director da escola de destino deve validar as vagas por turma e reservar o lugar.`
+                          ? `Solicitação enviada por ${details.vacancyRequestedBy || 'Direcção da Escola de Origem'}. O Director da escola de destino deve validar as vagas por turma e reservar o lugar.`
                           : 'Antes de emitir a Guia de Transferência, envie o pedido de consulta de vaga à escola pretendida.'}
                       </p>
                     </div>
@@ -1607,7 +1607,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         <button
                           type="button"
                           onClick={() => handleOpenNotifyModal(req, 'TRANSFERENCIA_ACEITE')}
-                          className="px-3 py-1.5 bg-[#f75142] hover:brightness-95 text-white font-bold text-xs rounded-lg cursor-pointer"
+                          className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white font-bold text-xs rounded-full cursor-pointer"
                         >
                           Enviar Aceitação ao Encarregado
                         </button>
@@ -1616,7 +1616,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         <button
                           type="button"
                           onClick={() => handleOpenNotifyModal(req, 'TRANSFERENCIA_NEGADA')}
-                          className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg cursor-pointer"
+                          className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white font-bold text-xs rounded-full cursor-pointer"
                         >
                           Comunicar Negativa ao Encarregado
                         </button>
@@ -1739,17 +1739,17 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
 
                   return (
                     <>
-                      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 bg-[#F2F2F7] border border-[#e8e8ea] rounded-xl p-4 m-0">
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 bg-[#FBFBFD] border border-[#E8E8ED] rounded-[20px] p-4 m-0">
                         {summaryFields.map((field) => (
                           <div key={field.label} className="min-w-0">
-                            <dt className="text-[11px] font-bold uppercase tracking-wider text-[#52606d]">
+                            <dt className="text-[11px] font-semibold text-[#6E6E73]">
                               {field.label}
                             </dt>
                             <dd
                               className={`m-0 mt-0.5 text-xs sm:text-sm break-words ${
                                 field.tone === 'bold'
                                   ? 'font-bold text-[#232529]'
-                                  : 'font-medium text-[#1e293b]'
+                                  : 'font-medium text-[#383B42]'
                               }`}
                             >
                               {field.value}
@@ -1759,13 +1759,13 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       </dl>
 
                       {/* Card Footer Action Bar */}
-                      <div className="pt-3 border-t border-[#e8e8ea] flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-[#52606d]">
+                      <div className="pt-3 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-[#6E6E73]">
                           <a
                             href={`https://wa.me/${fullPhone}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-[#232529] hover:text-slate-900 font-semibold hover:underline"
+                            className="inline-flex items-center gap-1.5 text-[#232529] hover:text-[#f75142] font-semibold hover:underline"
                           >
                             <Phone className="w-3.5 h-3.5" />
                             <span>WhatsApp: {req.requesterPhone}</span>
@@ -1782,7 +1782,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                           <button
                             type="button"
                             onClick={() => handleOpenIncomingFormalDocument(req)}
-                            className="px-3 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                            className="px-3.5 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>Documento Formal</span>
@@ -1792,7 +1792,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                             <button
                               type="button"
                               onClick={() => setEditingRequest(req)}
-                              className="px-3 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                              className="px-3.5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                               title="Editar informações do pedido e dados do documento"
                             >
                               <Edit3 className="w-3.5 h-3.5 text-[#f75142]" />
@@ -1807,7 +1807,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                               <button
                                 type="button"
                                 onClick={() => handleRequestVacancyFromDestination(req, enrollmentCheck)}
-                                className="px-3 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3.5 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 <ArrowRightLeft className="w-3.5 h-3.5" />
                                 <span>Solicitar Vaga</span>
@@ -1821,7 +1821,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                               <button
                                 type="button"
                                 onClick={() => handleOpenVacancyValidationModal(req)}
-                                className="px-3 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3.5 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 <Users className="w-3.5 h-3.5" />
                                 <span>Validar Vagas</span>
@@ -1843,11 +1843,11 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                                 ? 'Aguarde a confirmação de vaga pela Escola de Destino antes de emitir a Guia'
                                 : 'Emitir Documento Oficial A4'
                             }
-                            className={`btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                            className={`btn--secondary text-xs rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                               isEmissionBlocked ? 'opacity-45 cursor-not-allowed' : ''
                             }`}
                           >
-                            <Printer className="w-3.5 h-3.5 text-[#52606d]" />
+                            <Printer className="w-3.5 h-3.5 text-[#6E6E73]" />
                             <span>
                               {req.serviceType === 'BOLETIM_NOTAS'
                                 ? 'Emitir Boletim'
@@ -1870,9 +1870,9 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                                     : 'LEVANTAMENTO'
                                 )
                               }
-                              className="btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                              className="btn--secondary text-xs rounded-full inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                             >
-                              <MessageSquare className="w-3.5 h-3.5 text-[#52606d]" />
+                              <MessageSquare className="w-3.5 h-3.5 text-[#6E6E73]" />
                               <span>Responder</span>
                             </button>
                           )}
@@ -1903,7 +1903,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 type="button"
                 disabled={isLoadingMore}
                 onClick={() => loadArchivePage(statusFilter, true)}
-                className="px-5 py-2.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-xs font-bold text-[#232529] shadow-xs flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                className="px-5 py-2.5 rounded-full bg-[#FFFFFF] hover:bg-[#F2F2F7] border border-[#E8E8ED] text-xs font-bold text-[#232529] flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMore ? 'animate-spin' : ''}`} />
                 <span>
@@ -1918,46 +1918,72 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
       )}
 
       {/* Modal de Validação de Vagas por Turma e Reserva de Lugar (Director da Escola de Destino) */}
-      {vacancyModalRequest && (
-        <div className="fixed inset-0 z-[155] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-2xl w-full border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#232529] bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md">
-                  Consulta Inter-Escolar de Vaga, {vacancyModalRequest.protocol}
-                </span>
-                <h3 className="text-lg font-bold text-[#232529] mt-1.5">
-                  Validar Vagas por Turma & Reservar Lugar na Escola de Destino
-                </h3>
-                <p className="text-xs text-[#6E6E73] mt-0.5">
-                  Aluno(a): <strong className="text-[#232529]">{vacancyModalRequest.details?.studentName}</strong> — Classe:{' '}
-                  <strong className="text-[#232529]">
-                    {vacancyModalRequest.details?.enrolledClasse ||
-                      vacancyModalRequest.details?.studentClasse ||
-                      '7ª Classe'}
-                  </strong>{' '}
-                  — Escola de Origem: <strong className="text-[#232529]">{vacancyModalRequest.targetSchoolName}</strong>
-                </p>
-              </div>
+      <ModalShell
+        isOpen={Boolean(vacancyModalRequest)}
+        onClose={() => setVacancyModalRequest(null)}
+        title="Validar Vagas por Turma & Reservar Lugar na Escola de Destino"
+        subtitle={
+          vacancyModalRequest
+            ? `${vacancyModalRequest.protocol} — ${vacancyModalRequest.details?.studentName || ''} (${vacancyModalRequest.details?.enrolledClasse || vacancyModalRequest.details?.studentClasse || '7ª Classe'}) — Origem: ${vacancyModalRequest.targetSchoolName || ''}`
+            : undefined
+        }
+        icon="fact_check"
+        maxWidthClass="max-w-2xl"
+        zIndexClass="z-[155]"
+        footer={
+          vacancyModalRequest && (
+            <div className="flex flex-wrap items-center justify-between gap-3 w-full">
               <button
                 type="button"
-                onClick={() => setVacancyModalRequest(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-lg hover:bg-slate-100"
+                onClick={() => handleConfirmOrRejectVacancy('REJECT')}
+                disabled={isSubmittingVacancyResponse}
+                className="h-10 px-4 bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] text-xs font-bold rounded-full flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
-                <X className="w-5 h-5" />
+                <Ban className="w-4 h-4" />
+                <span>Recusar Pedido (Sem Vaga)</span>
               </button>
-            </div>
 
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVacancyModalRequest(null)}
+                  className="h-10 px-4 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold rounded-full cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleConfirmOrRejectVacancy('CONFIRM')}
+                  disabled={
+                    isSubmittingVacancyResponse ||
+                    !destinationTurmaVacancies.some((t) => !t.isFull)
+                  }
+                  className="h-10 px-5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-full flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingVacancyResponse ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4" />
+                  )}
+                  <span>Confirmar Vaga e Reservar {selectedVacancyTurma}</span>
+                </button>
+              </div>
+            </div>
+          )
+        }
+      >
+        {vacancyModalRequest && (
+          <div className="space-y-5">
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  Disponibilidade de Vagas nas Turmas da{' '}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-[12px] font-semibold text-[#383B42]">
+                  Disponibilidade de vagas nas turmas da{' '}
                   {vacancyModalRequest.details?.enrolledClasse ||
                     vacancyModalRequest.details?.studentClasse ||
                     '7ª Classe'}{' '}
                   ({vacancyModalRequest.destinationSchoolName || vacancyModalRequest.details?.destinationSchool || activeDirectorSchoolName})
                 </label>
-                <span className="text-[11px] text-slate-500 font-medium">
+                <span className="text-[11px] text-[#6E6E73] font-medium">
                   Capacidade máxima: 45 alunos / turma
                 </span>
               </div>
@@ -1975,23 +2001,23 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       onClick={() => {
                         if (!item.isFull) setSelectedVacancyTurma(item.turma);
                       }}
-                      className={`p-4 rounded-2xl border transition-all ${
+                      className={`p-4 rounded-[20px] border transition-all ${
                         item.isFull
-                          ? 'bg-red-50/50 border-red-200 opacity-70 cursor-not-allowed'
+                          ? 'bg-[#FBFBFD] border-[#E8E8ED] opacity-65 cursor-not-allowed'
                           : isSelected
-                          ? 'bg-slate-100 border-2 border-[#232529] shadow-xs cursor-pointer'
-                          : 'bg-slate-50 border-slate-200 hover:border-slate-300 cursor-pointer'
+                          ? 'bg-[#FFFFFF] border-2 border-[#f75142] cursor-pointer'
+                          : 'bg-[#FBFBFD] border-[#E8E8ED] hover:border-[#6E6E73]/40 cursor-pointer'
                       }`}
                     >
-                      <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center justify-between mb-1.5 gap-2">
                         <span className="font-bold text-sm text-[#232529]">
                           {item.turma} ({item.turno})
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                             !item.isFull
                               ? 'bg-[#f75142] text-white'
-                              : 'bg-red-100 text-red-900'
+                              : 'bg-[#F2F2F7] text-[#6E6E73]'
                           }`}
                         >
                           {!item.isFull
@@ -2000,21 +2026,17 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         </span>
                       </div>
 
-                      <div className="text-xs text-slate-600 flex items-center justify-between mb-2">
+                      <div className="text-xs text-[#6E6E73] flex items-center justify-between mb-2">
                         <span>{item.sala}</span>
-                        <span className="font-mono font-semibold">
+                        <span className="font-mono font-semibold text-[#232529]">
                           {item.occupiedTotal} / {item.maxCapacity} alunos
                         </span>
                       </div>
 
-                      <div className="w-full h-2 bg-slate-200 rounded-sm overflow-hidden">
+                      <div className="w-full h-2 bg-[#F2F2F7] rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-sm ${
-                            item.isFull
-                              ? 'bg-red-600'
-                              : occupancyPercent > 85
-                              ? 'bg-[#f75142]'
-                              : 'bg-[#f75142]'
+                          className={`h-full rounded-full ${
+                            item.isFull ? 'bg-[#6E6E73]' : 'bg-[#f75142]'
                           }`}
                           style={{ width: `${occupancyPercent}%` }}
                         />
@@ -2026,58 +2048,20 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
                 Observações / Despacho da Escola de Destino (Opcional)
               </label>
-              <textarea
-                rows={3}
+              <SigreAutoTextarea
+                minRows={3}
                 value={vacancyResponseNotes}
                 onChange={(e) => setVacancyResponseNotes(e.target.value)}
                 placeholder="Ex.: Vaga confirmada e lugar reservado na Turma A (Período da Manhã). O encarregado deverá apresentar a Guia de Transferência original na secretaria..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none resize-none"
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
               />
             </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => handleConfirmOrRejectVacancy('REJECT')}
-                disabled={isSubmittingVacancyResponse}
-                className="px-4 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Ban className="w-4 h-4" />
-                <span>Recusar Pedido (Sem Vaga Disponível)</span>
-              </button>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setVacancyModalRequest(null)}
-                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleConfirmOrRejectVacancy('CONFIRM')}
-                  disabled={
-                    isSubmittingVacancyResponse ||
-                    !destinationTurmaVacancies.some((t) => !t.isFull)
-                  }
-                  className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
-                >
-                  {isSubmittingVacancyResponse ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-4 h-4" />
-                  )}
-                  <span>Confirmar Vaga e Reservar {selectedVacancyTurma}</span>
-                </button>
-              </div>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
 
       {/* Official Document Emission & Print Modal */}
       <OfficialDocumentModal
@@ -2099,11 +2083,11 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         onMarkAsConcluidoAndNotify={async (req) => {
           const author = isMasterAdmin
             ? 'Belízio dos Santos (Administrador Central DME - dmedoquessua@gmail.com)'
-            : `${currentUser?.firstName || 'Direção'} ${currentUser?.lastName || 'Escolar'}`.trim();
+            : `${currentUser?.firstName || 'Direcção'} ${currentUser?.lastName || 'Escolar'}`.trim();
           const defaultMsg =
             req.serviceType === 'GUIA_TRANSFERENCIA'
               ? `Guia de Transferência Oficial (${req.protocol}) emitida após confirmação de vaga na escola de destino (${req.destinationSchoolName || req.details?.destinationSchool || req.details?.purpose}) na ${req.details?.reservedTurma || 'Turma A'}. Disponível para levantamento na Secretaria.`
-              : `Documento oficial referente ao protocolo ${req.protocol} foi emitido com sucesso e autenticado pela Direção Escolar. Encontra-se pronto para levantamento presencial na nossa instituição.`;
+              : `Documento oficial referente ao protocolo ${req.protocol} foi emitido com sucesso e autenticado pela Direcção Escolar. Encontra-se pronto para levantamento presencial na nossa instituição.`;
 
           await updateQuickRequestStatus(req.id, {
             status: 'CONCLUIDO',
@@ -2135,41 +2119,72 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
       />
 
       {/* Notify & Pickup Modal */}
-      {notifyModalRequest && (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <span className="font-mono text-xs font-bold bg-[#F2F2F7] text-[#232529] px-2.5 py-0.5 rounded-full">
-                  {notifyModalRequest.protocol}
-                </span>
-                <h3 className="text-lg font-bold text-[#232529] mt-1">
-                  Responder ao Encarregado / Requerente
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Destinatário: <strong>{notifyModalRequest.requesterName}</strong> (
-                  {notifyModalRequest.requesterPhone})
-                </p>
-              </div>
+      <ModalShell
+        isOpen={Boolean(notifyModalRequest)}
+        onClose={() => setNotifyModalRequest(null)}
+        title="Responder ao Encarregado / Requerente"
+        subtitle={
+          notifyModalRequest
+            ? `${notifyModalRequest.protocol} — Destinatário: ${notifyModalRequest.requesterName} (${notifyModalRequest.requesterPhone})`
+            : undefined
+        }
+        icon="chat"
+        maxWidthClass="max-w-xl"
+        zIndexClass="z-[150]"
+        footer={
+          notifyModalRequest && (
+            <div className="flex flex-wrap items-center justify-between gap-3 w-full">
               <button
                 type="button"
                 onClick={() => setNotifyModalRequest(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-lg hover:bg-slate-100"
+                className="h-10 px-4 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold rounded-full cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                Cancelar
               </button>
-            </div>
 
+              <div className="flex flex-wrap items-center gap-2">
+                {notifyModalRequest.requesterPhone && (
+                  <button
+                    type="button"
+                    onClick={() => handleSaveDispatchAndNotify(true)}
+                    disabled={isDispatching || !notificationMessage.trim()}
+                    className="h-10 px-4 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-bold rounded-full flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5 text-[#f75142]" />
+                    <span>Gravar & Abrir WhatsApp</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleSaveDispatchAndNotify(false)}
+                  disabled={isDispatching || !notificationMessage.trim()}
+                  className="h-10 px-5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-full flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {isDispatching ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>Registar Resposta Oficial</span>
+                </button>
+              </div>
+            </div>
+          )
+        }
+      >
+        {notifyModalRequest && (
+          <div className="space-y-5">
             {/* Quick Template Presets */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-2">
                 Modelos de Resposta Rápida
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <button
                   type="button"
                   onClick={() => handleOpenNotifyModal(notifyModalRequest, 'LEVANTAMENTO')}
-                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-[#232529] border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
+                  className="p-3 bg-[#FBFBFD] hover:bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] rounded-[14px] text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
                 >
                   <Building2 className="w-4 h-4 text-[#232529] shrink-0" />
                   <span>Levantamento na Secretaria</span>
@@ -2178,7 +2193,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 <button
                   type="button"
                   onClick={() => handleOpenNotifyModal(notifyModalRequest, 'TRANSFERENCIA_ACEITE')}
-                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-[#232529] border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
+                  className="p-3 bg-[#FBFBFD] hover:bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] rounded-[14px] text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
                   <span>Transferência Aceite (Vaga Confirmada)</span>
@@ -2187,16 +2202,16 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 <button
                   type="button"
                   onClick={() => handleOpenNotifyModal(notifyModalRequest, 'TRANSFERENCIA_NEGADA')}
-                  className="p-2.5 bg-red-50 hover:bg-red-100 text-red-950 border border-red-200 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
+                  className="p-3 bg-[#f75142]/[0.06] hover:bg-[#f75142]/[0.12] text-[#f75142] border border-[#f75142]/20 rounded-[14px] text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
                 >
-                  <Ban className="w-4 h-4 text-red-700 shrink-0" />
+                  <Ban className="w-4 h-4 text-[#f75142] shrink-0" />
                   <span>Transferência Negada (Sem Vaga)</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleOpenNotifyModal(notifyModalRequest, 'COMPARECER')}
-                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-slate-900 border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
+                  className="p-3 bg-[#FBFBFD] hover:bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] rounded-[14px] text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
                 >
                   <AlertCircle className="w-4 h-4 text-[#f75142] shrink-0" />
                   <span>Indeferir / Solicitar Comparência</span>
@@ -2206,13 +2221,13 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
 
             {/* Target Status Selection */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
                 Actualizar Estado do Pedido
               </label>
               <select
                 value={targetStatus}
                 onChange={(e) => setTargetStatus(e.target.value as QuickServiceStatus)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm font-bold text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
               >
                 <option value="CONCLUIDO">Concluído (Deferido / Documento emitido)</option>
                 <option value="AGUARDANDO_VAGA_DESTINO">Aguardando Vaga na Escola de Destino</option>
@@ -2226,391 +2241,349 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
 
             {/* Message Textarea */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Mensagem Oficial ao Requerente (Visualizada na Consulta & Enviada por WhatsApp)</label>
-              <textarea
-                rows={5}
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Mensagem Oficial ao Requerente (Visualizada na Consulta & Enviada por WhatsApp)
+              </label>
+              <SigreAutoTextarea
+                minRows={5}
                 value={notificationMessage}
                 onChange={(e) => setNotificationMessage(e.target.value)}
                 placeholder="Escreva a resposta formal ao encarregado de educação..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none resize-none leading-relaxed"
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none leading-relaxed"
                 required
               />
             </div>
-
-            {/* Action Buttons */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setNotifyModalRequest(null)}
-                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {notifyModalRequest.requesterPhone && (
-                  <button
-                    type="button"
-                    onClick={() => handleSaveDispatchAndNotify(true)}
-                    disabled={isDispatching || !notificationMessage.trim()}
-                    className="px-4 py-2.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Gravar & Abrir WhatsApp</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => handleSaveDispatchAndNotify(false)}
-                  disabled={isDispatching || !notificationMessage.trim()}
-                  className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
-                >
-                  {isDispatching ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Check className="w-3.5 h-3.5" />
-                  )}
-                  <span>Registar Resposta Oficial</span>
-                </button>
-              </div>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
 
       {/* Direct Emission Modal for Allowed Academic Services (Boletim de Notas, Matrícula & Frequência, Transferência) */}
-      {isDirectEmitModalOpen && (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#232529] bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md">
-                  Serviços Rápidos, Comprovação de Matrícula Obrigatória
-                </span>
-                <h3 className="text-lg font-bold text-[#232529] mt-1.5">
-                  {directServiceType === 'BOLETIM_NOTAS' && 'Emitir Boletim de Notas (Pautas da Turma)'}
-                  {directServiceType === 'DECLARACAO_MATRICULA' && 'Emitir Declaração de Matrícula & Frequência'}
-                  {directServiceType === 'GUIA_TRANSFERENCIA' && 'Iniciar Transferência & Consulta de Vaga'}
-                </h3>
-              </div>
+      <ModalShell
+        isOpen={isDirectEmitModalOpen}
+        onClose={() => setIsDirectEmitModalOpen(false)}
+        title={
+          directServiceType === 'BOLETIM_NOTAS'
+            ? 'Emitir Boletim de Notas (Pautas da Turma)'
+            : directServiceType === 'DECLARACAO_MATRICULA'
+            ? 'Emitir Declaração de Matrícula & Frequência'
+            : 'Iniciar Transferência & Consulta de Vaga'
+        }
+        subtitle="Serviços Rápidos — Comprovação de Matrícula Obrigatória"
+        icon="print"
+        maxWidthClass="max-w-xl"
+        zIndexClass="z-[150]"
+      >
+        <form onSubmit={handleSubmitDirectEmit} className="space-y-4">
+          {/* Selector between the 3 allowed student services */}
+          <div>
+            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+              Tipo de Serviço Escolar
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setIsDirectEmitModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-lg hover:bg-slate-100"
+                onClick={() => setDirectServiceType('BOLETIM_NOTAS')}
+                className={`p-2.5 rounded-full text-xs font-bold text-center transition-colors cursor-pointer ${
+                  directServiceType === 'BOLETIM_NOTAS'
+                    ? 'bg-[#f75142] text-white'
+                    : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                }`}
               >
-                <X className="w-5 h-5" />
+                Boletim de Notas
+              </button>
+              <button
+                type="button"
+                onClick={() => setDirectServiceType('DECLARACAO_MATRICULA')}
+                className={`p-2.5 rounded-full text-xs font-bold text-center transition-colors cursor-pointer ${
+                  directServiceType === 'DECLARACAO_MATRICULA'
+                    ? 'bg-[#f75142] text-white'
+                    : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                }`}
+              >
+                Matrícula & Frequência
+              </button>
+              <button
+                type="button"
+                onClick={() => setDirectServiceType('GUIA_TRANSFERENCIA')}
+                className={`p-2.5 rounded-full text-xs font-bold text-center transition-colors cursor-pointer ${
+                  directServiceType === 'GUIA_TRANSFERENCIA'
+                    ? 'bg-[#f75142] text-white'
+                    : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                }`}
+              >
+                Guia de Transferência
               </button>
             </div>
+          </div>
 
-            <form onSubmit={handleSubmitDirectEmit} className="space-y-4">
-              {/* Selector between the 3 allowed student services */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Tipo de Serviço Escolar</label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDirectServiceType('BOLETIM_NOTAS')}
-                    className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-colors cursor-pointer ${
-                      directServiceType === 'BOLETIM_NOTAS'
-                        ? 'bg-[#f75142] text-white border-[#232529]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    Boletim de Notas
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDirectServiceType('DECLARACAO_MATRICULA')}
-                    className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-colors cursor-pointer ${
-                      directServiceType === 'DECLARACAO_MATRICULA'
-                        ? 'bg-[#f75142] text-white border-[#232529]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    Matrícula & Frequência
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDirectServiceType('GUIA_TRANSFERENCIA')}
-                    className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-colors cursor-pointer ${
-                      directServiceType === 'GUIA_TRANSFERENCIA'
-                        ? 'bg-[#f75142] text-white border-[#232529]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    Guia de Transferência
-                  </button>
+          {/* Quick Selector from Enrolled Students in the School */}
+          {schoolEnrolledStudents.length > 0 && (
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                Seleccionar Aluno Matriculado na Escola (Preenchimento Automático)
+              </label>
+              <select
+                defaultValue=""
+                onChange={(e) => handleSelectEnrolledStudentInModal(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+              >
+                <option value="">-- Escolha um aluno matriculado na escola ({schoolEnrolledStudents.length}) --</option>
+                {schoolEnrolledStudents.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.nomeCompleto || st.name}, {st.classe || '7ª Classe'} ({st.turma || 'Turma A'}), N.º {st.codigoMatricula || st.numeroDocumento || 'S/N'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                Nome Completo do Aluno(a)
+              </label>
+              <input
+                type="text"
+                required
+                value={directStudentName}
+                onChange={(e) => setDirectStudentName(e.target.value)}
+                placeholder="Digite ou seleccione o nome completo do aluno matriculado"
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+              />
+            </div>
+
+            {/* Live Enrollment Verification Feedback inside Modal */}
+            {directEnrollmentCheck && (
+              <div
+                className={`sm:col-span-2 p-3.5 rounded-[20px] border text-xs flex items-start gap-2.5 ${
+                  directEnrollmentCheck.isEnrolled
+                    ? 'bg-[#FBFBFD] border-[#E8E8ED] text-[#232529]'
+                    : 'bg-[#f75142]/[0.06] border-[#f75142]/25 text-[#232529]'
+                }`}
+              >
+                {directEnrollmentCheck.isEnrolled ? (
+                  <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <div className="font-bold">
+                    {directEnrollmentCheck.isEnrolled
+                      ? `Aluno Matriculado: ${directEnrollmentCheck.classe} (${directEnrollmentCheck.turma}, ${directEnrollmentCheck.turno})`
+                      : 'Aluno Não Encontrado nos Registos de Matrícula desta Escola'}
+                  </div>
+                  <p className="text-[11px] text-[#6E6E73] mt-0.5">
+                    {directEnrollmentCheck.isEnrolled
+                      ? `Vínculo confirmado (${directEnrollmentCheck.matchedName}), N.º Matrícula: ${directEnrollmentCheck.codigoMatricula}`
+                      : directEnrollmentCheck.reason}
+                  </p>
                 </div>
               </div>
+            )}
 
-              {/* Quick Selector from Enrolled Students in the School */}
-              {schoolEnrolledStudents.length > 0 && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Selecionar Aluno Matriculado na Escola (Preenchimento Automático)
-                  </label>
-                  <select
-                    defaultValue=""
-                    onChange={(e) => handleSelectEnrolledStudentInModal(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                  >
-                    <option value="">-- Escolha um aluno matriculado na escola ({schoolEnrolledStudents.length}) --</option>
-                    {schoolEnrolledStudents.map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.nomeCompleto || st.name}, {st.classe || '7ª Classe'} ({st.turma || 'Turma A'}), N.º {st.codigoMatricula || st.numeroDocumento || 'S/N'}
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                B.I. ou N.º de Matrícula / Processo
+              </label>
+              <input
+                type="text"
+                value={directStudentBi}
+                onChange={(e) => setDirectStudentBi(e.target.value)}
+                placeholder="Ex.: MAT-2026-1001"
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm font-mono text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                Classe
+              </label>
+              <select
+                value={directStudentClasse}
+                onChange={(e) => setDirectStudentClasse(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+              >
+                {[
+                  'Iniciação',
+                  '1ª Classe',
+                  '2ª Classe',
+                  '3ª Classe',
+                  '4ª Classe',
+                  '5ª Classe',
+                  '6ª Classe',
+                  '7ª Classe',
+                  '8ª Classe',
+                  '9ª Classe',
+                  '10ª Classe',
+                  '11ª Classe',
+                  '12ª Classe',
+                ].map((cl) => (
+                  <option key={cl} value={cl}>
+                    {cl}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                Turma
+              </label>
+              <select
+                value={directStudentTurma}
+                onChange={(e) => setDirectStudentTurma(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+              >
+                {['Turma A', 'Turma B', 'Turma C', 'Turma D'].map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                Período / Turno
+              </label>
+              <select
+                value={directStudentPeriodo}
+                onChange={(e) => setDirectStudentPeriodo(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+              >
+                <option value="Manhã">Manhã</option>
+                <option value="Tarde">Tarde</option>
+              </select>
+            </div>
+
+            {directServiceType === 'BOLETIM_NOTAS' && (
+              <div className="sm:col-span-2">
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                  Trimestre / Período Avaliativo (Puxado das Mini-Pautas)
+                </label>
+                <select
+                  value={directTrimestre}
+                  onChange={(e) => setDirectTrimestre(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+                >
+                  <option value="1º Trimestre">1º Trimestre</option>
+                  <option value="2º Trimestre">2º Trimestre</option>
+                  <option value="3º Trimestre">3º Trimestre</option>
+                  <option value="Final do Ano Lectivo">Final do Ano Lectivo (Pauta Geral)</option>
+                </select>
+              </div>
+            )}
+
+            {directServiceType === 'DECLARACAO_MATRICULA' && (
+              <div className="sm:col-span-2">
+                <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                  Finalidade da Declaração de Matrícula / Frequência
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={directPurpose}
+                  onChange={(e) => setDirectPurpose(e.target.value)}
+                  placeholder="Ex.: Abono de Família / Comprovativo de Frequência Escolar"
+                  className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+                />
+              </div>
+            )}
+
+            {directServiceType === 'GUIA_TRANSFERENCIA' && (
+              <div className="sm:col-span-2 space-y-2">
+                <label className="block text-[12px] font-semibold text-[#383B42]">
+                  Escola de Destino Pretendida (Para Consulta de Vaga)
+                </label>
+                <select
+                  required
+                  value={directDestinationSchool}
+                  onChange={(e) => setDirectDestinationSchool(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+                >
+                  <option value="">-- Seleccione a Escola de Destino --</option>
+                  {registeredSchools
+                    .filter((s) => s.name !== activeDirectorSchoolName)
+                    .map((s) => (
+                      <option key={s.id} value={s.name}>
+                        {s.name}
                       </option>
                     ))}
-                  </select>
-                </div>
-              )}
+                  <option value="__OUTRA__">Outra Instituição de Ensino (Digitar nome)</option>
+                </select>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nome Completo do Aluno(a)</label>
+                {directDestinationSchool === '__OUTRA__' && (
                   <input
                     type="text"
                     required
-                    value={directStudentName}
-                    onChange={(e) => setDirectStudentName(e.target.value)}
-                    placeholder="Digite ou selecione o nome completo do aluno matriculado"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
+                    value={directCustomDestinationSchool}
+                    onChange={(e) => setDirectCustomDestinationSchool(e.target.value)}
+                    placeholder="Indique o nome da escola de destino"
+                    className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
                   />
-                </div>
-
-                {/* Live Enrollment Verification Feedback inside Modal */}
-                {directEnrollmentCheck && (
-                  <div
-                    className={`sm:col-span-2 p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
-                      directEnrollmentCheck.isEnrolled
-                        ? 'bg-slate-50 border-slate-300 text-[#232529]'
-                        : 'bg-red-50 border-red-200 text-red-950'
-                    }`}
-                  >
-                    {directEnrollmentCheck.isEnrolled ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
-                    ) : (
-                      <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                    )}
-                    <div>
-                      <div className="font-bold">
-                        {directEnrollmentCheck.isEnrolled
-                          ? `Aluno Matriculado: ${directEnrollmentCheck.classe} (${directEnrollmentCheck.turma}, ${directEnrollmentCheck.turno})`
-                          : 'Aluno Não Encontrado nos Registos de Matrícula desta Escola'}
-                      </div>
-                      <p className="text-[11px] opacity-90 mt-0.5">
-                        {directEnrollmentCheck.isEnrolled
-                          ? `Vínculo confirmado (${directEnrollmentCheck.matchedName}), N.º Matrícula: ${directEnrollmentCheck.codigoMatricula}`
-                          : directEnrollmentCheck.reason}
-                      </p>
-                    </div>
-                  </div>
                 )}
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    B.I. ou N.º de Matrícula / Processo
-                  </label>
-                  <input
-                    type="text"
-                    value={directStudentBi}
-                    onChange={(e) => setDirectStudentBi(e.target.value)}
-                    placeholder="Ex.: MAT-2026-1001"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Classe</label>
-                  <select
-                    value={directStudentClasse}
-                    onChange={(e) => setDirectStudentClasse(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                  >
-                    {[
-                      'Iniciação',
-                      '1ª Classe',
-                      '2ª Classe',
-                      '3ª Classe',
-                      '4ª Classe',
-                      '5ª Classe',
-                      '6ª Classe',
-                      '7ª Classe',
-                      '8ª Classe',
-                      '9ª Classe',
-                      '10ª Classe',
-                      '11ª Classe',
-                      '12ª Classe',
-                    ].map((cl) => (
-                      <option key={cl} value={cl}>
-                        {cl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Turma
-                  </label>
-                  <select
-                    value={directStudentTurma}
-                    onChange={(e) => setDirectStudentTurma(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                  >
-                    {['Turma A', 'Turma B', 'Turma C', 'Turma D'].map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Período / Turno
-                  </label>
-                  <select
-                    value={directStudentPeriodo}
-                    onChange={(e) => setDirectStudentPeriodo(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                  >
-                    <option value="Manhã">Manhã</option>
-                    <option value="Tarde">Tarde</option>
-                  </select>
-                </div>
-
-                {directServiceType === 'BOLETIM_NOTAS' && (
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Trimestre / Período Avaliativo (Puxado das Mini-Pautas)</label>
-                    <select
-                      value={directTrimestre}
-                      onChange={(e) => setDirectTrimestre(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                    >
-                      <option value="1º Trimestre">1º Trimestre</option>
-                      <option value="2º Trimestre">2º Trimestre</option>
-                      <option value="3º Trimestre">3º Trimestre</option>
-                      <option value="Final do Ano Lectivo">Final do Ano Lectivo (Pauta Geral)</option>
-                    </select>
-                  </div>
-                )}
-
-                {directServiceType === 'DECLARACAO_MATRICULA' && (
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Finalidade da Declaração de Matrícula / Frequência</label>
-                    <input
-                      type="text"
-                      required
-                      value={directPurpose}
-                      onChange={(e) => setDirectPurpose(e.target.value)}
-                      placeholder="Ex.: Abono de Família / Comprovativo de Frequência Escolar"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                    />
-                  </div>
-                )}
-
-                {directServiceType === 'GUIA_TRANSFERENCIA' && (
-                  <div className="sm:col-span-2 space-y-2">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Escola de Destino Pretendida (Para Consulta de Vaga)</label>
-                    <select
-                      required
-                      value={directDestinationSchool}
-                      onChange={(e) => setDirectDestinationSchool(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                    >
-                      <option value="">-- Selecione a Escola de Destino --</option>
-                      {registeredSchools
-                        .filter((s) => s.name !== activeDirectorSchoolName)
-                        .map((s) => (
-                          <option key={s.id} value={s.name}>
-                            {s.name}
-                          </option>
-                        ))}
-                      <option value="__OUTRA__">Outra Instituição de Ensino (Digitar nome)</option>
-                    </select>
-
-                    {directDestinationSchool === '__OUTRA__' && (
-                      <input
-                        type="text"
-                        required
-                        value={directCustomDestinationSchool}
-                        onChange={(e) => setDirectCustomDestinationSchool(e.target.value)}
-                        placeholder="Indique o nome da escola de destino"
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                      />
-                    )}
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Encarregado(a) de Educação
-                  </label>
-                  <input
-                    type="text"
-                    value={directGuardianName}
-                    onChange={(e) => setDirectGuardianName(e.target.value)}
-                    placeholder="Nome do Encarregado"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Telefone / WhatsApp
-                  </label>
-                  <input
-                    type="text"
-                    value={directGuardianPhone}
-                    onChange={(e) => setDirectGuardianPhone(e.target.value)}
-                    placeholder="9XX XXX XXX"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
-                  />
-                </div>
               </div>
+            )}
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsDirectEmitModalOpen(false)}
-                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={
-                    isSubmittingDirect ||
-                    Boolean(directEnrollmentCheck && !directEnrollmentCheck.isEnrolled)
-                  }
-                  className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
-                >
-                  {isSubmittingDirect ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : directServiceType === 'GUIA_TRANSFERENCIA' ? (
-                    <ArrowRightLeft className="w-4 h-4" />
-                  ) : (
-                    <Printer className="w-4 h-4" />
-                  )}
-                  <span>
-                    {directServiceType === 'GUIA_TRANSFERENCIA'
-                      ? 'Solicitar Vaga à Escola Destino'
-                      : 'Gerar & Abrir Documento A4'}
-                  </span>
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                Encarregado(a) de Educação
+              </label>
+              <input
+                type="text"
+                value={directGuardianName}
+                onChange={(e) => setDirectGuardianName(e.target.value)}
+                placeholder="Nome do Encarregado"
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1">
+                Telefone / WhatsApp
+              </label>
+              <input
+                type="text"
+                value={directGuardianPhone}
+                onChange={(e) => setDirectGuardianPhone(e.target.value)}
+                placeholder="9XX XXX XXX"
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs sm:text-sm text-[#232529] focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 outline-none"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E8E8ED]">
+            <button
+              type="button"
+              onClick={() => setIsDirectEmitModalOpen(false)}
+              className="h-10 px-4 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold rounded-full cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={
+                isSubmittingDirect ||
+                Boolean(directEnrollmentCheck && !directEnrollmentCheck.isEnrolled)
+              }
+              className="h-10 px-5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-full flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {isSubmittingDirect ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : directServiceType === 'GUIA_TRANSFERENCIA' ? (
+                <ArrowRightLeft className="w-4 h-4" />
+              ) : (
+                <Printer className="w-4 h-4" />
+              )}
+              <span>
+                {directServiceType === 'GUIA_TRANSFERENCIA'
+                  ? 'Solicitar Vaga à Escola Destino'
+                  : 'Gerar & Abrir Documento A4'}
+              </span>
+            </button>
+          </div>
+        </form>
+      </ModalShell>
       {/* Admin / Director Edit Quick Service Request & Document Modal */}
       <EditQuickRequestModal
         isOpen={Boolean(editingRequest)}

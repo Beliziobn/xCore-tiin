@@ -26,6 +26,12 @@ import {
 } from '../../../utils/firestoreSync';
 import { Hero } from '../../Hero';
 import { CapsulePillBarChart } from '../../charts/SigreCharts';
+import { SigreDatePicker } from '../../ui/SigreDatePicker';
+import { SigreIcon } from '../../ui/SigreIcon';
+import { SigreCheckbox } from '../../ui/SigreCheckbox';
+import { SigreAutoTextarea } from '../../ui/SigreAutoTextarea';
+import { ModalShell } from '../../ui/SigrePrimitives';
+import { formatAngolaPhoneDisplay, formatDateTimeNoSeconds } from '../../ui/ValidatedField';
 
 interface AdminApprovalsPageProps {
   onOpenGetStarted?: () => void;
@@ -73,7 +79,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   const [isApproveModalOpen, setIsApproveModalOpen] = useState(false);
   const [appToApprove, setAppToApprove] = useState<PendingApplication | null>(null);
   const [targetSchoolName, setTargetSchoolName] = useState('');
-  const [dispatchNumber, setDispatchNumber] = useState('Despacho nº 104/DME/2026');
+  const [dispatchNumber, setDispatchNumber] = useState('Despacho n.º 104/DME/2026');
   const [appointmentYear, setAppointmentYear] = useState(2026);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -263,7 +269,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     }
   }, [statusFilter]);
 
-  // Unified school options from registered schools and applications
+  // Unified canonical school options matching Minhas Escolas (avoids raw typo duplicates from applications)
   const availableSchoolOptions = useMemo(() => {
     const map = new Map<string, string>();
     schools.forEach((s) => {
@@ -273,15 +279,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         if (key && !map.has(key)) map.set(key, clean);
       }
     });
-    applications.forEach((a) => {
-      if (a?.schoolName && a.type !== 'membro_dme' && a.scope !== 'administracao') {
-        const clean = a.schoolName.trim().replace(/\s+/g, ' ');
-        const key = normalizeSchoolText(clean);
-        if (key && !map.has(key)) map.set(key, clean);
-      }
-    });
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'pt'));
-  }, [schools, applications]);
+  }, [schools]);
 
   const extractAppClasseTokens = (app: PendingApplication): string[] => {
     const rawAny = app as any;
@@ -448,12 +447,12 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         ? 'Direcção Municipal da Educação de Quêssua'
         : app.schoolName || schools[0]?.name || ''
     );
-    setDispatchNumber(`Despacho de Homologação nº ${Math.floor(100 + Math.random() * 900)}/DME/2026`);
+    setDispatchNumber(`Despacho de Homologação n.º ${Math.floor(100 + Math.random() * 900)}/DME/2026`);
     setAppointmentYear(2026);
     setApprovalNotes(
       isDmeStaff
         ? `Homologado como ${ADMIN_CARGO_PROFILES[inferAdminStaffRole(app)].label} na Direcção Municipal da Educação de Quêssua.`
-        : `Homologado e empossado pela Direção Municipal da Educação.`
+        : `Homologado e empossado pela Direcção Municipal da Educação.`
     );
 
     // Intelligent default values for complementary fields based on candidate or role
@@ -557,11 +556,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         );
         setAppToEditCargo(null);
       } else {
-        showToast?.(res.error || 'Não foi possível alterar o cargo selecionado.');
+        showToast?.(res.error || 'Não foi possível alterar o cargo seleccionado.');
       }
     } catch (err) {
       console.error('[AdminApprovals] Erro ao alterar cargo:', err);
-      showToast?.('Ocorreu um erro ao atualizar o cargo.');
+      showToast?.('Ocorreu um erro ao actualizar o cargo.');
     } finally {
       setIsSavingCargo(false);
     }
@@ -775,8 +774,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         const notify = showToast || alert;
         notify(
           wasApproved
-            ? `Homologação de "${appToReject.fullName}" invalidada. A conta encontra-se agora inativa (acesso suspenso mesmo com credenciais).`
-            : `Inscrição de "${appToReject.fullName}" indeferida e conta marcada como inativa.`
+            ? `Homologação de "${appToReject.fullName}" invalidada. A conta encontra-se agora inactiva (acesso suspenso mesmo com credenciais).`
+            : `Inscrição de "${appToReject.fullName}" indeferida e conta marcada como inactiva.`
         );
       }
     } finally {
@@ -895,8 +894,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 })}
               </div>
 
-              <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
-                <div className="relative flex-1 min-w-0">
+              <div className="flex flex-col lg:flex-row lg:flex-wrap gap-2.5 items-stretch lg:items-center">
+                <div className="relative flex-1 min-w-0 lg:min-w-[220px]">
                   <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
@@ -917,7 +916,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   )}
                 </div>
 
-                <div className="w-full md:w-auto min-w-0 md:min-w-[175px] md:max-w-[230px] shrink-0">
+                <div className="w-full lg:w-auto min-w-0 lg:min-w-[160px] lg:max-w-[210px] shrink-0">
                   <select
                     value={selectedSchoolFilter}
                     onChange={(e) => setSelectedSchoolFilter(e.target.value)}
@@ -932,7 +931,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   </select>
                 </div>
 
-                <div className="w-full md:w-auto min-w-0 md:min-w-[155px] md:max-w-[180px] shrink-0">
+                <div className="w-full lg:w-auto min-w-0 lg:min-w-[130px] lg:max-w-[160px] shrink-0">
                   <select
                     value={selectedClasseFilter}
                     onChange={(e) => setSelectedClasseFilter(e.target.value)}
@@ -1175,7 +1174,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         ) : (
           /* Soft Floating Table View */
           <div className="soft-table-wrap">
-            <div className="w-full overflow-x-clip px-2 sm:px-3 py-3">
+            <div className="w-full overflow-x-auto px-2 sm:px-3 py-3">
               <table className="soft-table w-full text-left text-xs text-[#383B42]">
                 <thead>
                   <tr>
@@ -1213,7 +1212,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                     : 'Director(a) Geral')}
                               </span>
                               {(app.isLinkRequest || app.linkedTeacherId) && (
-                                <span className="inline-block ml-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142]">
+                                <span className="inline-block ml-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142]">
                                   Pedido de vínculo
                                 </span>
                               )}
@@ -1372,924 +1371,133 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
       </main>
 
-      {/* APPROVE MODAL - Refined Structure */}
-      {isApproveModalOpen && appToApprove && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92dvh] flex flex-col p-4 sm:p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            {/* Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 shrink-0">
-              <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-xl bg-slate-100 text-[#232529] border border-slate-200 flex items-center justify-center shrink-0">
-                  <Award className="w-5 h-5" />
-                </span>
-                <h3 className="text-base font-semibold text-[#232529]">
-                  {appToApprove.type === 'membro_dme' || appToApprove.scope === 'administracao'
-                    ? 'Homologação de Cargo na Direcção Municipal (DME)'
-                    : 'Homologação e Enquadramento Funcional'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsApproveModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Scrollable Form Body */}
-            <div className="mt-4 space-y-4 overflow-y-auto pr-1 text-xs">
-              {/* Candidate Quick Summary */}
-              <div className="bg-slate-50 p-3.5 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <span className="text-slate-400 block font-semibold text-[11px]">Candidato(a)</span>
-                    <strong className="text-slate-900 text-xs">{appToApprove.fullName}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block font-semibold text-[11px]">N.º do BI</span>
-                    <span className="font-mono text-slate-800 text-xs font-semibold">{appToApprove.biNumber}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block font-semibold text-[11px]">Cargo Solicitado</span>
-                    <span className="text-slate-800 text-xs font-medium">
-                      {appToApprove.roleRequested ||
-                        (appToApprove.type === 'membro_dme' || appToApprove.scope === 'administracao'
-                          ? 'Chefe de Repartição / Ensino Geral'
-                          : 'Director(a) Geral')}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block font-semibold text-[11px]">Contacto</span>
-                    <span className="text-slate-800 text-xs">{appToApprove.phone}</span>
-                  </div>
+      {/* APPROVE MODAL - Light ModalShell */}
+      <ModalShell
+        isOpen={Boolean(isApproveModalOpen && appToApprove)}
+        onClose={() => setIsApproveModalOpen(false)}
+        title={
+          appToApprove?.type === 'membro_dme' || appToApprove?.scope === 'administracao'
+            ? 'Homologação de Cargo na Direcção Municipal (DME)'
+            : 'Homologação e Enquadramento Funcional'
+        }
+        subtitle={appToApprove?.fullName || ''}
+        icon="workspace_premium"
+        maxWidthClass="max-w-2xl"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setIsApproveModalOpen(false)}
+              className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleConfirmApprove}
+              className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-full cursor-pointer flex items-center justify-center gap-1.5 transition-all"
+            >
+              {isSubmitting ? (
+                <span>A homologar dados...</span>
+              ) : (
+                <>
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>Confirmar Homologação</span>
+                </>
+              )}
+            </button>
+          </>
+        }
+      >
+        {appToApprove && (
+          <div className="space-y-4 text-xs">
+            {/* Candidate Quick Summary */}
+            <div className="bg-[#FBFBFD] p-4 rounded-[20px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <span className="text-[#6E6E73] block font-medium text-[11px]">Candidato(a)</span>
+                  <strong className="text-[#232529] text-xs">{appToApprove.fullName}</strong>
                 </div>
-              </div>
-
-              {/* SECTION 1: Nomeação Institucional e Atribuição Funcional de Cargo */}
-              <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-3">
-                <div className="flex items-center gap-2 font-semibold text-[#232529] text-xs">
-                  <Building2 className="w-4 h-4 text-[#232529]" />
-                  <span>
-                    {approveScope === 'administracao'
-                      ? '1. Lotação & Atribuição de Cargo na DME'
-                      : '1. Atribuição de Cargo & Afetação Escolar'}
+                <div>
+                  <span className="text-[#6E6E73] block font-medium text-[11px]">N.º do B.I.</span>
+                  <span className="font-mono text-[#232529] text-xs font-semibold">{appToApprove.biNumber}</span>
+                </div>
+                <div>
+                  <span className="text-[#6E6E73] block font-medium text-[11px]">Cargo Solicitado</span>
+                  <span className="text-[#232529] text-xs font-medium">
+                    {appToApprove.roleRequested ||
+                      (appToApprove.type === 'membro_dme' || appToApprove.scope === 'administracao'
+                        ? 'Chefe de Repartição / Ensino Geral'
+                        : 'Director(a) Geral')}
                   </span>
                 </div>
+                <div>
+                  <span className="text-[#6E6E73] block font-medium text-[11px]">Contacto</span>
+                  <span className="text-[#232529] text-xs">{appToApprove.phone}</span>
+                </div>
+              </div>
+            </div>
 
-                {/* Scope selector so Admin can confirm or reassign DME vs School */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Âmbito de Enquadramento
-                    </label>
-                    <select
-                      value={approveScope}
-                      onChange={(e) => {
-                        const nextScope = e.target.value as 'escola' | 'administracao';
-                        setApproveScope(nextScope);
-                        if (nextScope === 'administracao') {
-                          setTargetSchoolName('Direcção Municipal da Educação de Quêssua');
-                        } else if (!targetSchoolName || targetSchoolName.includes('Direcção Municipal')) {
-                          setTargetSchoolName(appToApprove.schoolName && !appToApprove.schoolName.includes('Direcção Municipal') ? appToApprove.schoolName : schools[0]?.name || '');
-                        }
-                      }}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    >
-                      <option value="escola">Unidade Escolar (Direcção / Docência)</option>
-                      <option value="administracao">Direcção Municipal da Educação (DME)</option>
-                    </select>
-                  </div>
+            {/* SECTION 1: Nomeação Institucional e Atribuição Funcional de Cargo */}
+            <div className="p-4 bg-[#FBFBFD] rounded-[20px] space-y-3">
+              <div className="flex items-center gap-2 font-semibold text-[#232529] text-xs">
+                <Building2 className="w-4 h-4 text-[#f75142]" />
+                <span>
+                  {approveScope === 'administracao'
+                    ? '1. Lotação e Atribuição de Cargo na DME'
+                    : '1. Atribuição de Cargo e Afectação Escolar'}
+                </span>
+              </div>
 
-                  {approveScope === 'administracao' ? (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Cargo Funcional Atribuído na DME
-                      </label>
-                      <select
-                        value={approveAdminRole}
-                        onChange={(e) => setApproveAdminRole(e.target.value as AdminStaffRole)}
-                        className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#232529] focus:ring-2 focus:ring-[#f75142]/20"
-                      >
-                        <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
-                        <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
-                        <option value="tecnico_estatistica">Técnico(a) de Planeamento & Estatística</option>
-                        <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
-                      </select>
-                    </div>
-                  ) : (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Cargo Funcional Atribuído na Escola
-                      </label>
-                      <select
-                        value={approveSchoolRole}
-                        onChange={(e) => setApproveSchoolRole(e.target.value as SchoolStaffRole)}
-                        className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#232529] focus:ring-2 focus:ring-[#f75142]/20"
-                      >
-                        <option value="diretor_geral">Director(a) Geral da Unidade Escolar</option>
-                        <option value="subdiretor_pedagogico">Subdirector(a) Pedagógico(a)</option>
-                        <option value="subdiretor_administrativo">Subdirector(a) Administrativo(a)</option>
-                        <option value="secretario_escolar">Secretário(a) Escolar</option>
-                        <option value="coordenador_pedagogico">Coordenador(a) Pedagógico(a) / Turno</option>
-                        <option value="professor">Professor(a) / Docente</option>
-                      </select>
-                    </div>
-                  )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    Âmbito de Enquadramento
+                  </label>
+                  <select
+                    value={approveScope}
+                    onChange={(e) => {
+                      const nextScope = e.target.value as 'escola' | 'administracao';
+                      setApproveScope(nextScope);
+                      if (nextScope === 'administracao') {
+                        setTargetSchoolName('Direcção Municipal da Educação de Quêssua');
+                      } else if (!targetSchoolName || targetSchoolName.includes('Direcção Municipal')) {
+                        setTargetSchoolName(appToApprove.schoolName && !appToApprove.schoolName.includes('Direcção Municipal') ? appToApprove.schoolName : schools[0]?.name || '');
+                      }
+                    }}
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  >
+                    <option value="escola">Unidade Escolar (Direcção / Docência)</option>
+                    <option value="administracao">Direcção Municipal da Educação (DME)</option>
+                  </select>
                 </div>
 
                 {approveScope === 'administracao' ? (
-                  <div className="p-2.5 rounded-xl bg-white border border-slate-200 text-[11px] text-slate-700">
-                    <span className="font-semibold text-[#232529]">Competências do Cargo: </span>
-                    {ADMIN_CARGO_PROFILES[approveAdminRole].accessScope}
-                  </div>
-                ) : (
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Escola Afeta ao Mandato
+                    <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                      Cargo Funcional Atribuído na DME
                     </label>
                     <select
-                      value={targetSchoolName}
-                      onChange={(e) => setTargetSchoolName(e.target.value)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    >
-                      {schools.map((s) => (
-                        <option key={s.id} value={s.name}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      N.º do Despacho de Nomeação / Portaria
-                    </label>
-                    <input
-                      type="text"
-                      value={dispatchNumber}
-                      onChange={(e) => setDispatchNumber(e.target.value)}
-                      placeholder="Ex.: Despacho nº 104/DME/2026"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Ano de Posse / Entrada em Exercício
-                    </label>
-                    <input
-                      type="number"
-                      value={appointmentYear}
-                      onChange={(e) => setAppointmentYear(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION 2: Dados Complementares de Enquadramento */}
-              <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-semibold text-[#232529] text-xs">
-                    <GraduationCap className="w-4 h-4 text-[#232529]" />
-                    <span>2. Dados Complementares de Enquadramento (Documentos em Mãos)</span>
-                  </div>
-                </div>
-
-                {/* Nível Académico & Outro */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Nível Académico / Habilitações Oficiais (SIGE)
-                    </label>
-                    <select
-                      value={nivelAcademico}
-                      onChange={(e) => setNivelAcademico(e.target.value)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    >
-                      <option value="Licenciado">Licenciado</option>
-                      <option value="Bacharelato">Bacharelato</option>
-                      <option value="Pós-licenciado (mestrado / doutoramento)">Pós-licenciado (Mestrado / Doutoramento)</option>
-                      <option value="11.ª a 12.ª classe">11.ª a 12.ª classe (Técnico Médio / Magistério)</option>
-                      <option value="9.ª a 10.ª classe">9.ª a 10.ª classe</option>
-                      <option value="7.ª a 8.ª classe">7.ª a 8.ª classe</option>
-                      <option value="Ensino Primário">Ensino Primário</option>
-                      <option value="Outro">Outro nível</option>
-                    </select>
-                  </div>
-
-                  {nivelAcademico === 'Outro' ? (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Especifique o Nível Académico
-                      </label>
-                      <input
-                        type="text"
-                        value={nivelAcademicoOutro}
-                        onChange={(e) => setNivelAcademicoOutro(e.target.value)}
-                        placeholder="Ex.: Especialização Internacional"
-                        className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                      />
-                    </div>
-                  ) : (
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Regime de Trabalho / Vínculo
-                      </label>
-                      <select
-                        value={regimeTrabalho}
-                        onChange={(e) => setRegimeTrabalho(e.target.value)}
-                        className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                      >
-                        <option value="Efectivo">Efectivo (Quadro Definitivo MED)</option>
-                        <option value="Em comissão de serviço">Em comissão de serviço</option>
-                        <option value="Contratado">Contratado a termo</option>
-                        <option value="Colaborador">Colaborador</option>
-                        <option value="Outro">Outro</option>
-                      </select>
-                    </div>
-                  )}
-                </div>
-
-                {/* Tempo de Serviço na Educação com atalhos */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Tempo de Serviço na Educação (Anos)
-                    </label>
-                    <div className="flex items-center gap-1">
-                      {[0, 2, 5, 10, 15].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setAnosServico(preset)}
-                          className={`px-2 py-0.5 text-[11px] rounded-md font-semibold transition-colors cursor-pointer ${
-                            anosServico === preset
-                              ? 'bg-[#f75142] text-white'
-                              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {preset}a
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setAnosServico(Math.max(0, anosServico - 1))}
-                      className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
-                    >
-                      -
-                    </button>
-                    <input
-                      type="number"
-                      min={0}
-                      max={50}
-                      value={anosServico}
-                      onChange={(e) => setAnosServico(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                      className="flex-1 p-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-center text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setAnosServico(anosServico + 1)}
-                      className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-center cursor-pointer"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-
-                {/* Classificação Pedagógica & Especialidade */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Classificação / Formação Pedagógica
-                    </label>
-                    <select
-                      value={classificacaoPedagogica}
-                      onChange={(e) => setClassificacaoPedagogica(e.target.value)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    >
-                      <option value="Com magistério e com IMNE completo">Com magistério e com IMNE completo</option>
-                      <option value="Com magistério e sem IMNE">Com magistério e sem IMNE</option>
-                      <option value="Sem magistério e com formação pedagógica">Sem magistério e com formação pedagógica</option>
-                      <option value="Sem magistério e sem formação pedagógica">Sem magistério e sem formação pedagógica</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Especialidade / Curso de Formação
-                    </label>
-                    <input
-                      type="text"
-                      value={especialidadeCurso}
-                      onChange={(e) => setEspecialidadeCurso(e.target.value)}
-                      placeholder="Ex.: Gestão e Administração Escolar"
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    />
-                  </div>
-                </div>
-
-                {/* N.º Diploma & N.º Mecanográfico */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      N.º do Certificado / Diploma de Habilitações
-                    </label>
-                    <input
-                      type="text"
-                      value={numeroCertificadoDiploma}
-                      onChange={(e) => setNumeroCertificadoDiploma(e.target.value)}
-                      placeholder="Ex.: DIP-MED-2018/88921"
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      N.º Mecanográfico (Folha) ou NIF
-                    </label>
-                    <input
-                      type="text"
-                      value={numeroMecanograficoOuNif}
-                      onChange={(e) => setNumeroMecanograficoOuNif(e.target.value)}
-                      placeholder="Ex.: MEC-008921 ou NIF oficial"
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    />
-                  </div>
-                </div>
-
-                {/* Data de Início e Confirmação Presencial */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Data Oficial de Início de Funções
-                    </label>
-                    <input
-                      type="date"
-                      value={dataInicioFuncoes}
-                      onChange={(e) => setDataInicioFuncoes(e.target.value)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    />
-                  </div>
-
-                  <div className="flex items-center">
-                    <label className="flex items-center gap-2 p-2.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] cursor-pointer hover:bg-slate-50 transition-colors w-full">
-                      <input
-                        type="checkbox"
-                        checked={documentosConferidosPresencialmente}
-                        onChange={(e) => setDocumentosConferidosPresencialmente(e.target.checked)}
-                        className="w-4 h-4 text-[#232529] rounded-sm focus:ring-[#f75142]/20 border-slate-300"
-                      />
-                      <span className="text-xs font-semibold text-slate-800 select-none">
-                        Documentos físicos originais conferidos presencialmente
-                      </span>
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION 3: Despacho e Observações */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Parecer / Observações do Administrador
-                </label>
-                <textarea
-                  rows={2}
-                  value={approvalNotes}
-                  onChange={(e) => setApprovalNotes(e.target.value)}
-                  placeholder="Ex.: Processo conferido de acordo com o estatuto dos agentes da Educação. Apto para início de exercício funcional."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                />
-              </div>
-
-              {/* Information Alert */}
-              <div className="bg-slate-100 border border-slate-200 rounded-xl p-3 text-xs text-[#232529] flex items-start gap-2">
-                <Check className="w-4 h-4 text-[#232529] mt-0.5 shrink-0" />
-                <span>
-                  {approveScope === 'administracao' ? (
-                    <>
-                      Ao confirmar a homologação, o funcionário passa a integrar a <strong>Direcção Municipal da Educação (DME)</strong> no cargo funcional de <strong>{ADMIN_CARGO_PROFILES[approveAdminRole].label}</strong>, com permissões refletidas imediatamente na sua sessão.
-                    </>
-                  ) : (
-                    <>
-                      Ao confirmar a homologação, o quadro ficará <strong>Activo</strong> no cargo de <strong>{SCHOOL_CARGO_PROFILES[approveSchoolRole].label}</strong> ({targetSchoolName || appToApprove.schoolName}), com acesso imediato no Sigre.
-                    </>
-                  )}
-                </span>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="mt-5 pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsApproveModalOpen(false)}
-                className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={handleConfirmApprove}
-                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold bg-[#f75142] hover:brightness-95 text-white rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                {isSubmitting ? (
-                  <span>A homologar dados...</span>
-                ) : (
-                  <>
-                    <Check className="w-4 h-4 shrink-0" />
-                    <span>Confirmar Homologação com Documentos</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* REJECT MODAL */}
-      {isRejectModalOpen && appToReject && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <span className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
-                  <UserX className="w-5 h-5" />
-                </span>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    {appToReject.status === 'aprovado'
-                      ? 'Invalidar Homologação & Desativar Acesso'
-                      : 'Indeferir / Invalidar Homologação'}
-                  </h3>
-                  <p className="text-xs text-slate-500">{appToReject.fullName}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsRejectModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3">
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {appToReject.status === 'aprovado'
-                  ? 'Ao invalidar esta homologação, o utilizador ficará imediatamente INATIVO e não poderá aceder ao sistema mesmo utilizando as suas credenciais até que a homologação volte a ser validada:'
-                  : 'Indique a fundamentação institucional para a recusa ou invalidação desta homologação (a conta ficará inativa até nova validação):'}
-              </p>
-
-              <textarea
-                rows={3}
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Ex.: Homologação suspensa para conferência documental; despacho de nomeação pendente de verificação; substituição funcional..."
-                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400"
-              />
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsRejectModalOpen(false)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
-              >
-                Voltar
-              </button>
-              <button
-                type="button"
-                disabled={!rejectReason.trim() || isSubmitting}
-                onClick={handleConfirmReject}
-                className="px-5 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-xl shadow-xs cursor-pointer"
-              >
-                {isSubmitting
-                  ? 'A registar...'
-                  : appToReject.status === 'aprovado'
-                  ? 'Confirmar Invalidação (Tornar Inativo)'
-                  : 'Confirmar Indeferimento'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DETAIL MODAL (Dossiê Institucional) */}
-      {selectedApp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[92dvh] flex flex-col p-4 sm:p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-100 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-[#f75142] text-white flex items-center justify-center shrink-0">
-                  <FileCheck className="w-5 h-5 text-white" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-base font-semibold text-[#232529] truncate">Dossiê Institucional do Candidato</h3>
-                  <p className="text-xs text-slate-500 truncate">Registo nº {selectedApp.id}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedApp(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3 text-xs overflow-y-auto pr-1 flex-1">
-              <div className="p-3.5 bg-slate-50 rounded-xl space-y-2.5 border border-slate-200">
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Nome Completo:</span>
-                  <span className="font-bold text-slate-900 text-right break-words min-w-0">{selectedApp.fullName}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Cargo Pretendido:</span>
-                  <span className="font-bold text-slate-900 text-right break-words min-w-0">{selectedApp.roleRequested || 'Director Geral'}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">N.º do BI / NIF:</span>
-                  <span className="font-mono font-bold text-slate-900 text-right break-all min-w-0">{selectedApp.biNumber}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Escola Afeta:</span>
-                  <span className="font-bold text-slate-900 text-right break-words min-w-0">{selectedApp.schoolName}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">E-mail:</span>
-                  <span className="text-slate-900 text-right break-all min-w-0">{selectedApp.email}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Telefone:</span>
-                  <span className="text-slate-900 text-right">{selectedApp.phone}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Data de Submissão:</span>
-                  <span className="text-slate-900 text-right">{selectedApp.createdAt}</span>
-                </div>
-                <div className="flex justify-between items-center gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Situação Actual:</span>
-                  <span className={`px-2.5 py-0.5 rounded-md font-semibold capitalize text-[11px] border ${
-                    selectedApp.status === 'aprovado'
-                      ? 'bg-slate-100 text-[#232529] border-slate-300'
-                      : selectedApp.status === 'pendente'
-                      ? 'bg-slate-50 text-slate-700 border-slate-200'
-                      : 'bg-rose-50 text-rose-700 border-rose-200'
-                  }`}>
-                    {selectedApp.status === 'aprovado' ? 'Homologado' : selectedApp.status}
-                  </span>
-                </div>
-              </div>
-
-              {/* Complementary data if available */}
-              {(selectedApp.nivelAcademico || typeof selectedApp.anosServico === 'number' || selectedApp.regimeTrabalho) && (
-                <div className="p-3.5 bg-slate-50 rounded-xl space-y-2 border border-slate-200 text-xs">
-                  <div className="flex items-center gap-1.5 font-semibold text-[#232529] mb-1">
-                    <GraduationCap className="w-4 h-4 text-[#232529] shrink-0" />
-                    <span>Dados de Enquadramento Oficial</span>
-                  </div>
-                  {selectedApp.nivelAcademico && (
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500 font-medium shrink-0">Nível Académico:</span>
-                      <strong className="text-[#232529] text-right break-words min-w-0">{selectedApp.nivelAcademico}</strong>
-                    </div>
-                  )}
-                  {typeof selectedApp.anosServico === 'number' && (
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500 font-medium shrink-0">Tempo de Serviço:</span>
-                      <strong className="text-[#232529] text-right">{selectedApp.anosServico} anos</strong>
-                    </div>
-                  )}
-                  {selectedApp.regimeTrabalho && (
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500 font-medium shrink-0">Regime de Trabalho:</span>
-                      <strong className="text-[#232529] text-right break-words min-w-0">{selectedApp.regimeTrabalho}</strong>
-                    </div>
-                  )}
-                  {selectedApp.classificacaoPedagogica && (
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500 font-medium shrink-0">Classif. Pedagógica:</span>
-                      <span className="text-[#232529] font-medium text-right break-words min-w-0">{selectedApp.classificacaoPedagogica}</span>
-                    </div>
-                  )}
-                  {selectedApp.especialidadeCurso && (
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500 font-medium shrink-0">Especialidade / Curso:</span>
-                      <span className="text-[#232529] font-medium text-right break-words min-w-0">{selectedApp.especialidadeCurso}</span>
-                    </div>
-                  )}
-                  {selectedApp.numeroCertificadoDiploma && (
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500 font-medium shrink-0">Diploma / Certificado:</span>
-                      <span className="font-mono text-[#232529] font-semibold text-right break-all min-w-0">{selectedApp.numeroCertificadoDiploma}</span>
-                    </div>
-                  )}
-                  {selectedApp.numeroMecanograficoOuNif && (
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-500 font-medium shrink-0">Mecanográfico / NIF:</span>
-                      <span className="font-mono text-[#232529] font-semibold text-right break-all min-w-0">{selectedApp.numeroMecanograficoOuNif}</span>
-                    </div>
-                  )}
-                  {selectedApp.documentosConferidosPresencialmente && (
-                    <div className="flex items-center gap-1.5 text-[#232529] font-semibold pt-1 border-t border-slate-200">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#232529] shrink-0" />
-                      <span>Documentação física original conferida em mãos pela Administração</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {selectedApp.notes && (
-                <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
-                  <span className="font-bold text-slate-800 block mb-1">Notas e Despacho:</span>
-                  <p className="text-slate-600 leading-relaxed">{selectedApp.notes}</p>
-                </div>
-              )}
-            </div>
-
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              <div className="flex flex-wrap items-center gap-2">
-                {(selectedApp.status === 'pendente' || selectedApp.status === 'rejeitado') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const app = selectedApp;
-                      setSelectedApp(null);
-                      handleOpenApprove(app);
-                    }}
-                    className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>
-                      {selectedApp.status === 'rejeitado'
-                        ? 'Validar & Reativar Homologação'
-                        : 'Homologar com Documentos'}
-                    </span>
-                  </button>
-                )}
-                {selectedApp.status === 'aprovado' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const app = selectedApp;
-                      setSelectedApp(null);
-                      handleOpenEditCargo(app);
-                    }}
-                    className="px-3.5 py-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#232529] text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
-                  >
-                    <Briefcase className="w-3.5 h-3.5" />
-                    <span>Alterar Cargo</span>
-                  </button>
-                )}
-                {(selectedApp.status === 'pendente' || selectedApp.status === 'aprovado') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const app = selectedApp;
-                      setSelectedApp(null);
-                      handleOpenReject(app);
-                    }}
-                    className="px-3.5 py-2 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
-                  >
-                    <UserX className="w-3.5 h-3.5" />
-                    <span>
-                      {selectedApp.status === 'aprovado'
-                        ? 'Invalidar Homologação (Inativar)'
-                        : 'Indeferir Homologação'}
-                    </span>
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedApp(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* CLEAR ALL HOMOLOGADOS CONFIRMATION MODAL */}
-      {isClearHomologadosModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-rose-200 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-4 border-b border-rose-100">
-              <div className="flex items-center gap-2.5">
-                <span className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
-                  <AlertTriangle className="w-5 h-5 text-rose-600" />
-                </span>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Apagar Dados Homologados</h3>
-                  <p className="text-xs text-rose-600 font-medium">Acção irreversível de limpeza central</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsClearHomologadosModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3">
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Tem a certeza que deseja <strong>apagar todos os dados já homologados</strong> no sistema?
-              </p>
-              
-              <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-900 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-bold text-rose-950">
-                  <ShieldCheck className="w-4 h-4 text-rose-700" />
-                  <span>Elementos que serão eliminados:</span>
-                </div>
-                <ul className="list-disc list-inside space-y-1 text-[11px] text-rose-800">
-                  <li>Todas as candidaturas aprovadas / homologadas ({counts.aprovados} registo(s)).</li>
-                  <li>Directores e professores homologados registados na base central.</li>
-                  <li>Declarações e registos com estatuto homologado na rede DME Quêssua.</li>
-                </ul>
-              </div>
-
-              <p className="text-[11px] text-slate-400">
-                Os pedidos ainda <em>pendentes</em> de avaliação serão preservados intactos.
-              </p>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2.5">
-              <button
-                type="button"
-                disabled={isClearingHomologados}
-                onClick={() => setIsClearHomologadosModalOpen(false)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isClearingHomologados}
-                onClick={handleClearAllHomologados}
-                className="px-5 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                {isClearingHomologados ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>A eliminar...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Eliminar Todos os Homologados</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DELETE INDIVIDUAL APPLICATION MODAL */}
-      {appToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <span className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
-                  <Trash2 className="w-5 h-5 text-rose-600" />
-                </span>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Eliminar Registo Homologado</h3>
-                  <p className="text-xs text-slate-500">Remover homologação de quadro</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAppToDelete(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3">
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Deseja eliminar a homologação de <strong>{appToDelete.fullName}</strong> ({appToDelete.roleRequested || 'Quadro'}) afeto(a) à escola <strong>{appToDelete.schoolName}</strong>?
-              </p>
-              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs space-y-1">
-                <div><span className="text-slate-400">BI:</span> <strong className="text-slate-800 font-mono">{appToDelete.biNumber}</strong></div>
-                <div><span className="text-slate-400">Homologado por:</span> <span className="text-slate-700">{appToDelete.approvedBy || 'DME'}</span></div>
-                {appToDelete.approvedAt && <div><span className="text-slate-400">Data:</span> <span className="text-slate-700">{appToDelete.approvedAt}</span></div>}
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2.5">
-              <button
-                type="button"
-                disabled={isDeletingApp}
-                onClick={() => setAppToDelete(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isDeletingApp}
-                onClick={handleConfirmDeleteApp}
-                className="px-5 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                {isDeletingApp ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>A eliminar...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Eliminar Registo</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {/* EDIT / REASSIGN CARGO MODAL */}
-      {appToEditCargo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[92dvh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-10 h-10 rounded-xl bg-slate-100 text-[#232529] border border-slate-200 flex items-center justify-center shrink-0">
-                  <Briefcase className="w-5 h-5" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-semibold text-[#232529]">Atribuir / Alterar Cargo Funcional</h3>
-                  <p className="text-xs text-slate-500 truncate">{appToEditCargo.fullName}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAppToEditCargo(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Âmbito Institucional</label>
-                <select
-                  value={editCargoScope}
-                  onChange={(e) => {
-                    const nextScope = e.target.value as 'escola' | 'administracao';
-                    setEditCargoScope(nextScope);
-                    if (nextScope === 'escola' && (!editCargoSchoolName || editCargoSchoolName.includes('Direcção Municipal'))) {
-                      setEditCargoSchoolName(schools[0]?.name || '');
-                    }
-                  }}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                >
-                  <option value="administracao">Direcção Municipal da Educação (DME)</option>
-                  <option value="escola">Unidade Escolar (Direcção / Docência)</option>
-                </select>
-              </div>
-
-              {editCargoScope === 'administracao' ? (
-                <>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Cargo na DME</label>
-                    <select
-                      value={editCargoAdminRole}
-                      onChange={(e) => setEditCargoAdminRole(e.target.value as AdminStaffRole)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#232529] focus:ring-2 focus:ring-[#f75142]/20"
+                      value={approveAdminRole}
+                      onChange={(e) => setApproveAdminRole(e.target.value as AdminStaffRole)}
+                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                     >
                       <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
                       <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
-                      <option value="tecnico_estatistica">Técnico(a) de Planeamento & Estatística</option>
+                      <option value="tecnico_estatistica">Técnico(a) de Planeamento e Estatística</option>
                       <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
                     </select>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <p className="font-semibold text-[#232529]">{ADMIN_CARGO_PROFILES[editCargoAdminRole].department}</p>
-                    <p className="text-[11px] text-slate-600">{ADMIN_CARGO_PROFILES[editCargoAdminRole].accessScope}</p>
-                  </div>
-                </>
-              ) : (
-                <>
+                ) : (
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Cargo na Escola</label>
+                    <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                      Cargo Funcional Atribuído na Escola
+                    </label>
                     <select
-                      value={editCargoSchoolRole}
-                      onChange={(e) => setEditCargoSchoolRole(e.target.value as SchoolStaffRole)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#232529] focus:ring-2 focus:ring-[#f75142]/20"
+                      value={approveSchoolRole}
+                      onChange={(e) => setApproveSchoolRole(e.target.value as SchoolStaffRole)}
+                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                     >
                       <option value="diretor_geral">Director(a) Geral da Unidade Escolar</option>
                       <option value="subdiretor_pedagogico">Subdirector(a) Pedagógico(a)</option>
@@ -2299,50 +1507,743 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                       <option value="professor">Professor(a) / Docente</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Escola de Afetação</label>
-                    <select
-                      value={editCargoSchoolName}
-                      onChange={(e) => setEditCargoSchoolName(e.target.value)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#f75142]/20"
-                    >
-                      {schools.map((s) => (
-                        <option key={s.id} value={s.name}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <p className="font-semibold text-[#232529]">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].label}</p>
-                    <p className="text-[11px] text-slate-600">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].accessScope}</p>
-                  </div>
-                </>
+                )}
+              </div>
+
+              {approveScope === 'administracao' ? (
+                <div className="p-3 rounded-[14px] bg-white text-[11px] text-[#383B42]">
+                  <span className="font-semibold text-[#232529]">Competências do Cargo: </span>
+                  {ADMIN_CARGO_PROFILES[approveAdminRole].accessScope}
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    Escola Afecta ao Mandato
+                  </label>
+                  <select
+                    value={targetSchoolName}
+                    onChange={(e) => setTargetSchoolName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  >
+                    {schools.map((s) => (
+                      <option key={s.id} value={s.name}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    N.º do Despacho de Nomeação / Portaria
+                  </label>
+                  <input
+                    type="text"
+                    value={dispatchNumber}
+                    onChange={(e) => setDispatchNumber(e.target.value)}
+                    placeholder="Ex.: Despacho n.º 104/DME/2026"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    Ano de Posse / Entrada em Exercício
+                  </label>
+                  <input
+                    type="number"
+                    value={appointmentYear}
+                    onChange={(e) => setAppointmentYear(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="mt-6 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={isSavingCargo}
-                onClick={() => setAppToEditCargo(null)}
-                className="w-full sm:w-auto min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isSavingCargo}
-                onClick={handleConfirmEditCargo}
-                className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Check className="w-4 h-4 text-white" />
-                <span>{isSavingCargo ? 'A sincronizar...' : 'Guardar & Sincronizar Cargo'}</span>
-              </button>
+            {/* SECTION 2: Dados Complementares de Enquadramento */}
+            <div className="p-4 bg-[#FBFBFD] rounded-[20px] space-y-3">
+              <div className="flex items-center gap-2 font-semibold text-[#232529] text-xs">
+                <GraduationCap className="w-4 h-4 text-[#f75142]" />
+                <span>2. Dados Complementares de Enquadramento (Documentos em Mãos)</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    Nível Académico / Habilitações Oficiais (SIGE)
+                  </label>
+                  <select
+                    value={nivelAcademico}
+                    onChange={(e) => setNivelAcademico(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  >
+                    <option value="Licenciado">Licenciado</option>
+                    <option value="Bacharelato">Bacharelato</option>
+                    <option value="Pós-licenciado (mestrado / doutoramento)">Pós-licenciado (Mestrado / Doutoramento)</option>
+                    <option value="11.ª a 12.ª classe">11.ª a 12.ª classe (Técnico Médio / Magistério)</option>
+                    <option value="9.ª a 10.ª classe">9.ª a 10.ª classe</option>
+                    <option value="7.ª a 8.ª classe">7.ª a 8.ª classe</option>
+                    <option value="Ensino Primário">Ensino Primário</option>
+                    <option value="Outro">Outro nível</option>
+                  </select>
+                </div>
+
+                {nivelAcademico === 'Outro' ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                      Especifique o Nível Académico
+                    </label>
+                    <input
+                      type="text"
+                      value={nivelAcademicoOutro}
+                      onChange={(e) => setNivelAcademicoOutro(e.target.value)}
+                      placeholder="Ex.: Especialização Internacional"
+                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                      Regime de Trabalho / Vínculo
+                    </label>
+                    <select
+                      value={regimeTrabalho}
+                      onChange={(e) => setRegimeTrabalho(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                    >
+                      <option value="Efectivo">Efectivo (Quadro Definitivo MED)</option>
+                      <option value="Em comissão de serviço">Em comissão de serviço</option>
+                      <option value="Contratado">Contratado a termo</option>
+                      <option value="Colaborador">Colaborador</option>
+                      <option value="Outro">Outro</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-semibold text-[#383B42]">
+                    Tempo de Serviço na Educação (Anos)
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[0, 2, 5, 10, 15].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAnosServico(preset)}
+                        className={`px-2.5 py-0.5 text-[11px] rounded-full font-semibold transition-colors cursor-pointer ${
+                          anosServico === preset
+                            ? 'bg-[#f75142] text-white'
+                            : 'bg-white text-[#6E6E73] ring-1 ring-[#E8E8ED] hover:text-[#232529]'
+                        }`}
+                      >
+                        {preset}a
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAnosServico(Math.max(0, anosServico - 1))}
+                    className="w-9 h-9 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7] text-[#232529] font-bold flex items-center justify-center cursor-pointer"
+                  >
+                    -
+                  </button>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={anosServico}
+                    onChange={(e) => setAnosServico(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                    className="flex-1 px-3 py-2 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-bold text-center text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setAnosServico(anosServico + 1)}
+                    className="w-9 h-9 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7] text-[#232529] font-bold flex items-center justify-center cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    Classificação / Formação Pedagógica
+                  </label>
+                  <select
+                    value={classificacaoPedagogica}
+                    onChange={(e) => setClassificacaoPedagogica(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  >
+                    <option value="Com magistério e com IMNE completo">Com magistério e com IMNE completo</option>
+                    <option value="Com magistério e sem IMNE">Com magistério e sem IMNE</option>
+                    <option value="Sem magistério e com formação pedagógica">Sem magistério e com formação pedagógica</option>
+                    <option value="Sem magistério e sem formação pedagógica">Sem magistério e sem formação pedagógica</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    Especialidade / Curso de Formação
+                  </label>
+                  <input
+                    type="text"
+                    value={especialidadeCurso}
+                    onChange={(e) => setEspecialidadeCurso(e.target.value)}
+                    placeholder="Ex.: Gestão e Administração Escolar"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    N.º do Certificado / Diploma de Habilitações
+                  </label>
+                  <input
+                    type="text"
+                    value={numeroCertificadoDiploma}
+                    onChange={(e) => setNumeroCertificadoDiploma(e.target.value)}
+                    placeholder="Ex.: DIP-MED-2018/88921"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-mono text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    N.º Mecanográfico (Folha) ou NIF
+                  </label>
+                  <input
+                    type="text"
+                    value={numeroMecanograficoOuNif}
+                    onChange={(e) => setNumeroMecanograficoOuNif(e.target.value)}
+                    placeholder="Ex.: MEC-008921 ou NIF oficial"
+                    className="w-full px-3.5 py-2.5 bg-white border-0 ring-1 ring-[#E8E8ED] rounded-[14px] text-xs font-mono text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                    Data Oficial de Início de Funções
+                  </label>
+                  <SigreDatePicker
+                    value={dataInicioFuncoes}
+                    onChange={(val) => setDataInicioFuncoes(val)}
+                    aria-label="Data Oficial de Início de Funções"
+                  />
+                </div>
+
+                <div className="flex items-center">
+                  <SigreCheckbox
+                    checked={documentosConferidosPresencialmente}
+                    onChange={setDocumentosConferidosPresencialmente}
+                    label={
+                      <span className="text-xs font-semibold text-[#232529]">
+                        Documentos físicos originais conferidos presencialmente
+                      </span>
+                    }
+                    containerClassName="w-full bg-white rounded-[16px] ring-1 ring-[#E8E8ED]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                Parecer / Observações do Administrador
+              </label>
+              <SigreAutoTextarea
+                minRows={2}
+                value={approvalNotes}
+                onChange={(e) => setApprovalNotes(e.target.value)}
+                placeholder="Ex.: Processo conferido de acordo com o estatuto dos agentes da Educação. Apto para início de exercício funcional."
+                className="w-full p-3 bg-[#F2F2F7] border-0 rounded-[14px] text-xs text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#f75142]/25"
+              />
+            </div>
+
+            <div className="bg-[#FBFBFD] rounded-[16px] p-3.5 text-xs text-[#232529] flex items-start gap-2">
+              <Check className="w-4 h-4 text-[#f75142] mt-0.5 shrink-0" />
+              <span>
+                {approveScope === 'administracao' ? (
+                  <>
+                    Ao confirmar a homologação, o funcionário passa a integrar a <strong>Direcção Municipal da Educação (DME)</strong> no cargo funcional de <strong>{ADMIN_CARGO_PROFILES[approveAdminRole].label}</strong>, com permissões reflectidas imediatamente na sua sessão.
+                  </>
+                ) : (
+                  <>
+                    Ao confirmar a homologação, o quadro ficará <strong>Activo</strong> no cargo de <strong>{SCHOOL_CARGO_PROFILES[approveSchoolRole].label}</strong> ({targetSchoolName || appToApprove.schoolName}), com acesso imediato no Sigre.
+                  </>
+                )}
+              </span>
             </div>
           </div>
+        )}
+      </ModalShell>
+
+      {/* REJECT MODAL */}
+      <ModalShell
+        isOpen={Boolean(isRejectModalOpen && appToReject)}
+        onClose={() => setIsRejectModalOpen(false)}
+        title={
+          appToReject?.status === 'aprovado'
+            ? 'Invalidar Homologação e Desactivar Acesso'
+            : 'Indeferir / Invalidar Homologação'
+        }
+        subtitle={appToReject?.fullName || ''}
+        icon="person_off"
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setIsRejectModalOpen(false)}
+              className="px-5 py-2.5 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+            >
+              Voltar
+            </button>
+            <button
+              type="button"
+              disabled={!rejectReason.trim() || isSubmitting}
+              onClick={handleConfirmReject}
+              className="px-5 py-2.5 text-xs font-semibold bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-full cursor-pointer transition-all"
+            >
+              {isSubmitting
+                ? 'A registar...'
+                : appToReject?.status === 'aprovado'
+                ? 'Confirmar Invalidação'
+                : 'Confirmar Indeferimento'}
+            </button>
+          </>
+        }
+      >
+        {appToReject && (
+          <div className="space-y-3">
+            <p className="text-xs text-[#6E6E73] leading-relaxed">
+              {appToReject.status === 'aprovado'
+                ? 'Ao invalidar esta homologação, o utilizador ficará imediatamente inactivo e não poderá aceder ao sistema mesmo utilizando as suas credenciais até que a homologação volte a ser validada:'
+                : 'Indique a fundamentação institucional para a recusa ou invalidação desta homologação (a conta ficará inactiva até nova validação):'}
+            </p>
+
+            <SigreAutoTextarea
+              minRows={3}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Ex.: Homologação suspensa para conferência documental; despacho de nomeação pendente de verificação; substituição funcional..."
+              className="w-full p-3 bg-[#F2F2F7] border-0 rounded-[14px] text-xs text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#f75142]/25"
+            />
+          </div>
+        )}
+      </ModalShell>
+
+      {/* DETAIL MODAL (Dossiê Institucional) */}
+      <ModalShell
+        isOpen={Boolean(selectedApp)}
+        onClose={() => setSelectedApp(null)}
+        title="Dossiê Institucional"
+        subtitle={selectedApp?.roleRequested || 'Director Geral'}
+        icon="description"
+        maxWidthClass="max-w-[560px]"
+        footer={
+          selectedApp ? (
+            <>
+              {(selectedApp.status === 'pendente' || selectedApp.status === 'aprovado') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const app = selectedApp;
+                    setSelectedApp(null);
+                    handleOpenReject(app);
+                  }}
+                  className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <SigreIcon name="cancel" size={16} hoverEffect="none" />
+                  <span>{selectedApp.status === 'aprovado' ? 'Invalidar' : 'Recusar'}</span>
+                </button>
+              )}
+              {selectedApp.status === 'aprovado' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const app = selectedApp;
+                    setSelectedApp(null);
+                    handleOpenEditCargo(app);
+                  }}
+                  className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <SigreIcon name="badge" size={16} hoverEffect="none" />
+                  <span>Alterar Cargo</span>
+                </button>
+              )}
+              {(selectedApp.status === 'pendente' || selectedApp.status === 'rejeitado') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const app = selectedApp;
+                    setSelectedApp(null);
+                    handleOpenApprove(app);
+                  }}
+                  className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <SigreIcon name="verified" size={16} hoverEffect="none" />
+                  <span>Homologar</span>
+                </button>
+              )}
+            </>
+          ) : undefined
+        }
+      >
+        {selectedApp && (
+          <div className="space-y-4 text-[13px]">
+            <div className="p-4 bg-[#FBFBFD] rounded-[20px] space-y-2.5">
+              <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
+                <span className="text-[#6E6E73] font-medium">Nome Completo</span>
+                <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.fullName}</span>
+              </div>
+              <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
+                <span className="text-[#6E6E73] font-medium">Cargo Pretendido</span>
+                <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.roleRequested || 'Director Geral'}</span>
+              </div>
+              <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
+                <span className="text-[#6E6E73] font-medium">N.º do B.I. / NIF</span>
+                <span className="font-mono font-semibold text-[#232529] break-all min-w-0">{selectedApp.biNumber || '—'}</span>
+              </div>
+              <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
+                <span className="text-[#6E6E73] font-medium">Escola Afecta</span>
+                <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.schoolName || '—'}</span>
+              </div>
+              <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
+                <span className="text-[#6E6E73] font-medium">E-mail</span>
+                <span className="text-[#232529] break-all min-w-0">{selectedApp.email || '—'}</span>
+              </div>
+              <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
+                <span className="text-[#6E6E73] font-medium">Telefone</span>
+                <span className="text-[#232529] tabular-nums">{formatAngolaPhoneDisplay(selectedApp.phone) || '—'}</span>
+              </div>
+              <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-baseline">
+                <span className="text-[#6E6E73] font-medium">Submissão</span>
+                <span className="text-[#232529] tabular-nums">{formatDateTimeNoSeconds(selectedApp.createdAt)}</span>
+              </div>
+              <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left items-center">
+                <span className="text-[#6E6E73] font-medium">Situação</span>
+                <span>
+                  <span className={`inline-block px-2.5 py-0.5 rounded-full font-semibold capitalize text-[11.5px] ${
+                    selectedApp.status === 'aprovado'
+                      ? 'bg-[#F2F2F7] text-[#232529]'
+                      : selectedApp.status === 'pendente'
+                      ? 'bg-[#f75142]/10 text-[#f75142]'
+                      : 'bg-[#F2F2F7] text-[#6E6E73]'
+                  }`}>
+                    {selectedApp.status === 'aprovado' ? 'Homologado' : selectedApp.status}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {(selectedApp.nivelAcademico || typeof selectedApp.anosServico === 'number' || selectedApp.regimeTrabalho) && (
+              <div className="p-4 bg-[#FBFBFD] rounded-[20px] space-y-2.5 text-[13px]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#232529] pb-1">
+                  <SigreIcon name="school" size={18} className="text-[#f75142]" hoverEffect="none" />
+                  <span>Enquadramento Oficial</span>
+                </div>
+                {selectedApp.nivelAcademico && (
+                  <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
+                    <span className="text-[#6E6E73] font-medium">Nível Académico</span>
+                    <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.nivelAcademico}</span>
+                  </div>
+                )}
+                {typeof selectedApp.anosServico === 'number' && (
+                  <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
+                    <span className="text-[#6E6E73] font-medium">Tempo de Serviço</span>
+                    <span className="font-semibold text-[#232529] tabular-nums">{selectedApp.anosServico} anos</span>
+                  </div>
+                )}
+                {selectedApp.regimeTrabalho && (
+                  <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
+                    <span className="text-[#6E6E73] font-medium">Regime de Trabalho</span>
+                    <span className="font-semibold text-[#232529] break-words min-w-0">{selectedApp.regimeTrabalho}</span>
+                  </div>
+                )}
+                {selectedApp.classificacaoPedagogica && (
+                  <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
+                    <span className="text-[#6E6E73] font-medium">Classif. Pedagógica</span>
+                    <span className="text-[#232529] font-medium break-words min-w-0">{selectedApp.classificacaoPedagogica}</span>
+                  </div>
+                )}
+                {selectedApp.especialidadeCurso && (
+                  <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
+                    <span className="text-[#6E6E73] font-medium">Especialidade</span>
+                    <span className="text-[#232529] font-medium break-words min-w-0">{selectedApp.especialidadeCurso}</span>
+                  </div>
+                )}
+                {selectedApp.numeroCertificadoDiploma && (
+                  <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
+                    <span className="text-[#6E6E73] font-medium">Diploma</span>
+                    <span className="font-mono text-[#232529] font-semibold break-all min-w-0">{selectedApp.numeroCertificadoDiploma}</span>
+                  </div>
+                )}
+                {selectedApp.numeroMecanograficoOuNif && (
+                  <div className="grid grid-cols-[150px_1fr] sm:grid-cols-[180px_1fr] gap-3 text-left">
+                    <span className="text-[#6E6E73] font-medium">Mecanográfico / NIF</span>
+                    <span className="font-mono text-[#232529] font-semibold break-all min-w-0">{selectedApp.numeroMecanograficoOuNif}</span>
+                  </div>
+                )}
+                {selectedApp.documentosConferidosPresencialmente && (
+                  <div className="flex items-center gap-1.5 text-[#232529] font-medium pt-2 border-t border-[#E8E8ED]">
+                    <SigreIcon name="check_circle" size={16} filled className="text-[#6E6E73]" hoverEffect="none" />
+                    <span>Documentos originais conferidos presencialmente</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedApp.notes && (
+              <div className="p-4 bg-[#FBFBFD] rounded-[20px]">
+                <span className="font-semibold text-[#232529] block mb-1">Notas e Despacho</span>
+                <p className="text-[#383B42] leading-relaxed">
+                  {selectedApp.notes
+                    .replace(/\s*\(?\s*dmedoquessua@gmail\.com\s*\)?/gi, '')
+                    .replace(/\s{2,}/g, ' ')
+                    .trim()}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </ModalShell>
+
+      {/* CLEAR ALL HOMOLOGADOS CONFIRMATION MODAL */}
+      <ModalShell
+        isOpen={isClearHomologadosModalOpen}
+        onClose={() => setIsClearHomologadosModalOpen(false)}
+        title="Apagar Dados Homologados"
+        subtitle="Acção irreversível de limpeza central"
+        icon="warning"
+        maxWidthClass="max-w-md"
+        zIndexClass="z-[70]"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={isClearingHomologados}
+              onClick={() => setIsClearHomologadosModalOpen(false)}
+              className="px-5 py-2.5 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={isClearingHomologados}
+              onClick={handleClearAllHomologados}
+              className="px-5 py-2.5 text-xs font-semibold bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-full flex items-center gap-1.5 cursor-pointer transition-all"
+            >
+              {isClearingHomologados ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>A eliminar...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Eliminar Todos os Homologados</span>
+                </>
+              )}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+            Tem a certeza que deseja <strong>apagar todos os dados já homologados</strong> no sistema?
+          </p>
+
+          <div className="bg-[#FBFBFD] rounded-[20px] p-4 text-xs text-[#383B42] space-y-1.5">
+            <div className="flex items-center gap-1.5 font-semibold text-[#232529]">
+              <ShieldCheck className="w-4 h-4 text-[#f75142]" />
+              <span>Elementos que serão eliminados:</span>
+            </div>
+            <ul className="list-disc list-inside space-y-1 text-[11px] text-[#6E6E73]">
+              <li>Todas as candidaturas aprovadas / homologadas ({counts.aprovados} registo(s)).</li>
+              <li>Directores e professores homologados registados na base central.</li>
+              <li>Declarações e registos com estatuto homologado na rede DME Quêssua.</li>
+            </ul>
+          </div>
+
+          <p className="text-[11px] text-[#6E6E73]">
+            Os pedidos ainda <em>pendentes</em> de avaliação serão preservados intactos.
+          </p>
         </div>
-      )}
+      </ModalShell>
+
+      {/* DELETE INDIVIDUAL APPLICATION MODAL */}
+      <ModalShell
+        isOpen={Boolean(appToDelete)}
+        onClose={() => setAppToDelete(null)}
+        title="Eliminar Registo Homologado"
+        subtitle="Remover homologação de quadro"
+        icon="delete_forever"
+        maxWidthClass="max-w-md"
+        zIndexClass="z-[70]"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={isDeletingApp}
+              onClick={() => setAppToDelete(null)}
+              className="px-5 py-2.5 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={isDeletingApp}
+              onClick={handleConfirmDeleteApp}
+              className="px-5 py-2.5 text-xs font-semibold bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-full flex items-center gap-1.5 cursor-pointer transition-all"
+            >
+              {isDeletingApp ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>A eliminar...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Eliminar Registo</span>
+                </>
+              )}
+            </button>
+          </>
+        }
+      >
+        {appToDelete && (
+          <div className="space-y-3">
+            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+              Deseja eliminar a homologação de <strong>{appToDelete.fullName}</strong> ({appToDelete.roleRequested || 'Quadro'}) afecto(a) à escola <strong>{appToDelete.schoolName}</strong>?
+            </p>
+            <div className="p-3.5 bg-[#FBFBFD] rounded-[20px] text-xs space-y-1">
+              <div><span className="text-[#6E6E73]">B.I.:</span> <strong className="text-[#232529] font-mono">{appToDelete.biNumber}</strong></div>
+              <div><span className="text-[#6E6E73]">Homologado por:</span> <span className="text-[#383B42]">{appToDelete.approvedBy || 'DME'}</span></div>
+              {appToDelete.approvedAt && <div><span className="text-[#6E6E73]">Data:</span> <span className="text-[#383B42]">{appToDelete.approvedAt}</span></div>}
+            </div>
+          </div>
+        )}
+      </ModalShell>
+
+      {/* EDIT / REASSIGN CARGO MODAL */}
+      <ModalShell
+        isOpen={Boolean(appToEditCargo)}
+        onClose={() => setAppToEditCargo(null)}
+        title="Atribuir / Alterar Cargo Funcional"
+        subtitle={appToEditCargo?.fullName || ''}
+        icon="work"
+        maxWidthClass="max-w-lg"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={isSavingCargo}
+              onClick={() => setAppToEditCargo(null)}
+              className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full cursor-pointer transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={isSavingCargo}
+              onClick={handleConfirmEditCargo}
+              className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-full flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            >
+              <Check className="w-4 h-4 text-white" />
+              <span>{isSavingCargo ? 'A sincronizar...' : 'Guardar e Sincronizar Cargo'}</span>
+            </button>
+          </>
+        }
+      >
+        {appToEditCargo && (
+          <div className="space-y-4 text-xs">
+            <div>
+              <label className="block font-semibold text-[#383B42] mb-1">Âmbito Institucional</label>
+              <select
+                value={editCargoScope}
+                onChange={(e) => {
+                  const nextScope = e.target.value as 'escola' | 'administracao';
+                  setEditCargoScope(nextScope);
+                  if (nextScope === 'escola' && (!editCargoSchoolName || editCargoSchoolName.includes('Direcção Municipal'))) {
+                    setEditCargoSchoolName(schools[0]?.name || '');
+                  }
+                }}
+                className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#f75142]/25"
+              >
+                <option value="administracao">Direcção Municipal da Educação (DME)</option>
+                <option value="escola">Unidade Escolar (Direcção / Docência)</option>
+              </select>
+            </div>
+
+            {editCargoScope === 'administracao' ? (
+              <>
+                <div>
+                  <label className="block font-semibold text-[#383B42] mb-1">Cargo na DME</label>
+                  <select
+                    value={editCargoAdminRole}
+                    onChange={(e) => setEditCargoAdminRole(e.target.value as AdminStaffRole)}
+                    className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#f75142]/25"
+                  >
+                    <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
+                    <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
+                    <option value="tecnico_estatistica">Técnico(a) de Planeamento e Estatística</option>
+                    <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
+                  </select>
+                </div>
+                <div className="p-3.5 rounded-[20px] bg-[#FBFBFD] space-y-1">
+                  <p className="font-semibold text-[#232529]">{ADMIN_CARGO_PROFILES[editCargoAdminRole].department}</p>
+                  <p className="text-[11px] text-[#6E6E73]">{ADMIN_CARGO_PROFILES[editCargoAdminRole].accessScope}</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label className="block font-semibold text-[#383B42] mb-1">Cargo na Escola</label>
+                  <select
+                    value={editCargoSchoolRole}
+                    onChange={(e) => setEditCargoSchoolRole(e.target.value as SchoolStaffRole)}
+                    className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#f75142]/25"
+                  >
+                    <option value="diretor_geral">Director(a) Geral da Unidade Escolar</option>
+                    <option value="subdiretor_pedagogico">Subdirector(a) Pedagógico(a)</option>
+                    <option value="subdiretor_administrativo">Subdirector(a) Administrativo(a)</option>
+                    <option value="secretario_escolar">Secretário(a) Escolar</option>
+                    <option value="coordenador_pedagogico">Coordenador(a) Pedagógico(a) / Turno</option>
+                    <option value="professor">Professor(a) / Docente</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#383B42] mb-1">Escola de Afectação</label>
+                  <select
+                    value={editCargoSchoolName}
+                    onChange={(e) => setEditCargoSchoolName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-[#F2F2F7] border-0 rounded-[14px] text-xs font-semibold text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#f75142]/25"
+                  >
+                    {schools.map((s) => (
+                      <option key={s.id} value={s.name}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="p-3.5 rounded-[20px] bg-[#FBFBFD] space-y-1">
+                  <p className="font-semibold text-[#232529]">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].label}</p>
+                  <p className="text-[11px] text-[#6E6E73]">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].accessScope}</p>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </ModalShell>
     </div>
   );
 };

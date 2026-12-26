@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { SigreDatePicker } from '../ui/SigreDatePicker';
+import { SigreLocationSelect } from '../ui/SigreLocationSelect';
+import { ModalShell } from '../ui/SigrePrimitives';
+import { normalizeProvinceName } from '../../data/angolaLocations';
 import { FileText, Printer, FileDown, Check, Plus, Edit, Trash2, Search, Download, AlertTriangle, Eye, Landmark, ShieldCheck, Database, RotateCcw } from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import {
   DeclaracaoServicoRecord,
-  ANGOLA_PROVINCIAS_SERVICO,
   ANGOLA_BANCOS_SERVICO,
   fmtDateDeclaracaoServico,
   parseKz,
@@ -681,32 +684,32 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
   }, [records, searchQuery, isLoggedIn, currentUser?.role, currentUser?.schoolName]);
 
   const pillInputClass = (hasError?: boolean) =>
-    `w-full h-11 px-4 rounded-full border bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all ${
+    `w-full h-11 px-4 rounded-[14px] border bg-[#F2F2F7] text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all ${
       hasError
-        ? 'border-[#d92d20] bg-red-50/20 focus:border-[#d92d20] focus:ring-2 focus:ring-[#d92d20]/15'
-        : 'border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10'
+        ? 'border-[#f75142] bg-[#f75142]/[0.04] focus:bg-white focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/15'
+        : 'border-transparent focus:bg-white focus:border-[#E8E8ED] focus:ring-2 focus:ring-[#232529]/10'
     }`;
 
   return (
     <div id="declaracao-servico-module" className="w-full space-y-6 animate-in fade-in duration-150">
       {/* Toast Feedback */}
       {toastMsg && (
-        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#F2F2F7] text-[#232529] px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-          <Check className="w-4 h-4 text-slate-300 shrink-0" />
+        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-white text-[#232529] px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.08] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+          <Check className="w-4 h-4 text-[#f75142] shrink-0" />
           <span className="min-w-0 break-words">{toastMsg}</span>
         </div>
       )}
 
       {/* ================================================================= */}
-      {/* EXEMPLAR HEADER: Circular Icon + Title + Subtitle + Hairline      */}
+      {/* EXEMPLAR HEADER: Circular Icon + Title + Actions + Hairline       */}
       {/* ================================================================= */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E8ED]">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-full bg-[#f2f4f7] border border-slate-200/80 flex items-center justify-center text-slate-800 shrink-0">
+          <div className="w-11 h-11 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529] shrink-0">
             <Landmark className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
               Declaração de Serviço
             </h1>
           </div>
@@ -717,7 +720,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <button
               type="button"
               onClick={handleResetForm}
-              className="h-10 px-4 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Novo Registo</span>
@@ -725,24 +728,24 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <button
               type="button"
               onClick={() => downloadDeclaracaoServicoPdf(livePreviewRecord)}
-              className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[var(--shadow-soft-cta)] cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
-              <span>Baixar PDF</span>
+              <span>Transferir PDF</span>
             </button>
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('declaracao-servico-a4-sheet')}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
             </button>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#232529] border border-slate-200 text-xs font-bold">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#232529]" />
-            <span>Envio Direto para a Admin Municipal</span>
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FBFBFD] text-[#232529] ring-1 ring-[#232529]/[0.06] text-xs font-semibold">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#f75142]" />
+            <span>Envio Directo para a Administração Municipal</span>
           </div>
         )}
       </div>
@@ -751,14 +754,14 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
       {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
       {/* ================================================================= */}
       {isAdminOrDirector && (
-        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-2xl sm:rounded-full border border-slate-200 w-full sm:w-fit shadow-xs">
+        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-[20px] sm:rounded-full shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] w-full sm:w-fit">
           <button
             type="button"
             onClick={() => setServicoSubView('database')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               servicoSubView === 'database'
-                ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
             }`}
           >
             <Database className="w-4 h-4 shrink-0" />
@@ -768,10 +771,10 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           <button
             type="button"
             onClick={() => setServicoSubView('preview')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               servicoSubView === 'preview'
-                ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
             }`}
           >
             <FileText className="w-4 h-4 shrink-0" />
@@ -781,10 +784,10 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           <button
             type="button"
             onClick={() => setServicoSubView('form')}
-            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               servicoSubView === 'form'
-                ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
+                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
             }`}
           >
             <Edit className="w-4 h-4 shrink-0" />
@@ -799,28 +802,28 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
       {servicoSubView === 'database' && (
         <section
           id="servico-admin-list"
-          className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4"
+          className="no-print bg-white rounded-[28px] p-4 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
+              <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#383B42]">
                 <Database className="w-4 h-4" />
               </div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
                 Registos ({records.length})
               </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Procurar nome, BI ou agente..."
-                  aria-label="Procurar registos"
-                  className="w-full h-9 pl-9 pr-3.5 rounded-full border border-slate-300 bg-white text-xs text-slate-900 outline-none focus:border-slate-900"
+                  placeholder="Pesquisar nome, B.I. ou agente..."
+                  aria-label="Pesquisar registos"
+                  className="w-full h-9 pl-10 pr-3.5 rounded-full border border-transparent bg-[#F2F2F7] text-xs text-[#232529] placeholder:text-[#6E6E73] outline-none focus:bg-white focus:border-[#E8E8ED] focus:ring-2 focus:ring-[#232529]/10"
                 />
               </div>
 
@@ -828,7 +831,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="h-9 px-3.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Exportar CSV</span>
@@ -837,37 +840,37 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[20px] ring-1 ring-[#232529]/[0.05]">
             <table className="w-full border-collapse text-xs min-w-[780px]">
-              <thead className="sticky top-0 z-10 bg-[#f8f9fa]">
+              <thead className="sticky top-0 z-10 bg-[#FBFBFD]">
                 <tr>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Ref.
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Nome Completo
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     B.I.
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     N.º Agente
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Banco & Conta
                   </th>
-                  <th className="text-right px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-right px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Salário (Kz)
                   </th>
-                  <th className="text-right px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
+                  <th className="text-right px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                     Acções
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#E8E8ED]">
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={7} className="px-4 py-8 text-center text-[#6E6E73]">
                       Nenhum registo encontrado na Base de Dados de Declaração de Serviço.
                     </td>
                   </tr>
@@ -875,27 +878,27 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   filteredRecords.map((r) => (
                     <tr
                       key={r.id}
-                      className={`hover:bg-slate-50/90 transition-colors ${
-                        formData.id === r.id || submittedRecord?.id === r.id ? 'bg-slate-100/80' : ''
+                      className={`hover:bg-[#FBFBFD] transition-colors ${
+                        formData.id === r.id || submittedRecord?.id === r.id ? 'bg-[#F2F2F7]/70' : ''
                       }`}
                     >
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-slate-900">
+                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-[#232529]">
                         {r.ref}
                       </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#c00000]">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#232529]">
                         {r.nome}
                       </td>
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-slate-700">
+                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#383B42]">
                         {r.bi}
                       </td>
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-slate-700">
+                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#383B42]">
                         {r.agente}
                       </td>
-                      <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">
-                        <span className="font-medium">{r.bancoNome}</span>, 
-                        <span className="font-mono text-[11px] text-slate-500">{r.conta}</span>
+                      <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42]">
+                        <span className="font-medium">{r.bancoNome}</span>,{' '}
+                        <span className="font-mono text-[11px] text-[#6E6E73]">{r.conta}</span>
                       </td>
-                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-right font-semibold text-slate-900 tabular-nums">
+                      <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-right font-semibold text-[#232529] tabular-nums">
                         {typeof r.salarioKz === 'number' ? fmtKz(r.salarioKz) : r.salario}
                       </td>
                       <td className="px-3.5 py-2.5 whitespace-nowrap text-right">
@@ -921,7 +924,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                               }, 60);
                             }}
                             className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:brightness-95 cursor-pointer inline-flex items-center gap-1"
-                            title="Baixar PDF (1 Página A4)"
+                            title="Transferir PDF (1 Página A4)"
                           >
                             <FileDown className="w-3 h-3" />
                             <span>PDF</span>
@@ -929,7 +932,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                           <button
                             type="button"
                             onClick={() => handleEditRecord(r)}
-                            className="p-1.5 rounded-full border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            className="p-1.5 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] transition-colors cursor-pointer"
                             title="Editar no formulário"
                           >
                             <Edit className="w-3.5 h-3.5" />
@@ -937,7 +940,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                           <button
                             type="button"
                             onClick={() => setRecordToDelete(r)}
-                            className="p-1.5 rounded-full border border-red-200 text-[#d92d20] hover:bg-red-50 cursor-pointer"
+                            className="p-1.5 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/20 transition-colors cursor-pointer"
                             title="Eliminar registo"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -961,30 +964,30 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
         aria-live="polite"
         className={`${
           servicoSubView === 'preview' ? 'block' : 'hidden print:block'
-        } bg-white rounded-[24px] border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4 print:border-0 print:p-0 print:shadow-none`}
+        } bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] space-y-4 print:border-0 print:ring-0 print:p-0 print:shadow-none`}
       >
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
+            <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#383B42]">
               <FileText className="w-4 h-4" />
             </div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
                 Pré-visualização A4
               </h2>
-              <span className="text-xs font-bold text-[#c00000]">— {livePreviewRecord.nome}</span>
+              <span className="text-xs font-bold text-[#f75142]">— {livePreviewRecord.nome}</span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center bg-[#f2f4f7] p-1 rounded-full border border-slate-200">
+            <div className="inline-flex items-center bg-[#F2F2F7] p-1 rounded-full">
               <button
                 type="button"
                 onClick={() => handleFieldChange('tratamento', 'Senhor')}
                 className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                   livePreviewRecord.tratamento !== 'Senhora'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                    : 'text-[#6E6E73] hover:text-[#232529]'
                 }`}
               >
                 Senhor
@@ -994,8 +997,8 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                 onClick={() => handleFieldChange('tratamento', 'Senhora')}
                 className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                   livePreviewRecord.tratamento === 'Senhora'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                    : 'text-[#6E6E73] hover:text-[#232529]'
                 }`}
               >
                 Senhora
@@ -1005,10 +1008,10 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <button
               type="button"
               onClick={() => downloadDeclaracaoServicoPdf(livePreviewRecord)}
-              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[var(--shadow-soft-cta)] cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
-              <span>Baixar PDF</span>
+              <span>Transferir PDF</span>
             </button>
 
             <button
@@ -1022,7 +1025,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           </div>
         </div>
 
-        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#f8f9fa] p-2.5 sm:p-6 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
+        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#FBFBFD] p-2.5 sm:p-6 rounded-[20px] ring-1 ring-[#232529]/[0.04] print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0 print:ring-0">
           <div
             id="declaracao-servico-a4-sheet"
             className="bg-white w-full max-w-[210mm] min-h-[297mm] p-6 sm:p-10 md:px-[20mm] md:py-[18mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto flex flex-col justify-between"
@@ -1160,27 +1163,27 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
       {/* OPÇÃO 3: FORMULÁRIO NO ESTILO DO EXEMPLAR                         */}
       {/* ================================================================= */}
       {servicoSubView === 'form' && (
-        <div className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs space-y-6 sm:space-y-7">
+        <div className="no-print bg-white rounded-[28px] p-4 sm:p-6 md:p-8 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] space-y-6 sm:space-y-7">
         {/* Duplicate Alert */}
         {duplicateWarning && duplicateWarning.duplicateRecord && (
           <div
             role="alert"
-            className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#232529]"
+            className="bg-[#FBFBFD] ring-1 ring-[#f75142]/25 rounded-[20px] p-4 flex items-start gap-3 text-[#232529]"
           >
             <AlertTriangle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
             <div className="text-xs sm:text-sm space-y-1 flex-1">
               <p className="font-bold">
                 Registo já existente na Declaração de Serviço ({duplicateWarning.duplicateRecord.ref})
               </p>
-              <p>
-                Já consta <strong>{duplicateWarning.duplicateRecord.nome}</strong> com o mesmo{' '}
-                {duplicateWarning.reason === 'bi' ? 'número de BI' : 'número de Agente'}.
+              <p className="text-[#383B42]">
+                Já consta <strong className="text-[#232529]">{duplicateWarning.duplicateRecord.nome}</strong> com o mesmo{' '}
+                {duplicateWarning.reason === 'bi' ? 'número de B.I.' : 'número de Agente'}.
               </p>
               <div className="pt-1 flex gap-2">
                 <button
                   type="button"
                   onClick={() => handleEditRecord(duplicateWarning.duplicateRecord!)}
-                  className="px-3.5 py-1.5 bg-[#F2F2F7] text-[#232529] rounded-full text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Carregar Registo Existente
                 </button>
@@ -1191,7 +1194,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
         {formData.id && (
           <div className="flex items-center justify-end gap-4">
-            <span className="text-xs font-semibold text-[#232529]">
+            <span className="px-3 py-1 rounded-full bg-[#F2F2F7] text-xs font-semibold text-[#232529]">
               A editar registo {formData.ref}
             </span>
           </div>
@@ -1201,15 +1204,15 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           {/* SECÇÃO 1: Identificação do funcionário */}
           <div className="space-y-5">
             <div className="flex items-center gap-3">
-              <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+              <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                 Identificação pessoal e filiação
               </h3>
-              <div className="h-px bg-slate-200 flex-1" />
+              <div className="h-px bg-[#E8E8ED] flex-1" />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
               <div>
-                <label htmlFor="f-servico-nome" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-nome" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Nome completo
                 </label>
                 <input
@@ -1221,11 +1224,11 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   placeholder="Ex.: Maria Teresa Domingos"
                   className={pillInputClass(Boolean(errors.nome))}
                 />
-                {errors.nome && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.nome}</p>}
+                {errors.nome && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.nome}</p>}
               </div>
 
               <div>
-                <label htmlFor="f-servico-tratamento" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-tratamento" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Tratamento oficial
                 </label>
                 <select
@@ -1240,12 +1243,12 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   <option value="Senhora">Senhora (Feminino)</option>
                 </select>
                 {errors.tratamento && (
-                  <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.tratamento}</p>
+                  <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.tratamento}</p>
                 )}
               </div>
 
               <div>
-                <label htmlFor="f-servico-pai" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-pai" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Nome do pai
                 </label>
                 <input
@@ -1259,7 +1262,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               </div>
 
               <div>
-                <label htmlFor="f-servico-mae" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-mae" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Nome da mãe
                 </label>
                 <input
@@ -1271,30 +1274,27 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   placeholder="Ex.: Ana Paula Gomes"
                   className={pillInputClass(Boolean(errors.mae))}
                 />
-                {errors.mae && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.mae}</p>}
+                {errors.mae && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.mae}</p>}
               </div>
 
               <div>
-                <label htmlFor="f-servico-nascimento" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-nascimento" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Data de nascimento
                 </label>
-                <input
+                <SigreDatePicker
                   id="f-servico-nascimento"
-                  type="date"
-                  max={todayISO}
                   value={formData.nascimento}
-                  onChange={(e) => handleFieldChange('nascimento', e.target.value)}
-                  onBlur={() => handleFieldBlur('nascimento')}
-                  className={pillInputClass(Boolean(errors.nascimento))}
+                  onChange={(val) => handleFieldChange('nascimento', val)}
+                  aria-label="Data de nascimento"
                 />
                 {errors.nascimento && (
-                  <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.nascimento}</p>
+                  <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.nascimento}</p>
                 )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="f-servico-naturalidade" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                  <label htmlFor="f-servico-naturalidade" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                     Natural de (município)
                   </label>
                   <input
@@ -1307,30 +1307,25 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     className={pillInputClass(Boolean(errors.naturalidade))}
                   />
                   {errors.naturalidade && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.naturalidade}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.naturalidade}</p>
                   )}
                 </div>
 
                 <div>
-                  <label htmlFor="f-servico-provNat" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                  <label htmlFor="f-servico-provNat" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                     Província
                   </label>
-                  <select
+                  <SigreLocationSelect
                     id="f-servico-provNat"
+                    kind="provincia"
                     value={formData.provNat}
-                    onChange={(e) => handleFieldChange('provNat', e.target.value)}
+                    invalid={Boolean(errors.provNat)}
+                    onChange={(val) => handleFieldChange('provNat', normalizeProvinceName(val))}
                     onBlur={() => handleFieldBlur('provNat')}
-                    className={pillInputClass(Boolean(errors.provNat))}
-                  >
-                    <option value="">Escolha</option>
-                    {ANGOLA_PROVINCIAS_SERVICO.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                    aria-label="Província de naturalidade"
+                  />
                   {errors.provNat && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.provNat}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.provNat}</p>
                   )}
                 </div>
               </div>
@@ -1340,16 +1335,16 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           {/* SECÇÃO 2: Bilhete de Identidade e Enquadramento */}
           <div className="space-y-5">
             <div className="flex items-center gap-3">
-              <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+              <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                 Bilhete de Identidade e situação profissional
               </h3>
-              <div className="h-px bg-slate-200 flex-1" />
+              <div className="h-px bg-[#E8E8ED] flex-1" />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
               <div>
-                <label htmlFor="f-servico-bi" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Número do Bilhete de Identidade (BI)
+                <label htmlFor="f-servico-bi" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
+                  Número do Bilhete de Identidade (B.I.)
                 </label>
                 <input
                   id="f-servico-bi"
@@ -1361,27 +1356,24 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   placeholder="Ex.: 005417082ME010"
                   className={`${pillInputClass(Boolean(errors.bi))} font-mono uppercase`}
                 />
-                {errors.bi && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.bi}</p>}
+                {errors.bi && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.bi}</p>}
               </div>
 
               <div>
-                <label htmlFor="f-servico-biData" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Data de emissão do BI
+                <label htmlFor="f-servico-biData" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
+                  Data de emissão do B.I.
                 </label>
-                <input
+                <SigreDatePicker
                   id="f-servico-biData"
-                  type="date"
-                  max={todayISO}
                   value={formData.biData}
-                  onChange={(e) => handleFieldChange('biData', e.target.value)}
-                  onBlur={() => handleFieldBlur('biData')}
-                  className={pillInputClass(Boolean(errors.biData))}
+                  onChange={(val) => handleFieldChange('biData', val)}
+                  aria-label="Data de emissão do B.I."
                 />
-                {errors.biData && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.biData}</p>}
+                {errors.biData && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.biData}</p>}
               </div>
 
               <div>
-                <label htmlFor="f-servico-profissao" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-profissao" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Profissão / Carreira docente
                 </label>
                 <input
@@ -1418,8 +1410,8 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                       onClick={() => handleFieldChange('profissao', opcao)}
                       className={`text-[11px] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer ${
                         formData.profissao === opcao
-                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                          : 'bg-[#f2f4f7] hover:bg-slate-200/80 text-slate-800'
+                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)] ring-1 ring-[#232529]/[0.08]'
+                          : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42]'
                       }`}
                     >
                       {opcao}
@@ -1427,13 +1419,13 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   ))}
                 </div>
                 {errors.profissao && (
-                  <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.profissao}</p>
+                  <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.profissao}</p>
                 )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="f-servico-grau" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                  <label htmlFor="f-servico-grau" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                     Grau
                   </label>
                   <input
@@ -1442,14 +1434,14 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     value={formData.grau}
                     onChange={(e) => handleFieldChange('grau', e.target.value)}
                     onBlur={() => handleFieldBlur('grau')}
-                    placeholder="Ex.: 12º Grau"
+                    placeholder="Ex.: 12.º Grau"
                     className={pillInputClass(Boolean(errors.grau))}
                   />
-                  {errors.grau && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.grau}</p>}
+                  {errors.grau && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.grau}</p>}
                 </div>
 
                 <div>
-                  <label htmlFor="f-servico-categoria" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                  <label htmlFor="f-servico-categoria" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                     Categoria
                   </label>
                   <input
@@ -1458,17 +1450,17 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     value={formData.categoria}
                     onChange={(e) => handleFieldChange('categoria', e.target.value)}
                     onBlur={() => handleFieldBlur('categoria')}
-                    placeholder="Ex.: P.E.P.E.S do 12º"
+                    placeholder="Ex.: P.E.P.E.S do 12.º"
                     className={pillInputClass(Boolean(errors.categoria))}
                   />
                   {errors.categoria && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.categoria}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.categoria}</p>
                   )}
                 </div>
               </div>
 
               <div>
-                <label htmlFor="f-servico-agente" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-agente" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Número de Agente
                 </label>
                 <input
@@ -1481,11 +1473,11 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   placeholder="Ex.: 54170829"
                   className={`${pillInputClass(Boolean(errors.agente))} font-mono`}
                 />
-                {errors.agente && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.agente}</p>}
+                {errors.agente && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.agente}</p>}
               </div>
 
               <div>
-                <label htmlFor="f-servico-municipio" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-municipio" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Município de colocação
                 </label>
                 <input
@@ -1498,12 +1490,12 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   className={pillInputClass(Boolean(errors.municipio))}
                 />
                 {errors.municipio && (
-                  <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.municipio}</p>
+                  <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.municipio}</p>
                 )}
               </div>
 
               <div className="md:col-span-2">
-                <label htmlFor="f-servico-escola" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-escola" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Escola ou local de trabalho
                 </label>
                 <input
@@ -1513,7 +1505,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   value={formData.escola}
                   onChange={(e) => handleFieldChange('escola', e.target.value)}
                   onBlur={() => handleFieldBlur('escola')}
-                  placeholder="Selecione uma escola da lista ou escreva o nome da escola..."
+                  placeholder="Seleccione uma escola da lista ou escreva o nome da escola..."
                   className={pillInputClass(Boolean(errors.escola))}
                 />
                 <datalist id="f-servico-escola-list">
@@ -1548,7 +1540,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                 </datalist>
                 <div className="mt-2">
                   <select
-                    aria-label="Selecionar escola da lista de opções"
+                    aria-label="Seleccionar escola da lista de opções"
                     value={
                       [
                         'Complexo Escolar Católico n.º 269 MJE – Lar Nazaré – Quêssua',
@@ -1588,7 +1580,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                         handleFieldChange('escola', e.target.value);
                       }
                     }}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-[12px] font-medium text-slate-700 hover:border-slate-300 focus:border-[#0B2240] focus:bg-white focus:outline-none transition-colors"
+                    className="w-full rounded-[14px] border border-transparent bg-[#FBFBFD] px-3.5 py-2.5 text-xs font-medium text-[#383B42] ring-1 ring-[#232529]/[0.05] hover:bg-[#F2F2F7] focus:border-[#E8E8ED] focus:bg-white focus:outline-none transition-colors"
                   >
                     <option value="">— Ou escolha rapidamente uma das 28 escolas da lista oficial —</option>
                     <option value="Complexo Escolar Católico n.º 269 MJE – Lar Nazaré – Quêssua">Complexo Escolar Católico n.º 269 MJE – Lar Nazaré – Quêssua</option>
@@ -1621,23 +1613,23 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     <option value="Complexo Escolar Católico n.º 166 MJE São Pedro Quêssua">Complexo Escolar Católico n.º 166 MJE São Pedro Quêssua</option>
                   </select>
                 </div>
-                {errors.escola && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.escola}</p>}
+                {errors.escola && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.escola}</p>}
               </div>
             </div>
           </div>
 
-          {/* SECÇÃO 3: Conta bancária e salário (Exemplar Fiscal & Faturação) */}
+          {/* SECÇÃO 3: Conta bancária e salário */}
           <div className="space-y-5">
             <div className="flex items-center gap-3">
-              <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+              <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                 Conta bancária e salário líquido
               </h3>
-              <div className="h-px bg-slate-200 flex-1" />
+              <div className="h-px bg-[#E8E8ED] flex-1" />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
               <div>
-                <label htmlFor="f-servico-banco" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-banco" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Instituição bancária
                 </label>
                 <select
@@ -1654,12 +1646,12 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     </option>
                   ))}
                 </select>
-                {errors.banco && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.banco}</p>}
+                {errors.banco && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.banco}</p>}
               </div>
 
               {formData.banco === 'Outro' ? (
                 <div>
-                  <label htmlFor="f-servico-bancoOutro" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                  <label htmlFor="f-servico-bancoOutro" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                     Nome do banco
                   </label>
                   <input
@@ -1672,12 +1664,12 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     className={pillInputClass(Boolean(errors.bancoOutro))}
                   />
                   {errors.bancoOutro && (
-                    <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.bancoOutro}</p>
+                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.bancoOutro}</p>
                   )}
                 </div>
               ) : (
                 <div>
-                  <label htmlFor="f-servico-conta" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                  <label htmlFor="f-servico-conta" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                     Número da conta bancária
                   </label>
                   <input
@@ -1689,13 +1681,13 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     placeholder="Ex.: 0000-X00000-000"
                     className={`${pillInputClass(Boolean(errors.conta))} font-mono`}
                   />
-                  {errors.conta && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.conta}</p>}
+                  {errors.conta && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.conta}</p>}
                 </div>
               )}
 
               {formData.banco === 'Outro' && (
                 <div>
-                  <label htmlFor="f-servico-conta" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                  <label htmlFor="f-servico-conta" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                     Número da conta bancária
                   </label>
                   <input
@@ -1707,25 +1699,25 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     placeholder="Ex.: 0000-X00000-000"
                     className={`${pillInputClass(Boolean(errors.conta))} font-mono`}
                   />
-                  {errors.conta && <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.conta}</p>}
+                  {errors.conta && <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.conta}</p>}
                 </div>
               )}
 
-              {/* Read-only Currency pill matching the exemplar's "Moeda de faturação -> Kwanza (Kz)" */}
+              {/* Read-only Currency field */}
               <div>
-                <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Moeda oficial de vencimento
                 </label>
-                <div className="w-full h-11 px-4 rounded-full bg-[#f2f4f7] text-sm text-slate-800 font-medium flex items-center">
+                <div className="w-full h-11 px-4 rounded-[14px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.05] text-sm text-[#232529] font-medium flex items-center truncate">
                   Kwanza (Kz){salarioExtenso ? ` — ${salarioExtenso}` : ''}
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1.5">
+                <p className="text-[11px] text-[#6E6E73] mt-1.5">
                   O sistema usa Kz como moeda oficial e converte automaticamente o valor por extenso.
                 </p>
               </div>
 
               <div>
-                <label htmlFor="f-servico-salario" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-salario" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Salário líquido mensal (Kz)
                 </label>
                 <input
@@ -1739,7 +1731,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   className={`${pillInputClass(Boolean(errors.salario))} font-mono tabular-nums`}
                 />
                 {errors.salario && (
-                  <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.salario}</p>
+                  <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.salario}</p>
                 )}
               </div>
             </div>
@@ -1748,15 +1740,15 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           {/* SECÇÃO 4: Finalidade e Entidade Emissora */}
           <div className="space-y-5">
             <div className="flex items-center gap-3">
-              <h3 className="text-[13px] font-bold text-slate-900 whitespace-nowrap">
+              <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
                 Finalidade e entidade emissora
               </h3>
-              <div className="h-px bg-slate-200 flex-1" />
+              <div className="h-px bg-[#E8E8ED] flex-1" />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
               <div className="md:col-span-2">
-                <label htmlFor="f-servico-finalidade" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-finalidade" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Finalidade da declaração (A presente declaração destina-se...)
                 </label>
                 <input
@@ -1778,19 +1770,19 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                       key={chip.fill}
                       type="button"
                       onClick={() => handleSelectChip(chip.fill)}
-                      className="text-xs bg-[#f2f4f7] hover:bg-slate-200/80 text-slate-800 font-medium rounded-full px-3.5 py-1.5 transition-colors cursor-pointer"
+                      className="text-xs bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] font-medium rounded-full px-3.5 py-1.5 transition-colors cursor-pointer"
                     >
                       {chip.label}
                     </button>
                   ))}
                 </div>
                 {errors.finalidade && (
-                  <p className="text-xs text-[#d92d20] mt-1 font-medium">{errors.finalidade}</p>
+                  <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.finalidade}</p>
                 )}
               </div>
 
               <div>
-                <label htmlFor="f-servico-direccao" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-direccao" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Direcção emissora
                 </label>
                 <input
@@ -1804,7 +1796,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               </div>
 
               <div>
-                <label htmlFor="f-servico-director" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-director" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Nome do Director Municipal
                 </label>
                 <input
@@ -1818,7 +1810,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               </div>
 
               <div>
-                <label htmlFor="f-servico-localEmissao" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-localEmissao" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Local de emissão
                 </label>
                 <input
@@ -1832,32 +1824,31 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               </div>
 
               <div>
-                <label htmlFor="f-servico-dataEmissao" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                <label htmlFor="f-servico-dataEmissao" className="block text-[13px] font-semibold text-[#383B42] mb-1.5">
                   Data de emissão
                 </label>
-                <input
+                <SigreDatePicker
                   id="f-servico-dataEmissao"
-                  type="date"
                   value={formData.dataEmissao}
-                  onChange={(e) => handleFieldChange('dataEmissao', e.target.value)}
-                  className={pillInputClass(false)}
+                  onChange={(val) => handleFieldChange('dataEmissao', val)}
+                  aria-label="Data de emissão"
                 />
               </div>
             </div>
           </div>
 
           {formErrorBanner && (
-            <p role="alert" className="text-[#d92d20] font-semibold text-xs sm:text-sm m-0">
+            <p role="alert" className="text-[#f75142] font-semibold text-xs sm:text-sm m-0">
               {formErrorBanner}
             </p>
           )}
 
           {/* Submit Footer */}
-          <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="pt-4 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
-                className="h-11 px-7 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
+                className="h-11 px-7 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-[var(--shadow-soft-cta)]"
               >
                 <Check className="w-4 h-4" />
                 <span>
@@ -1872,9 +1863,9 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               <button
                 type="button"
                 onClick={handleResetForm}
-                className="h-11 px-5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm transition-colors cursor-pointer flex items-center gap-2"
+                className="h-11 px-5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-colors cursor-pointer flex items-center gap-2"
               >
-                <RotateCcw className="w-4 h-4 text-slate-500" />
+                <RotateCcw className="w-4 h-4 text-[#6E6E73]" />
                 <span>Limpar campos</span>
               </button>
             </div>
@@ -1885,21 +1876,23 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
       {/* Delete Confirmation Modal */}
       {recordToDelete && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200 space-y-4">
-            <h3 className="text-lg font-bold text-slate-900">
-              Eliminar Registo de Declaração de Serviço?
-            </h3>
-            <p className="text-sm text-slate-600">
-              Tem a certeza que deseja eliminar o cadastro de{' '}
-              <strong className="text-slate-900">{recordToDelete.nome}</strong> (Ref.{' '}
+        <ModalShell
+          open={Boolean(recordToDelete)}
+          onClose={() => setRecordToDelete(null)}
+          title="Eliminar Registo de Declaração de Serviço?"
+          maxWidthClass="max-w-md"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-[#383B42]">
+              Tem a certeza que deseja eliminar o registo de{' '}
+              <strong className="text-[#232529]">{recordToDelete.nome}</strong> (Ref.{' '}
               <span className="font-mono">{recordToDelete.ref}</span>)?
             </p>
             <div className="flex items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setRecordToDelete(null)}
-                className="flex-1 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold cursor-pointer"
+                className="flex-1 h-10 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-sm font-semibold transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1914,13 +1907,13 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   reloadRecords();
                   showToast('Registo eliminado da Declaração de Serviço.');
                 }}
-                className="flex-1 h-10 rounded-full bg-[#d92d20] hover:brightness-110 text-white text-sm font-semibold cursor-pointer"
+                className="flex-1 h-10 rounded-full bg-[#f75142] hover:brightness-95 text-white text-sm font-semibold shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
               >
                 Eliminar
               </button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
     </div>
   );

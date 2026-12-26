@@ -12,6 +12,14 @@
  * - Strict table-scoped invalidation on ANY INSERT, UPDATE, DELETE, or Realtime event
  */
 
+import {
+  markScopeWriteConfirmed,
+  shouldAcceptReadForScope,
+  idbUpsertRecord,
+  idbDeleteRecord,
+  clearPrivateIdbCache,
+} from '../services/idbCache';
+
 const DB_NAME = 'sigre_swr_cache_v1';
 const DB_VERSION = 1;
 const STORE_NAME = 'entries';
@@ -27,8 +35,28 @@ export interface SwrCacheEntry<T = any> {
 
 const memoryL1 = new Map<string, SwrCacheEntry>();
 const tableKeysIndex = new Map<string, Set<string>>();
+const inFlightReads = new Map<string, Promise<any>>();
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let idbUnavailable = false;
+
+export { shouldAcceptReadForScope };
+
+/**
+ * Deduplicates simultaneous identical read requests by sharing the same in-flight Promise.
+ */
+export function dedupeInFlight<T>(key: string, factory: () => Promise<T>): Promise<T> {
+  const existing = inFlightReads.get(key);
+  if (existing) return existing as Promise<T>;
+  const promise = Promise.resolve()
+    .then(factory)
+    .finally(() => {
+      if (inFlightReads.get(key) === promise) {
+        inFlightReads.delete(key);
+      }
+    });
+  inFlightReads.set(key, promise);
+  return promise;
+}
 
 function trackTableKey(table: string, key: string): void {
   const normTable = table.trim().toLowerCase();
@@ -232,11 +260,98 @@ export function invalidateSwrTable(table: string): void {
 }
 
 /**
+ * Patches all in-memory L1 and IndexedDB L2 list caches for `table` with the exact
+ * row returned by Supabase (`.select().single()`), so edits survive reload (F5)
+ * without forcing a full-table wipe or stale snapshot overwrite.
+ */
+export function upsertSwrRecord<T extends Record<string, any>>(table: string, record: T): void {
+  const normTable = String(table || '').trim().toLowerCase();
+  const recordId = String(record?.id || '').trim();
+  if (!normTable || !recordId) return;
+
+  const now = Date.now();
+  markScopeWriteConfirmed(normTable, now);
+  idbUpsertRecord(normTable, record);
+  const touchedKeys: SwrCacheEntry[] = [];
+
+  for (const [k, entry] of Array.from(memoryL1.entries())) {
+    if (entry.table !== normTable && !k.startsWith(`${normTable}::`)) continue;
+    if (!Array.isArray(entry.data)) continue;
+    const idx = entry.data.findIndex((item: any) => String(item?.id || '').trim() === recordId);
+    const nextList =
+      idx >= 0
+        ? entry.data.map((item: any, i: number) => (i === idx ? { ...item, ...record } : item))
+        : [record, ...entry.data];
+    const updatedEntry: SwrCacheEntry = {
+      ...entry,
+      data: nextList,
+      updatedAt: now,
+    };
+    memoryL1.set(k, updatedEntry);
+    trackTableKey(normTable, k);
+    writeSessionFallback(updatedEntry);
+    touchedKeys.push(updatedEntry);
+  }
+
+  if (touchedKeys.length > 0) {
+    void openSwrDb().then((db) => {
+      if (!db) return;
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        for (const entry of touchedKeys) {
+          store.put(entry);
+        }
+      } catch {}
+    });
+  }
+}
+
+/**
+ * Removes a confirmed deleted record from all L1/L2 cached lists for `table`
+ * and advances the anti-reversion write timestamp barrier.
+ */
+export function deleteSwrRecord(table: string, recordId: string): void {
+  const normTable = String(table || '').trim().toLowerCase();
+  const cleanId = String(recordId || '').trim();
+  if (!normTable || !cleanId) return;
+
+  const now = Date.now();
+  markScopeWriteConfirmed(normTable, now);
+  idbDeleteRecord(normTable, cleanId);
+  const touchedKeys: SwrCacheEntry[] = [];
+
+  for (const [k, entry] of Array.from(memoryL1.entries())) {
+    if (entry.table !== normTable && !k.startsWith(`${normTable}::`)) continue;
+    if (!Array.isArray(entry.data)) continue;
+    const nextList = entry.data.filter((item: any) => String(item?.id || '').trim() !== cleanId);
+    if (nextList.length === entry.data.length) continue;
+    const updatedEntry: SwrCacheEntry = { ...entry, data: nextList, updatedAt: now };
+    memoryL1.set(k, updatedEntry);
+    writeSessionFallback(updatedEntry);
+    touchedKeys.push(updatedEntry);
+  }
+
+  if (touchedKeys.length > 0) {
+    void openSwrDb().then((db) => {
+      if (!db) return;
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        for (const entry of touchedKeys) store.put(entry);
+      } catch {}
+    });
+  }
+}
+
+/**
  * Clears the entire SWR cache (used on explicit manual full cloud refresh or logout).
  */
 export function clearAllSwrCache(): void {
   memoryL1.clear();
   tableKeysIndex.clear();
+  inFlightReads.clear();
+  clearPrivateIdbCache();
   if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
     try {
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -310,9 +425,16 @@ export async function swrFetch<T>(options: {
     });
   }
 
-  // 3. Silent background network revalidation
-  const fresh = await fetcher();
+  // 3. Silent background network revalidation (deduplicated + anti-reversion guarded)
+  const readStartedAt = Date.now();
+  const fresh = await dedupeInFlight(`swr::${key}`, fetcher);
   emittedCache = true;
+  if (!shouldAcceptReadForScope(table, readStartedAt)) {
+    const newer = getSwrSync<T>(key, maxAgeMs);
+    if (newer !== null) {
+      return newer;
+    }
+  }
   const shouldStore =
     fresh !== null &&
     fresh !== undefined &&

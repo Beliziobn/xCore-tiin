@@ -414,15 +414,15 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                   { label: 'Presença', value: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, icon: 'event_available', color: '#f75142' },
                   { label: 'Aprovação', value: totalStudentsCount > 0 ? Math.round(schoolApprovalRate) : 0, icon: 'trending_up', color: '#232529' },
                   { label: 'Docs', value: genderBreakdown.total > 0 ? Math.round((genderBreakdown.totalWithDocs / genderBreakdown.total) * 100) : 0, icon: 'verified_user', color: '#383B42' },
-                  { label: 'Turmas', value: declaredTurmasCount > 0 ? Math.min(100, Math.round((totalTurmasCount / declaredTurmasCount) * 100)) : (totalTurmasCount > 0 ? 100 : 0), icon: 'class', color: '#6E6E73' },
-                  { label: 'Docentes', value: totalTeachersCount > 0 ? 100 : 0, icon: 'groups', color: '#232529' },
+                  { label: 'Turmas', value: declaredTurmasCount > 0 ? Math.min(100, Math.round((totalTurmasCount / declaredTurmasCount) * 100)) : (totalTurmasCount > 0 ? 100 : 0), icon: 'book_2', color: '#6E6E73' },
+                  { label: 'Docentes', value: totalTurmasCount > 0 ? Math.min(100, Math.round((totalTeachersCount / totalTurmasCount) * 100)) : (totalTeachersCount > 0 ? 100 : 0), icon: 'groups', color: '#232529' },
                 ]}
               />
             </div>
 
             <div className="lg:col-span-7 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
               <div className="flex items-baseline justify-between mb-3">
-                <h3 className="text-base font-semibold text-[#232529]">Desempenho por Trimestre</h3>
+                <h3 className="text-base font-semibold text-[#232529]">Desempenho no Período Lectivo</h3>
                 <span className="text-xs font-medium text-[#6E6E73] tabular-nums">
                   Aprovação {totalStudentsCount > 0 ? schoolApprovalRate : 0}%
                 </span>
@@ -433,27 +433,16 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                   openFilter({
                     type: 'performance',
                     value: 'aprovados',
-                    title: `Desempenho Académico ${item.label}`,
+                    title: `Desempenho Académico · ${item.label}`,
                     subtitle: `Rendimento escolar em ${resolvedSchoolName}`,
                   });
                 }}
                 data={[
                   {
-                    label: '1.º Trim.',
-                    value: totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.94)) : 0,
-                    displayValue: `${totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.94)) : 0}%`,
-                    color: '#232529',
-                  },
-                  {
-                    label: '2.º Trim.',
-                    value: totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.98)) : 0,
-                    displayValue: `${totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.98)) : 0}%`,
-                    color: '#383B42',
-                  },
-                  {
-                    label: '3.º Trim.',
+                    label: 'Período Actual',
                     value: totalStudentsCount > 0 ? schoolApprovalRate : 0,
                     displayValue: `${totalStudentsCount > 0 ? schoolApprovalRate : 0}%`,
+                    sublabel: `${totalStudentsCount} aluno(s)`,
                     color: '#f75142',
                   },
                 ]}
@@ -506,11 +495,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
             <div className="lg:col-span-7">
               <AttendanceAreaChart
                 data={[
-                  { year: '2022', presencial: totalStudentsCount > 0 ? Math.max(85, Math.round(schoolAttendanceRate - 3)) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
-                  { year: '2023', presencial: totalStudentsCount > 0 ? Math.max(85, Math.round(schoolAttendanceRate - 2)) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
-                  { year: '2024', presencial: totalStudentsCount > 0 ? Math.max(85, Math.round(schoolAttendanceRate - 1)) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
-                  { year: '2025', presencial: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
-                  { year: '2026', presencial: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
+                  { year: '2026/2027', presencial: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos · Sem dados de anos anteriores` },
                 ]}
                 title="Presença e Assiduidade"
                 badgeText="Presença"

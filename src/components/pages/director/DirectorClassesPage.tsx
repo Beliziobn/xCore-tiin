@@ -346,9 +346,11 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
 
       let matchesCycle = true;
       if (filterCycle === 'primario') {
-        matchesCycle = ['1ª Classe', '2ª Classe', '3ª Classe', '4ª Classe'].includes(c.name);
+        matchesCycle = ['Iniciação', '1ª Classe', '2ª Classe', '3ª Classe', '4ª Classe'].includes(c.name);
+      } else if (filterCycle === 'coadjuvada') {
+        matchesCycle = ['5ª Classe', '6ª Classe'].includes(c.name);
       } else if (filterCycle === 'secundario') {
-        matchesCycle = ['5ª Classe', '6ª Classe', '7ª Classe', '8ª Classe', '9ª Classe'].includes(c.name);
+        matchesCycle = ['7ª Classe', '8ª Classe', '9ª Classe', '10ª Classe', '11ª Classe', '12ª Classe', '13ª Classe'].includes(c.name);
       } else if (filterCycle === 'modulo') {
         matchesCycle = c.category === 'modulo' || c.name.startsWith('Módulo');
       } else if (filterCycle === 'praeer') {
@@ -418,7 +420,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       nome: normTurma,
       sala: newClass.room || 'A definir',
       capacidade: 45,
-      anoLectivo: '2025/2026',
+      anoLectivo: '2026/2027',
       status: 'Ativa',
     }).then((res) => {
       if (!res.ok) {
@@ -460,51 +462,52 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       {/* Main Content Area */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {redefineToast && (
-          <div className="mb-6 p-3.5 sm:p-4 bg-[#f75142] text-white border border-[#232529] rounded-xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 animate-in fade-in">
+          <div className="mb-6 p-3.5 sm:p-4 bg-[#f75142] text-white rounded-[20px] shadow-[var(--shadow-soft-card)] flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 animate-in fade-in">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5 sm:mt-0" />
+              <CheckCircle2 className="w-4 h-4 text-white shrink-0 mt-0.5 sm:mt-0" />
               <span className="text-xs sm:text-sm font-semibold text-white break-words">{redefineToast}</span>
             </div>
             <button
               type="button"
               onClick={() => setRedefineToast(null)}
-              className="text-xs font-semibold text-slate-300 hover:text-white shrink-0 cursor-pointer"
+              className="text-xs font-semibold text-white/85 hover:text-white shrink-0 cursor-pointer"
             >
               Fechar
             </button>
           </div>
         )}
-        {/* Filter Bar matching 20.png: Filtro: classes v, Search, Cadastrar button */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-2xs">
+        {/* Filter Bar */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-4 sm:p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
           {/* Left: Filtro Dropdown */}
           <div className="relative">
             <button
               onClick={() => setFilterDropdownOpen((prev) => !prev)}
-              className="w-full md:w-auto min-h-[42px] inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              className="w-full md:w-auto min-h-[40px] inline-flex items-center justify-between md:justify-start gap-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0 truncate">
                 <Filter className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                 <span className="truncate">
                   Filtro: {
                     filterCycle === 'all' ? 'Todas as Classes' :
-                    filterCycle === 'primario' ? '1ª à 4ª Classe' :
-                    filterCycle === 'secundario' ? '5ª à 9ª Classe' :
+                    filterCycle === 'primario' ? 'Ini à 4ª Classe' :
+                    filterCycle === 'coadjuvada' ? 'Monodocência Coadjuvada (5ª–6ª)' :
+                    filterCycle === 'secundario' ? '7ª à 13ª Classe' :
                     filterCycle === 'modulo' ? 'Módulos 1, 2 e 3' :
                     'PRAEER Etapas 1, 2 e 3'
                   }
                 </span>
               </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
             </button>
 
             {filterDropdownOpen && (
-              <div className="absolute top-full left-0 mt-2 w-full md:w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-30 animate-in fade-in">
+              <div className="absolute top-full left-0 mt-2 w-full md:w-72 bg-white rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.12)] ring-1 ring-[#232529]/[0.06] py-2 z-30 animate-in fade-in">
                 <button
                   onClick={() => {
                     setFilterCycle('all');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
                 >
                   Todas as Classes e Módulos
                 </button>
@@ -513,25 +516,34 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     setFilterCycle('primario');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
                 >
-                  Ensino Primário (1ª à 4ª Classe)
+                  Ensino Primário — Monodocência (Ini à 4ª Classe)
+                </button>
+                <button
+                  onClick={() => {
+                    setFilterCycle('coadjuvada');
+                    setFilterDropdownOpen(false);
+                  }}
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
+                >
+                  Monodocência Coadjuvada / Assistida (5ª e 6ª Classe)
                 </button>
                 <button
                   onClick={() => {
                     setFilterCycle('secundario');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
                 >
-                  Ensino Secundário (5ª à 9ª Classe)
+                  Ensino Secundário (7ª à 13ª Classe)
                 </button>
                 <button
                   onClick={() => {
                     setFilterCycle('modulo');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
                 >
                   Módulos de Aceleração (1, 2 e 3)
                 </button>
@@ -540,7 +552,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     setFilterCycle('praeer');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
                 >
                   PRAEER (Etapa 1, 2 e 3)
                 </button>
@@ -549,14 +561,14 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
           </div>
 
           {/* Middle: Search input */}
-          <div className="flex-1 md:max-w-lg relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <div className="flex-1 min-w-0 md:max-w-lg relative">
+            <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Pesquisar classe por nome, sala ou professor regente..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full min-h-[42px] pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/20 outline-none text-xs text-slate-800 placeholder:text-slate-400 transition-all bg-white"
+              className="w-full h-10 pl-10 pr-4 rounded-full bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-xs font-medium text-[#232529] placeholder:text-[#6E6E73] transition-all"
             />
           </div>
 
@@ -571,7 +583,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     currentClass?.turmas?.[0] || 'Turma A'
                   )
                 }
-                className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="w-full sm:w-auto min-h-[40px] bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs px-4 py-2 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
                 title="Abrir aba de Mini-Pautas dos Professores (Iº, IIº, IIIº Trimestre) e Pauta Final por Turma"
               >
                 <Award className="w-4 h-4 shrink-0" />
@@ -586,17 +598,17 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                 setPdfModalTurma('Turma A');
                 setIsPdfModalOpen(true);
               }}
-              className="w-full sm:w-auto min-h-[42px] bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer border border-slate-200 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[40px] bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs px-4 py-2 rounded-full transition-colors cursor-pointer flex items-center justify-center gap-2"
               title="Baixar lista de alunos de qualquer turma em PDF organizada de A a Z"
             >
-              <FileDown className="w-4 h-4 text-slate-600 shrink-0" />
+              <FileDown className="w-4 h-4 text-[#6E6E73] shrink-0" />
               <span>Baixar Listas em PDF (A-Z)</span>
             </button>
 
             <button
               id="btn-cadastrar-classe"
               onClick={() => setIsModalOpen(true)}
-              className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[40px] bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs px-5 py-2 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>Registar</span>
@@ -606,17 +618,17 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
 
         {/* Classes Selector */}
         <div className="mb-6 flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
-          <span className="text-xs font-medium text-slate-500 shrink-0 mr-1">
+          <span className="text-xs font-medium text-[#6E6E73] shrink-0 mr-1">
             Classes:
           </span>
           {filteredClasses.map((c) => (
             <button
               key={c.id}
               onClick={() => setSelectedClassId(c.id)}
-              className={`text-xs px-3.5 py-1.5 rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer border ${
+              className={`text-xs px-4 py-1.5 rounded-full font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 currentClass?.id === c.id
-                  ? 'bg-[#f75142] text-white border-[#232529]'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-[#f75142] text-white shadow-[0_4px_12px_-3px_rgba(247,81,66,0.3)]'
+                  : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]'
               }`}
             >
               {c.name}
@@ -683,32 +695,32 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
         </div>
 
         {/* Detailed Class Syllabus & Assessment Overview */}
-        <div id="class-syllabus-section" className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-6 overflow-hidden min-w-0">
+        <div id="class-syllabus-section" className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 overflow-hidden min-w-0">
           {currentClass ? (
             <>
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-[#E8E8ED]">
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900">
+                  <h3 className="text-lg font-bold text-[#232529]">
                     {currentClass.name}
                   </h3>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 mt-0.5">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#6E6E73] mt-0.5">
                     <span>{currentClass.turmas?.length > 0 ? currentClass.turmas.join(', ') : 'Nenhuma turma'}</span>
                     <span>{currentClass.period || 'Manhã e Tarde'}</span>
-                    <span className="text-slate-400">{getGradingScaleForClass(currentClass.name).badgeLabel}</span>
+                    <span className="text-[#6E6E73]">{getGradingScaleForClass(currentClass.name).badgeLabel}</span>
                   </div>
                 </div>
               </div>
 
               {/* Disciplinas da Classe */}
               <div className="mt-5">
-                <span className="text-xs font-semibold text-slate-500 block mb-2.5">
+                <span className="text-xs font-semibold text-[#6E6E73] block mb-2.5">
                   Disciplinas Curriculares ({getDisciplinasForClass(currentClass.name).length})
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {getDisciplinasForClass(currentClass.name).map((disc) => (
                     <span
                       key={disc}
-                      className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800"
+                      className="px-3 py-1 rounded-full bg-[#F2F2F7] text-xs font-medium text-[#232529]"
                     >
                       {disc}
                     </span>
@@ -717,12 +729,12 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
               </div>
 
               {/* Quadro de Vagas e Docentes por Turma */}
-              <div className="mt-7 pt-5 border-t border-slate-100">
+              <div className="mt-7 pt-5 border-t border-[#E8E8ED]">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-                  <h4 className="text-base font-bold text-slate-900">
+                  <h4 className="text-base font-bold text-[#232529]">
                     Turmas ({currentClass.name})
                   </h4>
-                  <span className="text-xs text-slate-500 tabular-nums">
+                  <span className="text-xs text-[#6E6E73] tabular-nums">
                     Lotação máxima: {MAX_TURMA_CAPACITY} alunos/turma
                   </span>
                 </div>
@@ -741,36 +753,36 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     return (
                       <div
                         key={turmaItem.name}
-                        className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white space-y-3 overflow-hidden min-w-0"
+                        className="p-4 rounded-[20px] ring-1 ring-[#232529]/[0.04] bg-[#FBFBFD] space-y-3 overflow-hidden min-w-0"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                            <span className="font-bold text-sm text-slate-900">
+                            <span className="font-bold text-sm text-[#232529]">
                               {turmaItem.name}
                             </span>
-                            <span className="text-xs text-slate-500">
+                            <span className="text-xs text-[#6E6E73]">
                               {turmaItem.shift || currentClass.period}
                             </span>
-                            <span className="text-xs text-slate-400">
+                            <span className="text-xs text-[#6E6E73]">
                               {turmaItem.room || currentClass.room}
                             </span>
                           </div>
-                          <span className={`text-xs font-semibold tabular-nums shrink-0 ${isFull ? 'text-rose-700' : 'text-slate-600'}`}>
+                          <span className={`text-xs font-semibold tabular-nums shrink-0 ${isFull ? 'text-[#f75142]' : 'text-[#383B42]'}`}>
                             {isFull ? 'Lotada' : `${remaining} vagas`}
                           </span>
                         </div>
 
                         <div className="space-y-1">
                           <div className="flex justify-between text-xs">
-                            <span className="text-slate-500">Ocupação</span>
-                            <span className="font-semibold text-slate-900 tabular-nums">
+                            <span className="text-[#6E6E73]">Ocupação</span>
+                            <span className="font-semibold text-[#232529] tabular-nums">
                               {turmaItem.studentCount} / {MAX_TURMA_CAPACITY}
                             </span>
                           </div>
-                          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 bg-[#E8E8ED] rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all ${
-                                isFull ? 'bg-rose-600' : 'bg-[#f75142]'
+                                isFull ? 'bg-[#f75142]' : 'bg-[#232529]'
                               }`}
                               style={{ width: `${Math.min(100, ((turmaItem.studentCount ?? 0) / MAX_TURMA_CAPACITY) * 100)}%` }}
                             />
@@ -808,8 +820,8 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
 
                           return (
                             <>
-                              <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
-                                <label className="block text-xs font-medium text-slate-600">
+                              <div className="pt-2.5 border-t border-[#E8E8ED] space-y-1.5">
+                                <label className="block text-xs font-medium text-[#6E6E73]">
                                   Professor responsável
                                 </label>
                                 <select
@@ -823,7 +835,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                       newTeacherId: e.target.value,
                                     })
                                   }
-                                  className="w-full max-w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:border-slate-400 outline-none cursor-pointer truncate"
+                                  className="w-full max-w-full min-h-[38px] px-3 py-1.5 rounded-[14px] bg-[#F2F2F7] border-0 text-xs font-semibold text-[#232529] focus:ring-2 focus:ring-[#f75142]/25 outline-none cursor-pointer truncate"
                                 >
                                   <option value="">Sem professor atribuído</option>
                                   {[...schoolTeachers]
@@ -849,7 +861,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                 </select>
                               </div>
 
-                              <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-end gap-1.5">
+                              <div className="pt-2.5 border-t border-[#E8E8ED] flex flex-wrap items-center justify-end gap-1.5">
                                 {onNavigateToPautas && (
                                   <button
                                     type="button"
@@ -859,7 +871,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                         turmaItem.name
                                       )
                                     }
-                                    className="inline-flex items-center gap-1.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-1.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full transition-all cursor-pointer"
                                     title="Ver Mini-Pautas dos Professores e Gerar Pauta desta Turma"
                                   >
                                     <Award className="w-3.5 h-3.5" />
@@ -877,10 +889,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
               </div>
             </>
           ) : (
-            <div className="text-center py-8 text-slate-500">
-              <BookOpen className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <p className="font-bold text-slate-700 text-sm">Nenhuma classe registada</p>
-              <p className="text-xs text-slate-500 mt-1">
+            <div className="text-center py-8 text-[#6E6E73]">
+              <BookOpen className="w-10 h-10 text-[#E8E8ED] mx-auto mb-2" />
+              <p className="font-bold text-[#232529] text-sm">Nenhuma classe registada</p>
+              <p className="text-xs text-[#6E6E73] mt-1">
                 Nenhuma classe adicionada.
               </p>
             </div>
@@ -893,6 +905,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         entityType="classes"
+        schoolName={schoolName}
+        schoolId={currentUser?.schoolId}
+        currentUser={currentUser}
         onSuccess={handleCreateSuccess}
       />
 

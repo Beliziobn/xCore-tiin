@@ -79,6 +79,11 @@ const DISCIPLINE_ABBR: Record<string, string> = {
   'Informática': 'INFORM',
   'Filosofia': 'FILOS',
   'História e Geografia': 'HIST/GEO',
+  'Ciências Integradas': 'C. INTEG',
+  'Cidadania e Desenvolvimento': 'CID. DES',
+  'Educação Física e Artística': 'ED. FÍS/ART',
+  'Língua Francesa': 'FRANCÊS',
+  'Língua de Angola': 'L. ANGOLA',
 };
 
 export async function exportPautaToPDF(options: ExportPautaOptions): Promise<void> {

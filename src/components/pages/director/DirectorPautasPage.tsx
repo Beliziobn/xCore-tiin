@@ -35,6 +35,28 @@ import {
   fetchPautasFinaisFromSupabase,
   savePautaFinalToSupabase,
 } from '../../../services/pedagogicalSupabaseService';
+import { canManageSchoolStructureAndPautas } from '../../../utils/roleCargoService';
+import {
+  ModalShell,
+  ActionProgressButton,
+  StatusPill,
+} from '../../ui/SigrePrimitives';
+import { SmoothCollapse } from '../../ui/SmoothCollapse';
+import { SigreIcon } from '../../ui/SigreIcon';
+import {
+  showGlobalSaveSpinner,
+  hideGlobalSaveSpinner,
+  showGlobalSaveToast,
+} from '../../ui/SaveFeedbackProvider';
+import {
+  consumePendingMiniPautaDeepLink,
+  formatWorkflowDateTime,
+  getMiniPautaWorkflow,
+  getWorkflowStatusMeta,
+  syncMiniPautaWorkflowsFromSupabase,
+  transitionMiniPautaWorkflow,
+  type MiniPautaWorkflowStatus,
+} from '../../../services/miniPautaWorkflowService';
 
 interface DirectorPautasPageProps {
   onOpenGetStarted: () => void;
@@ -71,12 +93,27 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     'TODAS'
   );
 
-  const [filterRegime] = useState<'all' | 'monodocente' | 'pluridocente'>('all');
+  const [filterRegime] = useState<'all' | 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [toastBanner, setToastBanner] = useState<string | null>(null);
   const [homologatedTurmas, setHomologatedTurmas] = useState<Record<string, boolean>>({});
   const [isHomologating, setIsHomologating] = useState(false);
   const canLaunchGrades = canDirectorOrSubdirectorLaunchGrades(currentUser);
+  const canManagePautasWorkflow = canManageSchoolStructureAndPautas(currentUser);
+
+  // Mini-Pautas Workflow Review State (Director & Subdirector)
+  const [workflowFilter, setWorkflowFilter] = useState<'all' | MiniPautaWorkflowStatus>('all');
+  const [workflowTick, setWorkflowTick] = useState(0);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [actionModal, setActionModal] = useState<{
+    mode: 'devolver' | 'reabrir';
+    record: TeacherMiniPautaRecord;
+    trimestre: 'I' | 'II' | 'III';
+  } | null>(null);
+  const [actionReason, setActionReason] = useState('');
+  const [actionFlaggedStudents, setActionFlaggedStudents] = useState<string[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isTransitioningId, setIsTransitioningId] = useState<string | null>(null);
 
   const loadHomologationsFromSupabase = async (targetSchoolName?: string) => {
     try {
@@ -134,7 +171,23 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         };
       } catch {}
     }
+    const applyDeepLinkIfAny = () => {
+      const target = consumePendingMiniPautaDeepLink();
+      if (!target) return;
+      if (target.classe) setSelectedClasse(normalizeClasseName(target.classe));
+      if (target.turma) setSelectedTurma(normalizeTurmaName(target.turma));
+      if (target.disciplina) setSelectedDisciplinaFilter(target.disciplina);
+      if (target.trimestre) setSelectedPeriodo(target.trimestre);
+      setWorkflowTick((v) => v + 1);
+    };
+
+    applyDeepLinkIfAny();
+    void syncMiniPautaWorkflowsFromSupabase().then(() => setWorkflowTick((v) => v + 1));
+
+    const handleWorkflowSync = () => setWorkflowTick((v) => v + 1);
     window.addEventListener('sigre-minipautas-updated', handler);
+    window.addEventListener('sigre-minipauta-workflow-updated', handleWorkflowSync);
+    window.addEventListener('sigre-open-minipauta-target', applyDeepLinkIfAny);
     window.addEventListener('ucore-students-updated', handler);
     window.addEventListener('ucore-teachers-updated', handler);
     window.addEventListener('ucore-schools-updated', handler);
@@ -144,6 +197,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     window.addEventListener('storage', handler);
     return () => {
       window.removeEventListener('sigre-minipautas-updated', handler);
+      window.removeEventListener('sigre-minipauta-workflow-updated', handleWorkflowSync);
+      window.removeEventListener('sigre-open-minipauta-target', applyDeepLinkIfAny);
       window.removeEventListener('ucore-students-updated', handler);
       window.removeEventListener('ucore-teachers-updated', handler);
       window.removeEventListener('ucore-schools-updated', handler);
@@ -214,7 +269,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         turma: string;
         sala: string;
         turno: 'Manhã' | 'Tarde' | 'Noite';
-        regimeClasse: 'monodocente' | 'pluridocente';
+        regimeClasse: 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente';
         teachers: string[];
         disciplinas: string[];
         studentCount: number;
@@ -233,6 +288,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       const normC = normalizeClasseName(mp.classe);
       const normT = normalizeTurmaName(mp.turma);
       const key = `${normC}::${normT}`;
+      const isCoadjuvadaClass = ['5ª Classe', '6ª Classe'].includes(normC);
       const existing = groups.get(key);
       if (existing) {
         if (!existing.teachers.includes(mp.teacherName)) {
@@ -241,7 +297,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         if (!existing.disciplinas.includes(mp.disciplina)) {
           existing.disciplinas.push(mp.disciplina);
         }
-        if (existing.teachers.length > 1) {
+        if (isCoadjuvadaClass) {
+          existing.regimeClasse = 'monodocencia_coadjuvada';
+        } else if (existing.teachers.length > 1) {
           existing.regimeClasse = 'pluridocente';
         }
       } else {
@@ -251,7 +309,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
           turma: normT,
           sala: mp.sala,
           turno: mp.turno,
-          regimeClasse: mp.regimeClasse,
+          regimeClasse: isCoadjuvadaClass ? 'monodocencia_coadjuvada' : mp.regimeClasse,
           teachers: [mp.teacherName],
           disciplinas: [mp.disciplina],
           studentCount: mp.rows.length,
@@ -412,86 +470,342 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
         {/* Toast feedback banner */}
         {toastBanner && (
-          <div className="bg-[#f75142] text-white px-4 py-3 rounded-xl border border-[#232529] flex items-center justify-between gap-3 animate-in fade-in duration-200">
+          <div className="bg-[#f75142] text-white px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-card)] flex items-center justify-between gap-3 animate-in fade-in duration-200">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
               <span>{toastBanner}</span>
             </div>
             <button
               onClick={() => setToastBanner(null)}
-              className="text-slate-300 hover:text-white p-1 cursor-pointer"
+              className="text-white/85 hover:text-white p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* SECTION 1: TURMAS COM MINI-PAUTAS SUBMETIDAS */}
-        <section className="bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm sm:text-base font-bold text-[#232529]">
-              Mini-Pautas Submetidas (<span className="tabular-nums">{submittedTurmaCards.length}</span>)
-            </h2>
-          </div>
+        {/* SECTION 1: REVISÃO, DEVOLUÇÃO E APROVAÇÃO DE MINI-PAUTAS (DIRECTOR & SUBDIRECTOR) */}
+        {(() => {
+          const targetSchool = (effectiveSchoolName || schoolName || '').trim();
+          const hasRealSchool = Boolean(targetSchool && !isPlaceholderSchoolName(targetSchool));
+          const activeTrimForReview: 'I' | 'II' | 'III' =
+            selectedPeriodo === 'FINAL' ? 'III' : selectedPeriodo;
 
-          {submittedTurmaCards.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
-              Sem mini-pautas lançadas.
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              {submittedTurmaCards.map((card) => {
-                const isSelected =
-                  card.classe === selectedClasse && card.turma === selectedTurma;
-                return (
-                  <button
-                    key={card.key}
-                    type="button"
-                    onClick={() => {
-                      setSelectedClasse(card.classe);
-                      setSelectedTurma(card.turma);
-                    }}
-                    className={`px-3 py-2 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                      isSelected
-                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                        : 'bg-neutral-50 hover:bg-neutral-100 text-neutral-800 border-neutral-200'
-                    }`}
-                  >
-                    <div>
-                      <div className="text-xs font-semibold leading-tight">
-                        {card.classe}, {card.turma}
-                      </div>
-                      <div
-                        className={`text-[11px] leading-tight mt-0.5 ${
-                          isSelected ? 'text-neutral-300' : 'text-neutral-500'
+          const schoolMiniPautas = allMiniPautas.filter((mp) => {
+            if (!hasRealSchool) return false;
+            const mpSchool = (mp.schoolName || '').trim();
+            if (!mpSchool || isPlaceholderSchoolName(mpSchool)) return false;
+            return areSameCanonicalSchool({ name: mpSchool }, { name: targetSchool });
+          });
+
+          const reviewItems = schoolMiniPautas.map((mp) => {
+            const trim =
+              mp.trimestresSubmetidos?.includes(activeTrimForReview)
+                ? activeTrimForReview
+                : (mp.trimestresSubmetidos?.[mp.trimestresSubmetidos.length - 1] || 'I');
+            const wf = getMiniPautaWorkflow(mp.id, trim);
+            const estado: MiniPautaWorkflowStatus =
+              wf?.estado || (mp.status === 'submetida' ? 'submetida' : 'rascunho');
+            return {
+              record: mp,
+              trimestre: trim as 'I' | 'II' | 'III',
+              workflow: wf,
+              estado,
+              versao: wf?.versao || 1,
+            };
+          });
+
+          const countsByStatus = {
+            all: reviewItems.length,
+            submetida: reviewItems.filter((i) => i.estado === 'submetida').length,
+            reenviada: reviewItems.filter((i) => i.estado === 'reenviada').length,
+            devolvida: reviewItems.filter((i) => i.estado === 'devolvida').length,
+            aprovada: reviewItems.filter((i) => i.estado === 'aprovada').length,
+          };
+
+          const filteredReviewItems = reviewItems.filter((i) =>
+            workflowFilter === 'all' ? true : i.estado === workflowFilter
+          );
+
+          const selectedTurmaItems = reviewItems.filter(
+            (i) =>
+              normalizeClasseName(i.record.classe) === selectedClasse &&
+              normalizeTurmaName(i.record.turma) === selectedTurma
+          );
+          const selectedTurmaApproved = selectedTurmaItems.filter(
+            (i) => i.estado === 'aprovada'
+          ).length;
+
+          const handleApproveItem = async (
+            record: TeacherMiniPautaRecord,
+            trim: 'I' | 'II' | 'III'
+          ) => {
+            const key = `${record.id}::${trim}`;
+            setIsTransitioningId(key);
+            showGlobalSaveSpinner('A aprovar mini-pauta...');
+            try {
+              const res = await transitionMiniPautaWorkflow({
+                record,
+                trimestre: trim,
+                action: 'aprovar',
+                user: currentUser,
+                schoolId: currentUser?.schoolId,
+              });
+              if (!res.ok) {
+                showGlobalSaveToast('error', res.error || 'Erro ao aprovar mini-pauta.');
+                return;
+              }
+              setWorkflowTick((v) => v + 1);
+              showGlobalSaveToast(
+                'success',
+                `Mini-pauta de ${record.disciplina} (${record.classe} ${record.turma}) aprovada.`
+              );
+            } finally {
+              setIsTransitioningId(null);
+              hideGlobalSaveSpinner();
+            }
+          };
+
+          return (
+            <section
+              key={workflowTick}
+              className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-sm sm:text-base font-bold text-[#232529]">
+                    Mini-Pautas em Revisão (<span className="tabular-nums">{reviewItems.length}</span>)
+                  </h2>
+                  {selectedTurmaItems.length > 0 && (
+                    <StatusPill variant={selectedTurmaApproved === selectedTurmaItems.length ? 'neutral' : 'coral'}>
+                      {selectedClasse} {selectedTurma}: {selectedTurmaApproved}/{selectedTurmaItems.length} mini-pautas aprovadas
+                    </StatusPill>
+                  )}
+                </div>
+
+                {/* Filtros por Estado */}
+                <div className="flex flex-wrap items-center gap-1 bg-[#F2F2F7] p-1 rounded-full">
+                  {(
+                    [
+                      { key: 'all', label: 'Todas', count: countsByStatus.all },
+                      { key: 'submetida', label: 'Submetidas', count: countsByStatus.submetida },
+                      { key: 'reenviada', label: 'Reenviadas', count: countsByStatus.reenviada },
+                      { key: 'devolvida', label: 'Devolvidas', count: countsByStatus.devolvida },
+                      { key: 'aprovada', label: 'Aprovadas', count: countsByStatus.aprovada },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setWorkflowFilter(tab.key)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer tabular-nums ${
+                        workflowFilter === tab.key
+                          ? 'bg-white text-[#232529] shadow-xs'
+                          : 'text-[#6E6E73] hover:text-[#232529]'
+                      }`}
+                    >
+                      {tab.label} ({tab.count})
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Atalhos rápidos por Turma */}
+              {submittedTurmaCards.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {submittedTurmaCards.map((card) => {
+                    const isSelected =
+                      card.classe === selectedClasse && card.turma === selectedTurma;
+                    return (
+                      <button
+                        key={card.key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedClasse(card.classe);
+                          setSelectedTurma(card.turma);
+                        }}
+                        className={`px-3.5 py-2 rounded-[18px] text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                          isSelected
+                            ? 'bg-[#f75142] text-white shadow-[0_6px_16px_-4px_rgba(247,81,66,0.28)]'
+                            : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
                         }`}
                       >
-                        {card.teachers.length}{' '}
-                        {card.teachers.length === 1 ? 'Prof.' : 'Profs.'}, {card.studentCount} alunos
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                        <div>
+                          <div className="text-xs font-semibold leading-tight">
+                            {card.classe}, {card.turma}
+                          </div>
+                          <div
+                            className={`text-[11px] leading-tight mt-0.5 ${
+                              isSelected ? 'text-white/90' : 'text-[#6E6E73]'
+                            }`}
+                          >
+                            {card.teachers.length}{' '}
+                            {card.teachers.length === 1 ? 'Prof.' : 'Profs.'}, {card.studentCount} alunos
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-        {/* SECTION 2: CONSULTA E EMISSÃO DE PAUTA (BARRA LIMPA E PROFISSIONAL) */}
-        <section className="bg-white rounded-2xl border border-neutral-200 p-5 sm:p-6 shadow-2xs space-y-5">
-          {/* Barra Única de Filtros e Ação */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-neutral-100">
+              {/* Lista de Mini-Pautas com Aprovar / Devolver / Reabrir */}
+              {filteredReviewItems.length === 0 ? (
+                <div className="rounded-[20px] bg-[#FBFBFD] px-4 py-3 text-xs text-[#6E6E73]">
+                  Sem mini-pautas neste filtro.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {filteredReviewItems.map((item) => {
+                    const { record: mp, trimestre: trim, workflow: wf, estado, versao } = item;
+                    const meta = getWorkflowStatusMeta(estado);
+                    const itemKey = `${mp.id}::${trim}`;
+                    const histOpen = expandedHistoryId === itemKey;
+                    const canApproveOrReturn =
+                      canManagePautasWorkflow &&
+                      (estado === 'submetida' || estado === 'reenviada');
+                    const canReopen = canManagePautasWorkflow && estado === 'aprovada';
+
+                    return (
+                      <div
+                        key={itemKey}
+                        className="rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] p-4 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs sm:text-sm font-bold text-[#232529] truncate">
+                                {mp.disciplina}
+                              </span>
+                              <StatusPill variant={meta.tone === 'danger' || meta.tone === 'warning' ? 'coral' : 'neutral'}>
+                                {estado === 'reenviada' ? `${meta.label} v${versao}` : meta.label}
+                              </StatusPill>
+                            </div>
+                            <p className="text-[11px] text-[#6E6E73] mt-0.5">
+                              {normalizeClasseName(mp.classe)}, {normalizeTurmaName(mp.turma)} — {trim}º Trimestre · Prof. {mp.teacherName}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedClasse(normalizeClasseName(mp.classe));
+                              setSelectedTurma(normalizeTurmaName(mp.turma));
+                              setSelectedDisciplinaFilter(mp.disciplina);
+                              setSelectedPeriodo(trim);
+                            }}
+                            className="h-7 px-3 rounded-full bg-white hover:bg-[#F2F2F7] text-[#232529] ring-1 ring-[#E8E8ED] text-[11px] font-semibold cursor-pointer shrink-0"
+                          >
+                            Ver
+                          </button>
+                        </div>
+
+                        {wf?.ultimaRespostaProfessor && estado === 'reenviada' && (
+                          <div className="rounded-[12px] bg-white px-3 py-2 text-[11px] text-[#383B42] ring-1 ring-[#E8E8ED]">
+                            <strong className="text-[#232529]">Correcção do docente:</strong>{' '}
+                            {wf.ultimaRespostaProfessor}
+                          </div>
+                        )}
+
+                        {wf?.ultimoMotivoDevolucao && estado === 'devolvida' && (
+                          <div className="rounded-[12px] bg-[#f75142]/[0.07] px-3 py-2 text-[11px] text-[#232529]">
+                            <strong className="text-[#f75142]">Motivo da devolução:</strong>{' '}
+                            {wf.ultimoMotivoDevolucao}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {canApproveOrReturn && (
+                              <>
+                                <ActionProgressButton
+                                  type="button"
+                                  isLoading={isTransitioningId === itemKey}
+                                  label="Aprovar"
+                                  loadingLabel="A aprovar..."
+                                  icon="check"
+                                  onClick={() => void handleApproveItem(mp, trim)}
+                                  className="!h-8 !px-3.5 !text-[11px]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActionModal({ mode: 'devolver', record: mp, trimestre: trim });
+                                    setActionReason('');
+                                    setActionFlaggedStudents([]);
+                                    setActionError(null);
+                                  }}
+                                  className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#f75142] ring-1 ring-[#f75142]/30 text-[11px] font-semibold cursor-pointer"
+                                >
+                                  Devolver para correcção
+                                </button>
+                              </>
+                            )}
+                            {canReopen && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActionModal({ mode: 'reabrir', record: mp, trimestre: trim });
+                                  setActionReason('');
+                                  setActionFlaggedStudents([]);
+                                  setActionError(null);
+                                }}
+                                className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#383B42] ring-1 ring-[#E8E8ED] text-[11px] font-semibold cursor-pointer"
+                              >
+                                Reabrir
+                              </button>
+                            )}
+                          </div>
+
+                          {wf && wf.historico.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedHistoryId(histOpen ? null : itemKey)}
+                              className="text-[11px] font-semibold text-[#6E6E73] hover:text-[#232529] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <SigreIcon name="history" size={14} />
+                              <span>Histórico ({wf.historico.length})</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {wf && wf.historico.length > 0 && (
+                          <SmoothCollapse isOpen={histOpen}>
+                            <div className="pt-2 border-t border-[#E8E8ED] space-y-1.5">
+                              {wf.historico.slice(0, 6).map((h, idx) => (
+                                <div key={idx} className="text-[11px] text-[#383B42] bg-white rounded-[10px] px-2.5 py-1.5">
+                                  <span className="font-bold text-[#232529] capitalize">{h.accao}</span>{' '}
+                                  por {h.autorNome} ({h.autorCargo}) em {formatWorkflowDateTime(h.timestamp)}
+                                  {h.motivo ? ` — ${h.motivo}` : ''}
+                                </div>
+                              ))}
+                            </div>
+                          </SmoothCollapse>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          );
+        })()}
+
+        {/* SECTION 2: CONSULTA E EMISSÃO DE PAUTA */}
+        <section className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-5">
+          {/* Barra Única de Filtros e Acção */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-[#E8E8ED]">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 flex-1">
               {/* Classe */}
               <div>
-                <label htmlFor="director-pauta-select-classe" className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                <label htmlFor="director-pauta-select-classe" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
                   Classe
                 </label>
                 <select
                   id="director-pauta-select-classe"
                   value={selectedClasse}
                   onChange={(e) => setSelectedClasse(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:bg-white focus:border-neutral-900 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-[#F2F2F7] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 outline-none cursor-pointer transition-colors"
                 >
                   <optgroup label="Qualitativa — Anexo I (4 Níveis)">
                     <option value="Iniciação">Iniciação</option>
@@ -502,9 +816,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     <option value="PRAEER Etapa 1">PRAEER Etapa 1</option>
                     <option value="PRAEER Etapa 2">PRAEER Etapa 2</option>
                   </optgroup>
-                  <optgroup label="Mista 1–10 Valores + Qualitativa (Anexo I)">
+                  <optgroup label="Monodocência Coadjuvada / Assistida (5ª e 6ª Classe) · Mista 1–10 (Anexo I)">
                     <option value="5ª Classe">5ª Classe</option>
                     <option value="6ª Classe">6ª Classe</option>
+                  </optgroup>
+                  <optgroup label="PRAEER · Mista 1–10 Valores + Qualitativa (Anexo I)">
                     <option value="PRAEER Etapa 3">PRAEER Etapa 3</option>
                   </optgroup>
                   <optgroup label="Escala 0–20 Valores + Qualitativa (Anexo II)">
@@ -523,13 +839,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
               {/* Turma */}
               <div>
-                <span id="director-pauta-label-turma" className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                <span id="director-pauta-label-turma" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
                   Turma
                 </span>
                 <div
                   role="group"
                   aria-labelledby="director-pauta-label-turma"
-                  className="flex items-center gap-1 bg-neutral-100 p-1 rounded-lg border border-neutral-200"
+                  className="flex items-center gap-1 bg-[#F2F2F7] p-1 rounded-full"
                 >
                   {SCHOOL_TURMA_LETTERS.map((letter) => {
                     const tName = `Turma ${letter}`;
@@ -540,10 +856,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setSelectedTurma(tName)}
-                        className={`flex-1 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                           active
-                            ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                            : 'text-neutral-600 hover:text-neutral-900 hover:bg-white/60'
+                            ? 'bg-white text-[#232529] shadow-[0_2px_8px_rgba(35,37,41,0.06)]'
+                            : 'text-[#6E6E73] hover:text-[#232529]'
                         }`}
                       >
                         {letter}
@@ -555,14 +871,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
               {/* Disciplina */}
               <div>
-                <label htmlFor="director-pauta-select-disciplina" className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                <label htmlFor="director-pauta-select-disciplina" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
                   Disciplina
                 </label>
                 <select
                   id="director-pauta-select-disciplina"
                   value={selectedDisciplinaFilter}
                   onChange={(e) => setSelectedDisciplinaFilter(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:bg-white focus:border-neutral-900 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-[#F2F2F7] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 outline-none cursor-pointer transition-colors"
                 >
                   <option value="TODAS">
                     Todas as Disciplinas ({consolidated.disciplinas.length})
@@ -577,7 +893,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
               {/* Período */}
               <div>
-                <label htmlFor="director-pauta-select-periodo" className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                <label htmlFor="director-pauta-select-periodo" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
                   Período
                 </label>
                 <select
@@ -586,7 +902,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   onChange={(e) =>
                     setSelectedPeriodo(e.target.value as 'I' | 'II' | 'III' | 'FINAL')
                   }
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:bg-white focus:border-neutral-900 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-[#F2F2F7] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 outline-none cursor-pointer transition-colors"
                 >
                   <option value="I">Iº Trimestre</option>
                   <option value="II">IIº Trimestre</option>
@@ -597,18 +913,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
               {/* Pesquisar Aluno */}
               <div>
-                <label htmlFor="director-pauta-search-aluno" className="block text-xs font-semibold text-neutral-600 mb-1.5">
+                <label htmlFor="director-pauta-search-aluno" className="block text-[11.5px] font-semibold text-[#6E6E73] mb-1.5">
                   Pesquisar Aluno
                 </label>
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="director-pauta-search-aluno"
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Nome ou código..."
-                    className="w-full pl-8 pr-7 py-2 bg-neutral-50 rounded-lg border border-neutral-200 text-xs text-neutral-900 outline-none focus:bg-white focus:border-neutral-900 transition-colors"
+                    className="w-full pl-9 pr-7 py-2.5 bg-[#F2F2F7] rounded-[14px] border-0 text-xs text-[#232529] placeholder:text-[#6E6E73] outline-none focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 transition-colors"
                   />
                   {searchQuery && (
                     <button
@@ -616,7 +932,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       onClick={() => setSearchQuery('')}
                       aria-label="Limpar pesquisa de aluno"
                       title="Limpar pesquisa"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 p-0.5 rounded cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] p-0.5 rounded-full cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -632,7 +948,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   id="btn-lancar-notas-pauta-ativa"
                   type="button"
                   onClick={() => setIsGradeLaunchOpen(true)}
-                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
                 >
                   <Edit3 className="w-4 h-4 shrink-0" />
                   <span>Lançar Notas</span>
@@ -652,14 +968,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                           effectiveSchoolName || schoolName || currentUser?.schoolName || 'escola',
                           selectedClasse,
                           selectedTurma,
-                          consolidated.anoLectivo || '2025/2026'
+                          consolidated.anoLectivo || '2026/2027'
                         ),
                         schoolId: currentUser?.schoolId,
                         schoolName: effectiveSchoolName || schoolName || currentUser?.schoolName || undefined,
                         classe: selectedClasse,
                         turma: selectedTurma,
                         periodo: consolidated.turno || undefined,
-                        anoLectivo: consolidated.anoLectivo || '2025/2026',
+                        anoLectivo: consolidated.anoLectivo || '2026/2027',
                         status: nextStatus,
                         homologadaPor:
                           nextStatus === 'homologada'
@@ -686,10 +1002,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       setIsHomologating(false);
                     }
                   }}
-                  className={`w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                  className={`w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 text-xs font-semibold px-4 py-2.5 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
                     isCurrentTurmaHomologated
-                      ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                      : 'bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300'
+                      ? 'bg-[#f75142]/12 text-[#f75142] ring-1 ring-[#f75142]/25 hover:bg-[#f75142]/18'
+                      : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -706,9 +1022,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 id="btn-gerar-pauta-final-director"
                 type="button"
                 onClick={() => handleGeneratePdf(selectedPeriodo)}
-                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
               >
-                <FileDown className="w-4 h-4 text-slate-300 shrink-0" />
+                <FileDown className="w-4 h-4 text-white shrink-0" />
                 <span>
                   Baixar{' '}
                   {selectedPeriodo === 'FINAL'
@@ -723,15 +1039,15 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
           </div>
 
           {/* Indicadores numéricos compactos da turma */}
-          <div className="flex flex-wrap items-center justify-end gap-3 text-xs text-neutral-600 tabular-nums">
+          <div className="flex flex-wrap items-center justify-end gap-3 text-xs text-[#6E6E73] tabular-nums">
             <span>
-              Alunos: <strong className="text-neutral-900">{turmaMetrics.total}</strong>
+              Alunos: <strong className="text-[#232529]">{turmaMetrics.total}</strong>
             </span> <span>
-              Positivas: <strong className="text-neutral-900">{turmaMetrics.aprovados}</strong> ({turmaMetrics.taxaAprovacao}%)
+              Positivas: <strong className="text-[#232529]">{turmaMetrics.aprovados}</strong> ({turmaMetrics.taxaAprovacao}%)
             </span> <span>
-              Negativas: <strong className="text-neutral-700">{turmaMetrics.reprovados}</strong>
+              Negativas: <strong className="text-[#383B42]">{turmaMetrics.reprovados}</strong>
             </span> <span>
-              Média: <strong className="text-neutral-900">{turmaMetrics.mediaTurma}</strong>
+              Média: <strong className="text-[#232529]">{turmaMetrics.mediaTurma}</strong>
             </span>
           </div>
 
@@ -1018,7 +1334,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         Observação
                       </th>
                     </tr>
-                    <tr className="bg-neutral-50 text-neutral-800 font-bold text-[10px] uppercase border-b border-neutral-300">
+                    <tr className="bg-neutral-50 text-neutral-800 font-bold text-[11px] uppercase border-b border-neutral-300">
                       <th className="border border-neutral-300 px-2 py-1 text-center">MAC</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center">NPT</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center bg-neutral-200/80">MT1</th>
@@ -1223,7 +1539,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         Observação
                       </th>
                     </tr>
-                    <tr className="bg-neutral-50 text-neutral-700 font-bold text-[10px] uppercase">
+                    <tr className="bg-neutral-50 text-neutral-700 font-bold text-[11px] uppercase">
                       {consolidated.disciplinas.map((disc) => {
                         const isExam = isNationalExamClass(selectedClasse);
                         const cols =
@@ -1407,7 +1723,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                                 const isObsRed = isArt35NegativeMention(finalObsLabel);
                                 return (
                                   <span
-                                    className={`inline-block px-2 py-0.5 rounded text-[10px] border ${
+                                    className={`inline-block px-2 py-0.5 rounded text-[11px] border ${
                                       isObsRed
                                         ? 'bg-red-50/60 text-red-700 font-bold border-red-200'
                                         : 'bg-neutral-100 text-neutral-900 font-semibold border-neutral-300'
@@ -1540,6 +1856,143 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
           }}
         />
       )}
+
+      {/* Modal de Devolução / Reabertura de Mini-Pauta (Director & Subdirector) */}
+      <ModalShell
+        isOpen={Boolean(actionModal)}
+        onClose={() => setActionModal(null)}
+        size="sm"
+        icon={actionModal?.mode === 'reabrir' ? 'lock_open' : 'undo'}
+        title={
+          actionModal?.mode === 'reabrir'
+            ? 'Reabrir Mini-Pauta Aprovada'
+            : 'Devolver para Correcção'
+        }
+        subtitle={
+          actionModal
+            ? `${actionModal.record.disciplina} — ${normalizeClasseName(actionModal.record.classe)} ${normalizeTurmaName(actionModal.record.turma)} (${actionModal.trimestre}º Trim.)`
+            : undefined
+        }
+        footer={
+          <div className="w-full flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setActionModal(null)}
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <ActionProgressButton
+              type="button"
+              isLoading={Boolean(isTransitioningId)}
+              label={actionModal?.mode === 'reabrir' ? 'Reabrir' : 'Devolver ao docente'}
+              loadingLabel="A enviar..."
+              icon="send"
+              onClick={async () => {
+                if (!actionModal) return;
+                if (actionReason.trim().length < 4) {
+                  setActionError('Indique o motivo obrigatório para esta acção.');
+                  return;
+                }
+                setActionError(null);
+                const key = `${actionModal.record.id}::${actionModal.trimestre}`;
+                setIsTransitioningId(key);
+                showGlobalSaveSpinner(
+                  actionModal.mode === 'reabrir'
+                    ? 'A reabrir mini-pauta...'
+                    : 'A devolver mini-pauta...'
+                );
+                try {
+                  const res = await transitionMiniPautaWorkflow({
+                    record: actionModal.record,
+                    trimestre: actionModal.trimestre,
+                    action: actionModal.mode,
+                    user: currentUser,
+                    motivo: actionReason.trim(),
+                    alunosComErro: actionFlaggedStudents,
+                    schoolId: currentUser?.schoolId,
+                  });
+                  if (!res.ok) {
+                    setActionError(res.error || 'Erro ao executar acção.');
+                    return;
+                  }
+                  setWorkflowTick((v) => v + 1);
+                  showGlobalSaveToast(
+                    'success',
+                    actionModal.mode === 'reabrir'
+                      ? 'Mini-pauta reaberta e devolvida ao docente.'
+                      : 'Mini-pauta devolvida para correcção e docente notificado.'
+                  );
+                  setActionModal(null);
+                } finally {
+                  setIsTransitioningId(null);
+                  hideGlobalSaveSpinner();
+                }
+              }}
+            />
+          </div>
+        }
+      >
+        {actionModal && (
+          <div className="space-y-4">
+            <div>
+              <label
+                htmlFor="mp-action-reason"
+                className="block text-xs font-semibold text-[#383B42] mb-1.5"
+              >
+                Motivo obrigatório <span className="text-[#f75142]">*</span>
+              </label>
+              <textarea
+                id="mp-action-reason"
+                rows={3}
+                value={actionReason}
+                onChange={(e) => {
+                  setActionReason(e.target.value);
+                  setActionError(null);
+                }}
+                placeholder="Explique com clareza o que precisa ser corrigido pelo docente..."
+                className="w-full p-3 rounded-[14px] bg-[#F2F2F7] border-0 text-xs text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              />
+              {actionError && (
+                <p className="text-[11px] font-semibold text-[#f75142] mt-1">{actionError}</p>
+              )}
+            </div>
+
+            {actionModal.mode === 'devolver' && actionModal.record.rows.length > 0 && (
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-[#383B42]">
+                  Alunos com notas por rever (opcional)
+                </span>
+                <div className="max-h-36 overflow-y-auto space-y-1 rounded-[14px] bg-[#FBFBFD] p-2.5 ring-1 ring-[#E8E8ED]">
+                  {actionModal.record.rows.map((row) => {
+                    const checked = actionFlaggedStudents.includes(row.nomeCompleto);
+                    return (
+                      <label
+                        key={row.studentId || row.nomeCompleto}
+                        className="flex items-center gap-2 text-xs text-[#232529] py-1 px-1.5 rounded-[8px] hover:bg-white cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setActionFlaggedStudents((prev) =>
+                              prev.includes(row.nomeCompleto)
+                                ? prev.filter((n) => n !== row.nomeCompleto)
+                                : [...prev, row.nomeCompleto]
+                            )
+                          }
+                          className="accent-[#f75142]"
+                        />
+                        <span className="truncate">{row.nomeCompleto}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </ModalShell>
     </div>
   );
 };

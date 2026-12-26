@@ -151,253 +151,6 @@
     color: #FBFBFD;
   }
 
-  /* Material Symbols Rounded — protected ligature font */
-  .material-symbols-rounded,
-  .ms-icon {
-    font-family: 'Material Symbols Rounded' !important;
-    font-weight: normal;
-    font-style: normal;
-    line-height: 1;
-    letter-spacing: normal;
-    text-transform: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    white-space: nowrap;
-    word-wrap: normal;
-    direction: ltr;
-    -webkit-font-feature-settings: 'liga';
-    font-feature-settings: 'liga';
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
-    user-select: none;
-    flex-shrink: 0;
-    vertical-align: middle;
-  }
-
-  /* Semantic Google Material Symbols Hover Motion Engine */
-  .ms-icon {
-    font-variation-settings: 'FILL' 0, 'wght' 420, 'GRAD' 0, 'opsz' 24;
-    transform-origin: center;
-    transition:
-      font-variation-settings 190ms ease-out,
-      transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      color 160ms ease-out;
-    will-change: transform;
-  }
-
-  .ms-icon-active,
-  .ms-icon.ms-icon-active {
-    font-variation-settings: 'FILL' 1, 'wght' 540, 'GRAD' 0, 'opsz' 24;
-  }
-
-  @keyframes ms-bell-ring {
-    0%, 100% { transform: rotate(0deg); }
-    18% { transform: rotate(-14deg); }
-    36% { transform: rotate(12deg); }
-    54% { transform: rotate(-9deg); }
-    72% { transform: rotate(6deg); }
-    88% { transform: rotate(-3deg); }
-  }
-
-  @keyframes ms-trash-shake {
-    0%, 100% { transform: rotate(0deg) scale(1); }
-    22% { transform: rotate(-11deg) scale(1.06); }
-    48% { transform: rotate(10deg) scale(1.06); }
-    74% { transform: rotate(-5deg) scale(1.02); }
-  }
-
-  @keyframes ms-write-wiggle {
-    0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
-    25% { transform: rotate(-10deg) translate3d(-1px, -1px, 0); }
-    55% { transform: rotate(8deg) translate3d(1px, 0, 0); }
-    80% { transform: rotate(-4deg) translate3d(0, -1px, 0); }
-  }
-
-  @keyframes ms-bounce-soft {
-    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-    45% { transform: translate3d(0, -2.5px, 0) scale(1.1); }
-  }
-
-  /* Directional nudges */
-  .ms-icon-nudge-right:hover,
-  button:hover .ms-icon-nudge-right,
-  a:hover .ms-icon-nudge-right,
-  [role="button"]:hover .ms-icon-nudge-right,
-  .group:hover .ms-icon-nudge-right,
-  label:hover .ms-icon-nudge-right,
-  summary:hover .ms-icon-nudge-right {
-    transform: translate3d(3px, 0, 0);
-  }
-
-  .ms-icon-nudge-left:hover,
-  button:hover .ms-icon-nudge-left,
-  a:hover .ms-icon-nudge-left,
-  [role="button"]:hover .ms-icon-nudge-left,
-  .group:hover .ms-icon-nudge-left,
-  label:hover .ms-icon-nudge-left,
-  summary:hover .ms-icon-nudge-left {
-    transform: translate3d(-3px, 0, 0);
-  }
-
-  .ms-icon-nudge-up:hover,
-  button:hover .ms-icon-nudge-up,
-  a:hover .ms-icon-nudge-up,
-  [role="button"]:hover .ms-icon-nudge-up,
-  .group:hover .ms-icon-nudge-up,
-  label:hover .ms-icon-nudge-up,
-  summary:hover .ms-icon-nudge-up {
-    transform: translate3d(0, -3px, 0);
-  }
-
-  .ms-icon-nudge-down:hover,
-  button:hover .ms-icon-nudge-down,
-  a:hover .ms-icon-nudge-down,
-  [role="button"]:hover .ms-icon-nudge-down,
-  .group:hover .ms-icon-nudge-down,
-  label:hover .ms-icon-nudge-down,
-  summary:hover .ms-icon-nudge-down {
-    transform: translate3d(0, 3px, 0);
-  }
-
-  .ms-icon-nudge-diag:hover,
-  .ms-icon-nudge:hover,
-  button:hover .ms-icon-nudge-diag,
-  button:hover .ms-icon-nudge,
-  a:hover .ms-icon-nudge-diag,
-  a:hover .ms-icon-nudge,
-  [role="button"]:hover .ms-icon-nudge-diag,
-  [role="button"]:hover .ms-icon-nudge,
-  .group:hover .ms-icon-nudge-diag,
-  .group:hover .ms-icon-nudge,
-  summary:hover .ms-icon-nudge-diag {
-    transform: translate3d(2.5px, -2.5px, 0);
-  }
-
-  /* Rotations */
-  .ms-icon-spin-once:hover,
-  button:hover .ms-icon-spin-once,
-  a:hover .ms-icon-spin-once,
-  [role="button"]:hover .ms-icon-spin-once,
-  .group:hover .ms-icon-spin-once,
-  label:hover .ms-icon-spin-once {
-    transform: rotate(90deg);
-  }
-
-  .ms-icon-spin-once[data-icon="refresh"]:hover,
-  .ms-icon-spin-once[data-icon="sync"]:hover,
-  .ms-icon-spin-once[data-icon="settings"]:hover,
-  .ms-icon-spin-once[data-icon="autorenew"]:hover,
-  .ms-icon-spin-once[data-icon="restart_alt"]:hover,
-  .ms-icon-spin-once[data-icon="public"]:hover,
-  button:hover .ms-icon-spin-once[data-icon="refresh"],
-  button:hover .ms-icon-spin-once[data-icon="sync"],
-  button:hover .ms-icon-spin-once[data-icon="settings"],
-  button:hover .ms-icon-spin-once[data-icon="autorenew"],
-  button:hover .ms-icon-spin-once[data-icon="restart_alt"],
-  button:hover .ms-icon-spin-once[data-icon="public"],
-  a:hover .ms-icon-spin-once[data-icon="settings"],
-  .group:hover .ms-icon-spin-once[data-icon="refresh"],
-  .group:hover .ms-icon-spin-once[data-icon="sync"],
-  .group:hover .ms-icon-spin-once[data-icon="settings"],
-  .group:hover .ms-icon-spin-once[data-icon="autorenew"],
-  .group:hover .ms-icon-spin-once[data-icon="restart_alt"],
-  .group:hover .ms-icon-spin-once[data-icon="public"] {
-    transform: rotate(180deg);
-  }
-
-  .ms-icon-spin-back:hover,
-  button:hover .ms-icon-spin-back,
-  a:hover .ms-icon-spin-back,
-  [role="button"]:hover .ms-icon-spin-back,
-  .group:hover .ms-icon-spin-back {
-    transform: rotate(-45deg);
-  }
-
-  /* Organic micro-motions */
-  .ms-icon-ring:hover,
-  button:hover .ms-icon-ring,
-  a:hover .ms-icon-ring,
-  [role="button"]:hover .ms-icon-ring,
-  .group:hover .ms-icon-ring {
-    animation: ms-bell-ring 520ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-    font-variation-settings: 'FILL' 1, 'wght' 540, 'GRAD' 0, 'opsz' 24;
-  }
-
-  .ms-icon-trash-shake:hover,
-  button:hover .ms-icon-trash-shake,
-  a:hover .ms-icon-trash-shake,
-  [role="button"]:hover .ms-icon-trash-shake,
-  .group:hover .ms-icon-trash-shake {
-    animation: ms-trash-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-  }
-
-  .ms-icon-write:hover,
-  button:hover .ms-icon-write,
-  a:hover .ms-icon-write,
-  [role="button"]:hover .ms-icon-write,
-  .group:hover .ms-icon-write {
-    animation: ms-write-wiggle 440ms ease-in-out both;
-  }
-
-  .ms-icon-search:hover,
-  button:hover .ms-icon-search,
-  a:hover .ms-icon-search,
-  [role="button"]:hover .ms-icon-search,
-  .group:hover .ms-icon-search,
-  label:hover .ms-icon-search {
-    transform: scale(1.14) rotate(-10deg);
-  }
-
-  /* Pop & fill */
-  .ms-icon-fill:hover,
-  .ms-icon-pop-fill:hover,
-  button:hover .ms-icon-fill,
-  button:hover .ms-icon-pop-fill,
-  a:hover .ms-icon-fill,
-  a:hover .ms-icon-pop-fill,
-  [role="button"]:hover .ms-icon-fill,
-  [role="button"]:hover .ms-icon-pop-fill,
-  .group:hover .ms-icon-fill,
-  .group:hover .ms-icon-pop-fill,
-  label:hover .ms-icon-pop-fill {
-    font-variation-settings: 'FILL' 1, 'wght' 540, 'GRAD' 0, 'opsz' 24;
-    transform: scale(1.12);
-  }
-
-  .ms-icon-pop:hover,
-  button:hover .ms-icon-pop,
-  a:hover .ms-icon-pop,
-  [role="button"]:hover .ms-icon-pop,
-  .group:hover .ms-icon-pop {
-    transform: scale(1.12);
-  }
-
-  .ms-icon-bounce-soft:hover,
-  button:hover .ms-icon-bounce-soft,
-  a:hover .ms-icon-bounce-soft,
-  [role="button"]:hover .ms-icon-bounce-soft,
-  .group:hover .ms-icon-bounce-soft,
-  label:hover .ms-icon-bounce-soft {
-    animation: ms-bounce-soft 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .ms-icon,
-    .ms-icon:hover,
-    button:hover .ms-icon,
-    a:hover .ms-icon,
-    [role="button"]:hover .ms-icon,
-    .group:hover .ms-icon,
-    label:hover .ms-icon,
-    summary:hover .ms-icon {
-      transition: none !important;
-      animation: none !important;
-      transform: none !important;
-    }
-  }
-
   /* Universal Google Sans typography across ALL screen text, controls, codes, badges and charts */
   body,
   div, p, a, li, dt, dd, label, small, strong, b, em, i, u, s, sub, sup,
@@ -405,7 +158,7 @@
   input, select, textarea, button, option, optgroup,
   span:not(.material-symbols-rounded):not(.ms-icon),
   .font-serif,
-  svg text, svg tspan, .recharts-text, .recharts-tooltip-wrapper {
+  svg text, svg tspan {
     font-family: var(--font-sans);
   }
 
@@ -473,15 +226,263 @@
     -webkit-touch-callout: none;
   }
 
-  /* Estilo Global de Ícones Lucide (24x24, 2px stroke, round caps & joins — estático e limpo) */
-  svg.lucide,
-  .lucide-composable-icon {
-    stroke-width: 2px;
+  /* Estilo Global de Ícones SVG legados residuais */
+  svg.lucide {
+    stroke-width: 2.35px;
     stroke-linecap: round;
     stroke-linejoin: round;
     fill: none;
     shape-rendering: geometricPrecision;
     flex-shrink: 0;
+  }
+}
+
+/* ==========================================================================
+   Google Material Symbols Rounded — unlayered so it overrides rounded.css
+   Cohesive rounded stroke weight (wght 580, GRAD 25; active/hover wght 650)
+   ========================================================================== */
+.material-symbols-rounded,
+.ms-icon {
+  font-family: 'Material Symbols Rounded' !important;
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-variation-settings: 'FILL' 0, 'wght' 580, 'GRAD' 25, 'opsz' 24;
+  user-select: none;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.ms-icon {
+  transform-origin: center;
+  transition:
+    font-variation-settings 190ms ease-out,
+    transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    color 160ms ease-out;
+  will-change: transform;
+}
+
+.ms-icon-active,
+.ms-icon.ms-icon-active {
+  font-variation-settings: 'FILL' 1, 'wght' 650, 'GRAD' 25, 'opsz' 24;
+}
+
+@keyframes ms-bell-ring {
+  0%, 100% { transform: rotate(0deg); }
+  18% { transform: rotate(-14deg); }
+  36% { transform: rotate(12deg); }
+  54% { transform: rotate(-9deg); }
+  72% { transform: rotate(6deg); }
+  88% { transform: rotate(-3deg); }
+}
+
+@keyframes ms-trash-shake {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  22% { transform: rotate(-11deg) scale(1.06); }
+  48% { transform: rotate(10deg) scale(1.06); }
+  74% { transform: rotate(-5deg) scale(1.02); }
+}
+
+@keyframes ms-write-wiggle {
+  0%, 100% { transform: rotate(0deg) translate3d(0, 0, 0); }
+  25% { transform: rotate(-10deg) translate3d(-1px, -1px, 0); }
+  55% { transform: rotate(8deg) translate3d(1px, 0, 0); }
+  80% { transform: rotate(-4deg) translate3d(0, -1px, 0); }
+}
+
+@keyframes ms-bounce-soft {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  45% { transform: translate3d(0, -2.5px, 0) scale(1.1); }
+}
+
+/* Directional nudges */
+.ms-icon-nudge-right:hover,
+button:hover .ms-icon-nudge-right,
+a:hover .ms-icon-nudge-right,
+[role="button"]:hover .ms-icon-nudge-right,
+.group:hover .ms-icon-nudge-right,
+label:hover .ms-icon-nudge-right,
+summary:hover .ms-icon-nudge-right {
+  transform: translate3d(3px, 0, 0);
+}
+
+.ms-icon-nudge-left:hover,
+button:hover .ms-icon-nudge-left,
+a:hover .ms-icon-nudge-left,
+[role="button"]:hover .ms-icon-nudge-left,
+.group:hover .ms-icon-nudge-left,
+label:hover .ms-icon-nudge-left,
+summary:hover .ms-icon-nudge-left {
+  transform: translate3d(-3px, 0, 0);
+}
+
+.ms-icon-nudge-up:hover,
+button:hover .ms-icon-nudge-up,
+a:hover .ms-icon-nudge-up,
+[role="button"]:hover .ms-icon-nudge-up,
+.group:hover .ms-icon-nudge-up,
+label:hover .ms-icon-nudge-up,
+summary:hover .ms-icon-nudge-up {
+  transform: translate3d(0, -3px, 0);
+}
+
+.ms-icon-nudge-down:hover,
+button:hover .ms-icon-nudge-down,
+a:hover .ms-icon-nudge-down,
+[role="button"]:hover .ms-icon-nudge-down,
+.group:hover .ms-icon-nudge-down,
+label:hover .ms-icon-nudge-down,
+summary:hover .ms-icon-nudge-down {
+  transform: translate3d(0, 3px, 0);
+}
+
+.ms-icon-nudge-diag:hover,
+.ms-icon-nudge:hover,
+button:hover .ms-icon-nudge-diag,
+button:hover .ms-icon-nudge,
+a:hover .ms-icon-nudge-diag,
+a:hover .ms-icon-nudge,
+[role="button"]:hover .ms-icon-nudge-diag,
+[role="button"]:hover .ms-icon-nudge,
+.group:hover .ms-icon-nudge-diag,
+.group:hover .ms-icon-nudge,
+summary:hover .ms-icon-nudge-diag {
+  transform: translate3d(2.5px, -2.5px, 0);
+}
+
+/* Rotations */
+.ms-icon-spin-once:hover,
+button:hover .ms-icon-spin-once,
+a:hover .ms-icon-spin-once,
+[role="button"]:hover .ms-icon-spin-once,
+.group:hover .ms-icon-spin-once,
+label:hover .ms-icon-spin-once {
+  transform: rotate(90deg);
+}
+
+.ms-icon-spin-once[data-icon="refresh"]:hover,
+.ms-icon-spin-once[data-icon="sync"]:hover,
+.ms-icon-spin-once[data-icon="settings"]:hover,
+.ms-icon-spin-once[data-icon="autorenew"]:hover,
+.ms-icon-spin-once[data-icon="restart_alt"]:hover,
+.ms-icon-spin-once[data-icon="public"]:hover,
+button:hover .ms-icon-spin-once[data-icon="refresh"],
+button:hover .ms-icon-spin-once[data-icon="sync"],
+button:hover .ms-icon-spin-once[data-icon="settings"],
+button:hover .ms-icon-spin-once[data-icon="autorenew"],
+button:hover .ms-icon-spin-once[data-icon="restart_alt"],
+button:hover .ms-icon-spin-once[data-icon="public"],
+a:hover .ms-icon-spin-once[data-icon="settings"],
+.group:hover .ms-icon-spin-once[data-icon="refresh"],
+.group:hover .ms-icon-spin-once[data-icon="sync"],
+.group:hover .ms-icon-spin-once[data-icon="settings"],
+.group:hover .ms-icon-spin-once[data-icon="autorenew"],
+.group:hover .ms-icon-spin-once[data-icon="restart_alt"],
+.group:hover .ms-icon-spin-once[data-icon="public"] {
+  transform: rotate(180deg);
+}
+
+.ms-icon-spin-back:hover,
+button:hover .ms-icon-spin-back,
+a:hover .ms-icon-spin-back,
+[role="button"]:hover .ms-icon-spin-back,
+.group:hover .ms-icon-spin-back {
+  transform: rotate(-45deg);
+}
+
+/* Organic micro-motions */
+.ms-icon-ring:hover,
+button:hover .ms-icon-ring,
+a:hover .ms-icon-ring,
+[role="button"]:hover .ms-icon-ring,
+.group:hover .ms-icon-ring {
+  animation: ms-bell-ring 520ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  font-variation-settings: 'FILL' 1, 'wght' 650, 'GRAD' 25, 'opsz' 24;
+}
+
+.ms-icon-trash-shake:hover,
+button:hover .ms-icon-trash-shake,
+a:hover .ms-icon-trash-shake,
+[role="button"]:hover .ms-icon-trash-shake,
+.group:hover .ms-icon-trash-shake {
+  animation: ms-trash-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.ms-icon-write:hover,
+button:hover .ms-icon-write,
+a:hover .ms-icon-write,
+[role="button"]:hover .ms-icon-write,
+.group:hover .ms-icon-write {
+  animation: ms-write-wiggle 440ms ease-in-out both;
+}
+
+.ms-icon-search:hover,
+button:hover .ms-icon-search,
+a:hover .ms-icon-search,
+[role="button"]:hover .ms-icon-search,
+.group:hover .ms-icon-search,
+label:hover .ms-icon-search {
+  transform: scale(1.14) rotate(-10deg);
+}
+
+/* Pop & fill */
+.ms-icon-fill:hover,
+.ms-icon-pop-fill:hover,
+button:hover .ms-icon-fill,
+button:hover .ms-icon-pop-fill,
+a:hover .ms-icon-fill,
+a:hover .ms-icon-pop-fill,
+[role="button"]:hover .ms-icon-fill,
+[role="button"]:hover .ms-icon-pop-fill,
+.group:hover .ms-icon-fill,
+.group:hover .ms-icon-pop-fill,
+label:hover .ms-icon-pop-fill {
+  font-variation-settings: 'FILL' 1, 'wght' 650, 'GRAD' 25, 'opsz' 24;
+  transform: scale(1.12);
+}
+
+.ms-icon-pop:hover,
+button:hover .ms-icon-pop,
+a:hover .ms-icon-pop,
+[role="button"]:hover .ms-icon-pop,
+.group:hover .ms-icon-pop {
+  transform: scale(1.12);
+}
+
+.ms-icon-bounce-soft:hover,
+button:hover .ms-icon-bounce-soft,
+a:hover .ms-icon-bounce-soft,
+[role="button"]:hover .ms-icon-bounce-soft,
+.group:hover .ms-icon-bounce-soft,
+label:hover .ms-icon-bounce-soft {
+  animation: ms-bounce-soft 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-icon,
+  .ms-icon:hover,
+  button:hover .ms-icon,
+  a:hover .ms-icon,
+  [role="button"]:hover .ms-icon,
+  .group:hover .ms-icon,
+  label:hover .ms-icon,
+  summary:hover .ms-icon {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
   }
 }
 
@@ -2678,7 +2679,65 @@ html.dark .sigre-sk::after {
   :where(#root textarea):not(#boletim-a4-document *):not(#sige-official-print-root *) {
     line-height: 1.55;
     border-radius: 14px;
-    resize: vertical;
+    resize: none;
+    overflow: hidden;
+  }
+
+  /* SigreCheckbox fluid select & deselect micro-animations */
+  @keyframes sigre-cb-pop-in {
+    0% { transform: scale(0.9); }
+    52% { transform: scale(1.1); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes sigre-cb-pop-out {
+    0% { transform: scale(0.94); }
+    50% { transform: scale(0.9); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes sigre-cb-halo-in {
+    0% {
+      opacity: 0.42;
+      transform: scale(0.8);
+      box-shadow: 0 0 0 0 rgba(247, 81, 66, 0.35);
+      background-color: rgba(247, 81, 66, 0.22);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.62);
+      box-shadow: 0 0 0 6px rgba(247, 81, 66, 0);
+      background-color: rgba(247, 81, 66, 0);
+    }
+  }
+
+  @keyframes sigre-cb-halo-out {
+    0% {
+      opacity: 0.32;
+      transform: scale(1.08);
+      background-color: rgba(35, 37, 41, 0.14);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(0.75);
+      background-color: rgba(35, 37, 41, 0);
+    }
+  }
+
+  .sigre-cb-pop-in {
+    animation: sigre-cb-pop-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .sigre-cb-pop-out {
+    animation: sigre-cb-pop-out 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .sigre-cb-halo-in {
+    animation: sigre-cb-halo-in 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .sigre-cb-halo-out {
+    animation: sigre-cb-halo-out 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   :where(#root input::placeholder, #root textarea::placeholder) {
@@ -2717,6 +2776,22 @@ html.dark .sigre-sk::after {
   }
 }
 
+@keyframes sigreViewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sigre-view-enter {
+  animation: sigreViewEnter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sigre-flower-alive,
   .sigre-petal-alive,
@@ -2732,6 +2807,7 @@ html.dark .sigre-sk::after {
   .sigre-popover-in,
   .sigre-calendar-view,
   .sigre-fade-up,
+  .sigre-view-enter,
   details[open] > *:not(summary) {
     animation: none !important;
   }
@@ -2742,6 +2818,215 @@ html.dark .sigre-sk::after {
   }
 }
 
+/* Escala e espessura global subtil dos ícones no ecrã (sem afectar folhas de impressão A4) */
+@media screen {
+  #root svg.lucide,
+  [role="dialog"] svg.lucide,
+  [role="menu"] svg.lucide {
+    stroke-width: 2.35px;
+  }
 
+  #root svg.lucide.w-2\.5.h-2\.5,
+  [role="dialog"] svg.lucide.w-2\.5.h-2\.5,
+  [role="menu"] svg.lucide.w-2\.5.h-2\.5 {
+    width: 12px;
+    height: 12px;
+  }
 
+  #root svg.lucide.w-3.h-3,
+  [role="dialog"] svg.lucide.w-3.h-3,
+  [role="menu"] svg.lucide.w-3.h-3 {
+    width: 14px;
+    height: 14px;
+  }
+
+  #root svg.lucide.w-3\.5.h-3\.5,
+  [role="dialog"] svg.lucide.w-3\.5.h-3\.5,
+  [role="menu"] svg.lucide.w-3\.5.h-3\.5 {
+    width: 16px;
+    height: 16px;
+  }
+
+  #root svg.lucide.w-4.h-4,
+  [role="dialog"] svg.lucide.w-4.h-4,
+  [role="menu"] svg.lucide.w-4.h-4 {
+    width: 18px;
+    height: 18px;
+  }
+
+  #root svg.lucide.w-4\.5.h-4\.5,
+  #root svg.lucide.w-\[18px\].h-\[18px\],
+  [role="dialog"] svg.lucide.w-4\.5.h-4\.5,
+  [role="dialog"] svg.lucide.w-\[18px\].h-\[18px\],
+  [role="menu"] svg.lucide.w-4\.5.h-4\.5 {
+    width: 20px;
+    height: 20px;
+  }
+
+  #root svg.lucide.w-5.h-5,
+  [role="dialog"] svg.lucide.w-5.h-5,
+  [role="menu"] svg.lucide.w-5.h-5 {
+    width: 22px;
+    height: 22px;
+  }
+
+  #root svg.lucide.w-6.h-6,
+  [role="dialog"] svg.lucide.w-6.h-6,
+  [role="menu"] svg.lucide.w-6.h-6 {
+    width: 26px;
+    height: 26px;
+  }
+
+  #root svg.lucide.w-7.h-7,
+  [role="dialog"] svg.lucide.w-7.h-7,
+  [role="menu"] svg.lucide.w-7.h-7 {
+    width: 30px;
+    height: 30px;
+  }
+
+  #root svg.lucide.w-8.h-8,
+  [role="dialog"] svg.lucide.w-8.h-8,
+  [role="menu"] svg.lucide.w-8.h-8 {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* ==========================================================================
+   SIGRE Centered Save Loader — Kinetic Dual-Orbit Spinner (Closed Palette)
+   ========================================================================== */
+@keyframes sigre-save-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sigre-save-overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sigre-save-card-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sigre-save-card-out {
+  from {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95) translate3d(0, 4px, 0);
+  }
+}
+
+@keyframes sigre-orbit-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sigre-orbit-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes sigre-dash-sweep {
+  0% {
+    stroke-dasharray: 28 224;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 152 100;
+    stroke-dashoffset: -58;
+  }
+  100% {
+    stroke-dasharray: 28 224;
+    stroke-dashoffset: -251.33;
+  }
+}
+
+@keyframes sigre-core-breathe {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.22;
+  }
+  50% {
+    transform: scale(1.26);
+    opacity: 0.08;
+  }
+}
+
+.sigre-save-overlay-enter {
+  animation: sigre-save-overlay-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sigre-save-overlay-exit {
+  animation: sigre-save-overlay-out 150ms ease-out forwards;
+}
+
+.sigre-save-card-enter {
+  animation: sigre-save-card-in 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sigre-save-card-exit {
+  animation: sigre-save-card-out 150ms ease-out forwards;
+}
+
+.sigre-orbit-cw {
+  transform-box: view-box;
+  transform-origin: 48px 48px;
+  animation: sigre-orbit-cw 1.05s linear infinite;
+  will-change: transform;
+}
+
+.sigre-orbit-ccw {
+  transform-box: view-box;
+  transform-origin: 48px 48px;
+  animation: sigre-orbit-ccw 1.45s linear infinite;
+  will-change: transform;
+}
+
+.sigre-dash-sweep {
+  animation: sigre-dash-sweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.sigre-core-breathe {
+  transform-box: view-box;
+  transform-origin: 48px 48px;
+  animation: sigre-core-breathe 1.35s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sigre-orbit-cw,
+  .sigre-orbit-ccw,
+  .sigre-dash-sweep,
+  .sigre-core-breathe {
+    animation: none !important;
+  }
+}
 

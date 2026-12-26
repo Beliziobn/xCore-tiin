@@ -1,4 +1,5 @@
 import React, { lazy, type ComponentType } from 'react';
+import { trackStorageWrite } from './perfMonitor';
 
 /**
  * Blindagem de Carregamento & Recuperação de Runtime para Domínio Personalizado
@@ -176,6 +177,7 @@ export function scheduleIdleLocalStorageWrite(
         return;
       }
       if (localStorage.getItem(key) !== serialized) {
+        trackStorageWrite(key, serialized.length);
         localStorage.setItem(key, serialized);
       }
       onWritten?.(serialized);

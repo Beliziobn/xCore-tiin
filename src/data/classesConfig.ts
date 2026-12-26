@@ -10,17 +10,29 @@ export interface ClassDefinition {
   description: string;
 }
 
-export const REGULAR_CLASSES = [
+export const PRIMARIO_MONODOCENCIA_CLASSES = [
   'Iniciação',
   '1ª Classe',
   '2ª Classe',
   '3ª Classe',
   '4ª Classe',
+];
+
+export const MONODOCENCIA_COADJUVADA_CLASSES = [
   '5ª Classe',
   '6ª Classe',
+];
+
+export const SECUNDARIO_1_CLASSES = [
   '7ª Classe',
   '8ª Classe',
   '9ª Classe',
+];
+
+export const REGULAR_CLASSES = [
+  ...PRIMARIO_MONODOCENCIA_CLASSES,
+  ...MONODOCENCIA_COADJUVADA_CLASSES,
+  ...SECUNDARIO_1_CLASSES,
 ];
 
 export const SECUNDARIO_2_CLASSES = [
@@ -49,11 +61,31 @@ export const ALL_SCHOOL_CLASSES = [
   ...PRAEER_CLASSES,
 ];
 
+export function isMonodocenciaCoadjuvadaClass(classe: string = ''): boolean {
+  const norm = String(classe || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  if (!norm || norm.includes('praeer') || norm.includes('modulo')) return false;
+  return /^(5|6)(\s|\.|ª|a|$)/.test(norm);
+}
+
 export const CLASS_GROUPS = [
   {
-    group: 'Ensino Regular (Iniciação à 9ª Classe)',
+    group: 'Monodocência — Ensino Primário (Iniciação à 4ª Classe)',
     category: 'regular' as const,
-    items: REGULAR_CLASSES,
+    items: PRIMARIO_MONODOCENCIA_CLASSES,
+  },
+  {
+    group: 'Monodocência Coadjuvada / Assistida (5ª e 6ª Classe)',
+    category: 'regular' as const,
+    items: MONODOCENCIA_COADJUVADA_CLASSES,
+  },
+  {
+    group: 'Iº Ciclo do Ensino Secundário Geral (7ª à 9ª Classe)',
+    category: 'regular' as const,
+    items: SECUNDARIO_1_CLASSES,
   },
   {
     group: 'IIº Ciclo do Ensino Secundário (10ª à 13ª Classe)',

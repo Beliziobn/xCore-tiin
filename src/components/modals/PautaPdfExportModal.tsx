@@ -449,16 +449,16 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pauta-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-200 print:p-0 print:bg-white print:static"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#232529]/45 backdrop-blur-xs animate-in fade-in duration-200 print:p-0 print:bg-white print:static"
     >
-      <div className="bg-white rounded-3xl shadow-2xl border border-neutral-200 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-h-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible">
+      <div className="bg-[#F2F2F7] rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible">
         {/* Header Bar */}
-        <div className="no-print print:hidden bg-white text-[#232529] px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-[#232529]/[0.06] shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-neutral-800 border border-neutral-700 flex items-center justify-center text-white font-bold">
-              <Award className="w-4 h-4" />
+        <div className="no-print print:hidden bg-white text-[#232529] px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-[#E8E8ED] shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 flex items-center justify-center text-[#f75142] shrink-0">
+              <Award className="w-5 h-5" />
             </div>
-            <h3 id="pauta-modal-title" className="text-base sm:text-lg font-bold tracking-tight text-white">
+            <h3 id="pauta-modal-title" className="text-base sm:text-lg font-bold tracking-tight text-[#232529] truncate">
               {isFinal ? 'Pauta Final (PDF)' : isAllDisciplines ? `Pauta do ${selectedPeriodo}º Trimestre (PDF)` : `Mini-Pauta do ${selectedPeriodo}º Trimestre (PDF)`}
             </h3>
           </div>
@@ -467,19 +467,19 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             id="btn-close-pauta-modal"
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             title="Fechar janela"
             aria-label="Fechar janela"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4.5 h-4.5" />
           </button>
         </div>
 
         {/* Modal Toolbar: Configuração Independente de Período, Disciplina e Classe */}
-        <div className="no-print print:hidden p-4 sm:p-5 bg-neutral-50 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="no-print print:hidden p-4 sm:p-5 bg-[#FBFBFD] border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2.5">
             {/* 1. Seletor de Período (Iº, IIº, IIIº Trimestre ou Pauta Final) */}
-            <div className="flex flex-wrap items-center bg-white border border-neutral-200 rounded-xl p-1 shadow-2xs w-full sm:w-auto gap-1">
+            <div className="flex flex-wrap items-center bg-[#F2F2F7] rounded-full p-1 w-full sm:w-auto gap-1">
               {(
                 [
                   { id: 'I', label: 'Iº Trimestre' },
@@ -491,10 +491,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 <button
                   key={p.id}
                   onClick={() => setSelectedPeriodo(p.id)}
-                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     selectedPeriodo === p.id
-                      ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                      : 'text-neutral-600 hover:text-neutral-900'
+                      ? 'bg-[#f75142] text-white shadow-[var(--shadow-soft-pill)]'
+                      : 'text-[#6E6E73] hover:text-[#232529]'
                   }`}
                 >
                   {p.label}
@@ -502,14 +502,14 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
               ))}
             </div>
 
-            {/* 2. Seletor de Disciplina (Independente: mantém a disciplina ao trocar de trimestre!) */}
-            <div className="flex items-center gap-1.5 bg-white border border-neutral-200 rounded-xl px-3 py-1.5 shadow-2xs">
-              <BookOpen className="w-3.5 h-3.5 text-neutral-700" />
-              <span className="text-xs font-bold text-neutral-500">Disciplina:</span>
+            {/* 2. Seletor de Disciplina */}
+            <div className="flex items-center gap-1.5 bg-white ring-1 ring-[#E8E8ED] rounded-full px-3.5 py-2">
+              <BookOpen className="w-3.5 h-3.5 text-[#383B42]" />
+              <span className="text-xs font-semibold text-[#6E6E73]">Disciplina:</span>
               <select
                 value={selectedDisciplineFilter}
                 onChange={(e) => setSelectedDisciplineFilter(e.target.value)}
-                className="text-xs font-bold text-neutral-900 bg-transparent outline-none cursor-pointer"
+                className="text-xs font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
               >
                 {allowAllDisciplinesOption && (
                   <option value="TODAS">Todas as Disciplinas ({classDisciplinas.length})</option>
@@ -523,9 +523,9 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             </div>
 
             {/* 3. Seletor de Classe e Escala */}
-            <div className="flex items-center gap-1.5 bg-white border border-neutral-200 rounded-xl px-3 py-1.5 shadow-2xs">
-              <GraduationCap className="w-3.5 h-3.5 text-neutral-700" />
-              <span className="text-xs font-bold text-neutral-500">Classe:</span>
+            <div className="flex items-center gap-1.5 bg-white ring-1 ring-[#E8E8ED] rounded-full px-3.5 py-2">
+              <GraduationCap className="w-3.5 h-3.5 text-[#383B42]" />
+              <span className="text-xs font-semibold text-[#6E6E73]">Classe:</span>
               <select
                 value={selectedClasse}
                 onChange={(e) => {
@@ -549,7 +549,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                     }
                   }
                 }}
-                className="text-xs font-bold text-neutral-800 bg-transparent outline-none cursor-pointer"
+                className="text-xs font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
               >
                 {scopedClasses && scopedClasses.length > 0 ? (
                   scopedClasses.map((c) => (
@@ -568,9 +568,11 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                       <option value="PRAEER - Etapa 1">PRAEER - Etapa 1</option>
                       <option value="PRAEER - Etapa 2">PRAEER - Etapa 2</option>
                     </optgroup>
-                    <optgroup label="Mista 1–10 Valores + Qualitativa (Anexo I)">
+                    <optgroup label="Monodocência Coadjuvada / Assistida (5ª e 6ª Classe) · Mista 1–10 (Anexo I)">
                       <option value="5ª Classe">5ª Classe</option>
                       <option value="6ª Classe">6ª Classe</option>
+                    </optgroup>
+                    <optgroup label="PRAEER · Mista 1–10 Valores + Qualitativa (Anexo I)">
                       <option value="PRAEER - Etapa 3">PRAEER - Etapa 3</option>
                     </optgroup>
                     <optgroup label="Escala 0–20 Valores + Qualitativa (Anexo II)">
@@ -590,12 +592,12 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             </div>
 
             {scopedTurmasForClass && scopedTurmasForClass.length > 0 && (
-              <div className="flex items-center gap-1.5 bg-white border border-neutral-200 rounded-xl px-3 py-1.5 shadow-2xs">
-                <span className="text-xs font-bold text-neutral-500">Turma:</span>
+              <div className="flex items-center gap-1.5 bg-white ring-1 ring-[#E8E8ED] rounded-full px-3.5 py-2">
+                <span className="text-xs font-semibold text-[#6E6E73]">Turma:</span>
                 <select
                   value={selectedTurma}
                   onChange={(e) => setSelectedTurma(e.target.value)}
-                  className="text-xs font-bold text-neutral-800 bg-transparent outline-none cursor-pointer"
+                  className="text-xs font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
                 >
                   {scopedTurmasForClass.map((t) => (
                     <option key={t} value={t}>
@@ -611,10 +613,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
           <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <button
               onClick={handlePrint}
-              className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-neutral-700 bg-white hover:bg-neutral-100 border border-neutral-200 px-3.5 py-2 rounded-xl transition-all shadow-2xs cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#232529] bg-white hover:bg-[#F2F2F7] ring-1 ring-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
               title="Imprimir visualização da pauta"
             >
-              <Printer className="w-4 h-4 text-neutral-500" />
+              <Printer className="w-4 h-4 text-[#383B42]" />
               <span>Imprimir</span>
             </button>
 
@@ -622,18 +624,16 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
               id="btn-baixar-pauta-pdf-action"
               onClick={handleDownload}
               disabled={isExporting}
-              className={`inline-flex items-center justify-center gap-2 text-xs font-bold text-white px-5 py-2 rounded-xl transition-all shadow-sm cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-2 text-xs font-semibold text-white px-5 py-2 rounded-full transition-all cursor-pointer ${
                 isExporting
-                  ? 'bg-neutral-400 cursor-not-allowed'
-                  : exportSuccess
-                  ? 'bg-neutral-800 hover:bg-neutral-700'
+                  ? 'bg-[#6E6E73] cursor-not-allowed'
                   : 'bg-[#f75142] hover:brightness-95 active:scale-95'
               }`}
             >
               {isExporting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Gerando PDF...</span>
+                  <span>A gerar PDF...</span>
                 </>
               ) : exportSuccess ? (
                 <>
@@ -644,7 +644,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 <>
                   <FileDown className="w-4 h-4" />
                   <span>
-                    Baixar{' '}
+                    Descarregar{' '}
                     {selectedPeriodo === 'FINAL'
                       ? 'Pauta Final'
                       : isAllDisciplines
@@ -658,23 +658,23 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
           </div>
         </div>
 
-        {/* Notificação de Status (Escala Monocromática) */}
+        {/* Notificação de Status */}
         {exportMessage && (
-          <div className="no-print print:hidden px-5 py-2.5 text-xs font-bold flex items-center gap-2 border-b bg-neutral-100 text-neutral-900 border-neutral-300 shrink-0">
+          <div className="no-print print:hidden px-5 py-2.5 text-xs font-semibold flex items-center gap-2 border-b bg-[#FBFBFD] text-[#232529] border-[#E8E8ED] shrink-0">
             {exportSuccess ? (
-              <CheckCircle2 className="w-4 h-4 text-neutral-800 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
             ) : (
-              <Loader2 className="w-4 h-4 text-neutral-700 animate-spin shrink-0" />
+              <Loader2 className="w-4 h-4 text-[#f75142] animate-spin shrink-0" />
             )}
             <span>{exportMessage}</span>
           </div>
         )}
 
-        {/* Modal Body: Documento Escolar Único (Folha de Mini-Pauta / Pauta em Escala Monocromática) */}
-        <div className="flex-1 overflow-y-auto overflow-x-auto p-2.5 sm:p-6 bg-neutral-200/80 print:p-0 print:bg-white print:overflow-visible">
+        {/* Modal Body: Documento Escolar Único */}
+        <div className="flex-1 overflow-y-auto overflow-x-auto p-2.5 sm:p-6 bg-[#F2F2F7] print:p-0 print:bg-white print:overflow-visible">
           <div
             id="pauta-pdf-export-sheet"
-            className="bg-white w-full max-w-4xl mx-auto shadow-md border border-neutral-300 p-3.5 sm:p-8 text-black overflow-x-auto box-border print:max-w-none print:border-0 print:shadow-none print:p-0 print:overflow-visible"
+            className="bg-white w-full max-w-4xl mx-auto shadow-[var(--shadow-soft-card)] ring-1 ring-[#E8E8ED] p-3.5 sm:p-8 text-black overflow-x-auto box-border print:max-w-none print:ring-0 print:shadow-none print:p-0 print:overflow-visible"
           >
             {/* Cabeçalho Institucional Oficial MED — Quêssua / Malanje */}
             <div className="text-center font-serif space-y-0.5 mb-3">

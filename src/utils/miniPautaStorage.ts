@@ -20,6 +20,7 @@ import {
 } from './teacherStorage';
 import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
 import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
+import { isMonodocenciaCoadjuvadaClass } from '../data/classesConfig';
 import {
   roundOfficialUnit,
   getDecretoCycleLevel,
@@ -131,10 +132,10 @@ export const QUALITATIVE_SCALE_OPTIONS: {
  * Grelha oficial de disciplinas do Sistema de Educação e Ensino de Angola (MED / INIDE):
  * - Classe de Iniciação (Educação Pré-Escolar):
  *   Comunicação Linguística, Representação Matemática, Meio Físico e Social, Expressão Manual e Plástica, Expressão Musical, Expressão Motora
- * - 1ª, 2ª, 3ª e 4ª Classe (Ensino Primário — 1.º e 2.º Ciclos de Aprendizagem):
+ * - 1ª, 2ª, 3ª e 4ª Classe (Ensino Primário — Monodocência):
  *   Língua Portuguesa, Matemática, Estudo do Meio, Educação Manual e Plástica, Educação Musical, Educação Física
- * - 5ª e 6ª Classe (Ensino Primário — 3.º Ciclo de Aprendizagem):
- *   Língua Portuguesa, Matemática, Ciências da Natureza, História, Geografia, Educação Moral e Cívica, Educação Manual e Plástica, Educação Musical, Educação Física
+ * - 5ª e 6ª Classe (Ensino Primário — Monodocência Assistida / Coadjuvada):
+ *   Língua Portuguesa, Ciências Integradas, Matemática, Cidadania e Desenvolvimento, Educação Física e Artística, Língua Francesa, Língua de Angola
  * - 7ª, 8ª e 9ª Classe (I.º Ciclo do Ensino Secundário Geral):
  *   Língua Portuguesa, Língua Estrangeira (Inglês), Matemática, Biologia, Física, Química, História, Geografia, Educação Moral e Cívica, Educação Visual e Plástica (EVP), Educação Laboral, Educação Física
  * - 10ª, 11ª, 12ª e 13ª Classe (II.º Ciclo do Ensino Secundário):
@@ -260,18 +261,16 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
     ];
   }
 
-  // 5ª e 6ª Classe (Ensino Primário — 3.º Ciclo de Aprendizagem)
+  // 5ª e 6ª Classe (Monodocência Assistida / Coadjuvada)
   if (norm.startsWith('5') || norm.startsWith('6')) {
     return [
       'Língua Portuguesa',
+      'Ciências Integradas',
       'Matemática',
-      'Ciências da Natureza',
-      'História',
-      'Geografia',
-      'Educação Moral e Cívica',
-      'Educação Manual e Plástica',
-      'Educação Musical',
-      'Educação Física',
+      'Cidadania e Desenvolvimento',
+      'Educação Física e Artística',
+      'Língua Francesa',
+      'Língua de Angola',
     ];
   }
 
@@ -616,7 +615,7 @@ export interface TeacherMiniPautaRecord {
   sala: string;
   turno: 'Manhã' | 'Tarde' | 'Noite';
   anoLectivo: string;
-  regimeClasse: 'monodocente' | 'pluridocente';
+  regimeClasse: 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente';
   disciplina: string;
   trimestresSubmetidos: ('I' | 'II' | 'III')[];
   status: 'rascunho' | 'submetida' | 'homologada';
@@ -678,7 +677,7 @@ export interface ConsolidatedTurmaPauta {
   turno: 'Manhã' | 'Tarde' | 'Noite';
   anoLectivo: string;
   schoolName: string;
-  regimeClasse: 'monodocente' | 'pluridocente';
+  regimeClasse: 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente';
   gradingScale: ClassGradingScaleConfig;
   isAutomaticTransitionClass: boolean;
   isNationalExamClass: boolean;
@@ -2087,10 +2086,11 @@ export function consolidateTurmaPauta(
     turno: first?.turno || rosterInfo.turno || 'Manhã',
     anoLectivo: first?.anoLectivo || '2026/2027',
     schoolName: canonicalSchoolName,
-    regimeClasse:
-      contributingTeachers.length > 1
-        ? 'pluridocente'
-        : first?.regimeClasse || 'monodocente',
+    regimeClasse: isMonodocenciaCoadjuvadaClass(normClasse)
+      ? 'monodocencia_coadjuvada'
+      : contributingTeachers.length > 1
+      ? 'pluridocente'
+      : first?.regimeClasse || 'monodocente',
     gradingScale,
     isAutomaticTransitionClass,
     isNationalExamClass: examClassFlag,
@@ -2585,6 +2585,11 @@ export async function exportConsolidatedPautaToPDF(options: {
         'Informática': 'INFORM.',
         'Informática / TIC': 'INFORM.',
         'Filosofia': 'FILOS.',
+        'Ciências Integradas': 'C. INTEG.',
+        'Cidadania e Desenvolvimento': 'CID. DES.',
+        'Educação Física e Artística': 'ED. FÍS/ART',
+        'Língua Francesa': 'FRANCÊS',
+        'Língua de Angola': 'L. ANGOLA',
       };
       return map[s] || s.slice(0, isManySubjects ? 8 : 14).toUpperCase();
     };
@@ -2939,6 +2944,11 @@ export function getAssignedDisciplinasForTeacherTurma(
     'educacao laboral': ['laboral', 'educacao laboral'],
     'informatica': ['informatica', 'tic', 'informatica tic'],
     'filosofia': ['filosofia', 'fil'],
+    'ciencias integradas': ['ciencias integradas', 'ciencia integrada', 'ciencias da natureza', 'ciencias naturais', 'cn'],
+    'cidadania e desenvolvimento': ['cidadania e desenvolvimento', 'ciencia e desenvolvimento', 'cidadania', 'desenvolvimento'],
+    'educacao fisica e artistica': ['educacao fisica e artistica', 'ed fisica e artistica', 'educacao artistica', 'efa', 'educacao fisica'],
+    'lingua francesa': ['lingua francesa', 'frances', 'francais'],
+    'lingua de angola': ['lingua de angola', 'linguas de angola', 'lingua nacional', 'lingua angolana', 'kimbundu'],
   };
 
   const catalogPool = Array.from(new Set([...official, ...assignable]));

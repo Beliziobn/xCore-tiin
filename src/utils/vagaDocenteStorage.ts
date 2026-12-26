@@ -152,45 +152,67 @@ export function mergeCadastroDocenteCloudSnapshot(
   return merged;
 }
 
-export async function syncVagasDocentesFromFirestore(): Promise<CadastroDocenteVagaRecord[]> {
+let vagasInFlightPromise: Promise<CadastroDocenteVagaRecord[]> | null = null;
+let lastVagasSyncCompletedAt = 0;
+const VAGAS_SYNC_COOLDOWN_MS = 45_000;
+
+export async function syncVagasDocentesFromFirestore(
+  options?: { force?: boolean }
+): Promise<CadastroDocenteVagaRecord[]> {
   if (typeof window === 'undefined') return [];
   const local = loadVagaDocenteRecords();
 
-  try {
-    const cloudRecords = await fetchCadastroDocenteFromFirestore(100);
-    if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-      const merged = mergeCadastroDocenteCloudSnapshot(cloudRecords);
-      window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
-      window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
-      return merged;
-    }
-  } catch (err) {
-    console.error('[VagaDocenteStorage] Falha ao ler Supabase:', err);
+  if (vagasInFlightPromise) {
+    return vagasInFlightPromise;
   }
-
-  if (!isExpressApiAvailable()) {
+  if (!options?.force && lastVagasSyncCompletedAt > 0 && Date.now() - lastVagasSyncCompletedAt < VAGAS_SYNC_COOLDOWN_MS) {
     return local;
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort('sync-timeout'), 12000);
-  try {
-    const res = await fetch('/api/network/state', {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    if (!res.ok) return local;
-    const data = await res.json();
-    if (Array.isArray(data.cadastroDocente) && data.cadastroDocente.length > 0) {
-      const merged = mergeCadastroDocenteCloudSnapshot(data.cadastroDocente);
-      window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
-      window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
-      return merged;
+  vagasInFlightPromise = (async () => {
+    try {
+      const cloudRecords = await fetchCadastroDocenteFromFirestore(100);
+      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+        const merged = mergeCadastroDocenteCloudSnapshot(cloudRecords);
+        lastVagasSyncCompletedAt = Date.now();
+        window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
+        window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
+        return merged;
+      }
+      lastVagasSyncCompletedAt = Date.now();
+    } catch (err) {
+      console.error('[VagaDocenteStorage] Falha ao ler Supabase:', err);
     }
-  } catch (err: any) {
-    console.warn('[VagaDocenteStorage] Sincronização adiada (usando dados locais):', err?.message || err);
-  } finally {
-    clearTimeout(timeoutId);
-  }
-  return local;
+
+    if (!isExpressApiAvailable()) {
+      return local;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort('sync-timeout'), 12000);
+    try {
+      const res = await fetch('/api/network/state', {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (!res.ok) return local;
+      const data = await res.json();
+      if (Array.isArray(data.cadastroDocente) && data.cadastroDocente.length > 0) {
+        const merged = mergeCadastroDocenteCloudSnapshot(data.cadastroDocente);
+        lastVagasSyncCompletedAt = Date.now();
+        window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
+        window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
+        return merged;
+      }
+    } catch (err: any) {
+      console.warn('[VagaDocenteStorage] Sincronização adiada (usando dados locais):', err?.message || err);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    return local;
+  })().finally(() => {
+    vagasInFlightPromise = null;
+  });
+
+  return vagasInFlightPromise;
 }

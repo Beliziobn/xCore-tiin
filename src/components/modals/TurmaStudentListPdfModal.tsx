@@ -249,31 +249,31 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
   };
 
   const pillControlClass =
-    'h-10 px-3.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 outline-none transition-all focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10';
+    'h-10 px-4 rounded-full ring-1 ring-[#E8E8ED] bg-[#F2F2F7] text-xs sm:text-sm text-[#232529] outline-none transition-all focus:bg-white focus:ring-2 focus:ring-[#f75142]';
 
   return (
     <div
       id="turma-student-list-pdf-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-slate-950/65 backdrop-blur-xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-[#232529]/45 backdrop-blur-xs animate-in fade-in duration-150 print:static print:p-0 print:bg-white"
     >
-      <div className="bg-[#f8f9fa] rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+      <div className="bg-[#F2F2F7] rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-h-none print:rounded-none print:shadow-none print:ring-0 print:bg-white">
         {toastMsg && (
-          <div className="no-print fixed top-4 left-4 right-4 sm:left-auto sm:top-6 sm:right-6 z-60 bg-white text-[#232529] px-4 py-3 rounded-full shadow-[var(--shadow-soft-modal)] border border-[#E8E8ED] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+          <div className="no-print fixed top-4 left-4 right-4 sm:left-auto sm:top-6 sm:right-6 z-60 bg-white text-[#232529] px-4 py-3 rounded-full shadow-[var(--shadow-soft-modal)] ring-1 ring-[#E8E8ED] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
             <Check className="w-4 h-4 text-[#f75142] shrink-0" />
             <span className="min-w-0 break-words">{toastMsg}</span>
           </div>
         )}
 
-        <div className="no-print bg-white px-4 sm:px-7 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 border-b border-slate-200 shrink-0">
+        <div className="no-print bg-white px-4 sm:px-7 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 border-b border-[#E8E8ED] shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-800 shrink-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
               <ClipboardList className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight truncate">
+              <h2 className="text-lg sm:text-xl font-bold text-[#232529] tracking-tight truncate">
                 Lista Nominal da Turma
               </h2>
-              <p className="text-xs text-slate-500 truncate">
+              <p className="text-xs text-[#6E6E73] truncate">
                 {metadata.escola}, {metadata.classe} ({metadata.turma}), Ano Lectivo {metadata.anoLectivo}
               </p>
             </div>
@@ -283,7 +283,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
             <button
               type="button"
               onClick={() => setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-              className="h-10 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
               title="Alternar ordenação alfabética"
             >
               <ArrowUpDown className="w-3.5 h-3.5" />
@@ -295,7 +295,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               type="button"
               onClick={handleDownloadPdf}
               disabled={isExporting}
-              className="h-10 px-4 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
             >
               {isExporting ? (
                 <>
@@ -310,7 +310,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               ) : (
                 <>
                   <FileDown className="w-3.5 h-3.5" />
-                  <span>Baixar PDF</span>
+                  <span>Descarregar PDF</span>
                 </>
               )}
             </button>
@@ -318,7 +318,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
             <button
               type="button"
               onClick={handlePrintA4}
-              className="h-10 px-4 rounded-xl bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
               title="Imprimir Folha A4"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -329,23 +329,23 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               type="button"
               onClick={onClose}
               aria-label="Fechar janela"
-              className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer ml-1"
+              className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer ml-1"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5 print:overflow-visible print:p-0">
           <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5 bg-white p-1 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] w-full sm:w-fit shadow-xs">
+            <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-full ring-1 ring-[#E8E8ED] w-full sm:w-fit">
               <button
                 type="button"
                 onClick={() => setSubView('database')}
-                className={`flex-1 sm:flex-initial justify-center h-9 px-3.5 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial justify-center h-9 px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                   subView === 'database'
-                    ? 'bg-[#f75142] text-white font-bold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    ? 'bg-[#f75142] text-white'
+                    : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7]'
                 }`}
               >
                 <Database className="w-4 h-4 shrink-0" />
@@ -355,10 +355,10 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               <button
                 type="button"
                 onClick={() => setSubView('preview')}
-                className={`flex-1 sm:flex-initial justify-center h-9 px-3.5 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial justify-center h-9 px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                   subView === 'preview'
-                    ? 'bg-[#f75142] text-white font-bold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    ? 'bg-[#f75142] text-white'
+                    : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7]'
                 }`}
               >
                 <FileText className="w-4 h-4 shrink-0" />
@@ -367,10 +367,10 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="flex items-center gap-2 bg-white border border-slate-300 rounded-xl h-10 px-3.5">
+              <div className="flex items-center gap-2 bg-white ring-1 ring-[#E8E8ED] rounded-full h-10 px-4">
                 <label
                   htmlFor="select-classe-modal"
-                  className="text-xs font-semibold text-slate-500 whitespace-nowrap"
+                  className="text-xs font-semibold text-[#6E6E73] whitespace-nowrap"
                 >
                   Classe:
                 </label>
@@ -378,7 +378,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   id="select-classe-modal"
                   value={selectedClass}
                   onChange={(e) => setSelectedClass(e.target.value)}
-                  className="text-xs sm:text-sm font-semibold text-slate-900 bg-transparent outline-none cursor-pointer"
+                  className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
                 >
                   {availableClasses.map((cls) => (
                     <option key={cls} value={cls}>
@@ -388,10 +388,10 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                 </select>
               </div>
 
-              <div className="flex items-center gap-2 bg-white border border-slate-300 rounded-xl h-10 px-3.5">
+              <div className="flex items-center gap-2 bg-white ring-1 ring-[#E8E8ED] rounded-full h-10 px-4">
                 <label
                   htmlFor="select-turma-modal"
-                  className="text-xs font-semibold text-slate-500 whitespace-nowrap"
+                  className="text-xs font-semibold text-[#6E6E73] whitespace-nowrap"
                 >
                   Turma:
                 </label>
@@ -399,7 +399,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   id="select-turma-modal"
                   value={selectedTurma}
                   onChange={(e) => setSelectedTurma(e.target.value)}
-                  className="text-xs sm:text-sm font-semibold text-slate-900 bg-transparent outline-none cursor-pointer"
+                  className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
                 >
                   {availableTurmas.map((t) => (
                     <option key={t} value={t}>
@@ -410,27 +410,27 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               </div>
 
               <div className="relative w-full sm:w-60 sm:flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#6E6E73] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   placeholder="Procurar aluno..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   aria-label="Procurar aluno na lista da turma"
-                  className={`${pillControlClass} w-full pl-9 pr-4`}
+                  className={`${pillControlClass} w-full pl-10 pr-4 bg-white`}
                 />
               </div>
             </div>
           </div>
 
           {subView === 'database' && (
-            <section className="no-print bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-6 shadow-xs space-y-4">
+            <section className="no-print bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-700">
+                  <div className="w-9 h-9 rounded-[12px] bg-[#F2F2F7] flex items-center justify-center text-[#232529]">
                     <Database className="w-4 h-4" />
                   </div>
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                  <h3 className="text-sm sm:text-base font-bold text-[#232529]">
                     {metadata.classe} ({metadata.turma}), {displayedStudents.length} alunos
                   </h3>
                 </div>
@@ -440,7 +440,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                     <button
                       type="button"
                       onClick={handleExportCsv}
-                      className="h-9 px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="h-9 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Exportar CSV</span>
@@ -449,7 +449,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   <button
                     type="button"
                     onClick={() => setSubView('preview')}
-                    className="h-9 px-3.5 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Ver Folha A4</span>
@@ -457,43 +457,44 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                 </div>
               </div>
 
-              <div className="overflow-x-auto max-h-[460px] overflow-y-auto border border-slate-200 rounded-xl">
+              <div className="overflow-x-auto max-h-[460px] overflow-y-auto ring-1 ring-[#E8E8ED] rounded-[20px]">
                 <table className="w-full border-collapse text-xs min-w-[600px]">
-                  <thead className="sticky top-0 z-10 bg-slate-50">
+                  <thead className="sticky top-0 z-10 bg-[#FBFBFD]">
                     <tr>
-                      <th className="text-center px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-700 w-16">
-                        N.º                       </th>
-                      <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-700">
+                      <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-16">
+                        N.º
+                      </th>
+                      <th className="text-left px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                         Nome Completo
                       </th>
-                      <th className="text-center px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-700 w-24">
+                      <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-24">
                         Sexo
                       </th>
-                      <th className="text-center px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-700 w-40">
+                      <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-40">
                         Data de Nascimento
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#E8E8ED]">
                     {displayedStudents.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                          Nenhum aluno encontrado para os critérios selecionados.
+                        <td colSpan={4} className="px-4 py-8 text-center text-[#6E6E73]">
+                          Nenhum aluno encontrado para os critérios seleccionados.
                         </td>
                       </tr>
                     ) : (
                       displayedStudents.map((student) => (
-                        <tr key={student.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="px-3.5 py-2.5 text-center font-mono font-semibold text-slate-700">
+                        <tr key={student.id} className="hover:bg-[#FBFBFD] transition-colors">
+                          <td className="px-3.5 py-2.5 text-center font-mono font-semibold text-[#383B42]">
                             {String(student.numeroOrdem).padStart(2, '0')}
                           </td>
-                          <td className="px-3.5 py-2.5 font-semibold text-slate-900">
+                          <td className="px-3.5 py-2.5 font-semibold text-[#232529]">
                             {student.nomeCompleto}
                           </td>
-                          <td className="px-3.5 py-2.5 text-center font-semibold text-slate-700">
+                          <td className="px-3.5 py-2.5 text-center font-semibold text-[#383B42]">
                             {student.genero}
                           </td>
-                          <td className="px-3.5 py-2.5 text-center font-mono text-slate-700">
+                          <td className="px-3.5 py-2.5 text-center font-mono text-[#383B42]">
                             {formatDobPt(student.dataNascimento)}
                           </td>
                         </tr>
@@ -509,23 +510,23 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
             id="turma-lista-live-preview-panel"
             className={`${
               subView === 'preview' ? 'block' : 'hidden print:block'
-            } bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4 print:border-0 print:p-0 print:shadow-none`}
+            } bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4 print:ring-0 print:p-0 print:shadow-none`}
           >
-            <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-700">
+                <div className="w-9 h-9 rounded-[12px] bg-[#F2F2F7] flex items-center justify-center text-[#232529]">
                   <FileText className="w-4 h-4" />
                 </div>
-                <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                <h3 className="text-sm sm:text-base font-bold text-[#232529]">
                   {metadata.classe} ({metadata.turma}), {displayedStudents.length} alunos
                 </h3>
               </div>
             </div>
 
-            <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#f8f9fa] p-2.5 sm:p-8 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
+            <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#FBFBFD] p-2.5 sm:p-8 rounded-[20px] ring-1 ring-[#E8E8ED] print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:ring-0">
               <div
                 id="turma-lista-a4-sheet"
-                className="bg-white w-full max-w-[210mm] p-6 sm:p-10 md:px-[16mm] md:py-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto font-normal"
+                className="bg-white w-full max-w-[210mm] p-6 sm:p-10 md:px-[16mm] md:py-[14mm] ring-1 ring-[#E8E8ED] print:ring-0 shadow-xs print:shadow-none text-black mx-auto font-normal"
                 style={{
                   fontFamily:
                     "'Century Gothic', CenturyGothic, AppleGothic, 'URW Gothic L', 'Avant Garde', sans-serif",

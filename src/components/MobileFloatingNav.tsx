@@ -469,7 +469,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
                 </span>
                 <span
                   aria-hidden="true"
-                  className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#f75142] border-2 border-white flex items-center justify-center"
+                  className="absolute -bottom-0.5 -right-0.5 w-[18px] h-[18px] rounded-full bg-[#f75142] border-2 border-white flex items-center justify-center"
                 >
                   <Menu className="w-2.5 h-2.5 text-white" />
                 </span>

@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useState, useRef } from 'react';
-import { Lock, ImageOff, Clipboard } from 'lucide-react';
+import { Lock, ImageOff, Clipboard, X } from 'lucide-react';
 
 interface ClientProtectionProviderProps {
   children: React.ReactNode;
@@ -378,23 +378,23 @@ export const ClientProtectionProvider: React.FC<ClientProtectionProviderProps> =
             top: `${pasteMenu.y}px`,
             zIndex: 999999,
           }}
-          className="bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200/90 p-1 min-w-[136px] animate-in fade-in zoom-in-95 duration-100 select-none"
+          className="bg-[#FFFFFF] text-[#232529] rounded-[14px] shadow-[var(--shadow-soft-card)] border border-[#E8E8ED] p-1 min-w-[136px] animate-in fade-in zoom-in-95 duration-100 select-none"
         >
           <button
             id="btn-context-menu-paste"
             type="button"
             onMouseDown={(e) => {
-              // Evitar perda de foco e seleção no campo de texto antes de colar
+              // Evitar perda de foco e selecção no campo de texto antes de colar
               e.preventDefault();
             }}
             onClick={handlePasteAction}
-            className="w-full flex items-center justify-between gap-3 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 active:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+            className="w-full flex items-center justify-between gap-3 px-3 py-1.5 text-xs font-semibold text-[#383B42] hover:text-[#232529] hover:bg-[#F2F2F7] active:bg-[#E8E8ED] rounded-[10px] transition-colors cursor-pointer"
           >
             <span className="flex items-center gap-2">
               <Clipboard className="w-3.5 h-3.5 text-[#232529]" />
               <span>Colar</span>
             </span>
-            <kbd className="text-[10px] font-mono text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200">
+            <kbd className="text-[11px] font-mono text-[#6E6E73] bg-[#F2F2F7] px-1.5 py-0.5 rounded border border-[#E8E8ED]">
               Ctrl+V
             </kbd>
           </button>
@@ -408,8 +408,8 @@ export const ClientProtectionProvider: React.FC<ClientProtectionProviderProps> =
           aria-live="assertive"
           className="fixed bottom-[88px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-[99999] sm:max-w-sm animate-in fade-in slide-in-from-bottom-5 duration-200"
         >
-          <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-white flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#f75142]/10 border border-[#E8E8ED] flex items-center justify-center shrink-0 text-slate-300">
+          <div className="bg-[#FFFFFF] border border-[#E8E8ED] rounded-[20px] p-4 shadow-[var(--shadow-soft-card)] text-[#232529] flex items-start gap-3">
+            <div className="w-9 h-9 rounded-full bg-[#f75142]/10 flex items-center justify-center shrink-0 text-[#f75142]">
               {securityNotice.type === 'image' ? (
                 <ImageOff className="w-5 h-5" />
               ) : (
@@ -419,24 +419,24 @@ export const ClientProtectionProvider: React.FC<ClientProtectionProviderProps> =
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                <span className="text-xs font-semibold text-[#232529]">
                   {securityNotice.title}
                 </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#F2F2F7] text-[#6E6E73]">
                   SSD
                 </span>
               </div>
-              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+              <p className="text-xs text-[#6E6E73] mt-1 leading-relaxed">
                 {securityNotice.message}
               </p>
             </div>
 
             <button
               onClick={() => setSecurityNotice(null)}
-              className="text-slate-400 hover:text-white text-xs font-bold p-1 rounded-md transition-colors"
+              className="text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] p-1 rounded-full transition-colors flex items-center justify-center cursor-pointer"
               aria-label="Fechar"
             >
-              ✕
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>

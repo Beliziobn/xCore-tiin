@@ -29,12 +29,12 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
     return (
       <div
         id="access-denied-container"
-        className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-slate-50/70"
+        className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#F2F2F7]"
       >
-        <div className="max-w-xl w-full bg-white rounded-3xl border border-slate-200 shadow-[0_20px_50px_rgba(0,33,51,0.08)] overflow-hidden">
+        <div className="max-w-xl w-full bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] overflow-hidden">
           {/* Header Alert Strip */}
           <div className="bg-[#f75142] text-white p-6 sm:p-8 text-center flex flex-col items-center">
-            <div className="w-12 h-12 rounded-2xl bg-white/15 text-white flex items-center justify-center mb-3">
+            <div className="w-12 h-12 rounded-full bg-white/15 text-white flex items-center justify-center mb-3">
               <Lock className="w-6 h-6" strokeWidth={2.2} />
             </div>
 
@@ -49,9 +49,9 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
 
           {/* Account Details Box */}
           <div className="p-6 sm:p-7 space-y-4">
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-500">Área solicitada</span>
-              <span className="font-bold text-slate-800">{attemptedTitle}</span>
+            <div className="bg-[#FBFBFD] rounded-[20px] p-4 border border-[#E8E8ED] flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#6E6E73]">Área solicitada</span>
+              <span className="font-bold text-[#232529]">{attemptedTitle}</span>
             </div>
 
             {/* Action Buttons */}
@@ -61,7 +61,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
                   id="btn-access-guard-login"
                   type="button"
                   onClick={onNavigateToLogin}
-                  className="flex-1 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs py-3 px-4 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
+                  className="flex-1 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs py-3 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Iniciar Sessão</span>
@@ -72,7 +72,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
                 id="btn-access-guard-home"
                 type="button"
                 onClick={onBackToHome}
-                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs py-3 px-4 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
+                className="flex-1 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Início</span>
@@ -96,38 +96,38 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
   return (
     <div
       id="access-denied-container"
-      className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-slate-50/70"
+      className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#F2F2F7]"
     >
-      <div className="max-w-xl w-full bg-white rounded-3xl border border-rose-200/80 shadow-[0_20px_50px_rgba(247,81,66,0.08)] overflow-hidden">
+      <div className="max-w-xl w-full bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] overflow-hidden">
         {/* Header Alert Strip */}
-        <div className="bg-rose-50 border-b border-rose-100 p-6 sm:p-7 text-center flex flex-col items-center">
-          <div className="w-12 h-12 rounded-2xl bg-rose-600 text-white flex items-center justify-center mb-3">
+        <div className="bg-[#FBFBFD] border-b border-[#E8E8ED] p-6 sm:p-7 text-center flex flex-col items-center">
+          <div className="w-12 h-12 rounded-full bg-[#f75142] text-white flex items-center justify-center mb-3">
             <ShieldAlert className="w-6 h-6 text-white" strokeWidth={2.2} />
           </div>
 
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+          <h2 className="text-xl font-bold text-[#232529] tracking-tight">
             Acesso não autorizado
           </h2>
 
-          <p className="text-xs sm:text-sm text-slate-600 mt-1.5 max-w-md">
+          <p className="text-xs sm:text-sm text-[#6E6E73] mt-1.5 max-w-md">
             {reason || 'Esta área não pertence ao seu perfil.'}
           </p>
         </div>
 
         {/* Account Details Box */}
         <div className="p-6 sm:p-7 space-y-4">
-          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1 border-b border-slate-200/60">
-              <span className="font-semibold text-slate-500">Sessão</span>
-              <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-slate-700" />
+          <div className="bg-[#FBFBFD] rounded-[20px] p-4 border border-[#E8E8ED] space-y-2 text-xs">
+            <div className="flex items-center justify-between py-1 border-b border-[#E8E8ED]">
+              <span className="font-semibold text-[#6E6E73]">Sessão</span>
+              <span className="font-bold text-[#232529] flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-[#383B42]" />
                 {currentUser.firstName} {currentUser.lastName} ({roleLabel})
               </span>
             </div>
 
             <div className="flex items-center justify-between py-1">
-              <span className="font-semibold text-slate-500">Área bloqueada</span>
-              <span className="font-bold text-rose-700">{attemptedTitle}</span>
+              <span className="font-semibold text-[#6E6E73]">Área bloqueada</span>
+              <span className="font-bold text-[#f75142]">{attemptedTitle}</span>
             </div>
           </div>
 

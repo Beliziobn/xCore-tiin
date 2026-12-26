@@ -22,49 +22,11 @@ interface QuessuaMunicipalitiesMapProps {
   highlightedZones?: Set<string> | string[];
 }
 
-// Harmonious cartographic palette for Quêssua districts (solid flat colors)
-const ZONE_COLOR_PALETTES: Record<string, { fill: string; stroke: string; accent: string }> = {
-  'Alto-Guiné': {
-    fill: '#dbeafe',
-    stroke: '#b9d4fa',
-    accent: '#232529',
-  },
-  'Carreira de Tiro': {
-    fill: '#e0e7ff',
-    stroke: '#c1dbfb',
-    accent: '#f75142',
-  },
-  'Cassembele': {
-    fill: '#ede9fe',
-    stroke: '#bcd7f9',
-    accent: '#475569',
-  },
-  'Caezo': {
-    fill: '#e0f2fe',
-    stroke: '#c0dafa',
-    accent: '#f75142',
-  },
-  'Quêssua': {
-    fill: '#dbeafe',
-    stroke: '#b0cff7',
-    accent: '#f75142',
-  },
-  'Quizanga': {
-    fill: '#e0f2fe',
-    stroke: '#bfd9f9',
-    accent: '#60a5fa',
-  },
-  'Vila Matilde': {
-    fill: '#ede9fe',
-    stroke: '#b9d5f9',
-    accent: '#818cf8',
-  },
-};
-
 export const QuessuaMunicipalitiesMap: React.FC<QuessuaMunicipalitiesMapProps> = ({
   selectedMunicipality,
   onSelectMunicipality,
-  schoolsPerZone: _schoolsPerZone,
+  municipalitiesSummary,
+  schoolsPerZone,
   highlightedZones,
 }) => {
   const [hoveredZone, setHoveredZone] = useState<string | null>(null);
@@ -85,25 +47,35 @@ export const QuessuaMunicipalitiesMap: React.FC<QuessuaMunicipalitiesMapProps> =
     return true;
   };
 
+  const getZoneCount = (zoneName: string): number | undefined => {
+    if (schoolsPerZone && typeof schoolsPerZone[zoneName] === 'number') {
+      return schoolsPerZone[zoneName];
+    }
+    if (municipalitiesSummary && municipalitiesSummary[zoneName]) {
+      return municipalitiesSummary[zoneName].schoolsCount;
+    }
+    return undefined;
+  };
+
+  const activeTooltipZone = hoveredZone
+    ? zones.find((z) => z.name === hoveredZone) || null
+    : null;
+  const activeTooltipCount = hoveredZone ? getZoneCount(hoveredZone) : undefined;
+
   return (
     <div className="relative w-full flex items-center justify-center select-none bg-transparent">
-      {/* Interactive Pure Vector Map (No background grid, no letters, purely the map) */}
       <div className="relative w-full max-w-[680px] aspect-[1000/490] flex items-center justify-center">
         <svg
           viewBox="0 0 1000 490"
-          className="w-full h-full drop-shadow-md transition-all duration-300"
+          className="w-full h-full transition-all duration-300"
           style={{ overflow: 'visible' }}
         >
           <defs>
-            {/* Soft Ambient Map Shadow for Active Zone */}
             <filter id="quessuaSelectedGlow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow dx="0" dy="7" stdDeviation="10" floodColor="#3851eb" floodOpacity="0.3" />
-              <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#f75142" floodOpacity="0.25" />
+              <feDropShadow dx="0" dy="6" stdDeviation="9" floodColor="#f75142" floodOpacity="0.22" />
             </filter>
-
-            {/* Hover Filter for Soft Elevation */}
             <filter id="quessuaHoverElevation" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="5" stdDeviation="6" floodColor="#f75142" floodOpacity="0.25" />
+              <feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#232529" floodOpacity="0.12" />
             </filter>
           </defs>
 
@@ -111,30 +83,41 @@ export const QuessuaMunicipalitiesMap: React.FC<QuessuaMunicipalitiesMapProps> =
           <path
             d={QUESSUA_OUTER_PERIMETER}
             fill="none"
-            stroke="#93c5fd"
-            strokeWidth="3.5"
+            stroke="#E8E8ED"
+            strokeWidth="4"
             strokeLinejoin="round"
             strokeLinecap="round"
-            className="pointer-events-none opacity-40"
+            className="pointer-events-none"
           />
 
-          {/* Zones Polygon Paths */}
-          {zones.map((zone) => {
+          {/* Zone Polygon Paths & Permanent Readable Labels — strictly 8-token closed palette */}
+          {zones.map((zone, idx) => {
             const isSelected = selectedMunicipality === zone.name;
             const isHovered = hoveredZone === zone.name;
             const highlighted = isZoneHighlighted(zone.name);
-            const palette = ZONE_COLOR_PALETTES[zone.name] || {
-              fill: '#dbeafe',
-              stroke: '#b9d4fa',
-              accent: '#f75142',
-            };
+            const zoneCount = getZoneCount(zone.name);
 
-            let fillColor = palette.fill;
+            let fillColor = idx % 2 === 0 ? '#F2F2F7' : '#E8E8ED';
+            let fillOpacity = 1;
             if (isSelected) {
               fillColor = '#f75142';
+              fillOpacity = 1;
             } else if (isHovered) {
-              fillColor = '#fca5a5';
+              fillColor = '#f75142';
+              fillOpacity = 0.28;
+            } else if (highlighted && highlightedZones && (
+              (highlightedZones instanceof Set && highlightedZones.size > 0) ||
+              (Array.isArray(highlightedZones) && highlightedZones.length > 0)
+            )) {
+              fillColor = '#f75142';
+              fillOpacity = 0.14;
             }
+
+            const badgeLabel =
+              typeof zoneCount === 'number'
+                ? `${zoneCount} ${zoneCount === 1 ? 'escola' : 'escolas'}`
+                : null;
+            const pillW = badgeLabel ? Math.max(70, badgeLabel.length * 7.2 + 18) : 0;
 
             return (
               <g
@@ -142,59 +125,114 @@ export const QuessuaMunicipalitiesMap: React.FC<QuessuaMunicipalitiesMapProps> =
                 onClick={() => onSelectMunicipality(zone.name)}
                 onMouseEnter={() => setHoveredZone(zone.name)}
                 onMouseLeave={() => setHoveredZone(null)}
-                className="cursor-pointer transition-all duration-300 group"
-                opacity={highlighted ? 1 : 0.38}
+                className="cursor-pointer transition-all duration-200"
+                opacity={highlighted ? 1 : 0.45}
                 filter={isSelected ? 'url(#quessuaSelectedGlow)' : isHovered ? 'url(#quessuaHoverElevation)' : undefined}
-                style={{
-                  transformOrigin: `${zone.labelX}px ${zone.labelY}px`,
-                }}
               >
-                {/* Zone Area with clean boundary */}
                 <title>{zone.name}</title>
                 <path
                   d={zone.path}
                   fill={fillColor}
-                  stroke={isSelected ? '#ffffff' : isHovered ? '#ffffff' : '#ffffff'}
-                  strokeWidth={isSelected ? '2.8' : isHovered ? '2.2' : '1.5'}
+                  fillOpacity={fillOpacity}
+                  stroke="#FFFFFF"
+                  strokeWidth={isSelected ? '2.8' : isHovered ? '2.2' : '1.6'}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                   className="transition-all duration-200"
                 />
+                <g className="pointer-events-none select-none">
+                  <text
+                    x={zone.labelX}
+                    y={badgeLabel ? zone.labelY - 4 : zone.labelY + 4}
+                    textAnchor="middle"
+                    fontSize="15.5"
+                    fontWeight="700"
+                    fill={isSelected ? '#FFFFFF' : '#232529'}
+                    stroke={isSelected ? 'none' : '#FFFFFF'}
+                    strokeWidth={isSelected ? 0 : 4}
+                    paintOrder="stroke"
+                    fontFamily="'Google Sans', ui-sans-serif, system-ui, sans-serif"
+                  >
+                    {zone.name}
+                  </text>
+                  {badgeLabel && (
+                    <>
+                      <rect
+                        x={zone.labelX - pillW / 2}
+                        y={zone.labelY + 6}
+                        width={pillW}
+                        height={21}
+                        rx={10.5}
+                        fill={isSelected ? 'rgba(255, 255, 255, 0.22)' : '#FFFFFF'}
+                        stroke={isSelected ? 'rgba(255, 255, 255, 0.4)' : '#E8E8ED'}
+                        strokeWidth={1}
+                      />
+                      <text
+                        x={zone.labelX}
+                        y={zone.labelY + 20}
+                        textAnchor="middle"
+                        fontSize="11.5"
+                        fontWeight="600"
+                        fill={isSelected ? '#FFFFFF' : '#383B42'}
+                        fontFamily="'Google Sans', ui-sans-serif, system-ui, sans-serif"
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {badgeLabel}
+                      </text>
+                    </>
+                  )}
+                </g>
               </g>
             );
           })}
 
-          {/* White Dashed Interior Boundaries */}
+          {/* Interior Dashed Boundaries */}
           {dashedDividingLines.map((dLine, idx) => (
             <path
               key={`dashed-${idx}`}
               d={dLine}
               fill="none"
-              stroke="#ffffff"
-              strokeWidth="2.2"
+              stroke="#FFFFFF"
+              strokeWidth="2"
               strokeDasharray="5,4"
               strokeLinecap="round"
               pointerEvents="none"
-              className="opacity-90"
             />
           ))}
 
-          {/* Sharp Final Outer Perimeter Outline */}
+          {/* Outer Perimeter Crisp Border */}
           <path
             d={QUESSUA_OUTER_PERIMETER}
             fill="none"
-            stroke="#94a3b8"
+            stroke="#6E6E73"
+            strokeOpacity="0.35"
             strokeWidth="1.2"
             strokeLinejoin="round"
             strokeLinecap="round"
             pointerEvents="none"
-            className="opacity-60"
           />
         </svg>
+
+        {/* Clean visual hover tooltip (clamped inside horizontal bounds for 340px screens) */}
+        {activeTooltipZone && (
+          <div
+            className="pointer-events-none absolute px-3 py-1.5 rounded-full bg-white text-[#232529] shadow-[0_8px_24px_rgba(35,37,41,0.14)] ring-1 ring-[#E8E8ED] text-[12px] font-semibold whitespace-nowrap -translate-x-1/2 -translate-y-full transition-all duration-150 z-10"
+            style={{
+              left: `${Math.min(78, Math.max(22, (activeTooltipZone.labelX / 1000) * 100))}%`,
+              top: `${Math.max(14, (activeTooltipZone.labelY / 490) * 100 - 4)}%`,
+            }}
+          >
+            <span>{activeTooltipZone.name}</span>
+            {typeof activeTooltipCount === 'number' && (
+              <span className="ml-1.5 text-[#6E6E73] font-medium tabular-nums">
+                {activeTooltipCount} {activeTooltipCount === 1 ? 'escola' : 'escolas'}
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
 };
 
-// Backwards compatibility alias
 export const LuandaMunicipalitiesMap = QuessuaMunicipalitiesMap;

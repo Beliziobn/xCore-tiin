@@ -1,12 +1,113 @@
-import React, { useState } from 'react';
-import { STANDARD_ROOMS, STANDARD_TURMAS, ALL_SCHOOL_CLASSES } from '../../data/classesConfig';
+import React, { useEffect, useMemo, useState } from 'react';
+import { STANDARD_TURMAS } from '../../data/classesConfig';
+import { STUDENT_MODALITIES_CATALOG } from '../../utils/studentStorage';
+import { ModalShell, ActionProgressButton, StatusPill } from '../ui/SigrePrimitives';
+import { SigreIcon } from '../ui/SigreIcon';
+import {
+  ValidatedField,
+  validatedInputClass,
+  validatedSelectClass,
+} from '../ui/ValidatedField';
+import {
+  showGlobalSaveSpinner,
+  hideGlobalSaveSpinner,
+  showGlobalSaveToast,
+} from '../ui/SaveFeedbackProvider';
+import {
+  DEFAULT_ANO_LECTIVO,
+  DEFAULT_TURMA_CAPACITY,
+  buildDeterministicRoomId,
+  buildDeterministicTurmaId,
+  canManageSchoolStructureAndPautas,
+  confirmOrRenameRoomConfirmed,
+  findDuplicateRealTurma,
+  getCachedRealRooms,
+  getCachedRealTurmas,
+  getSharedRoomNotice,
+  inferModalidadeFromClasse,
+  normalizeClassForDisplay,
+  normalizeDesignacao,
+  saveRealRoomConfirmed,
+  saveRealTurmaConfirmed,
+  updateTurmaCapacityConfirmed,
+  type RealSchoolRoom,
+  type RealSchoolTurma,
+  type RealTurno,
+  type TurmaConflictResult,
+} from '../../services/schoolStructureService';
+import type { StudentModalidadeKey, UserAccount } from '../../types';
 
-interface RoomRegistrationModalProps {
+const II_CICLO_CURSOS = [
+  'Ciências Físicas e Biológicas',
+  'Ciências Económicas e Jurídicas',
+  'Ciências Humanas',
+];
+
+const ROOM_TYPES: RealSchoolRoom['tipo'][] = [
+  'Regular',
+  'Laboratório',
+  'Recursos Multifuncionais (AEE)',
+  'Biblioteca',
+  'Informática',
+  'Multiusos',
+];
+
+const TURNOS: RealTurno[] = ['Manhã', 'Tarde', 'Noite'];
+
+function isSegundoCicloKey(modKey: StudentModalidadeKey): boolean {
+  return (
+    modKey === 'ciclo2_geral' ||
+    modKey === 'ciclo2_especial' ||
+    modKey === 'ciclo2_tecnico' ||
+    modKey === 'ciclo2_formacao_professores'
+  );
+}
+
+function getClassesForModalidade(modKey: StudentModalidadeKey): string[] {
+  const cfg = STUDENT_MODALITIES_CATALOG.find((m) => m.key === modKey);
+  if (!cfg) return ['1.ª Classe', '2.ª Classe', '3.ª Classe', '4.ª Classe', '5.ª Classe', '6.ª Classe'];
+  const base = cfg.etapasOuClasses.filter((e) => !/total|consolidado/i.test(e));
+  if (modKey === 'pre_escolar' || modKey === 'iniciacao' || modKey === 'especial_pre_escolar') {
+    return base.includes('Iniciação') ? base : ['Iniciação', ...base];
+  }
+  if (modKey === 'praeer') {
+    return ['Etapa 1', 'Etapa 2', 'Etapa 3', 'Módulo 1', 'Módulo 2', 'Módulo 3'];
+  }
+  if (modKey === 'primario_adultos') {
+    return ['Módulo 1', 'Módulo 2', 'Módulo 3'];
+  }
+  if (
+    modKey === 'ciclo1_geral' ||
+    modKey === 'ciclo1_especial' ||
+    modKey === 'ciclo1_tecnico' ||
+    modKey === 'ciclo1_adultos_eja'
+  ) {
+    const extra = ['7.ª Classe', '8.ª Classe', '9.ª Classe', '1.º Ano EJA', '2.º Ano EJA'];
+    return Array.from(new Set([...extra, ...base]));
+  }
+  if (isSegundoCicloKey(modKey)) {
+    return ['10.ª Classe', '11.ª Classe', '12.ª Classe', '13.ª Classe'];
+  }
+  return base.length > 0 ? base : ['1.ª Classe'];
+}
+
+export interface RoomRegistrationModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (newRoom: any) => void;
+  onSuccess: (payload: any) => void;
   schoolName?: string;
+  schoolId?: string;
   directorName?: string;
+  currentUser?: UserAccount | null;
+  initialMode?: 'room_and_turma' | 'turma_only' | 'room_only';
+  editingTurma?: RealSchoolTurma | null;
+  editingRoom?: RealSchoolRoom | null;
+  prefillRoomId?: string;
+  prefillModalidade?: StudentModalidadeKey;
+  prefillClasse?: string;
+  prefillCurso?: string;
+  existingRooms?: RealSchoolRoom[];
+  existingTurmas?: RealSchoolTurma[];
 }
 
 export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
@@ -14,212 +115,840 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
   onClose,
   onSuccess,
   schoolName = '',
+  schoolId = '',
   directorName = '',
+  currentUser = null,
+  initialMode = 'room_and_turma',
+  editingTurma = null,
+  editingRoom = null,
+  prefillRoomId = '',
+  prefillModalidade,
+  prefillClasse,
+  prefillCurso,
+  existingRooms,
+  existingTurmas,
 }) => {
-  const [roomName, setRoomName] = useState('');
-  const [gradeClass, setGradeClass] = useState('1ª Classe');
-  const [roomNumber, setRoomNumber] = useState('Sala 01');
-  const [period, setPeriod] = useState('Manhã (07h30 – 12h00)');
-  const [turma, setTurma] = useState('Turma A');
-  const [capacity, setCapacity] = useState<number | string>(45);
-  const [roomType, setRoomType] = useState('Regular');
+  const canManage = canManageSchoolStructureAndPautas(currentUser);
+
+  const [activeMode, setActiveMode] = useState<'room_and_turma' | 'turma_only' | 'room_only'>(
+    initialMode
+  );
+  const [activeEditingTurma, setActiveEditingTurma] = useState<RealSchoolTurma | null>(editingTurma);
+  const [activeEditingRoom, setActiveEditingRoom] = useState<RealSchoolRoom | null>(editingRoom);
+
+  const roomsPool = useMemo(
+    () => existingRooms ?? getCachedRealRooms(schoolId, schoolName),
+    [existingRooms, schoolId, schoolName, isOpen]
+  );
+  const turmasPool = useMemo(
+    () => existingTurmas ?? getCachedRealTurmas(schoolId, schoolName, DEFAULT_ANO_LECTIVO),
+    [existingTurmas, schoolId, schoolName, isOpen]
+  );
+
+  // Room fields
+  const [selectedRoomId, setSelectedRoomId] = useState<string>('');
+  const [newRoomNumber, setNewRoomNumber] = useState<string>('Sala 1');
+  const [newRoomLabel, setNewRoomLabel] = useState<string>('');
+  const [roomType, setRoomType] = useState<RealSchoolRoom['tipo']>('Regular');
+
+  // Turma fields
+  const [modalidade, setModalidade] = useState<StudentModalidadeKey>('primario_regular');
+  const [classe, setClasse] = useState<string>('1.ª Classe');
+  const [curso, setCurso] = useState<string>('');
+  const [designacao, setDesignacao] = useState<string>('A');
+  const [turno, setTurno] = useState<RealTurno>('Manhã');
+  const [horarioOpcional, setHorarioOpcional] = useState<string>('');
+  const [capacidade, setCapacidade] = useState<string>(String(DEFAULT_TURMA_CAPACITY));
+  const [capacidadeMotivo, setCapacidadeMotivo] = useState<string>('');
+
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [explicitConflict, setExplicitConflict] = useState<TurmaConflictResult | null>(null);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    setSubmitError(null);
+    setExplicitConflict(null);
+    setActiveEditingTurma(editingTurma || null);
+    setActiveEditingRoom(editingRoom || null);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const resolvedName = roomName.trim() || `${roomNumber} – ${gradeClass} (${turma})`;
+    if (editingRoom) {
+      setActiveMode('room_only');
+      setSelectedRoomId(editingRoom.id);
+      setNewRoomNumber(editingRoom.salaPendenteConfirmacao ? '' : editingRoom.numero || editingRoom.nome);
+      setNewRoomLabel(editingRoom.salaPendenteConfirmacao ? '' : editingRoom.nome);
+      setRoomType(editingRoom.tipo || 'Regular');
+      return;
+    }
 
-    setIsSubmitting(true);
-    const createdItem = {
-      id: 'room-' + Date.now(),
-      name: resolvedName,
-      gradeClass,
-      room: roomNumber,
-      turma,
-      period: period.includes('Tarde') ? 'Tarde' : period.includes('Noite') ? 'Noite' : 'Manhã',
-      studentCount: parseInt(String(capacity), 10) || 45,
-      capacity: parseInt(String(capacity), 10) || 45,
-      type: roomType,
-      status: 'Ativa',
+    if (editingTurma) {
+      setActiveMode('turma_only');
+      const turmMod = editingTurma.modalidade || inferModalidadeFromClasse(editingTurma.classe);
+      setModalidade(turmMod);
+      setClasse(normalizeClassForDisplay(editingTurma.classe));
+      setCurso(editingTurma.curso || '');
+      setDesignacao(normalizeDesignacao(editingTurma.designacao));
+      setTurno(editingTurma.turno || 'Manhã');
+      setHorarioOpcional(editingTurma.horarioOpcional || '');
+      setCapacidade(String(editingTurma.capacidadeMaxima || DEFAULT_TURMA_CAPACITY));
+      setCapacidadeMotivo(editingTurma.capacidadeMotivo || '');
+      const matchingRoom = roomsPool.find((r) => r.id === editingTurma.salaId);
+      if (matchingRoom && !matchingRoom.salaPendenteConfirmacao) {
+        setSelectedRoomId(matchingRoom.id);
+        setNewRoomNumber(matchingRoom.numero || matchingRoom.nome);
+        setNewRoomLabel(matchingRoom.nome);
+      } else {
+        setSelectedRoomId('__new__');
+        setNewRoomNumber('');
+        setNewRoomLabel('');
+      }
+      return;
+    }
+
+    setActiveMode(initialMode);
+    const resolvedMod =
+      prefillModalidade ||
+      (prefillClasse ? inferModalidadeFromClasse(prefillClasse) : 'primario_regular');
+    const modClasses = getClassesForModalidade(resolvedMod);
+    const resolvedClasse = prefillClasse
+      ? normalizeClassForDisplay(prefillClasse)
+      : modClasses[0] || '1.ª Classe';
+
+    setModalidade(resolvedMod);
+    setClasse(resolvedClasse);
+    setCurso(
+      prefillCurso || (isSegundoCicloKey(resolvedMod) ? II_CICLO_CURSOS[0] : '')
+    );
+    setDesignacao('A');
+    setTurno('Manhã');
+    setHorarioOpcional('');
+    setCapacidade(String(DEFAULT_TURMA_CAPACITY));
+    setCapacidadeMotivo('');
+
+    const confirmedRooms = roomsPool.filter((r) => !r.salaPendenteConfirmacao);
+    if (prefillRoomId && roomsPool.some((r) => r.id === prefillRoomId)) {
+      setSelectedRoomId(prefillRoomId);
+      const rm = roomsPool.find((r) => r.id === prefillRoomId);
+      setNewRoomNumber(rm?.numero || '');
+      setNewRoomLabel(rm?.nome || '');
+      setRoomType(rm?.tipo || 'Regular');
+    } else if (initialMode === 'room_only') {
+      setSelectedRoomId('__new__');
+      const nextIdx = confirmedRooms.length + 1;
+      setNewRoomNumber(`Sala ${nextIdx}`);
+      setNewRoomLabel('');
+      setRoomType('Regular');
+    } else if (confirmedRooms.length > 0) {
+      setSelectedRoomId(confirmedRooms[0].id);
+      setNewRoomNumber(`Sala ${confirmedRooms.length + 1}`);
+      setNewRoomLabel('');
+      setRoomType('Regular');
+    } else {
+      setSelectedRoomId('__new__');
+      setNewRoomNumber('Sala 1');
+      setNewRoomLabel('');
+      setRoomType('Regular');
+    }
+  }, [
+    isOpen,
+    editingTurma,
+    editingRoom,
+    initialMode,
+    prefillRoomId,
+    prefillModalidade,
+    prefillClasse,
+    prefillCurso,
+    roomsPool,
+  ]);
+
+  const classOptions = useMemo(() => {
+    const base = getClassesForModalidade(modalidade);
+    if (classe && !base.includes(classe)) return [classe, ...base];
+    return base;
+  }, [modalidade, classe]);
+
+  const isSegundoCiclo =
+    isSegundoCicloKey(modalidade) || /10|11|12|13/.test(classe);
+
+  // Live duplicate turma detection (NEVER blocks shared room!)
+  const liveConflict = useMemo<TurmaConflictResult>(() => {
+    if (activeMode === 'room_only') return { hasConflict: false };
+    if (!schoolName) return { hasConflict: false };
+    return findDuplicateRealTurma({
+      schoolId,
       schoolName,
-      directorName,
-    };
+      anoLectivo: DEFAULT_ANO_LECTIVO,
+      modalidade,
+      classe,
+      curso: isSegundoCiclo ? curso : '',
+      designacao,
+      turno,
+      excludeTurmaId: activeEditingTurma?.id,
+      turmasPool,
+      roomsPool,
+    });
+  }, [
+    activeMode,
+    schoolId,
+    schoolName,
+    modalidade,
+    classe,
+    curso,
+    isSegundoCiclo,
+    designacao,
+    turno,
+    activeEditingTurma?.id,
+    turmasPool,
+    roomsPool,
+  ]);
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      onSuccess(createdItem);
-      onClose();
-      setRoomName('');
-    }, 200);
+  const activeConflict = liveConflict.hasConflict ? liveConflict : explicitConflict;
+
+  // Non-blocking shared-room info notice (same room, same shift ALLOWED!)
+  const sharedRoomNotice = useMemo(() => {
+    if (activeMode === 'room_only') return null;
+    if (!selectedRoomId || selectedRoomId === '__new__') return null;
+    return getSharedRoomNotice({
+      salaId: selectedRoomId,
+      turno,
+      excludeTurmaId: activeEditingTurma?.id,
+      schoolId,
+      schoolName,
+      turmasPool,
+      roomsPool,
+    });
+  }, [activeMode, selectedRoomId, turno, activeEditingTurma?.id, schoolId, schoolName, turmasPool, roomsPool]);
+
+  const handleOpenConflictingTurma = () => {
+    const existing = activeConflict?.existingTurma;
+    if (!existing) return;
+    setActiveEditingTurma(existing);
+    setActiveMode('turma_only');
+    setModalidade(existing.modalidade || inferModalidadeFromClasse(existing.classe));
+    setClasse(normalizeClassForDisplay(existing.classe));
+    setCurso(existing.curso || '');
+    setDesignacao(normalizeDesignacao(existing.designacao));
+    setTurno(existing.turno || 'Manhã');
+    setHorarioOpcional(existing.horarioOpcional || '');
+    setCapacidade(String(existing.capacidadeMaxima || DEFAULT_TURMA_CAPACITY));
+    setCapacidadeMotivo(existing.capacidadeMotivo || '');
+    const room = roomsPool.find((r) => r.id === existing.salaId);
+    if (room && !room.salaPendenteConfirmacao) {
+      setSelectedRoomId(room.id);
+    } else {
+      setSelectedRoomId('__new__');
+      setNewRoomNumber('');
+      setNewRoomLabel('');
+    }
+    setExplicitConflict(null);
+    setSubmitError(null);
   };
 
+  const capNum = Math.round(Number(capacidade) || DEFAULT_TURMA_CAPACITY);
+  const needsCapacityReason = activeMode !== 'room_only' && capNum > DEFAULT_TURMA_CAPACITY;
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setSubmitError(null);
+
+    if (!canManage) {
+      setSubmitError('Apenas o Director, Subdirector ou Administração podem gerir salas e turmas.');
+      return;
+    }
+
+    if (activeMode === 'room_only') {
+      const cleanNum = newRoomNumber.trim();
+      if (!cleanNum) {
+        setSubmitError('Informe o número ou designação da sala (ex.: Sala 2).');
+        return;
+      }
+
+      setIsSubmitting(true);
+      showGlobalSaveSpinner('A guardar sala...');
+      try {
+        if (activeEditingRoom) {
+          const res = await confirmOrRenameRoomConfirmed({
+            roomId: activeEditingRoom.id,
+            newRoomNumber: cleanNum,
+            newRoomName: newRoomLabel.trim() || undefined,
+            tipo: roomType,
+            user: currentUser,
+          });
+          if (!res.ok || !res.data) {
+            setSubmitError(res.error || 'Não foi possível actualizar a sala.');
+            showGlobalSaveToast('error', res.error || 'Erro ao guardar sala.');
+            return;
+          }
+          showGlobalSaveToast('success', `${res.data.nome} confirmada com sucesso.`);
+          onSuccess({ room: res.data, id: res.data.id, name: res.data.nome, roomNumber: res.data.numero });
+          onClose();
+          return;
+        }
+
+        const formattedNum = /^sala\s+/i.test(cleanNum) ? cleanNum : `Sala ${cleanNum}`;
+        const formattedName = newRoomLabel.trim() || formattedNum;
+        const roomId = buildDeterministicRoomId(
+          schoolId,
+          schoolName,
+          DEFAULT_ANO_LECTIVO,
+          formattedNum
+        );
+        const res = await saveRealRoomConfirmed({
+          id: roomId,
+          schoolId,
+          schoolName,
+          anoLectivo: DEFAULT_ANO_LECTIVO,
+          numero: formattedNum,
+          nome: formattedName,
+          tipo: roomType,
+          salaPendenteConfirmacao: false,
+          estado: 'activa',
+        });
+        if (!res.ok || !res.data) {
+          setSubmitError(res.error || 'Não foi possível guardar a sala no servidor.');
+          showGlobalSaveToast('error', res.error || 'Erro ao guardar sala.');
+          return;
+        }
+        showGlobalSaveToast('success', `${res.data.nome} registada com sucesso.`);
+        onSuccess({ room: res.data, id: res.data.id, name: res.data.nome, roomNumber: res.data.numero });
+        onClose();
+      } finally {
+        setIsSubmitting(false);
+        hideGlobalSaveSpinner();
+      }
+      return;
+    }
+
+    // Mode: creating or editing a real Turma (with existing or new physical room)
+    if (activeConflict?.hasConflict) {
+      setExplicitConflict(activeConflict);
+      return;
+    }
+
+    if (!Number.isFinite(capNum) || capNum < 1 || capNum > 300) {
+      setSubmitError('Informe uma lotação válida entre 1 e 300 alunos.');
+      return;
+    }
+
+    if (capNum > DEFAULT_TURMA_CAPACITY && capacidadeMotivo.trim().length < 4) {
+      setSubmitError('Indique uma justificação curta para definir um limite acima de 45 alunos.');
+      return;
+    }
+
+    const creatingNewRoom = selectedRoomId === '__new__' || !selectedRoomId;
+    if (creatingNewRoom && !newRoomNumber.trim()) {
+      setSubmitError('Indique ou seleccione a sala física onde funciona esta turma.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    showGlobalSaveSpinner(activeEditingTurma ? 'A actualizar turma...' : 'A registar turma...');
+    try {
+      let resolvedRoom: RealSchoolRoom | undefined = roomsPool.find((r) => r.id === selectedRoomId);
+
+      if (creatingNewRoom || !resolvedRoom) {
+        const cleanNum = newRoomNumber.trim();
+        const formattedNum = /^sala\s+/i.test(cleanNum) ? cleanNum : `Sala ${cleanNum}`;
+        const formattedName = newRoomLabel.trim() || formattedNum;
+        const roomId = buildDeterministicRoomId(
+          schoolId,
+          schoolName,
+          DEFAULT_ANO_LECTIVO,
+          formattedNum
+        );
+        const roomRes = await saveRealRoomConfirmed({
+          id: roomId,
+          schoolId,
+          schoolName,
+          anoLectivo: DEFAULT_ANO_LECTIVO,
+          numero: formattedNum,
+          nome: formattedName,
+          tipo: roomType,
+          salaPendenteConfirmacao: false,
+          estado: 'activa',
+        });
+        if (!roomRes.ok || !roomRes.data) {
+          setSubmitError(roomRes.error || 'Erro ao gravar a sala física.');
+          showGlobalSaveToast('error', roomRes.error || 'Erro ao gravar sala.');
+          return;
+        }
+        resolvedRoom = roomRes.data;
+      }
+
+      const normDesig = normalizeDesignacao(designacao);
+      const normCls = normalizeClassForDisplay(classe);
+      const resolvedCurso = isSegundoCiclo ? curso : '';
+      const turmaId =
+        activeEditingTurma?.id ||
+        buildDeterministicTurmaId({
+          schoolId,
+          schoolName,
+          anoLectivo: DEFAULT_ANO_LECTIVO,
+          modalidade,
+          classe: normCls,
+          curso: resolvedCurso,
+          designacao: normDesig,
+          turno,
+        });
+
+      const turmaRes = await saveRealTurmaConfirmed(
+        {
+          id: turmaId,
+          schoolId,
+          schoolName,
+          anoLectivo: DEFAULT_ANO_LECTIVO,
+          salaId: resolvedRoom.id,
+          salaNome: resolvedRoom.nome,
+          modalidade,
+          classe: normCls,
+          curso: resolvedCurso,
+          designacao: normDesig,
+          turno,
+          horarioOpcional: horarioOpcional.trim() || undefined,
+          capacidadeMaxima: activeEditingTurma
+            ? activeEditingTurma.capacidadeMaxima
+            : capNum,
+          capacidadeAlteradaPor:
+            !activeEditingTurma && capNum > DEFAULT_TURMA_CAPACITY
+              ? `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() || 'Direcção'
+              : activeEditingTurma?.capacidadeAlteradaPor,
+          capacidadeMotivo:
+            !activeEditingTurma && capNum > DEFAULT_TURMA_CAPACITY
+              ? capacidadeMotivo.trim()
+              : activeEditingTurma?.capacidadeMotivo,
+          capacidadeAlteradaEm:
+            !activeEditingTurma && capNum > DEFAULT_TURMA_CAPACITY
+              ? new Date().toISOString()
+              : activeEditingTurma?.capacidadeAlteradaEm,
+          capacidadeHistorico: activeEditingTurma?.capacidadeHistorico || [],
+          origemReconciliacao: activeEditingTurma?.origemReconciliacao || false,
+          teacherIds: activeEditingTurma?.teacherIds || [],
+          teacherNames: activeEditingTurma?.teacherNames || [],
+          status: 'Ativa',
+          createdAt: activeEditingTurma?.createdAt,
+        },
+        { allowOverwriteExistingId: Boolean(activeEditingTurma) }
+      );
+
+      if (!turmaRes.ok || !turmaRes.data) {
+        if (turmaRes.conflict?.hasConflict) {
+          setExplicitConflict(turmaRes.conflict);
+        } else {
+          setSubmitError(turmaRes.error || 'Erro ao gravar turma no Supabase.');
+          showGlobalSaveToast('error', turmaRes.error || 'Erro ao gravar turma.');
+        }
+        return;
+      }
+
+      let finalTurma = turmaRes.data;
+
+      // If editing an existing turma and capacity changed, persist audited capacity change
+      if (activeEditingTurma && capNum !== activeEditingTurma.capacidadeMaxima) {
+        const capRes = await updateTurmaCapacityConfirmed({
+          turmaId: finalTurma.id,
+          newCapacity: capNum,
+          reason: capacidadeMotivo.trim() || 'Ajuste de lotação na edição da turma',
+          user: currentUser,
+        });
+        if (!capRes.ok || !capRes.data) {
+          setSubmitError(capRes.error || 'Turma guardada, mas não foi possível actualizar a lotação.');
+          return;
+        }
+        finalTurma = capRes.data;
+      }
+
+      showGlobalSaveToast(
+        'success',
+        activeEditingTurma
+          ? `${finalTurma.classe} ${finalTurma.nome} actualizada em ${resolvedRoom.nome}.`
+          : `${finalTurma.classe} ${finalTurma.nome} criada em ${resolvedRoom.nome}.`
+      );
+
+      onSuccess({
+        room: resolvedRoom,
+        turma: finalTurma,
+        id: finalTurma.id,
+        name: resolvedRoom.nome,
+        roomNumber: resolvedRoom.numero,
+        gradeClass: finalTurma.classe,
+        turmaName: finalTurma.nome,
+        period: finalTurma.turno,
+        capacity: finalTurma.capacidadeMaxima,
+        studentCount: finalTurma.capacidadeMaxima,
+        type: resolvedRoom.tipo,
+      });
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+      hideGlobalSaveSpinner();
+    }
+  };
+
+  const title = activeEditingRoom
+    ? activeEditingRoom.salaPendenteConfirmacao
+      ? 'Confirmar Sala Física'
+      : 'Editar Sala Física'
+    : activeEditingTurma
+      ? `Editar ${activeEditingTurma.classe} ${activeEditingTurma.nome}`
+      : activeMode === 'room_only'
+        ? 'Nova Sala Física'
+        : 'Nova Turma Real';
+
+  const confirmedRooms = useMemo(
+    () => roomsPool.filter((r) => !r.salaPendenteConfirmacao),
+    [roomsPool]
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
-      <div
-        className="w-full max-w-md max-h-[92dvh] bg-white rounded-2xl shadow-2xl overflow-y-auto animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="px-6 pt-5 pb-4 border-b border-slate-100">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-[#232529] text-xs font-semibold mb-2">
-                <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
-                  <path
-                    fillRule="evenodd"
-                    d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                Gabinete de Direção, Sigre
-              </div>
-              <h2 className="text-lg font-semibold text-slate-900">Cadastrar Nova Sala Escolar</h2>
-              <p className="text-sm text-slate-500 mt-0.5">
-                {schoolName}, Gestor: {directorName}
-              </p>
-            </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      size="md"
+      icon={activeMode === 'room_only' ? 'meeting_room' : 'groups'}
+      title={title}
+      subtitle={[schoolName, directorName].filter(Boolean).join(' — ') || undefined}
+      footer={
+        <div className="w-full flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[12px] font-semibold text-[#f75142] min-w-0">
+            {submitError || (activeConflict?.hasConflict ? 'Turma duplicada detectada' : '')}
+          </div>
+          <div className="flex items-center gap-2 ml-auto">
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-              title="Fechar"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold transition-colors cursor-pointer"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-              </svg>
+              Cancelar
             </button>
+            <ActionProgressButton
+              type="button"
+              onClick={() => handleSubmit()}
+              isLoading={isSubmitting}
+              disabled={Boolean(activeConflict?.hasConflict)}
+              label={
+                activeEditingRoom?.salaPendenteConfirmacao
+                  ? 'Confirmar sala'
+                  : activeEditingTurma || activeEditingRoom
+                    ? 'Guardar alterações'
+                    : activeMode === 'room_only'
+                      ? 'Criar sala'
+                      : 'Criar turma'
+              }
+              loadingLabel="A guardar..."
+              icon="check"
+            />
           </div>
         </div>
+      }
+    >
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {/* Mode switcher when opened fresh from Minhas Salas */}
+        {!activeEditingRoom && !activeEditingTurma && initialMode === 'room_and_turma' && (
+          <div className="inline-flex items-center p-1 rounded-full bg-[#F2F2F7] gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveMode('room_and_turma')}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                activeMode !== 'room_only'
+                  ? 'bg-white text-[#232529] shadow-xs'
+                  : 'text-[#6E6E73] hover:text-[#232529]'
+              }`}
+            >
+              Turma numa sala
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMode('room_only')}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                activeMode === 'room_only'
+                  ? 'bg-white text-[#232529] shadow-xs'
+                  : 'text-[#6E6E73] hover:text-[#232529]'
+              }`}
+            >
+              Apenas sala física
+            </button>
+          </div>
+        )}
 
-        {/* Body */}
-        <form onSubmit={handleSubmit}>
-          <div className="px-6 py-5 space-y-5">
-            {/* Nome da Sala */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Designação / Bloco da Sala (Opcional)</label>
+        {/* Duplicate Turma Conflict Card */}
+        {activeConflict?.hasConflict && (
+          <div className="rounded-[20px] bg-[#f75142]/[0.07] ring-1 ring-[#f75142]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <SigreIcon name="error" size={18} className="text-[#f75142] shrink-0 mt-0.5" />
+              <div className="text-xs text-[#232529] leading-relaxed font-semibold">
+                {activeConflict.message}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenConflictingTurma}
+              className="shrink-0 h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-all cursor-pointer"
+            >
+              Abrir turma
+            </button>
+          </div>
+        )}
+
+        {/* Room-only mode */}
+        {activeMode === 'room_only' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <ValidatedField
+              label="Número / Nome da Sala"
+              htmlFor="rm-only-num"
+              required
+            >
               <input
+                id="rm-only-num"
                 type="text"
-                placeholder="Ex: Sala 01 – Bloco A (ou deixe em branco para gerar automaticamente)"
-                value={roomName}
-                onChange={(e) => setRoomName(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-slate-900/10 focus:border-[#f75142] outline-none transition"
+                placeholder="Ex.: Sala 2"
+                value={newRoomNumber}
+                onChange={(e) => setNewRoomNumber(e.target.value)}
+                className={validatedInputClass()}
               />
+            </ValidatedField>
+
+            <ValidatedField label="Tipo de Sala" htmlFor="rm-only-type" isSelect>
+              <select
+                id="rm-only-type"
+                value={roomType}
+                onChange={(e) => setRoomType(e.target.value as RealSchoolRoom['tipo'])}
+                className={validatedSelectClass()}
+              >
+                {ROOM_TYPES.map((tp) => (
+                  <option key={tp} value={tp}>
+                    {tp}
+                  </option>
+                ))}
+              </select>
+            </ValidatedField>
+
+            <div className="sm:col-span-2">
+              <ValidatedField label="Bloco / Identificação Opcional" htmlFor="rm-only-label">
+                <input
+                  id="rm-only-label"
+                  type="text"
+                  placeholder="Ex.: Sala 2 — Bloco A"
+                  value={newRoomLabel}
+                  onChange={(e) => setNewRoomLabel(e.target.value)}
+                  className={validatedInputClass()}
+                />
+              </ValidatedField>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Room picker (physical room — shared rooms explicitly allowed!) */}
+            <div className="rounded-[20px] bg-[#FBFBFD] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#232529]">Sala Física</span>
+                {activeEditingTurma && (
+                  <StatusPill variant="neutral">
+                    Actual: {activeEditingTurma.salaNome}
+                  </StatusPill>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <ValidatedField label="Seleccionar sala" htmlFor="rm-turma-sala" isSelect required>
+                  <select
+                    id="rm-turma-sala"
+                    value={selectedRoomId}
+                    onChange={(e) => setSelectedRoomId(e.target.value)}
+                    className={validatedSelectClass()}
+                  >
+                    {confirmedRooms.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.nome} ({r.tipo})
+                      </option>
+                    ))}
+                    <option value="__new__">+ Criar nova sala física...</option>
+                  </select>
+                </ValidatedField>
+
+                <ValidatedField label="Turno" htmlFor="rm-turma-turno" isSelect required>
+                  <select
+                    id="rm-turma-turno"
+                    value={turno}
+                    onChange={(e) => setTurno(e.target.value as RealTurno)}
+                    className={validatedSelectClass()}
+                  >
+                    {TURNOS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </ValidatedField>
+              </div>
+
+              {(selectedRoomId === '__new__' || !selectedRoomId) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <ValidatedField label="Nome da nova sala" htmlFor="rm-new-sala-num" required>
+                    <input
+                      id="rm-new-sala-num"
+                      type="text"
+                      placeholder="Ex.: Sala 2"
+                      value={newRoomNumber}
+                      onChange={(e) => setNewRoomNumber(e.target.value)}
+                      className={validatedInputClass()}
+                    />
+                  </ValidatedField>
+                  <ValidatedField label="Tipo" htmlFor="rm-new-sala-type" isSelect>
+                    <select
+                      id="rm-new-sala-type"
+                      value={roomType}
+                      onChange={(e) => setRoomType(e.target.value as RealSchoolRoom['tipo'])}
+                      className={validatedSelectClass()}
+                    >
+                      {ROOM_TYPES.map((tp) => (
+                        <option key={tp} value={tp}>
+                          {tp}
+                        </option>
+                      ))}
+                    </select>
+                  </ValidatedField>
+                </div>
+              )}
+
+              {/* Non-blocking shared-room informational banner */}
+              {sharedRoomNotice && (
+                <div className="flex items-center gap-2 rounded-[14px] bg-white px-3 py-2 text-xs text-[#383B42] ring-1 ring-[#E8E8ED]">
+                  <SigreIcon name="info" size={16} className="text-[#6E6E73] shrink-0" />
+                  <span>{sharedRoomNotice}</span>
+                </div>
+              )}
             </div>
 
-            {/* Classe + Sala (1 a 19) */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Classe</label>
+            {/* Turma identity */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <ValidatedField label="Modalidade / Subsistema" htmlFor="rm-turma-mod" isSelect required>
                 <select
-                  value={gradeClass}
-                  onChange={(e) => setGradeClass(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#f75142] outline-none cursor-pointer"
+                  id="rm-turma-mod"
+                  value={modalidade}
+                  onChange={(e) => {
+                    const nextMod = e.target.value as StudentModalidadeKey;
+                    setModalidade(nextMod);
+                    const nextClasses = getClassesForModalidade(nextMod);
+                    setClasse(nextClasses[0] || '1.ª Classe');
+                    if (isSegundoCicloKey(nextMod) && !curso) {
+                      setCurso(II_CICLO_CURSOS[0]);
+                    } else if (!isSegundoCicloKey(nextMod)) {
+                      setCurso('');
+                    }
+                  }}
+                  className={validatedSelectClass()}
                 >
-                  {ALL_SCHOOL_CLASSES.map((cls) => (
+                  {STUDENT_MODALITIES_CATALOG.map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.categoryName}
+                    </option>
+                  ))}
+                </select>
+              </ValidatedField>
+
+              <ValidatedField label="Classe / Etapa / Módulo" htmlFor="rm-turma-cls" isSelect required>
+                <select
+                  id="rm-turma-cls"
+                  value={classe}
+                  onChange={(e) => setClasse(e.target.value)}
+                  className={validatedSelectClass()}
+                >
+                  {classOptions.map((cls) => (
                     <option key={cls} value={cls}>
                       {cls}
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Sala (1 a 19)</label>
-                <select
-                  value={roomNumber}
-                  onChange={(e) => setRoomNumber(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#f75142] outline-none cursor-pointer"
-                >
-                  {STANDARD_ROOMS.map((rm) => (
-                    <option key={rm} value={rm}>
-                      {rm}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+              </ValidatedField>
 
-            {/* Período + Turma (A até F) */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Período / Turno</label>
-                <select
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#f75142] outline-none cursor-pointer"
-                >
-                  <option>Manhã (07h30 – 12h00)</option>
-                  <option>Tarde (13h00 – 17h30)</option>
-                  <option>Noite</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Turma (A até F)</label>
-                <select
-                  value={turma}
-                  onChange={(e) => setTurma(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#f75142] outline-none cursor-pointer"
-                >
-                  {STANDARD_TURMAS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+              {isSegundoCiclo && (
+                <div className="sm:col-span-2">
+                  <ValidatedField label="Curso (II Ciclo)" htmlFor="rm-turma-curso" isSelect required>
+                    <select
+                      id="rm-turma-curso"
+                      value={curso || II_CICLO_CURSOS[0]}
+                      onChange={(e) => setCurso(e.target.value)}
+                      className={validatedSelectClass()}
+                    >
+                      {II_CICLO_CURSOS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </ValidatedField>
+                </div>
+              )}
 
-            {/* Capacidade + Tipo */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Capacidade (Lugares)</label>
+              <ValidatedField label="Designação da Turma" htmlFor="rm-turma-desig" isSelect required>
+                <select
+                  id="rm-turma-desig"
+                  value={designacao}
+                  onChange={(e) => setDesignacao(e.target.value)}
+                  className={validatedSelectClass()}
+                >
+                  {STANDARD_TURMAS.map((t) => {
+                    const letter = normalizeDesignacao(t);
+                    return (
+                      <option key={letter} value={letter}>
+                        Turma {letter}
+                      </option>
+                    );
+                  })}
+                </select>
+              </ValidatedField>
+
+              <ValidatedField
+                label="Limite de Alunos (padrão 45)"
+                htmlFor="rm-turma-cap"
+                required
+              >
                 <input
+                  id="rm-turma-cap"
                   type="number"
-                  value={capacity}
-                  onChange={(e) => setCapacity(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-slate-900/10 focus:border-[#f75142] outline-none"
+                  min={1}
+                  max={canManage ? 300 : DEFAULT_TURMA_CAPACITY}
+                  value={capacidade}
+                  onChange={(e) => setCapacidade(e.target.value)}
+                  className={validatedInputClass(undefined, 'tabular-nums')}
                 />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Tipo de Sala</label>
-                <select
-                  value={roomType}
-                  onChange={(e) => setRoomType(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#f75142] outline-none cursor-pointer"
-                >
-                  <option>Regular</option>
-                  <option>Laboratório</option>
-                  <option>Biblioteca</option>
-                  <option>Informática</option>
-                  <option>Multiusos</option>
-                </select>
+              </ValidatedField>
+
+              <div className="sm:col-span-2">
+                <ValidatedField label="Horário (opcional)" htmlFor="rm-turma-hor">
+                  <input
+                    id="rm-turma-hor"
+                    type="text"
+                    placeholder="Ex.: 07h30 – 12h00"
+                    value={horarioOpcional}
+                    onChange={(e) => setHorarioOpcional(e.target.value)}
+                    className={validatedInputClass()}
+                  />
+                </ValidatedField>
               </div>
             </div>
-          </div>
 
-          {/* Footer */}
-          <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-xl text-sm font-medium bg-rose-500 hover:bg-rose-600 text-white transition flex items-center gap-2 shadow-sm cursor-pointer"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-              </svg>
-              Confirmar Cadastro
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+            {needsCapacityReason && (
+              <div className="rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
+                <ValidatedField
+                  label="Justificação para limite acima de 45 alunos"
+                  htmlFor="rm-turma-cap-reason"
+                  required
+                >
+                  <input
+                    id="rm-turma-cap-reason"
+                    type="text"
+                    placeholder="Ex.: Sobrelotação temporária por obras no bloco B"
+                    value={capacidadeMotivo}
+                    onChange={(e) => setCapacidadeMotivo(e.target.value)}
+                    className={validatedInputClass()}
+                  />
+                </ValidatedField>
+              </div>
+            )}
+          </>
+        )}
+      </form>
+    </ModalShell>
   );
 };

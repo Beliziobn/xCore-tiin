@@ -290,7 +290,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                   placeholder="Pesquisar escola..."
                   value={schoolSearchQuery}
                   onChange={(e) => setSchoolSearchQuery(e.target.value)}
-                  className="w-full h-9 pl-9 pr-3 text-xs bg-[#F2F2F7] rounded-[12px] border-0 text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10"
+                  className="w-full h-9 pl-10 pr-3 text-xs bg-[#F2F2F7] rounded-[12px] border-0 text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10"
                   autoFocus
                 />
               </div>
@@ -359,10 +359,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
             onChange={(e) => handleUpdate('academicYear', e.target.value)}
             className={SELECT_CLS}
           >
-            <option value="2026/2027">2026 / 2027</option>
-            <option value="2025/2026">2025 / 2026</option>
-            <option value="2024/2025">2024 / 2025</option>
-            <option value="2023/2024">2023 / 2024</option>
+            <option value="2026/2027">2026 / 2027 (MED Angola)</option>
           </select>
         </div>
 
@@ -382,12 +379,10 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
             }}
             className={SELECT_CLS}
           >
-            <option value="anual|Ano Completo">Ano completo</option>
-            <option value="trimestre|1º Trimestre">1º Trimestre</option>
-            <option value="trimestre|2º Trimestre">2º Trimestre</option>
-            <option value="trimestre|3º Trimestre">3º Trimestre</option>
-            <option value="semestre|1º Semestre">1º Semestre</option>
-            <option value="semestre|2º Semestre">2º Semestre</option>
+            <option value="anual|Ano Completo">Ano completo (Set–Jun/Jul)</option>
+            <option value="trimestre|1º Trimestre">1º Trimestre (Set–Dez)</option>
+            <option value="trimestre|2º Trimestre">2º Trimestre (Jan–Abr)</option>
+            <option value="trimestre|3º Trimestre">3º Trimestre (Abr–Jun/Jul)</option>
             <option value="intervalo|Datas Personalizadas">Datas personalizadas</option>
           </select>
         </div>

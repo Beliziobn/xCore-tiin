@@ -5,6 +5,7 @@ import {
   fetchEfectividadeFromFirestore,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
+import { ANGOLA_PROVINCIAS_NAMES } from '../data/angolaLocations';
 
 export interface CadastramentoEfectividadeRecord {
   id: string;
@@ -47,29 +48,7 @@ export interface CadastramentoEfectividadeRecord {
   status: 'ativo' | 'homologado' | 'pendente';
 }
 
-export const ANGOLA_PROVINCIAS = [
-  'Bengo',
-  'Benguela',
-  'Bié',
-  'Cabinda',
-  'Cuando',
-  'Cubango',
-  'Cuanza Norte',
-  'Cuanza Sul',
-  'Cunene',
-  'Huambo',
-  'Huíla',
-  'Icolo e Bengo',
-  'Luanda',
-  'Lunda Norte',
-  'Lunda Sul',
-  'Malanje',
-  'Moxico',
-  'Moxico Leste',
-  'Namibe',
-  'Uíge',
-  'Zaire',
-];
+export const ANGOLA_PROVINCIAS: string[] = [...ANGOLA_PROVINCIAS_NAMES];
 
 const STORAGE_KEY_EFECTIVIDADE = 'sigre_cadastramento_efectividade_v2';
 const STORAGE_KEY_DELETED = 'sigre_deleted_efectividade_ids_v2';
