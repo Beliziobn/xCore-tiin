@@ -605,54 +605,6 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
             </div>
           </div>
 
-          <div className="px-5 sm:px-6 py-3 border-t border-[#E8E8ED] flex flex-wrap items-center gap-x-5 gap-y-2">
-            <button
-              type="button"
-              id="btn-admin-export-sige-html"
-              onClick={handleExportOfficialHtml}
-              className="py-1 bg-transparent border-0 text-[#383B42] hover:text-[#f75142] font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              title="Exportar relatório interactivo em HTML"
-            >
-              <SigreIcon name="language" size={16} className="text-[#6E6E73]" />
-              <span>Relatório Web</span>
-            </button>
-
-            {onOpenGoogleSheets && (
-              <button
-                type="button"
-                onClick={onOpenGoogleSheets}
-                className="py-1 bg-transparent border-0 text-[#383B42] hover:text-[#f75142] font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                title="Sincronizar com Google Sheets"
-              >
-                <SigreIcon name="grid_on" size={16} className="text-[#6E6E73]" />
-                <span>Google Sheets</span>
-              </button>
-            )}
-
-            {onOpenExcelExport && (
-              <button
-                type="button"
-                onClick={onOpenExcelExport}
-                className="py-1 bg-transparent border-0 text-[#383B42] hover:text-[#f75142] font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                title="Abrir Central de Exportação"
-              >
-                <SigreIcon name="description" size={16} className="text-[#6E6E73]" />
-                <span>Central de exportação</span>
-              </button>
-            )}
-
-            {onOpenAuditLogs && (
-              <button
-                type="button"
-                onClick={onOpenAuditLogs}
-                className="py-1 bg-transparent border-0 text-[#383B42] hover:text-[#f75142] font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                title="Histórico e Registos de Auditoria"
-              >
-                <SigreIcon name="history" size={16} className="text-[#6E6E73]" />
-                <span>Auditoria</span>
-              </button>
-            )}
-          </div>
         </section>
 
         {/* Advanced Interactive Filtering System */}
