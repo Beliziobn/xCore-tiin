@@ -38,6 +38,7 @@ import {
 } from './schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from './turmaStudentsService';
 import { getStoredStudents } from './studentStorage';
+import { isExpressApiAvailable } from './apiAvailability';
 import {
   computeTeacherProfileCompleteness,
   hasLinkedLoginAccount,
@@ -1596,18 +1597,20 @@ export function saveTeacher(
         _updatedAt: nowSyncTs,
       }).catch(() => {});
 
-      fetch('/api/network/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Sigre-Client-Request': 'sigre-quessua-2026',
-        },
-        body: JSON.stringify({
-          teachers: adminTeachers,
-          ...(syncedUsersPayload ? { users: syncedUsersPayload } : {}),
-          ...(syncedAppsPayload ? { applications: syncedAppsPayload } : {}),
-        }),
-      }).catch(() => {});
+      if (isExpressApiAvailable()) {
+        fetch('/api/network/sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Sigre-Client-Request': 'sigre-quessua-2026',
+          },
+          body: JSON.stringify({
+            teachers: [adminEntry],
+            ...(syncedUsersPayload ? { users: syncedUsersPayload } : {}),
+            ...(syncedAppsPayload ? { applications: syncedAppsPayload } : {}),
+          }),
+        }).catch(() => {});
+      }
 
       try {
         if (typeof BroadcastChannel !== 'undefined') {
@@ -1639,6 +1642,138 @@ export interface TeacherDuplicateExcludeContext {
   nomeCompleto?: string;
   email?: string;
   isEditing?: boolean;
+}
+
+interface IndexedTeacherBiEntry {
+  bi: string;
+  id?: string;
+  applicationId?: string;
+  userId?: string;
+  name?: string;
+  nomeCompleto?: string;
+  fullName?: string;
+  email?: string;
+  emailPessoal?: string;
+  emailInstitucional?: string;
+  existingName?: string;
+  existingRole?: string;
+}
+
+let cachedTeacherBiSig = '';
+let cachedTeacherBiMap: Map<string, IndexedTeacherBiEntry[]> = new Map();
+
+function buildTeacherBiIndex(normDoc: (val?: string) => string): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  const r0 = localStorage.getItem(STORAGE_KEY_TEACHERS) || '';
+  const r1 = localStorage.getItem('ucore_director_teachers_v1') || '';
+  const r2 = localStorage.getItem('ucore_admin_teachers') || '';
+  const r3 = localStorage.getItem('ucore_pending_applications') || '';
+  const r4 = localStorage.getItem('ucore_registered_directors_v2') || '';
+  const sig = `${r0.length}:${r1.length}:${r2.length}:${r3.length}:${r4.length}:${r0.slice(0, 48)}:${r2.slice(0, 48)}`;
+  if (sig === cachedTeacherBiSig && (cachedTeacherBiMap.size > 0 || (r0.length === 0 && r2.length === 0))) {
+    return;
+  }
+
+  const nextMap = new Map<string, IndexedTeacherBiEntry[]>();
+  const pushBi = (bi: string, entry: IndexedTeacherBiEntry) => {
+    if (!bi || bi.length < 5) return;
+    const bucket = nextMap.get(bi);
+    if (bucket) bucket.push(entry);
+    else nextMap.set(bi, [entry]);
+  };
+
+  try {
+    const currentTeachers = getStoredTeachers();
+    for (const t of currentTeachers) {
+      const bi = normDoc(t.biNif);
+      pushBi(bi, {
+        bi,
+        id: t.id,
+        applicationId: (t as any).applicationId,
+        userId: t.userId,
+        nomeCompleto: t.nomeCompleto,
+        email: t.email,
+        existingName: t.nomeCompleto,
+        existingRole: `Professor(a) (${t.nomeEscola || 'Quadro Docente'})`,
+      });
+    }
+  } catch {}
+
+  const parseArr = (raw: string): any[] => {
+    if (!raw) return [];
+    try {
+      const p = JSON.parse(raw);
+      return Array.isArray(p) ? p : [];
+    } catch {
+      return [];
+    }
+  };
+
+  for (const dt of parseArr(r1)) {
+    const merged = { ...(dt?.registrationData || {}), ...dt };
+    const bi = normDoc(dt?.bi || dt?.registrationData?.biNif);
+    pushBi(bi, {
+      bi,
+      id: merged.id,
+      applicationId: merged.applicationId,
+      userId: merged.userId,
+      name: merged.name,
+      nomeCompleto: merged.nomeCompleto,
+      email: merged.email,
+      existingName: dt?.name,
+      existingRole: `Professor(a) (${dt?.schoolName || 'Quadro da Escola'})`,
+    });
+  }
+
+  for (const at of parseArr(r2)) {
+    const merged = { ...(at?.registrationData || {}), ...at };
+    const bi = normDoc(at?.registrationData?.biNif || at?.biNumber);
+    pushBi(bi, {
+      bi,
+      id: merged.id,
+      applicationId: merged.applicationId,
+      userId: merged.userId,
+      name: merged.name,
+      nomeCompleto: merged.nomeCompleto,
+      email: merged.email,
+      existingName: at?.name,
+      existingRole: `Professor(a) (${at?.schoolName || 'Rede Municipal'})`,
+    });
+  }
+
+  for (const app of parseArr(r3)) {
+    if (!app || app.status === 'rejeitado') continue;
+    const bi = normDoc(app.biNumber);
+    pushBi(bi, {
+      bi,
+      id: app.id,
+      applicationId: app.applicationId,
+      userId: app.userId,
+      fullName: app.fullName,
+      email: app.email,
+      existingName: app.fullName,
+      existingRole: app.roleRequested || 'Conta Registada',
+    });
+  }
+
+  for (const d of parseArr(r4)) {
+    if (!d) continue;
+    const bi = normDoc(d.biNif);
+    pushBi(bi, {
+      bi,
+      id: d.id,
+      userId: d.userId,
+      nomeCompleto: d.nomeCompleto,
+      email: d.email,
+      emailPessoal: d.emailPessoal,
+      emailInstitucional: d.emailInstitucional,
+      existingName: d.nomeCompleto,
+      existingRole: `Director(a) (${d.nomeEscola || 'Direcção Escolar'})`,
+    });
+  }
+
+  cachedTeacherBiSig = sig;
+  cachedTeacherBiMap = nextMap;
 }
 
 export function checkDuplicateTeacherBI(
@@ -1678,22 +1813,11 @@ export function checkDuplicateTeacherBI(
   const normOrigEmail = normEmail(ctx.email);
   const isEditing = Boolean(ctx.isEditing || excludeIds.size > 0 || normOrigBi);
 
-  // Em modo de edição, se o BI não foi alterado em relação ao registo original, pertence ao próprio docente.
   if (isEditing && normOrigBi && normBi === normOrigBi) {
     return { isDuplicate: false };
   }
 
-  const isSameEditedRecord = (rec: {
-    id?: string;
-    applicationId?: string;
-    userId?: string;
-    name?: string;
-    nomeCompleto?: string;
-    fullName?: string;
-    email?: string;
-    emailPessoal?: string;
-    emailInstitucional?: string;
-  }) => {
+  const isSameEditedRecord = (rec: IndexedTeacherBiEntry) => {
     const candidateIds = [rec.id, rec.applicationId, rec.userId]
       .map((v) => String(v || '').trim())
       .filter(Boolean);
@@ -1715,97 +1839,16 @@ export function checkDuplicateTeacherBI(
     return false;
   };
 
-  const currentTeachers = getStoredTeachers();
-  for (const t of currentTeachers) {
-    if (isSameEditedRecord(t as any)) continue;
-    if (normDoc(t.biNif) === normBi) {
+  buildTeacherBiIndex(normDoc);
+  const matches = cachedTeacherBiMap.get(normBi);
+  if (matches) {
+    for (const rec of matches) {
+      if (isSameEditedRecord(rec)) continue;
       return {
         isDuplicate: true,
-        existingName: t.nomeCompleto,
-        existingRole: `Professor(a) (${t.nomeEscola || 'Quadro Docente'})`,
+        existingName: rec.existingName,
+        existingRole: rec.existingRole,
       };
-    }
-  }
-
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      // Check ucore_director_teachers_v1
-      const rawDir = localStorage.getItem('ucore_director_teachers_v1');
-      if (rawDir) {
-        const dirList = JSON.parse(rawDir);
-        if (Array.isArray(dirList)) {
-          for (const dt of dirList) {
-            if (isSameEditedRecord({ ...(dt.registrationData || {}), ...dt })) continue;
-            const dtBi = normDoc(dt.bi || dt.registrationData?.biNif);
-            if (dtBi && dtBi === normBi) {
-              return {
-                isDuplicate: true,
-                existingName: dt.name,
-                existingRole: `Professor(a) (${dt.schoolName || 'Quadro da Escola'})`,
-              };
-            }
-          }
-        }
-      }
-
-      // Check ucore_admin_teachers
-      const rawAdmin = localStorage.getItem('ucore_admin_teachers');
-      if (rawAdmin) {
-        const adminList = JSON.parse(rawAdmin);
-        if (Array.isArray(adminList)) {
-          for (const at of adminList) {
-            if (isSameEditedRecord({ ...(at.registrationData || {}), ...at })) continue;
-            const atBi = normDoc(at.registrationData?.biNif || at.biNumber);
-            if (atBi && atBi === normBi) {
-              return {
-                isDuplicate: true,
-                existingName: at.name,
-                existingRole: `Professor(a) (${at.schoolName || 'Rede Municipal'})`,
-              };
-            }
-          }
-        }
-      }
-
-      // Check ucore_pending_applications
-      const rawApps = localStorage.getItem('ucore_pending_applications');
-      if (rawApps) {
-        const appsList = JSON.parse(rawApps);
-        if (Array.isArray(appsList)) {
-          for (const app of appsList) {
-            if (!app || app.status === 'rejeitado') continue;
-            if (isSameEditedRecord(app)) continue;
-            const appBi = normDoc(app.biNumber);
-            if (appBi && appBi === normBi) {
-              return {
-                isDuplicate: true,
-                existingName: app.fullName,
-                existingRole: app.roleRequested || 'Conta Registada',
-              };
-            }
-          }
-        }
-      }
-
-      // Check ucore_registered_directors_v2
-      const rawDirectors = localStorage.getItem('ucore_registered_directors_v2');
-      if (rawDirectors) {
-        const dirDossiers = JSON.parse(rawDirectors);
-        if (Array.isArray(dirDossiers)) {
-          for (const d of dirDossiers) {
-            if (isSameEditedRecord(d)) continue;
-            if (normDoc(d.biNif) === normBi) {
-              return {
-                isDuplicate: true,
-                existingName: d.nomeCompleto,
-                existingRole: `Director(a) (${d.nomeEscola || 'Direcção Escolar'})`,
-              };
-            }
-          }
-        }
-      }
-    } catch {
-      // ignore
     }
   }
 

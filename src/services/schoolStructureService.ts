@@ -16,10 +16,11 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
 import {
   fetchAllRows,
+  markEntityCloudSynced,
   supabaseSetDocDetailed,
 } from '../utils/supabaseSync';
 import { markScopeWriteConfirmed, idbUpsertRecord } from './idbCache';
-import { upsertSwrRecord, invalidateSwrTable } from '../utils/swrCache';
+import { upsertSwrRecord } from '../utils/swrCache';
 import { canManageSchoolStructureAndPautas } from '../utils/roleCargoService';
 import {
   areSameCanonicalSchool,
@@ -1608,10 +1609,10 @@ export async function enrollStudentWithCapacityGuard(params: {
         if (!error && data?.ok) {
           markScopeWriteConfirmed('students');
           markScopeWriteConfirmed('turmas');
+          markEntityCloudSynced('students', studentId);
           const confirmedStudent = { id: studentId, ...(data.data || payload) };
           upsertSwrRecord('students', confirmedStudent);
           idbUpsertRecord('students', confirmedStudent);
-          invalidateSwrTable('students');
           return {
             ok: true,
             data: {
@@ -1700,6 +1701,7 @@ export async function enrollStudentWithCapacityGuard(params: {
       };
     }
     markScopeWriteConfirmed('students');
+    markEntityCloudSynced('students', studentId);
     const savedStudent = { id: studentId, ...payload };
     upsertSwrRecord('students', savedStudent);
     idbUpsertRecord('students', savedStudent);

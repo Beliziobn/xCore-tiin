@@ -41,7 +41,7 @@ import {
   DIRECTOR_CARGO_OPTIONS,
   DIRECTOR_REGIME_OPTIONS,
   NIVEL_ACADEMICO_OPTIONS,
-  saveDirector,
+  saveDirectorAsync,
 } from '../../utils/directorStorage';
 import { checkDuplicateTeacherBI } from '../../utils/teacherStorage';
 import { getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
@@ -179,7 +179,9 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
   const [schoolRefreshTick, setSchoolRefreshTick] = useState(0);
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const hasSchoolsCached = schools.length > 0 || getRegisteredSchoolsFromStorage().length > 0;
+    if (!hasSchoolsCached) {
       syncSchoolsFromServer()
         .then(() => setSchoolRefreshTick((t) => t + 1))
         .catch(() => {});
@@ -191,7 +193,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('storage', handleSync);
     };
-  }, [isOpen]);
+  }, [isOpen, schools]);
 
   const availableSchools = useMemo(() => {
     const norm = (str?: string) =>
@@ -500,7 +502,11 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         localStorage.removeItem(DIRECTOR_DRAFT_STORAGE_KEY);
       } catch {}
 
-      saveDirector(dossier, authorName);
+      const saveRes = await saveDirectorAsync(dossier, authorName);
+      if (!saveRes.ok) {
+        setSubmitError(saveRes.error || 'Não foi possível guardar os dados do director no servidor.');
+        return;
+      }
       await Promise.resolve(onSuccess(dossier));
       onClose();
     } finally {

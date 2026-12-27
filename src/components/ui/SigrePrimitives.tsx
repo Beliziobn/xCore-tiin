@@ -502,7 +502,7 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
         lockRef.current = false;
         setInternalBusy(false);
         setInternalProgress(0);
-      }, 220);
+      }, 40);
     }
   };
 

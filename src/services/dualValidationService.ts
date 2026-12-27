@@ -6,7 +6,6 @@
 
 import { isSupabaseConfigured } from '../supabase';
 import { supabaseDocExists, supabaseFetchCollectionPaginated } from '../utils/supabaseSync';
-import { isExpressApiAvailable, checkExpressApiResponse } from '../utils/apiAvailability';
 import { initialAdminSchools, ensureAdminDataSeedLoaded } from '../data/adminData';
 import {
   validateAngolaBI,
@@ -138,35 +137,36 @@ async function checkDuplicateBIInFirestore(
       rawTrimmed && rawTrimmed !== cleanBI ? [rawTrimmed, cleanBI] : [cleanBI];
 
     if (isSupabaseConfigured()) {
-      const results = await Promise.all(
-        valuesToCheck.map((value) =>
-          supabaseFetchCollectionPaginated<any>(collectionName, {
-            maxItems: 3,
-            filters: [{ field: primaryField, value }],
-          }).catch(() => [])
-        )
-      );
-      for (const rows of results) {
-        for (const data of rows) {
-          const rowIds = [data?.id, data?.applicationId, data?.userId]
-            .map((v) => String(v || '').trim())
-            .filter(Boolean);
-          if (rowIds.some((rid) => excludeIds.has(rid) || excludeIds.has(rid.toLowerCase()))) {
+      const uniqueValues = Array.from(new Set(valuesToCheck.filter(Boolean)));
+      const rows =
+        uniqueValues.length > 1
+          ? await supabaseFetchCollectionPaginated<any>(collectionName, {
+              maxItems: 3,
+              filters: [{ field: primaryField, op: 'in', value: uniqueValues }],
+            }).catch(() => [])
+          : await supabaseFetchCollectionPaginated<any>(collectionName, {
+              maxItems: 3,
+              filters: [{ field: primaryField, value: uniqueValues[0] }],
+            }).catch(() => []);
+      for (const data of rows) {
+        const rowIds = [data?.id, data?.applicationId, data?.userId]
+          .map((v) => String(v || '').trim())
+          .filter(Boolean);
+        if (rowIds.some((rid) => excludeIds.has(rid) || excludeIds.has(rid.toLowerCase()))) {
+          continue;
+        }
+        if (ctx.isEditing) {
+          const rowName = normalizeStr(data?.nomeCompleto || data?.name);
+          const rowEmail = String(data?.email || '').trim().toLowerCase();
+          if ((normOrigName && rowName === normOrigName) || (normOrigEmail && rowEmail === normOrigEmail)) {
             continue;
           }
-          if (ctx.isEditing) {
-            const rowName = normalizeStr(data?.nomeCompleto || data?.name);
-            const rowEmail = String(data?.email || '').trim().toLowerCase();
-            if ((normOrigName && rowName === normOrigName) || (normOrigEmail && rowEmail === normOrigEmail)) {
-              continue;
-            }
-          }
-          return {
-            isDuplicate: true,
-            conflictName: data?.nomeCompleto || data?.name,
-            conflictSchool: data?.escola || data?.nomeEscola || data?.schoolName,
-          };
         }
+        return {
+          isDuplicate: true,
+          conflictName: data?.nomeCompleto || data?.name,
+          conflictSchool: data?.escola || data?.nomeEscola || data?.schoolName,
+        };
       }
       return { isDuplicate: false };
     }
@@ -179,7 +179,7 @@ async function checkDuplicateBIInFirestore(
 
 export class DualValidationService {
   /**
-   * Valida dados de Estudante simultaneamente no Frontend e no Backend/Cloud Firestore
+   * Valida dados de Estudante de forma rápida (cliente síncrono + integridade única no Supabase)
    */
   public static async validateStudent(data: {
     id?: string;
@@ -227,67 +227,45 @@ export class DualValidationService {
     }
 
     const clientValid = clientErrors.length === 0;
+    // Fast-fail immediately if client rules failed — zero wasted network round-trips!
+    if (!clientValid) {
+      return {
+        isValid: false,
+        clientValid: false,
+        serverValid: true,
+        errors: Array.from(new Set(clientErrors)),
+      };
+    }
 
     let serverValid = true;
     const serverErrors: string[] = [];
 
-    const shouldCheckDoc = !isNoDoc && Boolean(cleanDocNumber);
-    const expressPayload = isNoDoc
-      ? { ...data, tipoDocumento: 'sem Documento', biOuCedula: '' }
-      : data;
+    const isEditingFlag = data.isEditing ?? Boolean(data.id);
+    const unchangedDoc =
+      isEditingFlag &&
+      Boolean(cleanDocNumber) &&
+      Boolean(data.originalBiOuCedula) &&
+      normalizeBI(data.originalBiOuCedula) === cleanDocNumber;
+    const shouldCheckDoc = !isNoDoc && Boolean(cleanDocNumber) && !unchangedDoc;
 
-    const expressCheck = (async () => {
-      if (!isExpressApiAvailable()) return;
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 650);
-        const res = await fetch('/api/validate/student', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(expressPayload),
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-
-        if (checkExpressApiResponse(res)) {
-          const json = await res.json();
-          if (!json.isValid && json.errors) {
-            serverValid = false;
-            serverErrors.push(...json.errors);
-          }
-        } else if (res.status === 400 || res.status === 422) {
-          const json = await res.json().catch(() => ({}));
-          serverValid = false;
-          if (json.errors && Array.isArray(json.errors)) {
-            serverErrors.push(...json.errors);
-          } else if (json.error) {
-            serverErrors.push(json.error);
-          }
-        }
-      } catch {
-        // Fast fallback when Express is unavailable/slow
-      }
-    })();
-
-    const withTimeout = <T,>(promise: Promise<T>, fallback: T, ms = 800): Promise<T> =>
+    const withTimeout = <T,>(promise: Promise<T>, fallback: T, ms = 420): Promise<T> =>
       Promise.race([
         promise,
         new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
       ]);
 
-    const [, schoolOk, dupBI] = await Promise.all([
-      expressCheck,
-      withTimeout(verifySchoolExistsInCloud(data.nomeEscola), true, 750),
+    const [schoolOk, dupBI] = await Promise.all([
+      withTimeout(verifySchoolExistsInCloud(data.nomeEscola), true, 350),
       shouldCheckDoc
         ? withTimeout(
             checkDuplicateBIInFirestore('students', data.biOuCedula, {
               id: data.id,
-              isEditing: data.isEditing ?? Boolean(data.id),
+              isEditing: isEditingFlag,
               originalBiNif: data.originalBiOuCedula,
               originalName: data.originalName,
             }),
             { isDuplicate: false },
-            800
+            420
           )
         : Promise.resolve<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }>({
             isDuplicate: false,
@@ -318,7 +296,7 @@ export class DualValidationService {
   }
 
   /**
-   * Valida dados de Professor/Docente simultaneamente no Frontend e no Backend/Cloud Firestore
+   * Valida dados de Professor/Docente de forma rápida (cliente síncrono + integridade única no Supabase)
    */
   public static async validateTeacher(data: {
     id?: string;
@@ -362,52 +340,35 @@ export class DualValidationService {
     }
 
     const clientValid = clientErrors.length === 0;
+    if (!clientValid) {
+      return {
+        isValid: false,
+        clientValid: false,
+        serverValid: true,
+        errors: Array.from(new Set(clientErrors)),
+      };
+    }
+
     let serverValid = true;
     const serverErrors: string[] = [];
 
-    const expressTeacherCheck = (async () => {
-      if (!isExpressApiAvailable()) return;
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 650);
-        const res = await fetch('/api/validate/teacher', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
+    const isEditingFlag = Boolean(data.isEditing || data.id);
+    const cleanBI = normalizeBI(data.biNif);
+    const unchangedBI =
+      isEditingFlag &&
+      Boolean(cleanBI) &&
+      Boolean(data.originalBiNif) &&
+      normalizeBI(data.originalBiNif) === cleanBI;
 
-        if (checkExpressApiResponse(res)) {
-          const json = await res.json();
-          if (!json.isValid && json.errors) {
-            serverValid = false;
-            serverErrors.push(...json.errors);
-          }
-        } else if (res.status === 400 || res.status === 422) {
-          const json = await res.json().catch(() => ({}));
-          serverValid = false;
-          if (json.errors && Array.isArray(json.errors)) {
-            serverErrors.push(...json.errors);
-          } else if (json.error) {
-            serverErrors.push(json.error);
-          }
-        }
-      } catch {
-        // Fast fallback when Express is unavailable/slow
-      }
-    })();
-
-    const withTeacherTimeout = <T,>(promise: Promise<T>, fallback: T, ms = 800): Promise<T> =>
+    const withTeacherTimeout = <T,>(promise: Promise<T>, fallback: T, ms = 420): Promise<T> =>
       Promise.race([
         promise,
         new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
       ]);
 
-    const [, schoolOk, dupBI] = await Promise.all([
-      expressTeacherCheck,
-      withTeacherTimeout(verifySchoolExistsInCloud(data.nomeEscola), true, 750),
-      data.biNif
+    const [schoolOk, dupBI] = await Promise.all([
+      withTeacherTimeout(verifySchoolExistsInCloud(data.nomeEscola), true, 350),
+      cleanBI && !unchangedBI
         ? withTeacherTimeout(
             checkDuplicateBIInFirestore('teachers', data.biNif, {
               id: data.id,
@@ -416,10 +377,10 @@ export class DualValidationService {
               originalBiNif: data.originalBiNif,
               originalName: data.originalName || data.nomeCompleto,
               email: data.email,
-              isEditing: Boolean(data.isEditing || data.id),
+              isEditing: isEditingFlag,
             }),
             { isDuplicate: false },
-            800
+            420
           )
         : Promise.resolve<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }>({
             isDuplicate: false,
@@ -450,7 +411,7 @@ export class DualValidationService {
   }
 
   /**
-   * Valida notas e pautas escolares (0 a 20 valores) em simultâneo com verificação de integridade
+   * Valida notas e pautas escolares (0 a 20 valores) sem atrasos desnecessários
    */
   public static async validateGradeEntry(data: {
     studentId: string;
@@ -475,35 +436,41 @@ export class DualValidationService {
     }
 
     const clientValid = clientErrors.length === 0;
+    if (!clientValid) {
+      return {
+        isValid: false,
+        clientValid: false,
+        serverValid: true,
+        errors: Array.from(new Set(clientErrors)),
+      };
+    }
+
     let serverValid = true;
     const serverErrors: string[] = [];
 
-    if (isExpressApiAvailable()) {
-      try {
-        const res = await fetch('/api/validate/grade', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
-        });
-
-        if (!res.ok && res.status !== 503) {
-          const json = await res.json().catch(() => ({}));
-          serverValid = false;
-          if (json.error) serverErrors.push(json.error);
-          if (json.errors) serverErrors.push(...json.errors);
-        }
-      } catch (err) {
-        console.warn('[DualValidation] Verificação Express indisponível para nota:', err);
+    // Fast-path: check if studentId is already present in local student caches (0ms)
+    let foundLocally = false;
+    if (typeof localStorage !== 'undefined' && data.studentId) {
+      for (const key of ['ucore_admin_students', 'ge_alunos_cadastrados_v1', 'ucore_teacher_students']) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw && raw.includes(data.studentId)) {
+            foundLocally = true;
+            break;
+          }
+        } catch {}
       }
-    } else if (data.studentId) {
-      // Verify student exists directly in Supabase
+    }
+
+    if (!foundLocally && data.studentId && isSupabaseConfigured()) {
       let studentExists = true;
       try {
-        if (isSupabaseConfigured()) {
-          studentExists = await supabaseDocExists('students', data.studentId);
-        }
+        studentExists = await Promise.race([
+          supabaseDocExists('students', data.studentId),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 350)),
+        ]);
       } catch {
-        studentExists = true; // Do not block on offline read
+        studentExists = true;
       }
 
       if (!studentExists) {

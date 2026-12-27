@@ -1327,6 +1327,34 @@ if (typeof window !== 'undefined') {
   }
 }
 
+const recentCloudWriteTimestamps = new Map<string, number>();
+
+export function markEntityCloudSynced(colName: string, docId: string): void {
+  const cleanId = sanitizeCleanDocId(docId);
+  const table = resolveSupabaseTable(colName);
+  if (!cleanId || !table) return;
+  recentCloudWriteTimestamps.set(`${table}::${cleanId}`, Date.now());
+  if (recentCloudWriteTimestamps.size > 400) {
+    const cutoff = Date.now() - 30_000;
+    for (const [k, ts] of recentCloudWriteTimestamps.entries()) {
+      if (ts < cutoff) recentCloudWriteTimestamps.delete(k);
+    }
+  }
+}
+
+export function wasEntityRecentlyCloudSynced(
+  colName: string,
+  docId: string,
+  withinMs: number = 12_000
+): boolean {
+  const cleanId = sanitizeCleanDocId(docId);
+  const table = resolveSupabaseTable(colName);
+  if (!cleanId || !table) return false;
+  const ts = recentCloudWriteTimestamps.get(`${table}::${cleanId}`);
+  if (!ts) return false;
+  return Date.now() - ts <= withinMs;
+}
+
 export async function supabaseSetDocDetailed(
   colName: string,
   docId: string,
@@ -1354,6 +1382,7 @@ export async function supabaseSetDocDetailed(
   // Offline imediato: envia para a fila persistente `sigre_pending_outbox` sem perder dados
   if (isBrowserOffline() && !options?.skipOutbox && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
     enqueueOutbox({ op: 'upsert', table, docId: cleanId, payload: safePayload, merge });
+    markEntityCloudSynced(table, cleanId);
     return {
       ok: true,
       queued: true,
@@ -1383,6 +1412,7 @@ export async function supabaseSetDocDetailed(
       const res = await executeRowWriteWithSchemaRecovery(client, table, cleanId, row, 'upsert');
       if (!res.error) {
         const confirmedRecord = extractSupabaseRecord(res.data);
+        markEntityCloudSynced(table, cleanId);
         if (confirmedRecord && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
           upsertSwrRecord(table, confirmedRecord);
         } else {

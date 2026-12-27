@@ -72,6 +72,7 @@ import {
   subscribeSigreGlobalRealtime,
   attachWindowFocusRevalidation,
   startSupabaseKeepAlive,
+  wasEntityRecentlyCloudSynced,
   SUPABASE_FALLBACK_POLL_MS,
 } from './utils/supabaseSync';
 import { ActionProgressDock } from './components/common/ActionProgressDock';
@@ -609,15 +610,29 @@ export default function App() {
     turma: 'Turma A',
   });
 
-  // Unified Single Source of Truth across all storage layers so the main Home tab matches Statistics, Teachers, Students, and Schools pages 100%
+  // Unified Single Source of Truth — compute full cross-layer merge ONLY on views that consume municipal/school aggregates
+  const needsUnifiedDataset =
+    currentView === 'home' ||
+    currentView === 'admin-estatisticas' ||
+    currentView === 'admin-escolas' ||
+    currentView === 'diretor-estatisticas';
+
   const unifiedDataset = useMemo(() => {
+    if (!needsUnifiedDataset) {
+      return {
+        schools: adminSchools,
+        teachers: adminTeachers,
+        directors: adminDirectors,
+        students: adminStudents,
+      };
+    }
     return getUnifiedSystemDataset({
       schools: adminSchools,
       teachers: adminTeachers,
       directors: adminDirectors,
       students: adminStudents,
     });
-  }, [adminSchools, adminTeachers, adminDirectors, adminStudents]);
+  }, [needsUnifiedDataset, adminSchools, adminTeachers, adminDirectors, adminStudents]);
 
   // Track last synced raw JSON per collection (ZERO synchronous localStorage.getItem inside render!)
   const lastRawSyncRef = useRef<Record<string, string | null>>({});
@@ -803,8 +818,7 @@ export default function App() {
         e.key === 'ucore_pending_applications' ||
         e.key === 'ucore_active_user'
       ) {
-        bumpMiniPautas();
-        runSyncNow();
+        scheduleCoalescedSync(true);
       }
     };
 
@@ -931,8 +945,7 @@ export default function App() {
             msgType === 'CARGO_UPDATED' ||
             msgType === 'SCHOOLS_UPDATED'
           ) {
-            bumpMiniPautas();
-            runSyncNow();
+            scheduleCoalescedSync(true);
           } else if (msgType === 'MINI_PAUTAS_UPDATED') {
             bumpMiniPautas();
           }
@@ -3717,6 +3730,15 @@ export default function App() {
           directors={unifiedDataset.directors}
           onOpenRegisterModal={() => setAdminModalType('school')}
           onUpdateSchool={async (updated) => {
+            if (wasEntityRecentlyCloudSynced('schools', updated.id)) {
+              setAdminSchools((prev) =>
+                prev.some((s) => s.id === updated.id)
+                  ? prev.map((s) => (s.id === updated.id ? updated : s))
+                  : [updated, ...prev]
+              );
+              showGlobalSaveToast('success', 'Alterações guardadas');
+              return;
+            }
             showGlobalSaveSpinner('A guardar alterações da escola...');
             try {
               const res = await saveRegisteredSchoolAsync(updated);
@@ -3757,6 +3779,16 @@ export default function App() {
             const nowTs = Date.now();
             const nowIso = new Date(nowTs).toISOString();
             const stampedDir = { ...updatedDir, updatedAt: nowIso, _updatedAt: nowTs };
+            if (wasEntityRecentlyCloudSynced('directors', stampedDir.id)) {
+              setAdminDirectors((prev) => {
+                const exists = prev.some((d) => d.id === stampedDir.id);
+                return exists
+                  ? prev.map((d) => (d.id === stampedDir.id ? stampedDir : d))
+                  : [stampedDir, ...prev];
+              });
+              showGlobalSaveToast('success', 'Alterações guardadas');
+              return;
+            }
             showGlobalSaveSpinner('A guardar alterações do director...');
             try {
               const res = await saveDirectorToFirestore(stampedDir);
@@ -3786,6 +3818,11 @@ export default function App() {
             }
           }}
           onAddDirector={async (newDir) => {
+            if (wasEntityRecentlyCloudSynced('directors', newDir.id)) {
+              setAdminDirectors((prev) => [newDir, ...prev.filter((d) => d.id !== newDir.id)]);
+              showGlobalSaveToast('success', 'Guardado com sucesso');
+              return;
+            }
             showGlobalSaveSpinner('A registar director...');
             try {
               const res = await saveDirectorToFirestore(newDir);
@@ -3845,6 +3882,19 @@ export default function App() {
           schools={adminSchools}
           onAddStudentGlobal={async (student) => {
             const isUpdate = adminStudents.some((s) => s.id === student.id);
+            if (wasEntityRecentlyCloudSynced('students', student.id)) {
+              setAdminStudents((prev) =>
+                prev.some((s) => s.id === student.id)
+                  ? prev.map((s) => (s.id === student.id ? { ...s, ...student } : s))
+                  : [student, ...prev]
+              );
+              showToast(
+                isUpdate
+                  ? `Matrícula de "${student.name}" actualizada!`
+                  : `Aluno(a) "${student.name}" matriculado(a) em "${student.schoolName}"!`
+              );
+              return;
+            }
             showGlobalSaveSpinner(isUpdate ? 'A actualizar matrícula...' : 'A guardar aluno...');
             try {
               const res = await saveStudentToFirestore(student);
@@ -4075,6 +4125,11 @@ export default function App() {
             showToast(`Professor(a) "${teacher.name}" integrado(a) no quadro docente!`);
           }}
           onAddStudentGlobal={async (student) => {
+            if (wasEntityRecentlyCloudSynced('students', student.id)) {
+              setAdminStudents((prev) => [student, ...prev.filter((s) => s.id !== student.id)]);
+              showToast(`Aluno(a) "${student.name}" matriculado(a) com sucesso!`);
+              return;
+            }
             showGlobalSaveSpinner('A guardar aluno...');
             try {
               const res = await saveStudentToFirestore(student);
@@ -4225,6 +4280,19 @@ export default function App() {
           currentUser={currentUser}
           onAddStudentGlobal={async (student) => {
             const isUpdate = adminStudents.some((s) => s.id === student.id);
+            if (wasEntityRecentlyCloudSynced('students', student.id)) {
+              setAdminStudents((prev) =>
+                prev.some((s) => s.id === student.id)
+                  ? prev.map((s) => (s.id === student.id ? { ...s, ...student } : s))
+                  : [student, ...prev]
+              );
+              showToast(
+                isUpdate
+                  ? `Matrícula de "${student.name}" actualizada pela Direção Escolar!`
+                  : `Aluno(a) "${student.name}" matriculado(a) pela Direção Escolar!`
+              );
+              return;
+            }
             showGlobalSaveSpinner(isUpdate ? 'A actualizar matrícula...' : 'A guardar aluno...');
             try {
               const res = await saveStudentToFirestore(student);
@@ -4704,6 +4772,25 @@ export default function App() {
                 registrationData: savedTeacherStudent,
               };
 
+              if (wasEntityRecentlyCloudSynced('students', adminStudentPayload.id)) {
+                setTeacherStudents((prev) =>
+                  prev.some((s) => s.id === newStudent.id)
+                    ? prev.map((s) => (s.id === newStudent.id ? newStudent : s))
+                    : [newStudent, ...prev]
+                );
+                setSelectedStudent((prev) => (prev && prev.id === newStudent.id ? newStudent : prev));
+                setAdminStudents((prev) =>
+                  prev.some((s) => s.id === adminStudentPayload.id)
+                    ? prev.map((s) => (s.id === adminStudentPayload.id ? { ...s, ...adminStudentPayload } : s))
+                    : [adminStudentPayload, ...prev]
+                );
+                showToast(
+                  isUpdate
+                    ? `Matrícula de ${newStudent.name} actualizada com sucesso!`
+                    : `Aluno(a) ${newStudent.name} matriculado(a) com sucesso!`
+                );
+                return;
+              }
               showGlobalSaveSpinner(isUpdate ? 'A actualizar matrícula...' : 'A guardar aluno...');
               try {
                 const res = await saveStudentToFirestore(adminStudentPayload);
@@ -5799,6 +5886,16 @@ export default function App() {
             isOpen={adminModalType !== null}
             onClose={() => setAdminModalType(null)}
             onAddSchool={async (newSchool) => {
+              if (wasEntityRecentlyCloudSynced('schools', newSchool.id)) {
+                setAdminSchools((prev) => {
+                  const exists = prev.some((s) => s.id === newSchool.id);
+                  return exists
+                    ? prev.map((s) => (s.id === newSchool.id ? newSchool : s))
+                    : [newSchool, ...prev];
+                });
+                showGlobalSaveToast('success', 'Guardado com sucesso');
+                return;
+              }
               showGlobalSaveSpinner('A registar escola...');
               try {
                 const res = await saveRegisteredSchoolAsync(newSchool);
@@ -5854,15 +5951,8 @@ export default function App() {
               );
             }}
             onAddStudent={async (newStudent) => {
-              showGlobalSaveSpinner('A guardar aluno...');
-              try {
-                const res = await saveStudentToFirestore(newStudent);
-                if (!res.ok) {
-                  const msg = res.error || `Erro ao confirmar matrícula de "${newStudent.name}" na nuvem.`;
-                  setCloudWriteErrorBanner(msg);
-                  showToast(msg);
-                  return;
-                }
+              const applyStudentLocally = () => {
+                const alreadyExisted = adminStudents.some((s) => s.id === newStudent.id);
                 setAdminStudents((prev) => {
                   const existingIdx = prev.findIndex((s) => s.id === newStudent.id);
                   if (existingIdx >= 0) {
@@ -5872,27 +5962,50 @@ export default function App() {
                   }
                   return [newStudent, ...prev];
                 });
-                setAdminSchools((prevSchools) =>
-                  prevSchools.map((sc) => {
-                    const isMatch = doesStudentBelongToSchool(newStudent, sc, prevSchools);
-                    if (isMatch) {
-                      return {
-                        ...sc,
-                        studentsWithDocs: sc.studentsWithDocs + (newStudent.hasDocuments ? 1 : 0),
-                        studentsWithoutDocs: sc.studentsWithoutDocs + (newStudent.hasDocuments ? 0 : 1),
-                      };
-                    }
-                    return sc;
-                  })
-                );
+                if (!alreadyExisted) {
+                  setAdminSchools((prevSchools) =>
+                    prevSchools.map((sc) => {
+                      const isMatch = doesStudentBelongToSchool(newStudent, sc, prevSchools);
+                      if (isMatch) {
+                        return {
+                          ...sc,
+                          studentsWithDocs: sc.studentsWithDocs + (newStudent.hasDocuments ? 1 : 0),
+                          studentsWithoutDocs: sc.studentsWithoutDocs + (newStudent.hasDocuments ? 0 : 1),
+                        };
+                      }
+                      return sc;
+                    })
+                  );
+                }
                 showToast(
-                  `Aluno(a) "${newStudent.name}" cadastrado(a) na escola "${newStudent.schoolName}" (${newStudent.registrationData?.tipoEscolaNome || newStudent.gradeClass}) e confirmado(a) na nuvem!`
+                  `Aluno(a) "${newStudent.name}" cadastrado(a) na escola "${newStudent.schoolName}" (${newStudent.registrationData?.tipoEscolaNome || newStudent.gradeClass})!`
                 );
+              };
+
+              if (wasEntityRecentlyCloudSynced('students', newStudent.id)) {
+                applyStudentLocally();
+                return;
+              }
+              showGlobalSaveSpinner('A guardar aluno...');
+              try {
+                const res = await saveStudentToFirestore(newStudent);
+                if (!res.ok) {
+                  const msg = res.error || `Erro ao confirmar matrícula de "${newStudent.name}" na nuvem.`;
+                  setCloudWriteErrorBanner(msg);
+                  showToast(msg);
+                  return;
+                }
+                applyStudentLocally();
               } finally {
                 hideGlobalSaveSpinner();
               }
             }}
             onAddDirector={async (newDirector) => {
+              if (wasEntityRecentlyCloudSynced('directors', newDirector.id)) {
+                setAdminDirectors((prev) => [newDirector, ...prev.filter((d) => d.id !== newDirector.id)]);
+                showToast(`Director(a) "${newDirector.name}" homologado(a) com sucesso!`);
+                return;
+              }
               showGlobalSaveSpinner('A guardar director...');
               try {
                 const res = await saveDirectorToFirestore(newDirector);

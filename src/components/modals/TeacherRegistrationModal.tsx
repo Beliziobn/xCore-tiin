@@ -179,7 +179,10 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
   const [schoolRefreshTick, setSchoolRefreshTick] = useState(0);
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const hasSchoolsCached =
+      (propSchools && propSchools.length > 0) || getRegisteredSchoolsFromStorage().length > 0;
+    if (!hasSchoolsCached) {
       syncSchoolsFromServer()
         .then(() => setSchoolRefreshTick((t) => t + 1))
         .catch(() => {});
@@ -191,7 +194,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('storage', handleSync);
     };
-  }, [isOpen]);
+  }, [isOpen, propSchools]);
 
   const availableSchools = useMemo<AdminSchool[]>(() => {
     const norm = (str?: string) =>

@@ -291,7 +291,7 @@ export function saveDirector(
       localStorage.setItem('ucore_admin_directors', JSON.stringify(safeAdminDirs));
     } catch {}
 
-    // Persist immediately to Supabase PostgreSQL and Express backend network store
+    // Persist immediately to Supabase PostgreSQL
     saveDirectorToFirestore({ ...(updatedDirector as any), updatedAt: now, _updatedAt: nowTs }).catch((err) =>
       console.error('[directorStorage] Erro ao gravar director no Supabase:', err)
     );
@@ -309,6 +309,91 @@ export function saveDirector(
   } catch (err) {
     console.error('Erro ao gravar director:', err);
   }
+}
+
+export async function saveDirectorAsync(
+  director: DirectorRegistrationData,
+  author: string = 'Administrador Municipal'
+): Promise<{ ok: boolean; error?: string }> {
+  const nowTs = Date.now();
+  const now = new Date(nowTs).toISOString();
+  const cloudRes = await saveDirectorToFirestore({
+    ...(director as any),
+    updatedAt: now,
+    _updatedAt: nowTs,
+  });
+  if (!cloudRes.ok) {
+    return { ok: false, error: cloudRes.error || 'Erro ao gravar director no Supabase.' };
+  }
+  try {
+    const current = getStoredDirectors();
+    const existingIndex = current.findIndex((d) => d.id === director.id);
+    const auditEntry: DirectorAuditLog = {
+      id: `audit-${nowTs}`,
+      data: now,
+      autor: author,
+      acao: existingIndex >= 0 ? 'Atualização' : 'Criação',
+      detalhes:
+        existingIndex >= 0
+          ? `Atualização cadastral do(a) Director(a) ${director.nomeCompleto} na escola ${director.nomeEscola}`
+          : `Homologação e registo inicial do(a) Director(a) ${director.nomeCompleto} (${director.cargo})`,
+    };
+    const updatedDirector: DirectorRegistrationData = {
+      ...director,
+      idade: calculateAge(director.dataNascimento),
+      faixaEtaria: calculateFaixaEtaria(director.dataNascimento),
+      classificacaoPedagogica: computeClassificacaoPedagogica(
+        director.temFormacaoPedagogica,
+        director.temMagisterioCompleto,
+        director.temImneCompleto,
+        director.temOutraFormacaoPedagogica
+      ),
+      atualizadoEm: now,
+      historicoAlteracoes: [auditEntry, ...(director.historicoAlteracoes || [])],
+    };
+    if (existingIndex >= 0) {
+      current[existingIndex] = updatedDirector;
+    } else {
+      current.unshift(updatedDirector);
+    }
+    localStorage.setItem(STORAGE_KEY_DIRECTORS, JSON.stringify(current));
+    const rawAdminDirs = localStorage.getItem('ucore_admin_directors');
+    const adminDirsList = rawAdminDirs ? JSON.parse(rawAdminDirs) : [];
+    const safeAdminDirs = Array.isArray(adminDirsList) ? [...adminDirsList] : [];
+    const adminEntry = {
+      id: updatedDirector.id,
+      name: updatedDirector.nomeCompleto,
+      phone: updatedDirector.telefone || '',
+      email: updatedDirector.emailInstitucional || updatedDirector.emailPessoal || '',
+      schoolName: updatedDirector.nomeEscola || 'Escola Municipal de Quêssua',
+      schoolId: updatedDirector.escolaId,
+      location: `${updatedDirector.municipioEscola || 'Quêssua'} (${updatedDirector.provinciaEscola || 'Malanje'})`,
+      yearsInRole: updatedDirector.anosExperienciaDirector || 1,
+      presenceRate: 100,
+      schoolPerformance: 92,
+      status: 'Ativo' as const,
+      registrationData: updatedDirector,
+      updatedAt: now,
+      _updatedAt: nowTs,
+    };
+    const existingAdminIdx = safeAdminDirs.findIndex(
+      (d: any) =>
+        d.id === updatedDirector.id ||
+        String(d.name || '').trim().toLowerCase() === updatedDirector.nomeCompleto.trim().toLowerCase()
+    );
+    if (existingAdminIdx >= 0) {
+      safeAdminDirs[existingAdminIdx] = { ...safeAdminDirs[existingAdminIdx], ...adminEntry };
+    } else {
+      safeAdminDirs.unshift(adminEntry);
+    }
+    localStorage.setItem('ucore_admin_directors', JSON.stringify(safeAdminDirs));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+    }
+  } catch (err) {
+    console.warn('[directorStorage] Erro ao actualizar cache local de directores:', err);
+  }
+  return { ok: true };
 }
 
 /**

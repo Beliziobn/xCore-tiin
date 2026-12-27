@@ -1531,15 +1531,39 @@ if (typeof window !== 'undefined') {
  * between browser localStorage and the shared backend (/api/network/sync) in real time.
  * Uses an in-flight mutex so overlapping sync calls never flood the browser or server.
  */
-export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
+export async function syncSchoolsFromServer(options?: { force?: boolean }): Promise<AdminSchool[]> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return [];
   }
 
   initUniversalRealtimeSyncEngine();
 
+  const hasDirtyNow = dirtyCollections.size > 0 || Object.keys(dirtyKvStore).length > 0;
+  if (
+    !options?.force &&
+    !hasDirtyNow &&
+    hasCompletedInitialServerPull &&
+    Date.now() - lastSyncCompletedAt < 45_000
+  ) {
+    try {
+      const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.filter(
+            (item) =>
+              !isBannedSchoolOrEntity(item) &&
+              !isEntityTombstoned('schools', item?.id || item?.userId || item?.name || '')
+          );
+        }
+      }
+    } catch {}
+  }
+
   if (syncInFlightPromise) {
-    resyncRequestedWhileInFlight = true;
+    if (hasDirtyNow || options?.force) {
+      resyncRequestedWhileInFlight = true;
+    }
     return syncInFlightPromise;
   }
 

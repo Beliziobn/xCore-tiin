@@ -123,8 +123,8 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (next === 0) {
         clearLoaderTimers();
         const elapsed = performance.now() - shownAtRef.current;
-        // Minimal 120ms anti-flicker floor so real saves close immediately with zero artificial drag
-        const remaining = Math.max(0, 120 - elapsed);
+        // Minimal 50ms anti-flicker floor so real saves close immediately with zero artificial drag
+        const remaining = Math.max(0, 50 - elapsed);
         hideDelayTimerRef.current = window.setTimeout(() => {
           hideDelayTimerRef.current = null;
           setLoaderClosing(true);
@@ -132,7 +132,7 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
             unmountTimerRef.current = null;
             setLoaderMounted(false);
             setLoaderClosing(false);
-          }, 95);
+          }, 50);
         }, remaining);
       }
       return next;

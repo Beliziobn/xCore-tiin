@@ -1020,6 +1020,101 @@ export interface DuplicateStudentIdentificationConflict {
  * NEVER compares student names or birth dates alone so students with identical or similar names
  * can always be registered safely when they have distinct identification data.
  */
+interface IndexedStudentIdentEntry {
+  id: string;
+  docType: string;
+  docRaw: string;
+  docNorm: string;
+  name: string;
+  school: string;
+  schoolId?: string;
+  code: string;
+}
+
+let cachedStudentIdentSignature = '';
+let cachedStudentDocMap: Map<string, IndexedStudentIdentEntry[]> = new Map();
+let cachedStudentCodeMap: Map<string, IndexedStudentIdentEntry[]> = new Map();
+
+function buildStudentIdentIndex(): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  const r0 = localStorage.getItem(STORAGE_KEY) || '';
+  const r1 = localStorage.getItem('ucore_admin_students') || '';
+  const r2 = localStorage.getItem('ucore_director_students') || '';
+  const r3 = localStorage.getItem('ucore_teacher_students') || '';
+  const sig = `${r0.length}:${r1.length}:${r2.length}:${r3.length}:${r0.slice(0, 64)}:${r1.slice(0, 64)}`;
+  if (sig === cachedStudentIdentSignature && (cachedStudentDocMap.size > 0 || (r0.length === 0 && r1.length === 0))) {
+    return;
+  }
+
+  const nextDocMap = new Map<string, IndexedStudentIdentEntry[]>();
+  const nextCodeMap = new Map<string, IndexedStudentIdentEntry[]>();
+  const seenKeys = new Set<string>();
+
+  const indexItem = (item: any) => {
+    if (!item || typeof item !== 'object') return;
+    const itemId = String(item.id || '').trim();
+    const docType =
+      item.tipoDocumento ||
+      item.documentType ||
+      item.registrationData?.tipoDocumento ||
+      'Documento';
+    const docRaw =
+      item.numeroDocumento ||
+      item.bi ||
+      item.biNumber ||
+      item.registrationData?.numeroDocumento ||
+      '';
+    const docNorm =
+      docType === 'sem Documento' ? '' : normalizeStudentIdentificationNumber(docRaw);
+    const code = String(
+      item.codigoMatricula || item.registrationData?.codigoMatricula || itemId || ''
+    ).trim();
+    const codeUpper = code.toUpperCase();
+    const dedupeKey = itemId || `${docNorm}::${codeUpper}`;
+    if (!dedupeKey || seenKeys.has(dedupeKey)) return;
+    seenKeys.add(dedupeKey);
+
+    if (!docNorm && !codeUpper) return;
+    const entry: IndexedStudentIdentEntry = {
+      id: itemId,
+      docType,
+      docRaw: String(docRaw || ''),
+      docNorm,
+      name: String(
+        item.nomeCompleto || item.name || item.registrationData?.nomeCompleto || 'Estudante registado'
+      ).trim(),
+      school: String(
+        item.escola || item.schoolName || item.registrationData?.escola || 'Unidade Escolar da Rede'
+      ).trim(),
+      schoolId: item.schoolId || item.registrationData?.schoolId,
+      code,
+    };
+
+    if (docNorm) {
+      const bucket = nextDocMap.get(docNorm);
+      if (bucket) bucket.push(entry);
+      else nextDocMap.set(docNorm, [entry]);
+    }
+    if (codeUpper) {
+      const bucket = nextCodeMap.get(codeUpper);
+      if (bucket) bucket.push(entry);
+      else nextCodeMap.set(codeUpper, [entry]);
+    }
+  };
+
+  for (const raw of [r0, r1, r2, r3]) {
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) parsed.forEach(indexItem);
+    } catch {}
+  }
+
+  cachedStudentIdentSignature = sig;
+  cachedStudentDocMap = nextDocMap;
+  cachedStudentCodeMap = nextCodeMap;
+}
+
 export function checkDuplicateStudentByIdentification(params: {
   numeroDocumento?: string;
   tipoDocumento?: string;
@@ -1040,106 +1135,83 @@ export function checkDuplicateStudentByIdentification(params: {
     return { isDuplicate: false };
   }
 
-  const candidates: any[] = [];
-  const seenCandidateKeys = new Set<string>();
-  const pushCandidate = (item: any) => {
-    if (!item || typeof item !== 'object') return;
-    const itemId = String(item.id || '').trim();
-    const docRaw =
-      item.numeroDocumento ||
-      item.bi ||
-      item.biNumber ||
-      item.registrationData?.numeroDocumento ||
-      '';
-    const docNorm = normalizeStudentIdentificationNumber(docRaw);
-    const matCode = String(item.codigoMatricula || item.registrationData?.codigoMatricula || '')
-      .trim()
-      .toUpperCase();
-    const dedupeKey = itemId || `${docNorm}::${matCode}`;
-    if (!dedupeKey || seenCandidateKeys.has(dedupeKey)) return;
-    seenCandidateKeys.add(dedupeKey);
-    candidates.push(item);
-  };
+  buildStudentIdentIndex();
 
-  getStoredStudents().forEach(pushCandidate);
-  (params.extraStudents || []).forEach(pushCandidate);
-
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    ['ucore_admin_students', 'ucore_director_students', 'ucore_teacher_students'].forEach(
-      (storageKey) => {
-        try {
-          const raw = localStorage.getItem(storageKey);
-          if (!raw) return;
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) parsed.forEach(pushCandidate);
-        } catch {}
-      }
-    );
-  }
-
-  for (const item of candidates) {
-    const itemId = String(item.id || '').trim();
-    if (excludeId && itemId && itemId === excludeId) continue;
-
-    const itemDocType =
-      item.tipoDocumento ||
-      item.documentType ||
-      item.registrationData?.tipoDocumento ||
-      'Documento';
-    const itemDocRaw =
-      item.numeroDocumento ||
-      item.bi ||
-      item.biNumber ||
-      item.registrationData?.numeroDocumento ||
-      '';
-    const itemDocNorm =
-      itemDocType === 'sem Documento' ? '' : normalizeStudentIdentificationNumber(itemDocRaw);
-
-    const itemName = String(
-      item.nomeCompleto || item.name || item.registrationData?.nomeCompleto || 'Estudante registado'
-    ).trim();
-    const itemSchool = String(
-      item.escola ||
-        item.schoolName ||
-        item.registrationData?.escola ||
-        'Unidade Escolar da Rede'
-    ).trim();
-    const itemSchoolId = item.schoolId || item.registrationData?.schoolId;
-    const itemCode = String(
-      item.codigoMatricula || item.registrationData?.codigoMatricula || itemId || ''
-    ).trim();
-
-    if (normalizedDoc && itemDocNorm && itemDocNorm === normalizedDoc) {
-      const displayDoc = String(params.numeroDocumento || itemDocRaw).trim().toUpperCase();
+  const checkEntry = (entry: IndexedStudentIdentEntry): DuplicateStudentIdentificationConflict | null => {
+    if (excludeId && entry.id && entry.id === excludeId) return null;
+    if (normalizedDoc && entry.docNorm && entry.docNorm === normalizedDoc) {
+      const displayDoc = String(params.numeroDocumento || entry.docRaw).trim().toUpperCase();
       return {
         isDuplicate: true,
         conflictField: 'documento',
-        conflictDocType: itemDocType,
+        conflictDocType: entry.docType,
         conflictDocNumber: displayDoc,
-        conflictStudentId: itemId,
-        conflictStudentName: itemName,
-        conflictSchoolName: itemSchool,
-        conflictSchoolId: itemSchoolId,
-        conflictCode: itemCode,
+        conflictStudentId: entry.id,
+        conflictStudentName: entry.name,
+        conflictSchoolName: entry.school,
+        conflictSchoolId: entry.schoolId,
+        conflictCode: entry.code,
         notificationTitle: 'Matrícula Duplicada Impedida (Dados de Identificação)',
-        notificationMessage: `O documento ${itemDocType} nº ${displayDoc} já pertence ao(à) aluno(a) "${itemName}" na escola "${itemSchool}" (${itemCode || 'sem código'}). Não é permitida a duplicação pelo mesmo documento de identificação.`,
+        notificationMessage: `O documento ${entry.docType} nº ${displayDoc} já pertence ao(à) aluno(a) "${entry.name}" na escola "${entry.school}" (${entry.code || 'sem código'}). Não é permitida a duplicação pelo mesmo documento de identificação.`,
       };
     }
-
-    if (normalizedMatCode && itemCode && itemCode.toUpperCase() === normalizedMatCode) {
+    if (normalizedMatCode && entry.code && entry.code.toUpperCase() === normalizedMatCode) {
       return {
         isDuplicate: true,
         conflictField: 'codigoMatricula',
         conflictDocType: 'Código de Matrícula',
-        conflictDocNumber: itemCode,
-        conflictStudentId: itemId,
-        conflictStudentName: itemName,
-        conflictSchoolName: itemSchool,
-        conflictSchoolId: itemSchoolId,
-        conflictCode: itemCode,
+        conflictDocNumber: entry.code,
+        conflictStudentId: entry.id,
+        conflictStudentName: entry.name,
+        conflictSchoolName: entry.school,
+        conflictSchoolId: entry.schoolId,
+        conflictCode: entry.code,
         notificationTitle: 'Código de Matrícula Duplicado',
-        notificationMessage: `O código de matrícula ${itemCode} já está atribuído a "${itemName}" na escola "${itemSchool}".`,
+        notificationMessage: `O código de matrícula ${entry.code} já está atribuído a "${entry.name}" na escola "${entry.school}".`,
       };
+    }
+    return null;
+  };
+
+  if (normalizedDoc) {
+    const matches = cachedStudentDocMap.get(normalizedDoc);
+    if (matches) {
+      for (const entry of matches) {
+        const hit = checkEntry(entry);
+        if (hit) return hit;
+      }
+    }
+  }
+
+  if (normalizedMatCode) {
+    const matches = cachedStudentCodeMap.get(normalizedMatCode);
+    if (matches) {
+      for (const entry of matches) {
+        const hit = checkEntry(entry);
+        if (hit) return hit;
+      }
+    }
+  }
+
+  if (params.extraStudents && params.extraStudents.length > 0) {
+    for (const item of params.extraStudents) {
+      if (!item || typeof item !== 'object') continue;
+      const itemId = String(item.id || '').trim();
+      const itemDocType =
+        item.tipoDocumento || item.documentType || item.registrationData?.tipoDocumento || 'Documento';
+      const itemDocRaw =
+        item.numeroDocumento || item.bi || item.biNumber || item.registrationData?.numeroDocumento || '';
+      const hit = checkEntry({
+        id: itemId,
+        docType: itemDocType,
+        docRaw: String(itemDocRaw || ''),
+        docNorm: itemDocType === 'sem Documento' ? '' : normalizeStudentIdentificationNumber(itemDocRaw),
+        name: String(item.nomeCompleto || item.name || item.registrationData?.nomeCompleto || 'Estudante registado').trim(),
+        school: String(item.escola || item.schoolName || item.registrationData?.escola || 'Unidade Escolar da Rede').trim(),
+        schoolId: item.schoolId || item.registrationData?.schoolId,
+        code: String(item.codigoMatricula || item.registrationData?.codigoMatricula || itemId || '').trim(),
+      });
+      if (hit) return hit;
     }
   }
 
@@ -1400,36 +1472,43 @@ export function saveStudent(
       console.warn('[studentStorage] Erro ao atualizar ucore_teacher_students:', err);
     }
 
-    // 5. Sync school student counters in ucore_admin_schools strictly for the matching canonical school
+    // 5. Sync school student counters strictly for the ONE affected school (avoid O(schools*students) scan)
+    cachedStudentIdentSignature = '';
     try {
       const rawSchools = localStorage.getItem('ucore_admin_schools');
       if (rawSchools) {
         const schoolsList: AdminSchool[] = JSON.parse(rawSchools);
         if (Array.isArray(schoolsList) && schoolsList.length > 0) {
+          let changedAny = false;
           const updatedSchools = schoolsList.map((sc) => {
+            if (!doesStudentBelongToSchool(ensuredData, sc, schoolsList)) {
+              return sc;
+            }
             const belongsToSchool = nextAdminStudents.filter((st) =>
               doesStudentBelongToSchool(st, sc, schoolsList)
             );
-            const isTargetSchool = doesStudentBelongToSchool(ensuredData, sc, schoolsList);
-            if (isTargetSchool || belongsToSchool.length > 0) {
-              const preservedDeclared =
-                typeof sc.declaredStudentsCount === 'number'
-                  ? sc.declaredStudentsCount
-                  : typeof sc.registrationData?.pessoal?.totalAlunosDeclarados === 'number'
-                  ? sc.registrationData.pessoal.totalAlunosDeclarados
-                  : (sc.studentsWithDocs || 0) + (sc.studentsWithoutDocs || 0);
-              const withDocs = belongsToSchool.filter((st) => st.hasDocuments).length;
-              const withoutDocs = belongsToSchool.length - withDocs;
-              return {
-                ...sc,
-                declaredStudentsCount: preservedDeclared,
-                studentsWithDocs: withDocs,
-                studentsWithoutDocs: withoutDocs,
-              };
+            const preservedDeclared =
+              typeof sc.declaredStudentsCount === 'number'
+                ? sc.declaredStudentsCount
+                : typeof sc.registrationData?.pessoal?.totalAlunosDeclarados === 'number'
+                ? sc.registrationData.pessoal.totalAlunosDeclarados
+                : (sc.studentsWithDocs || 0) + (sc.studentsWithoutDocs || 0);
+            const withDocs = belongsToSchool.filter((st) => st.hasDocuments).length;
+            const withoutDocs = belongsToSchool.length - withDocs;
+            if (sc.studentsWithDocs === withDocs && sc.studentsWithoutDocs === withoutDocs) {
+              return sc;
             }
-            return sc;
+            changedAny = true;
+            return {
+              ...sc,
+              declaredStudentsCount: preservedDeclared,
+              studentsWithDocs: withDocs,
+              studentsWithoutDocs: withoutDocs,
+            };
           });
-          localStorage.setItem('ucore_admin_schools', JSON.stringify(updatedSchools));
+          if (changedAny) {
+            localStorage.setItem('ucore_admin_schools', JSON.stringify(updatedSchools));
+          }
         }
       }
     } catch (err) {
