@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Send, ShieldCheck, MessageSquare, School, User, Paperclip, Search, Maximize2, Minimize2, Lock, ThumbsUp, Smile, Image as ImageIcon, Phone, Video, Clock, Info, Download, FileText, File as FileGeneric, Volume2, VolumeX, Eye } from 'lucide-react';
 import type { ChatChannel, ChatMessage, ChatRole, UserAccount } from '../../types';
 import { realtimeChat } from '../../utils/realtimeChat';
@@ -6,6 +7,7 @@ import {
   compressImageFileToDataUrl,
   MAX_INLINE_IMAGE_BYTES,
 } from '../../utils/imageCompressor';
+import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
 
 interface SupportChatModalProps {
   isOpen: boolean;
@@ -374,11 +376,36 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
     { id: currentUser?.id || 'current-user', name: defaultSenderName, role: defaultSenderRole, online: true },
   ];
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const releaseLock = acquireModalBodyScrollLock();
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (previewModalImage) {
+          setPreviewModalImage(null);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      releaseLock();
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isOpen, onClose, previewModalImage]);
+
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-[#232529]/50 backdrop-blur-xs animate-in fade-in duration-200"
+      data-modal-shell="true"
+      data-no-sheet="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mensagens"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-0 sm:p-4 bg-[#232529]/50 backdrop-blur-xs animate-in fade-in duration-200"
+      onClick={onClose}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -453,6 +480,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
       {/* Main Messenger Shell */}
       <div
         id="messenger-school-shell"
+        onClick={(e) => e.stopPropagation()}
         className={`bg-white text-[#232529] flex flex-col overflow-hidden transition-all duration-300 shadow-[0_24px_64px_rgba(35,37,41,0.18)] ring-1 ring-[#232529]/[0.06] ${
           isExpanded
             ? 'w-full h-full sm:w-[98vw] sm:h-[96vh] sm:rounded-[28px]'
@@ -1109,4 +1137,9 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

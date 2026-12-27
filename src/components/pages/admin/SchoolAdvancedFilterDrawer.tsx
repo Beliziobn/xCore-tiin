@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { AdminSchool } from '../../../types';
 import { QUESSUA_ZONES_LIST } from '../../../data/municipalitiesData';
 import type { AdvancedSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
 import { defaultSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
 import { matchesSchool } from '../../../utils/schoolFilterHelper';
 import { SigreIcon } from '../../ui/SigreIcon';
+import { acquireModalBodyScrollLock } from '../../ui/SigrePrimitives';
 import { SmoothCollapse } from '../../ui/SmoothCollapse';
 
 interface SchoolAdvancedFilterDrawerProps {
@@ -111,6 +113,19 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
     onFilterChange(defaultSchoolFilterCriteria);
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const releaseLock = acquireModalBodyScrollLock();
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      releaseLock();
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const chipClass = (isActive: boolean) =>
@@ -120,10 +135,15 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
         : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
     }`;
 
-  return (
+  const drawerNode = (
     <div
       id="school-advanced-filter-drawer"
-      className="fixed inset-0 z-50 overflow-hidden bg-[#232529]/45 backdrop-blur-xs flex justify-end transition-opacity duration-200"
+      data-modal-shell="true"
+      data-no-sheet="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Filtros avançados de escolas"
+      className="fixed inset-0 z-[110] overflow-hidden bg-[#232529]/45 backdrop-blur-xs flex justify-end transition-opacity duration-200"
       onClick={onClose}
     >
       <div
@@ -466,4 +486,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(drawerNode, document.body);
+  }
+  return drawerNode;
 };

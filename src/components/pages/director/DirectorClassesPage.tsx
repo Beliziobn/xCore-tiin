@@ -18,11 +18,26 @@ import {
   getGradingScaleForClass,
 } from '../../../utils/miniPautaStorage';
 import { saveClassToFirestore } from '../../../utils/firestoreSync';
+import { isSupabaseConfigured } from '../../../supabase';
 import {
   DEFAULT_PERIODOS_BASE,
   savePeriodoToSupabase,
   saveTurmaToSupabase,
 } from '../../../services/pedagogicalSupabaseService';
+import {
+  DEFAULT_ANO_LECTIVO,
+  DEFAULT_TURMA_CAPACITY,
+  buildDeterministicRoomId,
+  buildDeterministicTurmaId,
+  fetchRealRoomsAndTurmas,
+  getCachedRealRooms,
+  getCachedRealTurmas,
+  inferModalidadeFromClasse,
+  normalizeDesignacao,
+  normalizeTurno,
+  saveRealRoomConfirmed,
+  saveRealTurmaConfirmed,
+} from '../../../services/schoolStructureService';
 import {
   assignResponsibleTeacherToClassTurma,
   getOrInitializeSchoolClasses,
@@ -84,16 +99,31 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
   });
 
   useEffect(() => {
+    let active = true;
     const nextClasses = getOrInitializeSchoolClasses(schoolName);
     setClassesList(nextClasses);
     setSelectedClassId((prev) =>
       nextClasses.some((c) => c.id === prev) ? prev : nextClasses[0]?.id || ''
     );
+
+    // Sincronizar salas e turmas reais (Minhas Salas / servidor) para refletir em Minhas Classes
+    void fetchRealRoomsAndTurmas(currentUser?.schoolId, schoolName, DEFAULT_ANO_LECTIVO)
+      .then(() => {
+        if (!active) return;
+        const refreshed = getOrInitializeSchoolClasses(schoolName);
+        setClassesList(refreshed);
+        setSelectedClassId((prev) =>
+          refreshed.some((c) => c.id === prev) ? prev : refreshed[0]?.id || ''
+        );
+      })
+      .catch(() => undefined);
+
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
     const handleSync = () => {
       if (syncTimer) clearTimeout(syncTimer);
       syncTimer = setTimeout(() => {
         syncTimer = null;
+        if (!active) return;
         setClassesList(getOrInitializeSchoolClasses(schoolName));
         try {
           const savedTeachers = localStorage.getItem('ucore_director_teachers_v1');
@@ -107,6 +137,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
       }, 160);
     };
     window.addEventListener('sigre-data-synced', handleSync);
+    window.addEventListener('sigre-school-structure-updated', handleSync);
     window.addEventListener('ucore-teachers-updated', handleSync);
     window.addEventListener('ucore-students-updated', handleSync);
     window.addEventListener('storage', handleSync);
@@ -122,8 +153,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
       } catch {}
     }
     return () => {
+      active = false;
       if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
+      window.removeEventListener('sigre-school-structure-updated', handleSync);
       window.removeEventListener('ucore-teachers-updated', handleSync);
       window.removeEventListener('ucore-students-updated', handleSync);
       window.removeEventListener('storage', handleSync);
@@ -133,7 +166,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
         } catch {}
       }
     };
-  }, [schoolName]);
+  }, [schoolName, currentUser?.schoolId]);
 
   const schoolTeachers = useMemo(() => {
     const targetSchoolName = (schoolName || '').trim();
@@ -340,6 +373,30 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
       });
     }
 
+    // Sincronizar o professor atribuído também na turma real de "Minhas Salas" (schoolStructureService)
+    try {
+      const targetClsNorm = normalizeClasseName(params.gradeClass);
+      const targetTurmaNorm = normalizeTurmaName(params.turma);
+      const cachedTurmas = getCachedRealTurmas(currentUser?.schoolId, schoolName, DEFAULT_ANO_LECTIVO);
+      const matchingRealTurma = cachedTurmas.find(
+        (rt) =>
+          normalizeClasseName(rt.classe) === targetClsNorm &&
+          normalizeTurmaName(rt.nome || rt.designacao) === targetTurmaNorm
+      );
+      if (matchingRealTurma) {
+        void saveRealTurmaConfirmed(
+          {
+            ...matchingRealTurma,
+            teacherIds: chosenTeacher ? [chosenTeacher.id] : [],
+            teacherNames: chosenTeacher ? [chosenTeacher.name] : [],
+          },
+          { allowOverwriteExistingId: true }
+        ).catch(() => undefined);
+      }
+    } catch {
+      // ignore structure sync error
+    }
+
     setRedefineToast(
       isUnassigning
         ? `Turma ${params.gradeClass} (${params.turma}) desvinculada e disponível para atribuição.`
@@ -379,23 +436,77 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
   const handleCreateSuccess = (newClass: any) => {
     const normClassName = normalizeClasseName(newClass.gradeClass) || newClass.gradeClass;
     const normTurma = normalizeTurmaName(newClass.turma || 'Turma A');
+    const designacao = normalizeDesignacao(normTurma);
     const cleanSchool = (schoolName || '').trim();
+    const resolvedSchoolName =
+      cleanSchool && !isPlaceholderSchoolName(cleanSchool) ? cleanSchool : undefined;
+    const resolvedTurno = normalizeTurno(newClass.period);
+    const resolvedRoomName = String(newClass.room || '').trim() || 'Sala 01';
+    const resolvedCapacity = Math.max(1, Number(newClass.maxCapacity) || DEFAULT_TURMA_CAPACITY);
+
     const formatted: DirectorClass = {
       id: newClass.id,
       name: normClassName,
-      schoolName: cleanSchool && !isPlaceholderSchoolName(cleanSchool) ? cleanSchool : undefined,
+      schoolName: resolvedSchoolName,
       category: normClassName?.startsWith('Módulo') ? 'modulo' : normClassName?.startsWith('PRAEER') ? 'praeer' : 'regular',
-      period: newClass.period === 'Tarde' ? 'Tarde' : 'Manhã e Tarde',
-      room: newClass.room || 'A definir',
+      period: resolvedTurno,
+      room: resolvedRoomName,
       studentCount: newClass.studentCount || 0,
       teachers: [],
       turmas: [normTurma],
       turmasDetails: [
-        { name: normTurma, studentCount: 0, maxCapacity: 45, shift: newClass.period === 'Tarde' ? 'Tarde' : 'Manhã', room: newClass.room || 'A definir', isFull: false },
+        {
+          name: normTurma,
+          studentCount: 0,
+          maxCapacity: resolvedCapacity,
+          shift: resolvedTurno,
+          room: resolvedRoomName,
+          isFull: false,
+        },
       ],
     };
+
+    let targetClassId = formatted.id;
     setClassesList((prev) => {
-      const nextSchool = [formatted, ...prev.filter((c) => c.id !== formatted.id)];
+      const existingIdx = prev.findIndex(
+        (c) => normalizeClasseName(c.name) === normClassName
+      );
+      let nextSchool: DirectorClass[];
+      if (existingIdx >= 0) {
+        const existing = prev[existingIdx];
+        targetClassId = existing.id;
+        const existingTurmas = Array.isArray(existing.turmas) ? existing.turmas : [];
+        const nextTurmas = existingTurmas.some((t) => normalizeTurmaName(t) === normTurma)
+          ? existingTurmas
+          : [...existingTurmas, normTurma].sort();
+        const existingDetails = Array.isArray(existing.turmasDetails) ? [...existing.turmasDetails] : [];
+        const detailIdx = existingDetails.findIndex(
+          (d) => normalizeTurmaName(d.name) === normTurma
+        );
+        const newDetail = {
+          name: normTurma,
+          studentCount: detailIdx >= 0 ? existingDetails[detailIdx].studentCount : 0,
+          maxCapacity: resolvedCapacity,
+          shift: resolvedTurno,
+          room: resolvedRoomName,
+          isFull: detailIdx >= 0 ? existingDetails[detailIdx].studentCount >= resolvedCapacity : false,
+        };
+        if (detailIdx >= 0) {
+          existingDetails[detailIdx] = { ...existingDetails[detailIdx], ...newDetail };
+        } else {
+          existingDetails.push(newDetail);
+        }
+        const mergedClass: DirectorClass = {
+          ...existing,
+          room: existing.room && existing.room !== 'A definir' ? existing.room : resolvedRoomName,
+          turmas: nextTurmas,
+          turmasDetails: existingDetails,
+        };
+        nextSchool = prev.map((c, idx) => (idx === existingIdx ? mergedClass : c));
+      } else {
+        nextSchool = [formatted, ...prev.filter((c) => c.id !== formatted.id)];
+      }
+
       try {
         const rawAll = localStorage.getItem('ucore_director_classes');
         const parsedAll: DirectorClass[] = rawAll ? JSON.parse(rawAll) : [];
@@ -403,11 +514,11 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
           ? parsedAll.filter(
               (c) =>
                 c &&
-                c.id !== formatted.id &&
+                c.id !== targetClassId &&
                 !(
-                  formatted.schoolName &&
+                  resolvedSchoolName &&
                   c.schoolName &&
-                  areSameCanonicalSchool({ name: c.schoolName }, { name: formatted.schoolName })
+                  areSameCanonicalSchool({ name: c.schoolName }, { name: resolvedSchoolName })
                 )
             )
           : [];
@@ -417,48 +528,120 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
       } catch {}
       return nextSchool;
     });
-    void saveClassToFirestore(formatted).catch((err) => {
-      console.error('[DirectorClassesPage] Erro ao gravar classe no Supabase:', err);
-      setRedefineToast(`Erro ao gravar classe no Supabase: ${err?.message || 'falha de rede'}`);
-    });
-    const resolvedPeriodName = newClass.period === 'Tarde' ? 'Tarde' : newClass.period === 'Noite' ? 'Noite' : 'Manhã';
-    void saveTurmaToSupabase({
-      id: `${formatted.id}__${normTurma}`,
-      schoolId: currentUser?.schoolId,
-      schoolName: formatted.schoolName,
-      classeId: formatted.id,
-      classe: normClassName,
-      periodo: resolvedPeriodName,
-      nome: normTurma,
-      sala: newClass.room || 'A definir',
-      capacidade: 45,
-      anoLectivo: '2026/2027',
-      status: 'Ativa',
-    }).then((res) => {
-      if (!res.ok) {
-        setRedefineToast(`Erro ao gravar turma no Supabase: ${res.error || 'falha desconhecida'}`);
-      }
-    }).catch((err) => {
-      console.error('[DirectorClassesPage] Erro ao gravar turma no Supabase:', err);
-      setRedefineToast(`Erro ao gravar turma no Supabase: ${err?.message || 'falha de rede'}`);
-    });
-    const matchedPeriod = DEFAULT_PERIODOS_BASE.find(
-      (p) => p.nome.toLowerCase() === resolvedPeriodName.toLowerCase()
-    );
-    if (matchedPeriod) {
-      void savePeriodoToSupabase({
-        ...matchedPeriod,
-        schoolId: currentUser?.schoolId,
-        schoolName: formatted.schoolName,
-      }).then((res) => {
-        if (!res.ok) {
-          setRedefineToast(`Erro ao gravar período no Supabase: ${res.error || 'falha desconhecida'}`);
+
+    // Unificar com "Minhas Salas" e "Matrícula" (schoolStructureService + servidor /api/structure/*)
+    void (async () => {
+      try {
+        const schoolLabel = resolvedSchoolName || currentUser?.schoolName || 'Unidade Escolar';
+        const existingRooms = getCachedRealRooms(currentUser?.schoolId, schoolLabel);
+        let matchedRoom = existingRooms.find(
+          (r) => r.nome.trim().toLowerCase() === resolvedRoomName.toLowerCase()
+        );
+        if (!matchedRoom) {
+          const roomId = buildDeterministicRoomId(
+            currentUser?.schoolId,
+            schoolLabel,
+            DEFAULT_ANO_LECTIVO,
+            resolvedRoomName
+          );
+          const roomSave = await saveRealRoomConfirmed({
+            id: roomId,
+            schoolId: currentUser?.schoolId,
+            schoolName: schoolLabel,
+            anoLectivo: DEFAULT_ANO_LECTIVO,
+            nome: resolvedRoomName,
+            numero: resolvedRoomName,
+            tipo: 'Regular',
+            salaPendenteConfirmacao: false,
+            estado: 'activa',
+          });
+          if (roomSave.ok && roomSave.data) {
+            matchedRoom = roomSave.data;
+          }
         }
-      }).catch((err) => {
-        console.error('[DirectorClassesPage] Erro ao gravar período no Supabase:', err);
+
+        const modalidade = inferModalidadeFromClasse(normClassName);
+        const turmaId = buildDeterministicTurmaId({
+          schoolId: currentUser?.schoolId,
+          schoolName: schoolLabel,
+          anoLectivo: DEFAULT_ANO_LECTIVO,
+          modalidade,
+          classe: normClassName,
+          curso: '',
+          designacao,
+          turno: resolvedTurno,
+        });
+
+        await saveRealTurmaConfirmed(
+          {
+            id: turmaId,
+            schoolId: currentUser?.schoolId,
+            schoolName: schoolLabel,
+            anoLectivo: DEFAULT_ANO_LECTIVO,
+            salaId:
+              matchedRoom?.id ||
+              buildDeterministicRoomId(
+                currentUser?.schoolId,
+                schoolLabel,
+                DEFAULT_ANO_LECTIVO,
+                resolvedRoomName
+              ),
+            salaNome: matchedRoom?.nome || resolvedRoomName,
+            modalidade,
+            classe: normClassName,
+            curso: '',
+            designacao,
+            turno: resolvedTurno,
+            capacidadeMaxima: resolvedCapacity,
+            origemReconciliacao: false,
+            teacherIds: [],
+            teacherNames: [],
+            status: 'Ativa',
+          },
+          { allowOverwriteExistingId: true }
+        );
+      } catch (err) {
+        console.warn('[DirectorClassesPage] Aviso ao sincronizar turma com Minhas Salas:', err);
+      }
+    })();
+
+    // Persistir no Supabase apenas quando o cliente Supabase estiver configurado
+    if (isSupabaseConfigured()) {
+      void saveClassToFirestore(formatted).catch((err) => {
+        console.error('[DirectorClassesPage] Erro ao gravar classe no Supabase:', err);
       });
+      void saveTurmaToSupabase({
+        id: `${targetClassId}__${normTurma}`,
+        schoolId: currentUser?.schoolId,
+        schoolName: resolvedSchoolName,
+        classeId: targetClassId,
+        classe: normClassName,
+        periodo: resolvedTurno,
+        nome: normTurma,
+        sala: resolvedRoomName,
+        capacidade: resolvedCapacity,
+        anoLectivo: DEFAULT_ANO_LECTIVO,
+        status: 'Ativa',
+      }).catch((err) => {
+        console.error('[DirectorClassesPage] Erro ao gravar turma no Supabase:', err);
+      });
+      const matchedPeriod = DEFAULT_PERIODOS_BASE.find(
+        (p) => p.nome.toLowerCase() === resolvedTurno.toLowerCase()
+      );
+      if (matchedPeriod) {
+        void savePeriodoToSupabase({
+          ...matchedPeriod,
+          schoolId: currentUser?.schoolId,
+          schoolName: resolvedSchoolName,
+        }).catch((err) => {
+          console.error('[DirectorClassesPage] Erro ao gravar período no Supabase:', err);
+        });
+      }
     }
-    setSelectedClassId(formatted.id);
+
+    setSelectedClassId(targetClassId);
+    setRedefineToast(`${normClassName} (${normTurma}) registada e sincronizada com Minhas Salas.`);
+    setTimeout(() => setRedefineToast(null), 4000);
   };
 
   return (
@@ -760,8 +943,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                     room: currentClass.room || 'A definir',
                     isFull: false,
                   })) || []).map((turmaItem) => {
-                    const isFull = (turmaItem.studentCount ?? 0) >= MAX_TURMA_CAPACITY;
-                    const remaining = Math.max(0, MAX_TURMA_CAPACITY - (turmaItem.studentCount ?? 0));
+                    const maxCap = Math.max(1, turmaItem.maxCapacity || MAX_TURMA_CAPACITY);
+                    const isFull = (turmaItem.studentCount ?? 0) >= maxCap;
+                    const remaining = Math.max(0, maxCap - (turmaItem.studentCount ?? 0));
                     return (
                       <div
                         key={turmaItem.name}
@@ -788,7 +972,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                           <div className="flex justify-between text-xs">
                             <span className="text-[#6E6E73]">Ocupação</span>
                             <span className="font-semibold text-[#232529] tabular-nums">
-                              {turmaItem.studentCount} / {MAX_TURMA_CAPACITY}
+                              {turmaItem.studentCount} / {maxCap}
                             </span>
                           </div>
                           <div className="w-full h-1.5 bg-[#E8E8ED] rounded-full overflow-hidden">
@@ -796,7 +980,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                               className={`h-full rounded-full transition-all ${
                                 isFull ? 'bg-[#f75142]' : 'bg-[#232529]'
                               }`}
-                              style={{ width: `${Math.min(100, ((turmaItem.studentCount ?? 0) / MAX_TURMA_CAPACITY) * 100)}%` }}
+                              style={{ width: `${Math.min(100, ((turmaItem.studentCount ?? 0) / maxCap) * 100)}%` }}
                             />
                           </div>
                         </div>

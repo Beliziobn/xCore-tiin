@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { SigreIcon } from "./SigreIcon";
+import { acquireModalBodyScrollLock } from "./SigrePrimitives";
 
 export interface SchoolMember {
   id: string;
@@ -52,12 +54,161 @@ export default function SchoolTeamSection({
     return [first, second, third].filter((row) => row.length > 0);
   }, [activeMembers]);
 
+  useEffect(() => {
+    if (!selected) return;
+    const releaseLock = acquireModalBodyScrollLock();
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      releaseLock();
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [selected]);
+
   const handleSelect = (member: SchoolMember) => {
     setSelected(member);
     if (onSelectMember) {
       onSelectMember(member);
     }
   };
+
+  const memberModalNode = (
+    <AnimatePresence>
+      {selected && (
+        <div
+          data-modal-shell="true"
+          data-no-sheet="true"
+          className="fixed inset-0 z-[110] flex items-center justify-center p-4"
+        >
+          <motion.button
+            type="button"
+            aria-label="Fechar perfil"
+            className="absolute inset-0 cursor-default bg-[#232529]/35 backdrop-blur-xs border-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSelected(null)}
+          />
+
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Perfil de ${selected.name}`}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="profile-modal relative z-10 w-full max-w-[400px] max-h-[90dvh] overflow-y-auto bg-white rounded-[28px] p-7 text-left shadow-[0_20px_48px_rgba(35,37,41,0.16)] border-0"
+          >
+            <button
+              type="button"
+              onClick={() => setSelected(null)}
+              className="close-btn absolute top-4 right-4 w-9 h-9 rounded-full border-0 bg-[#F2F2F7] text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center cursor-pointer transition-colors"
+              aria-label="Fechar"
+            >
+              <SigreIcon name="close" size={18} />
+            </button>
+
+            <div className="flex items-center gap-4 mb-5 pr-8">
+              <div className="w-16 h-16 rounded-full overflow-hidden border-0 bg-[#F2F2F7] shrink-0">
+                <MemberImage
+                  src={selected.photo}
+                  alt={selected.name}
+                  name={selected.name}
+                  className="w-full h-full object-cover object-top"
+                />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold text-[#232529] leading-snug truncate">
+                  {selected.name}
+                </h2>
+                <p className="text-xs text-[#6E6E73] mt-0.5 truncate">
+                  {selected.role}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 mb-5">
+              <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#F2F2F7] text-[#232529]">
+                {selected.schoolName || "Rede Municipal de Quêssua"}
+              </span>
+              {(selected.subject || selected.department) && (
+                <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#f75142]/10 text-[#f75142]">
+                  {selected.subject || selected.department}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-[#F2F2F7] rounded-[20px] p-4 mb-5 border-0">
+              <div>
+                <span className="text-[11px] text-[#6E6E73] block">Assiduidade</span>
+                <span className="text-sm font-semibold text-[#232529] tabular-nums">
+                  {selected.presenceRate !== undefined ? `${selected.presenceRate}%` : "Sem registo"}
+                </span>
+              </div>
+              {selected.gradeClass && (
+                <div>
+                  <span className="text-[11px] text-[#6E6E73] block">Classe</span>
+                  <span className="text-sm font-semibold text-[#232529]">
+                    {selected.gradeClass}
+                  </span>
+                </div>
+              )}
+              {selected.turma && (
+                <div>
+                  <span className="text-[11px] text-[#6E6E73] block">Turma</span>
+                  <span className="text-sm font-semibold text-[#232529]">
+                    {selected.turma}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {selected.bio && (
+              <p className="text-xs text-[#383B42] leading-relaxed mb-5">
+                {selected.bio}
+              </p>
+            )}
+
+            {(selected.email || selected.phone) && (
+              <div className="space-y-2 mb-5 text-xs text-[#383B42]">
+                {selected.email && (
+                  <a
+                    href={`mailto:${selected.email}`}
+                    className="block hover:text-[#232529] transition-colors truncate"
+                  >
+                    {selected.email}
+                  </a>
+                )}
+                {selected.phone && (
+                  <a
+                    href={`tel:${selected.phone.replace(/\s+/g, "")}`}
+                    className="block hover:text-[#232529] transition-colors tabular-nums"
+                  >
+                    {selected.phone}
+                  </a>
+                )}
+              </div>
+            )}
+
+            {selected.email && (
+              <button
+                type="button"
+                onClick={() => {
+                  window.location.href = `mailto:${selected.email}`;
+                }}
+                className="w-full bg-[#f75142] hover:brightness-95 text-white border-0 rounded-full py-3 text-sm font-semibold cursor-pointer transition-all active:scale-[0.97]"
+              >
+                Contactar Docente
+              </button>
+            )}
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
 
   return (
     <section
@@ -146,136 +297,10 @@ export default function SchoolTeamSection({
         )}
       </div>
 
-      {/* Interactive Modal View */}
-      <AnimatePresence>
-        {selected && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.button
-              type="button"
-              aria-label="Fechar perfil"
-              className="absolute inset-0 cursor-default bg-[#232529]/35 backdrop-blur-xs border-0"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSelected(null)}
-            />
-
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label={`Perfil de ${selected.name}`}
-              initial={{ opacity: 0, scale: 0.95, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="profile-modal relative z-10 w-full max-w-[400px] bg-white rounded-[28px] p-7 text-left shadow-[0_20px_48px_rgba(35,37,41,0.16)] border-0"
-            >
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                className="close-btn absolute top-4 right-4 w-9 h-9 rounded-full border-0 bg-[#F2F2F7] text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center cursor-pointer transition-colors"
-                aria-label="Fechar"
-              >
-                <SigreIcon name="close" size={18} />
-              </button>
-
-              <div className="flex items-center gap-4 mb-5 pr-8">
-                <div className="w-16 h-16 rounded-full overflow-hidden border-0 bg-[#F2F2F7] shrink-0">
-                  <MemberImage
-                    src={selected.photo}
-                    alt={selected.name}
-                    name={selected.name}
-                    className="w-full h-full object-cover object-top"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="text-lg font-semibold text-[#232529] leading-snug truncate">
-                    {selected.name}
-                  </h2>
-                  <p className="text-xs text-[#6E6E73] mt-0.5 truncate">
-                    {selected.role}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2 mb-5">
-                <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#F2F2F7] text-[#232529]">
-                  {selected.schoolName || "Rede Municipal de Quêssua"}
-                </span>
-                {(selected.subject || selected.department) && (
-                  <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#f75142]/10 text-[#f75142]">
-                    {selected.subject || selected.department}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-[#F2F2F7] rounded-[20px] p-4 mb-5 border-0">
-                <div>
-                  <span className="text-[11px] text-[#6E6E73] block">Assiduidade</span>
-                  <span className="text-sm font-semibold text-[#232529] tabular-nums">
-                    {selected.presenceRate !== undefined ? `${selected.presenceRate}%` : "Sem registo"}
-                  </span>
-                </div>
-                {selected.gradeClass && (
-                  <div>
-                    <span className="text-[11px] text-[#6E6E73] block">Classe</span>
-                    <span className="text-sm font-semibold text-[#232529]">
-                      {selected.gradeClass}
-                    </span>
-                  </div>
-                )}
-                {selected.turma && (
-                  <div>
-                    <span className="text-[11px] text-[#6E6E73] block">Turma</span>
-                    <span className="text-sm font-semibold text-[#232529]">
-                      {selected.turma}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {selected.bio && (
-                <p className="text-xs text-[#383B42] leading-relaxed mb-5">
-                  {selected.bio}
-                </p>
-              )}
-
-              {(selected.email || selected.phone) && (
-                <div className="space-y-2 mb-5 text-xs text-[#383B42]">
-                  {selected.email && (
-                    <a
-                      href={`mailto:${selected.email}`}
-                      className="block hover:text-[#232529] transition-colors truncate"
-                    >
-                      {selected.email}
-                    </a>
-                  )}
-                  {selected.phone && (
-                    <a
-                      href={`tel:${selected.phone.replace(/\s+/g, "")}`}
-                      className="block hover:text-[#232529] transition-colors tabular-nums"
-                    >
-                      {selected.phone}
-                    </a>
-                  )}
-                </div>
-              )}
-
-              {selected.email && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.location.href = `mailto:${selected.email}`;
-                  }}
-                  className="w-full bg-[#f75142] hover:brightness-95 text-white border-0 rounded-full py-3 text-sm font-semibold cursor-pointer transition-all active:scale-[0.97]"
-                >
-                  Contactar Docente
-                </button>
-              )}
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* Interactive Modal View (Portaled) */}
+      {typeof document !== "undefined" && document.body
+        ? createPortal(memberModalNode, document.body)
+        : memberModalNode}
     </section>
   );
 }

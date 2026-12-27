@@ -126,32 +126,35 @@ export function getStoredEfectividadeRecords(): CadastramentoEfectividadeRecord[
  */
 export async function clearAllEfectividadeRecords(
   adminEmail: string = 'beliziodos20@gmail.com',
-  confirmationCode: string = 'SIGRE-BELIZIO-2026'
+  confirmationCode: string = ''
 ): Promise<{ success: boolean; error?: string }> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return { success: false, error: 'Ambiente sem suporte a armazenamento local.' };
   }
 
-  if (adminEmail !== 'beliziodos20@gmail.com' || confirmationCode !== 'SIGRE-BELIZIO-2026') {
+  const cleanCode = String(confirmationCode || '').trim();
+  if (adminEmail.trim().toLowerCase() !== 'beliziodos20@gmail.com' || cleanCode.length < 4) {
     return {
       success: false,
-      error: 'Operação não autorizada. Apenas o Administrador Máximo (beliziodos20@gmail.com) tem permissão de esvaziamento.',
+      error: 'Operação não autorizada. Apenas o Administrador Máximo com código de autorização válido tem permissão de esvaziamento.',
     };
   }
 
   try {
-    // Send authenticated wipe command to server
+    // Send authenticated wipe command to server (server validates SIGRE_ADMIN_RESTORE_CODE)
     const res = await fetch('/api/efectividade', {
       method: 'DELETE',
       headers: {
         'Content-Type': 'application/json',
         'x-admin-email': adminEmail,
-        'x-confirmation-code': confirmationCode,
+        'x-confirmation-code': cleanCode,
+        'x-sigre-client-request': 'sigre-quessua-2026',
+        'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
       },
-      body: JSON.stringify({ adminEmail, confirmationCode }),
+      body: JSON.stringify({ adminEmail, confirmationCode: cleanCode }),
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) {
       return { success: false, error: data.error || 'Falha ao esvaziar base de dados no servidor.' };
     }
@@ -486,6 +489,10 @@ export function deleteEfectividadeRecord(id: string): boolean {
     // Delete immediately on the shared backend database
     fetch(`/api/efectividade/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      headers: {
+        'x-sigre-client-request': 'sigre-quessua-2026',
+        'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
+      },
     }).catch((err) => {
       console.warn('Falha temporária ao eliminar registo no servidor:', err);
     });

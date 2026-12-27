@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ClipboardList, Lock, X } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Lock } from 'lucide-react';
 import type {
   TeacherNivelAcademico,
   TeacherRegimeTrabalho,
@@ -18,6 +18,7 @@ import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
+import { ModalShell } from '../ui/SigrePrimitives';
 
 interface TeacherCompleteProfileCardProps {
   currentUser?: UserAccount | null;
@@ -300,37 +301,17 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
         </button>
       </section>
 
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#232529]/45 p-3 sm:p-5"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="teacher-complete-modal-title"
-        >
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[24px] bg-white border border-[#E8E8ED]">
-            <header className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-white border-b border-[#E8E8ED]">
-              <div className="min-w-0">
-                <h2
-                  id="teacher-complete-modal-title"
-                  className="text-base font-bold text-[#232529]"
-                >
-                  Completar ficha docente
-                </h2>
-                <p className="text-xs text-[#6E6E73]">
-                  Actualize os seus dados na ficha oficial ({completeness.percent}% preenchida).
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-2 rounded-full text-[#6E6E73] hover:bg-[#F2F2F7] cursor-pointer"
-                aria-label="Fechar janela"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </header>
-
-            <form onSubmit={handleSave} className="p-5 space-y-4">
+      <ModalShell
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Completar ficha docente"
+        subtitle={`Actualize os seus dados na ficha oficial (${completeness.percent}% preenchida).`}
+        icon="badge"
+        maxWidthClass="max-w-2xl"
+        zIndexClass="z-[70]"
+        bodyClassName="p-5 sm:p-6 overflow-y-auto flex-1"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
               {(lockRegime || lockAgentNo) && (
                 <div className="flex items-start gap-2 rounded-[14px] bg-[#FBFBFD] border border-[#E8E8ED] px-3.5 py-2.5 text-xs text-[#6E6E73]">
                   <Lock className="w-3.5 h-3.5 text-[#6E6E73] shrink-0 mt-0.5" />
@@ -531,9 +512,7 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
                 </button>
               </footer>
             </form>
-          </div>
-        </div>
-      )}
+      </ModalShell>
     </>
   );
 };

@@ -6,7 +6,7 @@ import { beginGuardedAction, buildSubmitFingerprint } from '../../utils/submitGu
 let openModalScrollLockCount = 0;
 let savedBodyOverflow = '';
 
-function acquireModalBodyScrollLock(): () => void {
+export function acquireModalBodyScrollLock(): () => void {
   if (typeof document === 'undefined') return () => {};
   if (openModalScrollLockCount === 0) {
     savedBodyOverflow = document.body.style.overflow;
@@ -68,6 +68,7 @@ const MODAL_SIZE_MAP: Record<ModalShellSize, string> = {
 };
 
 export interface ModalShellProps {
+  id?: string;
   isOpen: boolean;
   onClose: () => void;
   title: React.ReactNode;
@@ -81,9 +82,11 @@ export interface ModalShellProps {
   bodyClassName?: string;
   zIndexClass?: string;
   closeOnBackdrop?: boolean;
+  printClean?: boolean;
 }
 
 export const ModalShell: React.FC<ModalShellProps> = ({
+  id,
   isOpen,
   onClose,
   title,
@@ -97,10 +100,13 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   bodyClassName = 'p-5 sm:p-7 overflow-y-auto flex-1',
   zIndexClass = 'z-50',
   closeOnBackdrop = true,
+  printClean = false,
 }) => {
   const resolvedWidth = maxWidthClass || MODAL_SIZE_MAP[size] || MODAL_SIZE_MAP.md;
   const resolvedZIndex = resolveModalZIndex(zIndexClass);
-  const resolvedBodyClassName = `${bodyClassName} min-h-0 overscroll-contain`.trim();
+  const resolvedBodyClassName = `${bodyClassName} min-h-0 overscroll-contain${
+    printClean ? ' print:overflow-visible print:p-0' : ''
+  }`.trim();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -119,19 +125,30 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
   const modalNode = (
     <div
+      id={id}
       data-modal-shell="true"
       data-no-sheet="true"
-      className={`fixed inset-0 ${resolvedZIndex} flex items-end sm:items-center justify-center bg-[#232529]/50 sm:p-5 overflow-hidden sigre-modal-backdrop-in`}
+      className={`fixed inset-0 ${resolvedZIndex} flex items-end sm:items-center justify-center bg-[#232529]/50 sm:p-5 overflow-hidden sigre-modal-backdrop-in${
+        printClean ? ' print:static print:inset-auto print:p-0 print:bg-white print:overflow-visible' : ''
+      }`}
       role="dialog"
       aria-modal="true"
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`relative w-full sm:w-[94vw] ${resolvedWidth} max-h-[92dvh] sm:max-h-[90dvh] bg-white rounded-t-[24px] sm:rounded-[28px] shadow-[0_24px_64px_rgba(35,37,41,0.20)] ring-1 ring-[#232529]/[0.08] flex flex-col overflow-hidden sigre-modal-panel-in`}
+        className={`relative w-full sm:w-[94vw] ${resolvedWidth} max-h-[92dvh] sm:max-h-[90dvh] bg-white rounded-t-[24px] sm:rounded-[28px] shadow-[0_24px_64px_rgba(35,37,41,0.20)] ring-1 ring-[#232529]/[0.08] flex flex-col overflow-hidden sigre-modal-panel-in${
+          printClean
+            ? ' print:w-full print:max-w-none print:max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible'
+            : ''
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Clean Pinned Light Header */}
-        <div className="px-5 sm:px-7 py-4 sm:py-5 bg-white border-b border-[#E8E8ED] flex items-center justify-between gap-3 sm:gap-4 shrink-0">
+        <div
+          className={`px-5 sm:px-7 py-4 sm:py-5 bg-white border-b border-[#E8E8ED] flex items-center justify-between gap-3 sm:gap-4 shrink-0${
+            printClean ? ' no-print print:hidden' : ''
+          }`}
+        >
           <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
             <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
               {typeof icon === 'string' ? <SigreIcon name={icon} size={22} filled /> : icon}
@@ -166,7 +183,11 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
         {/* Optional Clean Pinned Light Footer */}
         {footer && (
-          <div className="px-5 sm:px-7 py-3.5 sm:py-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div
+            className={`px-5 sm:px-7 py-3.5 sm:py-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0${
+              printClean ? ' no-print print:hidden' : ''
+            }`}
+          >
             {footer}
           </div>
         )}

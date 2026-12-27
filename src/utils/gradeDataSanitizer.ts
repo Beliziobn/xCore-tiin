@@ -124,6 +124,35 @@ export function safeWriteStorageJson(
 }
 
 /**
+ * Lê um array JSON de localStorage/sessionStorage sem quebrar em caso de corrupção,
+ * removendo automaticamente a chave corrompida ou não-array.
+ */
+export function safeReadLocalStorageArray<T = any>(
+  key: string,
+  kind: 'local' | 'session' = 'local'
+): T[] {
+  const storage = getSafeBrowserStorage(kind);
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(key);
+    if (!raw || raw.trim() === '') return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      storage.removeItem(key);
+      return [];
+    }
+    return parsed as T[];
+  } catch {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // ignore
+    }
+    return [];
+  }
+}
+
+/**
  * Lê um array JSON do localStorage/sessionStorage com validação de esquema e auto-cura.
  * Se o valor guardado estiver corrompido (JSON inválido, tipo não-array ou todos os itens inválidos),
  * remove automaticamente APENAS a chave corrompida para permitir recarregamento limpo da API.

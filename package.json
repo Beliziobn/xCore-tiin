@@ -13,7 +13,6 @@
     "test": "node --import tsx --test --test-force-exit src/tests/*.test.ts"
   },
   "dependencies": {
-    "@google/genai": ">=1.0.0",
     "@radix-ui/react-slot": ">=1.1.0",
     "@supabase/supabase-js": "^2.121.0",
     "@tailwindcss/vite": ">=4.0.0",

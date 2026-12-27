@@ -8,13 +8,13 @@ import {
   School,
   RefreshCw,
   Search,
-  X,
 } from 'lucide-react';
 import type { MeetingRoomSummary } from '../../types/meeting';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../../utils/apiAvailability';
 import { listActiveFirestoreMeetingRooms } from '../../utils/firestoreMeetingsService';
 import { MeetingsRoomsListSkeleton } from '../common/ViewSkeletons';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
+import { ModalShell } from '../ui/SigrePrimitives';
 
 interface MeetingsHubPageProps {
   currentUser: {
@@ -301,101 +301,88 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
         </section>
       </main>
 
-      {/* Modal de Abertura de Sala Imediata com Pauta */}
-      {showScheduleModal && (
-        <div className="fixed inset-0 z-50 bg-[#232529]/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-[24px] shadow-xl max-w-md w-full p-6 border border-[#E8E8ED] text-left">
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <div>
-                <h3 className="text-base font-bold text-[#232529]">
-                  Preparar e Abrir Sala Agora
-                </h3>
-                <p className="text-xs text-[#6E6E73]">
-                  A sala será aberta imediatamente com a pauta e referência indicadas abaixo.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowScheduleModal(false)}
-                className="w-8 h-8 rounded-full hover:bg-[#F2F2F7] flex items-center justify-center text-[#6E6E73] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateScheduledRoom} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                  Título / Pauta da Reunião
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={scheduleData.title}
-                  onChange={(e) => setScheduleData({ ...scheduleData, title: e.target.value })}
-                  placeholder="Ex: Conselho de Notas (1.º Trimestre)"
-                  className="w-full px-3.5 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Data de referência
-                  </label>
-                  <SigreDatePicker
-                    value={scheduleData.date}
-                    onChange={(val) => setScheduleData({ ...scheduleData, date: val })}
-                    aria-label="Data de referência"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Hora de referência
-                  </label>
-                  <input
-                    type="time"
-                    value={scheduleData.time}
-                    onChange={(e) => setScheduleData({ ...scheduleData, time: e.target.value })}
-                    className="w-full px-3 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                  Participantes (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={scheduleData.participants}
-                  onChange={(e) =>
-                    setScheduleData({ ...scheduleData, participants: e.target.value })
-                  }
-                  placeholder="Ex: Professores da 5.ª e 6.ª Classe"
-                  className="w-full px-3.5 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-[#E8E8ED] flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowScheduleModal(false)}
-                  className="px-4 py-2 rounded-full text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Abrir Sala Agora
-                </button>
-              </div>
-            </form>
+      {/* Modal de Abertura de Sala Imediata com Pauta (ModalShell) */}
+      <ModalShell
+        isOpen={showScheduleModal}
+        onClose={() => setShowScheduleModal(false)}
+        title="Preparar e Abrir Sala Agora"
+        subtitle="A sala será aberta imediatamente com a pauta e referência indicadas abaixo."
+        icon={<Video className="w-5 h-5" />}
+        size="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2 w-full">
+            <button
+              type="button"
+              onClick={() => setShowScheduleModal(false)}
+              className="px-4 py-2 rounded-full text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="schedule-meeting-form"
+              className="px-5 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Abrir Sala Agora
+            </button>
           </div>
-        </div>
-      )}
+        }
+      >
+        <form id="schedule-meeting-form" onSubmit={handleCreateScheduledRoom} className="space-y-3.5 text-left">
+          <div>
+            <label className="block text-xs font-semibold text-[#383B42] mb-1">
+              Título / Pauta da Reunião
+            </label>
+            <input
+              type="text"
+              required
+              value={scheduleData.title}
+              onChange={(e) => setScheduleData({ ...scheduleData, title: e.target.value })}
+              placeholder="Ex: Conselho de Notas (1.º Trimestre)"
+              className="w-full px-3.5 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                Data de referência
+              </label>
+              <SigreDatePicker
+                value={scheduleData.date}
+                onChange={(val) => setScheduleData({ ...scheduleData, date: val })}
+                aria-label="Data de referência"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#383B42] mb-1">
+                Hora de referência
+              </label>
+              <input
+                type="time"
+                value={scheduleData.time}
+                onChange={(e) => setScheduleData({ ...scheduleData, time: e.target.value })}
+                className="w-full px-3 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#383B42] mb-1">
+              Participantes (opcional)
+            </label>
+            <input
+              type="text"
+              value={scheduleData.participants}
+              onChange={(e) =>
+                setScheduleData({ ...scheduleData, participants: e.target.value })
+              }
+              placeholder="Ex: Professores da 5.ª e 6.ª Classe"
+              className="w-full px-3.5 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
+            />
+          </div>
+        </form>
+      </ModalShell>
     </div>
   );
 };

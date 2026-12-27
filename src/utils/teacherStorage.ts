@@ -1573,7 +1573,11 @@ export function saveTeacher(
         _updatedAt: nowSyncTs,
       }).catch(() => {});
 
-      window.setTimeout(() => {
+      const scheduleTeacherDeferred =
+        typeof window !== 'undefined' && typeof window.setTimeout === 'function'
+          ? window.setTimeout.bind(window)
+          : globalThis.setTimeout;
+      scheduleTeacherDeferred(() => {
         let syncedUsersPayload: any[] | undefined;
         try {
           const rawUsers = localStorage.getItem('ucore_registered_users');
@@ -2730,6 +2734,73 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
     });
   });
 
+  // Unificar com as turmas e salas reais criadas em "Minhas Salas" / "Matrícula" (sigre_real_turmas_v1)
+  const realTurmaMetaMap = new Map<
+    string,
+    { room?: string; shift?: string; maxCapacity?: number; teacherIds?: string[]; teacherNames?: string[] }
+  >();
+  try {
+    const roomsById = new Map<string, string>();
+    const rawRealRooms = localStorage.getItem('sigre_real_rooms_v1');
+    if (rawRealRooms) {
+      const parsedRooms = JSON.parse(rawRealRooms);
+      if (Array.isArray(parsedRooms)) {
+        parsedRooms.forEach((rm: any) => {
+          if (rm && rm.id && rm.nome) {
+            roomsById.set(String(rm.id), String(rm.nome));
+          }
+        });
+      }
+    }
+
+    const rawRealTurmas = localStorage.getItem('sigre_real_turmas_v1');
+    if (rawRealTurmas) {
+      const parsedRealTurmas = JSON.parse(rawRealTurmas);
+      if (Array.isArray(parsedRealTurmas)) {
+        parsedRealTurmas.forEach((rt: any) => {
+          if (!rt || rt.status === 'Inativa') return;
+          const rtSchool = String(rt.schoolName || '').trim();
+          if (hasRealSchool) {
+            if (!rtSchool || isPlaceholderSchoolName(rtSchool)) return;
+            if (!areSameCanonicalSchool({ name: rtSchool }, { name: cleanSchool })) return;
+          }
+          const cName = normalizeClasseName(rt.classe || '');
+          const tName = normalizeTurmaName(rt.nome || rt.designacao || 'Turma A');
+          if (!cName || isUnassignedGradeValue(cName) || isUnassignedTurmaValue(tName)) return;
+          const resolvedRoom =
+            (rt.salaId && roomsById.get(String(rt.salaId))) ||
+            (typeof rt.salaNome === 'string' && rt.salaNome.trim()) ||
+            undefined;
+          const resolvedShift = typeof rt.turno === 'string' && rt.turno.trim() ? rt.turno.trim() : undefined;
+          const resolvedCap = Math.max(1, Number(rt.capacidadeMaxima) || 45);
+          const metaKey = `${cName.toLowerCase()}::${tName.toLowerCase()}`;
+          realTurmaMetaMap.set(metaKey, {
+            room: resolvedRoom,
+            shift: resolvedShift,
+            maxCapacity: resolvedCap,
+            teacherIds: Array.isArray(rt.teacherIds) ? rt.teacherIds : undefined,
+            teacherNames: Array.isArray(rt.teacherNames) ? rt.teacherNames : undefined,
+          });
+          if (!discoveredTurmas.has(cName)) {
+            discoveredTurmas.set(cName, {
+              classe: cName,
+              turmas: new Set([tName]),
+              sala: resolvedRoom,
+              turno: resolvedShift,
+            });
+          } else {
+            const entry = discoveredTurmas.get(cName)!;
+            entry.turmas.add(tName);
+            if (!entry.sala && resolvedRoom) entry.sala = resolvedRoom;
+            if (!entry.turno && resolvedShift) entry.turno = resolvedShift;
+          }
+        });
+      }
+    }
+  } catch {
+    // ignore corrupted real structure cache
+  }
+
   let schoolClasses = hasRealSchool
     ? allClasses.filter((c) => doesClassBelongToSchool(c, cleanSchool))
     : allClasses.filter((c) => !c.schoolName || isPlaceholderSchoolName(c.schoolName));
@@ -2756,7 +2827,7 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
     mutated = true;
   }
 
-  // Garantir que classes/turmas descobertas nos alunos/professores reais existam no catálogo da escola
+  // Garantir que classes/turmas descobertas nos alunos/professores/salas reais existam no catálogo da escola
   discoveredTurmas.forEach((info, clsName) => {
     const existingClsIdx = schoolClasses.findIndex(
       (c) => normalizeClasseName(c.name) === clsName
@@ -2798,12 +2869,13 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
         const details = buildNormalizedTurmasDetails({ ...existing, turmas: nextTurmas });
         nextTurmas.forEach((tn) => {
           if (!details.some((d) => normalizeTurmaName(d.name) === tn)) {
+            const rtMeta = realTurmaMetaMap.get(`${clsName.toLowerCase()}::${tn.toLowerCase()}`);
             details.push({
               name: tn,
               studentCount: 0,
-              maxCapacity: 45,
-              shift: info.turno || 'Manhã',
-              room: info.sala || existing.room || 'Sala 01',
+              maxCapacity: rtMeta?.maxCapacity || 45,
+              shift: rtMeta?.shift || info.turno || 'Manhã',
+              room: rtMeta?.room || info.sala || existing.room || 'Sala 01',
               isFull: false,
             });
           }
@@ -2818,7 +2890,7 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
     }
   });
 
-  // Reconciliar contagens reais de alunos e regentes em cada TurmaDetail
+  // Reconciliar contagens reais de alunos, capacidade real (Minhas Salas) e regentes em cada TurmaDetail
   const reconciledSchoolClasses = schoolClasses.map((cls) => {
     const normClsName = normalizeClasseName(cls.name) || cls.name;
     const baseDetails = buildNormalizedTurmasDetails(cls);
@@ -2826,7 +2898,15 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
 
     const nextDetails = baseDetails.map((td) => {
       const normTurma = normalizeTurmaName(td.name);
-      const liveCount = studentCounts.get(`${normClsName.toLowerCase()}::${normTurma.toLowerCase()}`) || 0;
+      const metaKey = `${normClsName.toLowerCase()}::${normTurma.toLowerCase()}`;
+      const liveCount = studentCounts.get(metaKey) || 0;
+      const rtMeta = realTurmaMetaMap.get(metaKey);
+      const resolvedMaxCap = rtMeta?.maxCapacity || td.maxCapacity || 45;
+      const resolvedRoom =
+        rtMeta?.room && rtMeta.room !== 'A definir'
+          ? rtMeta.room
+          : td.room || cls.room || 'A definir';
+      const resolvedShift = rtMeta?.shift || td.shift || 'Manhã';
 
       // Resolver professor responsável: estritamente pelo vínculo real em assignedTurmas (único professor por Classe+Turma)
       let matchedTeacher = schoolTeachersList.find((t) => {
@@ -2861,8 +2941,11 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
       return {
         ...td,
         name: normTurma,
+        room: resolvedRoom,
+        shift: resolvedShift,
+        maxCapacity: resolvedMaxCap,
         studentCount: liveCount,
-        isFull: liveCount >= (td.maxCapacity || 45),
+        isFull: liveCount >= resolvedMaxCap,
         responsibleTeacherId: matchedTeacher?.id,
         responsibleTeacherName: matchedTeacher?.name,
         responsibleSubject: matchedTeacher
@@ -2873,10 +2956,17 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
 
     const totalClassStudents = nextDetails.reduce((acc, d) => acc + (d.studentCount || 0), 0);
     const nextTeachers = Array.from(teacherNamesSet);
+    const resolvedClassRoom =
+      (!cls.room || cls.room === 'A definir' || cls.room === 'Sala 01') &&
+      nextDetails[0]?.room &&
+      nextDetails[0].room !== 'A definir'
+        ? nextDetails[0].room
+        : cls.room;
 
     const updated: DirectorClass = {
       ...cls,
       name: normClsName,
+      room: resolvedClassRoom,
       schoolName: hasRealSchool ? cleanSchool : cls.schoolName,
       studentCount: totalClassStudents,
       teachers: nextTeachers,
@@ -2887,7 +2977,8 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
     if (
       JSON.stringify(cls.turmasDetails || []) !== JSON.stringify(updated.turmasDetails) ||
       JSON.stringify(cls.teachers || []) !== JSON.stringify(updated.teachers) ||
-      cls.studentCount !== updated.studentCount
+      cls.studentCount !== updated.studentCount ||
+      cls.room !== updated.room
     ) {
       mutated = true;
     }

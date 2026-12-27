@@ -3,6 +3,7 @@ import http from "http";
 import path from "path";
 import fs from "fs";
 import zlib from "zlib";
+import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { setupSignalingServer, getRoomsList, createOrGetRoom, getRoomPresence, dispatchHttpSignal, getSocketIOServer } from "./server/signaling";
@@ -2880,6 +2881,79 @@ async function startServer() {
     next();
   });
 
+  const isValidEntityId = (rawId: unknown): boolean => {
+    const id = String(rawId || "").trim();
+    return id.length > 0 && id.length <= 128 && /^[a-zA-Z0-9_.\-]+$/.test(id) && !id.includes("..");
+  };
+
+  const timingSafeEqualStr = (a: string, b: string): boolean => {
+    const bufA = Buffer.from(a, "utf8");
+    const bufB = Buffer.from(b, "utf8");
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  };
+
+  const verifyAdminRestoreCode = (submittedCode: string): { ok: boolean; misconfigured?: boolean } => {
+    const configured = String(process.env.SIGRE_ADMIN_RESTORE_CODE || "").trim();
+    if (!configured) {
+      return { ok: false, misconfigured: true };
+    }
+    const cleanSubmitted = String(submittedCode || "").trim();
+    if (!cleanSubmitted) return { ok: false };
+    return { ok: timingSafeEqualStr(cleanSubmitted, configured) };
+  };
+
+  const requirePrivilegedAdminAction = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const clientToken = String(req.headers["x-sigre-client-request"] || "");
+    const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+    const actorRole = String(req.headers["x-sigre-actor-role"] || "").trim().toLowerCase();
+
+    if (clientToken !== "sigre-quessua-2026" && secFetchSite !== "same-origin") {
+      return res.status(403).json({
+        success: false,
+        error: "Acesso negado: operação administrativa requer origem institucional verificada.",
+      });
+    }
+    if (actorRole && actorRole !== "admin" && actorRole !== "diretor") {
+      return res.status(403).json({
+        success: false,
+        error: "Acesso negado: o perfil actual não tem permissão para esta operação administrativa.",
+      });
+    }
+    auditLogsStore.push({
+      id: `priv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      action: `PRIVILEGED_${req.method.toUpperCase()}`,
+      severity: "WARNING",
+      actorId: String(req.headers["x-admin-email"] || req.body?.adminEmail || req.body?.actorEmail || actorRole || "institucional"),
+      actorRole: actorRole || "admin",
+      details: `Operação administrativa executada em ${req.path}`,
+      timestamp: new Date().toISOString(),
+      ipAddress: getClientIp(req),
+    });
+    if (auditLogsStore.length > 500) auditLogsStore.shift();
+    next();
+  };
+
+  const requirePrivilegedReadAction = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const clientToken = String(req.headers["x-sigre-client-request"] || "");
+    const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+    const actorRole = String(req.headers["x-sigre-actor-role"] || "").trim().toLowerCase();
+
+    if (clientToken !== "sigre-quessua-2026" && secFetchSite !== "same-origin") {
+      return res.status(403).json({
+        success: false,
+        error: "Acesso negado: leitura administrativa requer origem institucional verificada.",
+      });
+    }
+    if (actorRole && actorRole !== "admin" && actorRole !== "diretor") {
+      return res.status(403).json({
+        success: false,
+        error: "Acesso negado: o perfil actual não tem permissão para consultar estes registos.",
+      });
+    }
+    next();
+  };
+
   // API routes FIRST
   app.get("/api/health", (req, res) => {
     res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
@@ -2896,14 +2970,69 @@ async function startServer() {
 
   // ============================================================================
   // NETWORK REGISTRY API (SCHOOLS, DIRECTORS, TEACHERS, STUDENTS, APPLICATIONS)
-  // Ensures registered schools and their data appear for all users signing up
+  // Supports optional ?collections=col1,col2 filtering to avoid 2MB full downloads
   // ============================================================================
+  const NETWORK_STATE_ALLOWLIST = new Set([
+    "schools",
+    "directors",
+    "teachers",
+    "students",
+    "staff",
+    "dmeStaff",
+    "applications",
+    "efectividade",
+    "declaracaoServico",
+    "guiasFerias",
+    "guiasColocacao",
+    "fichasAvaliacao",
+    "cadastroDocente",
+    "miniPautas",
+    "rooms",
+    "turmas",
+    "classes",
+    "users",
+    "quickRequests",
+    "announcements",
+    "studentAttendance",
+    "teacherAttendance",
+    "attendanceNotes",
+    "chatChannels",
+    "chatMessages",
+    "kvStore",
+    "tombstones",
+  ]);
+
   app.get("/api/network/state", (req, res) => {
     res.setHeader("Cache-Control", "no-cache");
-    res.json({
+    const rawFilter = String(req.query.collections || req.query.keys || "").trim();
+    if (!rawFilter) {
+      return res.json({
+        success: true,
+        ...networkStore,
+      });
+    }
+
+    const requested = rawFilter
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => NETWORK_STATE_ALLOWLIST.has(s));
+
+    if (requested.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: "Nenhuma colecção válida indicada no filtro.",
+      });
+    }
+
+    const partial: Record<string, any> = {
       success: true,
-      ...networkStore,
-    });
+      filtered: true,
+      updatedAt: networkStore.updatedAt,
+    };
+    for (const key of requested) {
+      partial[key] = (networkStore as Record<string, any>)[key];
+    }
+    return res.json(partial);
   });
 
   app.get("/api/network/schools", (req, res) => {
@@ -2962,7 +3091,12 @@ async function startServer() {
     if (Array.isArray(rooms)) incoming.push(...rooms);
 
     const validIncoming = incoming.filter(
-      (r) => r && typeof r === "object" && String(r.id || "").trim() && String(r.nome || r.name || r.numero || "").trim()
+      (r) =>
+        r &&
+        typeof r === "object" &&
+        isValidEntityId(r.id) &&
+        String(r.nome || r.name || r.numero || "").trim().length > 0 &&
+        String(r.nome || r.name || r.numero || "").trim().length <= 200
     );
     if (validIncoming.length === 0) {
       return res.status(400).json({ success: false, error: "Dados de sala inválidos ou incompletos." });
@@ -3017,9 +3151,11 @@ async function startServer() {
       (t) =>
         t &&
         typeof t === "object" &&
-        String(t.id || "").trim() &&
-        String(t.classe || "").trim() &&
-        String(t.designacao || t.nome || "").trim()
+        isValidEntityId(t.id) &&
+        String(t.classe || "").trim().length > 0 &&
+        String(t.classe || "").trim().length <= 120 &&
+        String(t.designacao || t.nome || "").trim().length > 0 &&
+        String(t.designacao || t.nome || "").trim().length <= 80
     );
     if (validIncoming.length === 0) {
       return res.status(400).json({ success: false, error: "Dados de turma inválidos ou incompletos." });
@@ -3142,9 +3278,13 @@ async function startServer() {
     });
   });
 
-  app.delete("/api/network/schools/:id", (req, res) => {
-    const targetId = String(req.params.id || "").trim().toLowerCase();
-    const targetName = String(req.query.name || "").trim().toLowerCase();
+  app.delete("/api/network/schools/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
+    const rawId = String(req.params.id || "").trim();
+    if (!rawId || rawId.length > 160 || rawId.includes("..")) {
+      return res.status(400).json({ success: false, error: "ID de escola inválido." });
+    }
+    const targetId = rawId.toLowerCase();
+    const targetName = String(req.query.name || "").trim().slice(0, 200).toLowerCase();
 
     addServerTombstone(
       targetId ? `schools:${targetId}` : null,
@@ -3577,8 +3717,12 @@ async function startServer() {
   });
 
   // Delete individual application
-  app.delete("/api/network/applications/:id", (req, res) => {
-    const targetId = String(req.params.id || "").trim().toLowerCase();
+  app.delete("/api/network/applications/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
+    const rawId = String(req.params.id || "").trim();
+    if (!rawId || rawId.length > 160 || rawId.includes("..")) {
+      return res.status(400).json({ success: false, error: "ID de candidatura inválido." });
+    }
+    const targetId = rawId.toLowerCase();
     const beforeCount = (networkStore.applications || []).length;
 
     const targetApp = (networkStore.applications || []).find(
@@ -3707,13 +3851,14 @@ async function startServer() {
   });
 
   // Generic entity deletion endpoint across all collections with permanent tombstone registration
-  app.delete("/api/network/entity/:collection/:id", (req, res) => {
+  app.delete("/api/network/entity/:collection/:id", sensitiveApiLimiter, (req, res) => {
     const rawCol = String(req.params.collection || "").trim();
-    const targetId = String(req.params.id || "").trim().toLowerCase();
+    const rawTargetId = String(req.params.id || "").trim();
+    const targetId = rawTargetId.toLowerCase();
     const extraKey = String(req.query.key || req.query.name || req.query.bi || "").trim().toLowerCase();
 
-    if (!targetId) {
-      return res.status(400).json({ success: false, error: "ID obrigatório para eliminação." });
+    if (!isValidEntityId(rawTargetId)) {
+      return res.status(400).json({ success: false, error: "ID inválido ou obrigatório para eliminação." });
     }
 
     const colAliasMap: Record<string, { storeKey: keyof NetworkRegistryStore; tombstonePrefix: string }> = {
@@ -3899,8 +4044,8 @@ async function startServer() {
     });
   };
 
-  app.delete("/api/network/homologados", clearHomologadosHandler);
-  app.post("/api/network/clear-homologated", clearHomologadosHandler);
+  app.delete("/api/network/homologados", sensitiveApiLimiter, requirePrivilegedAdminAction, clearHomologadosHandler);
+  app.post("/api/network/clear-homologated", sensitiveApiLimiter, requirePrivilegedAdminAction, clearHomologadosHandler);
 
   app.get("/api/network/sync", (req, res) => {
     const since = String(req.query.since || "").trim();
@@ -4440,8 +4585,11 @@ async function startServer() {
   });
 
   // Individual record deletion: matches ID, BI, or Agente so the specific record is permanently deleted
-  app.delete("/api/efectividade/:id", (req, res) => {
+  app.delete("/api/efectividade/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     const targetId = String(req.params.id || "").trim();
+    if (!targetId || targetId.length > 160 || targetId.includes("..")) {
+      return res.status(400).json({ success: false, error: "ID de registo inválido." });
+    }
     if (targetId) {
       addServerTombstone(`efectividade:${targetId.toLowerCase()}`, targetId.toLowerCase());
     }
@@ -4471,8 +4619,8 @@ async function startServer() {
     });
   });
 
-  // Bulk wipe protection: STRICTLY RESTRICTED TO BELÍZIO WITH CONFIRMATION CODE
-  app.delete("/api/efectividade", (req, res) => {
+  // Bulk wipe protection: STRICTLY RESTRICTED TO AUTHORIZED SUPER ADMIN WITH ENV PASSCODE
+  app.delete("/api/efectividade", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     const adminEmail = String(
       req.headers["x-admin-email"] || req.query.adminEmail || req.body?.adminEmail || ""
     ).trim().toLowerCase();
@@ -4480,11 +4628,17 @@ async function startServer() {
       req.headers["x-confirmation-code"] || req.query.confirmationCode || req.body?.confirmationCode || ""
     ).trim();
 
-    // Verification guard
-    if (adminEmail !== "beliziodos20@gmail.com" || confirmationCode !== "SIGRE-BELIZIO-2026") {
+    const codeCheck = verifyAdminRestoreCode(confirmationCode);
+    if (codeCheck.misconfigured) {
+      return res.status(503).json({
+        success: false,
+        error: "Operação desactivada: configure a variável de ambiente SIGRE_ADMIN_RESTORE_CODE no servidor antes de executar limpezas em massa.",
+      });
+    }
+    if (adminEmail !== "beliziodos20@gmail.com" || !codeCheck.ok) {
       return res.status(403).json({
         success: false,
-        error: "Acesso Negado: Apenas o Administrador Máximo (beliziodos20@gmail.com) tem permissão para esvaziar a base de dados mediante o código de autorização 'SIGRE-BELIZIO-2026'.",
+        error: "Acesso Negado: apenas o Administrador Máximo com código de autorização válido pode esvaziar a base de dados.",
       });
     }
 
@@ -4555,8 +4709,11 @@ async function startServer() {
     });
   });
 
-  app.delete("/api/declaracao-servico/:id", (req, res) => {
+  app.delete("/api/declaracao-servico/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     const targetId = String(req.params.id || "").trim();
+    if (!targetId || targetId.length > 160 || targetId.includes("..")) {
+      return res.status(400).json({ success: false, error: "ID de declaração inválido." });
+    }
     if (targetId) {
       addServerTombstone(`declaracao_servico:${targetId.toLowerCase()}`, targetId.toLowerCase());
     }
@@ -4632,8 +4789,12 @@ async function startServer() {
     });
   });
 
-  app.delete("/api/staff/:id", (req, res) => {
-    const targetId = String(req.params.id || "").trim().toLowerCase();
+  app.delete("/api/staff/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
+    const rawId = String(req.params.id || "").trim();
+    if (!rawId || rawId.length > 160 || rawId.includes("..")) {
+      return res.status(400).json({ success: false, error: "ID de funcionário inválido." });
+    }
+    const targetId = rawId.toLowerCase();
     if (targetId) {
       addServerTombstone(`staff:${targetId}`, targetId);
     }
@@ -4856,8 +5017,11 @@ async function startServer() {
     });
   });
 
-  app.delete("/api/quick-requests/:id", (req, res) => {
+  app.delete("/api/quick-requests/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     const id = String(req.params.id || "").trim();
+    if (!id || id.length > 160 || id.includes("..")) {
+      return res.status(400).json({ success: false, error: "ID de pedido inválido." });
+    }
     if (!Array.isArray(networkStore.quickRequests)) {
       networkStore.quickRequests = [];
     }
@@ -4874,13 +5038,13 @@ async function startServer() {
     });
   });
 
-  app.post("/api/quick-requests/clear-all", (req, res) => {
+  app.post("/api/quick-requests/clear-all", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     networkStore.quickRequests = [];
     persistNetworkStore();
     res.json({ success: true, count: 0, message: "Todos os pedidos foram zerados com sucesso." });
   });
 
-  app.delete("/api/quick-requests", (req, res) => {
+  app.delete("/api/quick-requests", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     networkStore.quickRequests = [];
     persistNetworkStore();
     res.json({ success: true, count: 0, message: "Todos os pedidos foram zerados com sucesso." });
@@ -4889,7 +5053,7 @@ async function startServer() {
   // ============================================================================
   // BACKUP MANAGEMENT & RESTORATION API (1-CLICK RESTORE & DAILY SNAPSHOTS)
   // ============================================================================
-  app.get("/api/backup/list", (req, res) => {
+  app.get("/api/backup/list", sensitiveApiLimiter, requirePrivilegedReadAction, (req, res) => {
     const backups = listBackupSnapshots();
     res.json({
       success: true,
@@ -4905,9 +5069,11 @@ async function startServer() {
     });
   });
 
-  app.post("/api/backup/create", (req, res) => {
-    const { label = "manual", actorEmail = "beliziodos20@gmail.com" } = req.body || {};
-    const snapshot = createBackupSnapshot(label, actorEmail);
+  app.post("/api/backup/create", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
+    const { label = "manual", actorEmail = "admin@sigre.edu.ao" } = req.body || {};
+    const safeLabel = String(label || "manual").slice(0, 60);
+    const safeActor = String(actorEmail || "admin@sigre.edu.ao").slice(0, 160);
+    const snapshot = createBackupSnapshot(safeLabel, safeActor);
     if (!snapshot) {
       return res.status(500).json({ success: false, error: "Falha ao gravar snapshot de backup no disco." });
     }
@@ -4918,25 +5084,36 @@ async function startServer() {
     });
   });
 
-  app.post("/api/backup/restore", (req, res) => {
+  app.post("/api/backup/restore", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     const { backupId, filename, adminEmail, confirmationCode } = req.body || {};
     const cleanEmail = String(adminEmail || "").trim().toLowerCase();
     const cleanCode = String(confirmationCode || "").trim();
 
-    if (cleanEmail !== "beliziodos20@gmail.com" || cleanCode !== "SIGRE-BELIZIO-2026") {
+    const codeCheck = verifyAdminRestoreCode(cleanCode);
+    if (codeCheck.misconfigured) {
+      return res.status(503).json({
+        success: false,
+        error: "Restauração desactivada: configure a variável de ambiente SIGRE_ADMIN_RESTORE_CODE no servidor.",
+      });
+    }
+    if (cleanEmail !== "beliziodos20@gmail.com" || !codeCheck.ok) {
       return res.status(403).json({
         success: false,
-        error: "Acesso Negado: A restauração da base de dados requer a conta do Administrador Máximo (beliziodos20@gmail.com) e o código de autorização 'SIGRE-BELIZIO-2026'.",
+        error: "Acesso Negado: a restauração da base de dados requer uma conta de Administrador autorizada e um código de autorização válido.",
       });
     }
 
     try {
-      const files = fs.readdirSync(backupsDir).filter((f) => f.endsWith(".json"));
-      let targetFile = files.find((f) => f === filename);
+      const resolvedBackupsBase = path.resolve(backupsDir);
+      const files = fs.readdirSync(resolvedBackupsBase).filter((f) => f.endsWith(".json"));
+      const requestedBase = typeof filename === "string" ? path.basename(filename) : "";
+      let targetFile = requestedBase ? files.find((f) => f === requestedBase) : undefined;
 
-      if (!targetFile && backupId) {
+      if (!targetFile && typeof backupId === "string" && backupId.trim().length > 0 && backupId.length <= 180) {
         for (const f of files) {
-          const raw = fs.readFileSync(path.join(backupsDir, f), "utf-8");
+          const candidatePath = path.resolve(resolvedBackupsBase, path.basename(f));
+          if (!candidatePath.startsWith(resolvedBackupsBase + path.sep)) continue;
+          const raw = fs.readFileSync(candidatePath, "utf-8");
           const parsed = JSON.parse(raw);
           if (parsed && parsed.meta && parsed.meta.id === backupId) {
             targetFile = f;
@@ -4949,10 +5126,15 @@ async function startServer() {
         return res.status(404).json({ success: false, error: "Ponto de backup não encontrado no cofre." });
       }
 
+      const safeBackupPath = path.resolve(resolvedBackupsBase, path.basename(targetFile));
+      if (!safeBackupPath.startsWith(resolvedBackupsBase + path.sep)) {
+        return res.status(403).json({ success: false, error: "Caminho de backup inválido." });
+      }
+
       // Automatically capture snapshot of current state before applying restore
       createBackupSnapshot("pre-restauracao-segura", cleanEmail);
 
-      const backupRaw = fs.readFileSync(path.join(backupsDir, targetFile), "utf-8");
+      const backupRaw = fs.readFileSync(safeBackupPath, "utf-8");
       const backupData = JSON.parse(backupRaw);
 
       if (!backupData || !backupData.store) {
@@ -5046,15 +5228,22 @@ async function startServer() {
     "socienciadaeduca2018@gmail.com",
   ]);
 
-  app.post("/api/backup/export-real-sql", sensitiveApiLimiter, (req, res) => {
+  app.post("/api/backup/export-real-sql", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     const { filename, adminEmail, confirmationCode } = req.body || {};
     const cleanEmail = String(adminEmail || "").trim().toLowerCase();
     const cleanCode = String(confirmationCode || "").trim();
 
-    if (!SQL_EXPORT_ADMIN_EMAILS.has(cleanEmail) || cleanCode !== "SIGRE-BELIZIO-2026") {
+    const codeCheck = verifyAdminRestoreCode(cleanCode);
+    if (codeCheck.misconfigured) {
+      return res.status(503).json({
+        success: false,
+        error: "Exportação SQL desactivada: configure a variável de ambiente SIGRE_ADMIN_RESTORE_CODE no servidor.",
+      });
+    }
+    if (!SQL_EXPORT_ADMIN_EMAILS.has(cleanEmail) || !codeCheck.ok) {
       return res.status(403).json({
         success: false,
-        error: "Acesso Negado: a descarga dos ficheiros SQL reais requer uma conta de Administrador autorizada e o código de autorização válido.",
+        error: "Acesso Negado: a descarga dos ficheiros SQL reais requer uma conta de Administrador autorizada e um código de autorização válido.",
       });
     }
 
@@ -5117,7 +5306,7 @@ async function startServer() {
   });
 
   // Audit Logs API (Append-only & Query with limits)
-  app.get("/api/audit/logs", (req, res) => {
+  app.get("/api/audit/logs", sensitiveApiLimiter, requirePrivilegedReadAction, (req, res) => {
     const limit = Math.min(100, Math.max(1, parseInt((req.query.limit as string) || "50", 10)));
     res.json({
       success: true,
@@ -5343,7 +5532,7 @@ async function startServer() {
   // ============================================================================
   // TRANSACTIONS & ROLLBACK MANAGEMENT (ATOMIC STATE RECOVERY)
   // ============================================================================
-  app.get("/api/transactions", (req, res) => {
+  app.get("/api/transactions", sensitiveApiLimiter, requirePrivilegedReadAction, (req, res) => {
     const limit = Math.min(50, Math.max(1, parseInt((req.query.limit as string) || "20", 10)));
     res.json({
       success: true,
@@ -5375,7 +5564,7 @@ async function startServer() {
     res.status(201).json({ success: true, transaction: tx });
   });
 
-  app.post("/api/transactions/rollback", sensitiveApiLimiter, (req, res) => {
+  app.post("/api/transactions/rollback", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     const { transactionId, performerName = "Administrador", performerRole = "admin" } = req.body;
     const tx = serverTransactionsStore.find((t) => t.id === transactionId);
 

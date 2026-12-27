@@ -5,8 +5,7 @@ import {
   createManualBackup,
   restoreDatabaseFromBackup,
   BackupItem,
-  SUPER_ADMIN_EMAIL,
-  MASTER_CONFIRMATION_CODE
+  SUPER_ADMIN_EMAIL
 } from '../../services/backupService';
 import type { UserAccount } from '../../types';
 import { InlineProgressBar } from '../ui/InlineProgressBar';
@@ -105,10 +104,10 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
       return;
     }
 
-    if (confirmationInput.trim() !== MASTER_CONFIRMATION_CODE) {
+    if (confirmationInput.trim().length < 4) {
       setFeedback({
         type: 'error',
-        message: 'Código de autorização incorreto. Verifique o código mestre e tente novamente.',
+        message: 'Introduza o código de autorização mestre configurado no servidor.',
       });
       return;
     }
@@ -288,7 +287,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                   onClick={handleConfirmRestore}
                   busy={isRestoring}
                   busyLabel="A restaurar..."
-                  disabled={confirmationInput.trim() !== MASTER_CONFIRMATION_CODE}
+                  disabled={confirmationInput.trim().length < 4}
                   variant="primary"
                   icon={<RotateCcw className="w-3.5 h-3.5" />}
                 >

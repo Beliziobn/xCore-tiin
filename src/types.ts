@@ -1049,59 +1049,6 @@ export interface TeacherRegistrationData {
 export type TeacherProfileStatus = 'parcial' | 'completa';
 
 // ============================================================================
-// RAG INTELIGENTE: ESTRUTURA DE DADOS VETORIAIS E GERAÇÃO AUMENTADA
-// ============================================================================
-export type RagCategory =
-  | 'normativo_med'
-  | 'pedagogico'
-  | 'secretaria_matriculas'
-  | 'calendario_letivo'
-  | 'sistema_ucore'
-  | 'institucional';
-
-export interface RagChunkClient {
-  id: string;
-  documentId: string;
-  documentTitle: string;
-  category: RagCategory;
-  sectionTitle: string;
-  content: string;
-  legalReference?: string;
-  keywords: string[];
-  createdAt: string;
-  similarityScore?: number;
-}
-
-export interface RagDocumentClient {
-  id: string;
-  title: string;
-  category: RagCategory;
-  summary: string;
-  author: string;
-  legalReference?: string;
-  chunkCount: number;
-  createdAt: string;
-  isCustom?: boolean;
-}
-
-export interface RagQueryResultClient {
-  query: string;
-  answer: string;
-  retrievedChunks: RagChunkClient[];
-  modelUsed: string;
-  durationMs: number;
-  isAugmentedByGemini: boolean;
-  timestamp: string;
-}
-
-export interface RagStatsClient {
-  totalDocuments: number;
-  totalChunks: number;
-  categories: RagCategory[];
-  geminiConfigured: boolean;
-}
-
-// ============================================================================
 // SERVIÇOS RÁPIDOS (SELF-SERVICE / PUBLIC CITIZEN SERVICES WITHOUT LOGIN)
 // ============================================================================
 export type QuickServiceType = 

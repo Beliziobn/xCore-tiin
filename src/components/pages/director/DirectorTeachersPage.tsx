@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue, Suspense } from 'react';
 import { Search, Plus, Filter, CheckCircle, CheckCircle2, Clock, ChevronDown, Users, RotateCcw, BookOpen, ShieldCheck, Edit3, LayoutGrid, List, GraduationCap, Eye, Trash2, UserCheck } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
@@ -92,6 +92,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
 
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>(teachers[0]?.id || 'prof-1');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [filterShift, setFilterShift] = useState<string>('all');
   const [onlyUnassignedFilter, setOnlyUnassignedFilter] = useState(false);
   const [completenessFilter, setCompletenessFilter] = useState<'all' | 'parcial' | 'completa'>('all');
@@ -455,12 +456,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
 
   // Filtered teachers
   const filteredTeachers = useMemo(() => {
+    const q = deferredSearchQuery.toLowerCase();
     return schoolTeachers.filter((t) => {
       const matchesSearch =
-        t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        t.gradeClass.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        t.room.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        t.subject.toLowerCase().includes(searchQuery.toLowerCase());
+        !q ||
+        t.name.toLowerCase().includes(q) ||
+        t.gradeClass.toLowerCase().includes(q) ||
+        t.room.toLowerCase().includes(q) ||
+        t.subject.toLowerCase().includes(q);
 
       const matchesShift = filterShift === 'all' || t.shift === filterShift;
       const matchesUnassigned =
@@ -474,14 +477,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
         (completenessFilter === 'parcial' && !isCompleteOrSub);
       return matchesSearch && matchesShift && matchesUnassigned && matchesCompleteness;
     });
-  }, [schoolTeachers, searchQuery, filterShift, onlyUnassignedFilter, completenessFilter]);
+  }, [schoolTeachers, deferredSearchQuery, filterShift, onlyUnassignedFilter, completenessFilter]);
 
   const PAGE_SIZE = 35;
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, filterShift, onlyUnassignedFilter, completenessFilter]);
+  }, [deferredSearchQuery, filterShift, onlyUnassignedFilter, completenessFilter]);
 
   const paginatedTeachers = useMemo(() => {
     const totalPages = Math.max(1, Math.ceil(filteredTeachers.length / PAGE_SIZE));

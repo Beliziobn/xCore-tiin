@@ -841,12 +841,15 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
       return;
     }
 
-    if (clearAllConfirmationCode.trim() !== 'SIGRE-BELIZIO-2026') {
-      showToast('Código de autorização inválido. Digite SIGRE-BELIZIO-2026.');
+    if (clearAllConfirmationCode.trim().length < 4) {
+      showToast('Introduza o código de autorização configurado no servidor.');
       return;
     }
 
-    const res = await clearAllEfectividadeRecords('beliziodos20@gmail.com', 'SIGRE-BELIZIO-2026');
+    const res = await clearAllEfectividadeRecords(
+      'beliziodos20@gmail.com',
+      clearAllConfirmationCode.trim()
+    );
     if (res.success) {
       setRecords([]);
       setSelectedRecordForView(null);
@@ -3308,14 +3311,13 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 </p>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
-                    Digite o código de autorização:{' '}
-                    <span className="font-mono text-[#f75142]">SIGRE-BELIZIO-2026</span>
+                    Introduza o código de autorização mestre do servidor
                   </label>
                   <input
-                    type="text"
+                    type="password"
                     value={clearAllConfirmationCode}
                     onChange={(e) => setClearAllConfirmationCode(e.target.value)}
-                    placeholder="SIGRE-BELIZIO-2026"
+                    placeholder="Código de autorização mestre"
                     className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border border-[#E8E8ED] focus:bg-white text-xs font-mono font-bold text-[#232529] outline-none focus:ring-2 focus:ring-[#f75142]/30"
                   />
                 </div>
@@ -3336,7 +3338,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
               <button
                 type="button"
                 onClick={executeClearDatabase}
-                disabled={clearAllConfirmationCode.trim() !== 'SIGRE-BELIZIO-2026'}
+                disabled={clearAllConfirmationCode.trim().length < 4}
                 className="w-full sm:flex-1 h-11 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-40 text-white text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <Trash2 className="w-4 h-4" />

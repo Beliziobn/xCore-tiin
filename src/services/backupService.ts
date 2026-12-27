@@ -49,7 +49,6 @@ export interface BackupListResponse {
 }
 
 export const SUPER_ADMIN_EMAIL = 'beliziodos20@gmail.com';
-export const MASTER_CONFIRMATION_CODE = 'SIGRE-BELIZIO-2026';
 
 function safeParseLocalArray(key: string, fallback: any[] = []): any[] {
   try {
@@ -219,7 +218,14 @@ export async function fetchBackupsList(): Promise<BackupListResponse> {
     // 1. Express API when running with local Node backend
     if (isExpressApiAvailable()) {
       try {
-        const res = await fetch('/api/backup/list');
+        const res = await fetch('/api/backup/list', {
+          headers: {
+            Accept: 'application/json',
+            'x-sigre-client-request': 'sigre-quessua-2026',
+            'x-sigre-actor-role':
+              (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
+          },
+        });
         if (checkExpressApiResponse(res)) {
           const data = await res.json();
           if (data?.backups && Array.isArray(data.backups)) {
@@ -332,7 +338,12 @@ export async function createManualBackup(
             report(48, 'A solicitar snapshot ao servidor...');
             const res = await fetch('/api/backup/create', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                'x-sigre-client-request': 'sigre-quessua-2026',
+                'x-sigre-actor-role':
+                  (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
+              },
               body: JSON.stringify({ label, actorEmail }),
             });
             if (checkExpressApiResponse(res)) {
@@ -402,21 +413,22 @@ export async function createManualBackup(
 }
 
 /**
- * Restaura o banco de dados a partir de um ponto de restauro (Cloud Firestore ou Express)
- * Restrito ao Super Admin Belízio com o código mestre SIGRE-BELIZIO-2026
+ * Restaura o banco de dados a partir de um ponto de restauro (Express / Cofre Cloud)
+ * Restrito ao Administrador Geral com o código de autorização configurado no servidor (SIGRE_ADMIN_RESTORE_CODE).
  */
 export async function restoreDatabaseFromBackup(
   backupIdOrFilename: string,
   adminEmail: string = SUPER_ADMIN_EMAIL,
-  confirmationCode: string = MASTER_CONFIRMATION_CODE
+  confirmationCode: string = ''
 ): Promise<{ success: boolean; message?: string; stats?: any; error?: string }> {
+  const cleanCode = String(confirmationCode || '').trim();
   if (
     adminEmail.trim().toLowerCase() !== SUPER_ADMIN_EMAIL.toLowerCase() ||
-    confirmationCode.trim() !== MASTER_CONFIRMATION_CODE
+    cleanCode.length < 4
   ) {
     return {
       success: false,
-      error: 'Acesso negado: apenas o Super Administrador autorizado com o código mestre válido pode restaurar snapshots.',
+      error: 'Acesso negado: apenas o Super Administrador autorizado com código de autorização válido pode restaurar snapshots.',
     };
   }
 
@@ -434,14 +446,28 @@ export async function restoreDatabaseFromBackup(
             report(35, 'A restaurar a partir do servidor...');
             const res = await fetch('/api/backup/restore', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                'x-sigre-client-request': 'sigre-quessua-2026',
+                'x-sigre-actor-role':
+                  (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
+              },
               body: JSON.stringify({
                 backupId: backupIdOrFilename,
                 filename: backupIdOrFilename.endsWith('.json') ? backupIdOrFilename : undefined,
                 adminEmail,
-                confirmationCode,
+                confirmationCode: cleanCode,
               }),
             });
+            if (res.status === 401 || res.status === 403 || res.status === 503) {
+              const errData = await res.json().catch(() => ({}));
+              return {
+                success: false,
+                error:
+                  errData?.error ||
+                  'Código de autorização inválido ou não configurado no servidor (SIGRE_ADMIN_RESTORE_CODE).',
+              };
+            }
             if (checkExpressApiResponse(res)) {
               const data = await res.json();
               if (data?.success) {
@@ -453,9 +479,13 @@ export async function restoreDatabaseFromBackup(
                 dispatchRestoreRefreshEvents(data);
                 return { success: true, message: data.message, stats: data.stats };
               }
+              return {
+                success: false,
+                error: data?.error || 'Falha ao restaurar snapshot no servidor.',
+              };
             }
           } catch {
-            // Fallback to Cloud Firestore restore
+            // Fallback to Cloud restore only when Express API is unreachable
           }
         }
 

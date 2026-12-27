@@ -4310,7 +4310,11 @@ export async function deleteApplication(applicationId: string): Promise<boolean>
       try {
         await fetch(`/api/network/applications/${encodeURIComponent(applicationId)}`, {
           method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-sigre-client-request': 'sigre-quessua-2026',
+            'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
+          },
         });
       } catch (err) {
         console.warn('Falha ao comunicar exclusão ao servidor:', err);
@@ -4413,7 +4417,12 @@ export async function clearAllHomologatedData(): Promise<{ success: boolean; cou
       try {
         const res = await fetch('/api/network/clear-homologated', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-sigre-client-request': 'sigre-quessua-2026',
+            'x-sigre-actor-role':
+              (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
+          },
         });
         if (checkExpressApiResponse(res) && res.ok) {
           const data = await res.json();

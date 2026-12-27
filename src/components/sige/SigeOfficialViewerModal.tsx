@@ -1,5 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { SigreIcon } from '../ui/SigreIcon';
+import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
 import {
   ACADEMIC_YEAR_CURRENT,
   ACADEMIC_CALENDAR_SUMMARY_SHORT,
@@ -555,11 +557,29 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
   const hasActiveFilters = Boolean(searchQuery || selectedEscola || selectedNatureza || selectedNivel);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const releaseLock = acquireModalBodyScrollLock();
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      releaseLock();
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[#F2F2F7] text-[#232529] print:static print:bg-white"
+      data-modal-shell="true"
+      data-no-sheet="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Visualizador Oficial SIGE"
+      className="fixed inset-0 z-[100] flex flex-col bg-[#F2F2F7] text-[#232529] print:static print:bg-white"
       id="sige-official-print-root"
     >
       {/* ── TOP RIBBON BAR (MINIMAL EXCEL WORKBOOK HEADER) ── */}
@@ -1472,4 +1492,9 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
       </footer>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 };

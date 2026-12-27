@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue, Suspense } from 'react';
 import { Search, Plus, Users as UsersIcon, CheckCircle, AlertCircle, FileCheck, FileDown, Trash2, Pencil } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
@@ -54,7 +54,9 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
 }) => {
   const [activeViewTab, setActiveViewTab] = useState<'alunos' | 'quotas'>('alunos');
   const [searchTerm, setSearchTerm] = useState('');
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [schoolQuotaSearch, setSchoolQuotaSearch] = useState('');
+  const deferredSchoolQuotaSearch = useDeferredValue(schoolQuotaSearch);
   const [quotaPage, setQuotaPage] = useState(1);
   const QUOTA_PAGE_SIZE = 15;
   const [docFilter, setDocFilter] = useState('all');
@@ -118,17 +120,17 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
   }, [schools, detailedStudents, students]);
 
   const filteredSchoolStudentQuotaList = useMemo(() => {
-    const term = schoolQuotaSearch.trim().toLowerCase();
+    const term = deferredSchoolQuotaSearch.trim().toLowerCase();
     if (!term) return schoolStudentQuotaList;
     return schoolStudentQuotaList.filter(({ school }) => {
       const searchKey = `${school.name} ${school.category || ''} ${school.natureza || 'Pública'}`.toLowerCase();
       return searchKey.includes(term);
     });
-  }, [schoolStudentQuotaList, schoolQuotaSearch]);
+  }, [schoolStudentQuotaList, deferredSchoolQuotaSearch]);
 
   useEffect(() => {
     setQuotaPage(1);
-  }, [schoolQuotaSearch]);
+  }, [deferredSchoolQuotaSearch]);
 
   const paginatedSchoolQuotaList = useMemo(() => {
     const totalPages = Math.max(1, Math.ceil(filteredSchoolStudentQuotaList.length / QUOTA_PAGE_SIZE));
@@ -242,7 +244,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
   const filteredStudents = useMemo(() => {
     const selectedSchoolObj =
       schoolFilter !== 'all' ? schools.find((s) => s.name === schoolFilter) : undefined;
-    const termLow = searchTerm.toLowerCase();
+    const termLow = deferredSearchTerm.toLowerCase();
     return students.filter((student) => {
       const effectiveSchoolName = student.registrationData?.escola || student.schoolName || '';
       const matchesSearch =
@@ -265,11 +267,11 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
       if (docFilter === 'albino' && !Boolean(student.albinismo || student.registrationData?.albinismo)) return false;
       return true;
     });
-  }, [students, schools, searchTerm, schoolFilter, docFilter]);
+  }, [students, schools, deferredSearchTerm, schoolFilter, docFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, schoolFilter, docFilter]);
+  }, [deferredSearchTerm, schoolFilter, docFilter]);
 
   const paginatedStudents = useMemo(() => {
     const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));

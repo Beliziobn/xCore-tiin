@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import { ModalShell } from '../ui/SigrePrimitives';
 import { normalizeProvinceName, normalizeMunicipioName } from '../../data/angolaLocations';
 import { ArrowLeft, GraduationCap, ArrowRightLeft, Building2, Landmark, CheckCircle2, Search, Send, Printer, Copy, Check, AlertCircle, Loader2, FileCheck, MessageCircle, X, Edit3, Trash2, CalendarRange, MapPin, FileDown } from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
@@ -782,17 +783,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     });
   }, [modalOpen, activeService.category, student, school, studentBiOrProcesso, studentClasse, studentTurma]);
 
-  // Close modal on Escape key
-  useEffect(() => {
-    if (!modalOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeModal();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [modalOpen]);
+  // ModalShell gerencia Escape, scroll lock e portal automaticamente
 
   const collectCurrentFormValues = (): SavedDraftRequest['values'] => ({
     requester: requester.trim(),
@@ -2798,50 +2789,67 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       </main>
 
       {/* =====================================================================
-          MODAL DIALOG: NOVO PEDIDO / EDITAR RASCUNHO
+          MODAL DIALOG: NOVO PEDIDO / EDITAR RASCUNHO (ModalShell)
           ===================================================================== */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-[150] bg-[#232529]/55 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modalTitle"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal();
-          }}
-        >
-          <div className="w-full max-w-[780px] max-h-[92dvh] overflow-hidden bg-white rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.04] my-auto animate-in fade-in zoom-in-95 duration-150">
-            <form onSubmit={handleSubmitOfficial} noValidate>
-              {/* Modal Head */}
-              <div className="flex items-start justify-between gap-3 px-4 sm:px-[22px] pt-4 sm:pt-5 pb-3.5 border-b border-[#E8E8ED]">
-                <div className="min-w-0">
-                  <p className="m-0 mb-1 text-xs font-bold text-[#f75142] break-words">
-                    {editingSubmittedRequest
-                      ? `Alterar Pedido Submetido (${editingSubmittedRequest.protocol})`
-                      : editingDraftId
-                      ? 'Editar rascunho'
-                      : 'Ficha Oficial de Registo SIGRE'}
-                  </p>
-                  <h2 id="modalTitle" className="m-0 text-lg sm:text-xl font-bold text-[#232529] break-words">
-                    {activeService.title}
-                  </h2>
-                  <p className="m-0 mt-1 text-xs sm:text-sm text-[#6E6E73] break-words">
-                    Destino: {activeService.destination}
-                  </p>
-                </div>
+      <ModalShell
+        id="quick-service-form-modal"
+        isOpen={modalOpen}
+        onClose={closeModal}
+        title={activeService.title}
+        subtitle={`${
+          editingSubmittedRequest
+            ? `Alterar Pedido Submetido (${editingSubmittedRequest.protocol})`
+            : editingDraftId
+            ? 'Editar rascunho'
+            : 'Ficha Oficial de Registo SIGRE'
+        } · Destino: ${activeService.destination}`}
+        icon={<FileCheck className="w-5 h-5" />}
+        size="lg"
+        zIndexClass="z-[150]"
+        footer={
+          <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2.5 w-full">
+            <button
+              type="button"
+              onClick={closeModal}
+              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-sm font-bold text-[#232529] cursor-pointer transition-colors"
+            >
+              Cancelar
+            </button>
 
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  aria-label="Fechar janela"
-                  className="w-10 h-10 rounded-full grid place-items-center text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#232529] cursor-pointer shrink-0 transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+            {!editingSubmittedRequest && (
+              <button
+                type="button"
+                onClick={handleSaveDraft}
+                className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full border border-[#E8E8ED] bg-[#F2F2F7] hover:brightness-95 text-sm font-bold text-[#232529] cursor-pointer transition-all"
+              >
+                {editingDraftId ? 'Guardar alterações' : 'Guardar rascunho'}
+              </button>
+            )}
 
-              {/* Modal Body */}
-              <div className="px-4 sm:px-[22px] py-4 sm:py-5 max-h-[72dvh] overflow-y-auto space-y-3.5">
+            <button
+              type="submit"
+              form="quick-service-modal-form"
+              disabled={isSubmitting}
+              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>{editingSubmittedRequest ? 'A guardar...' : 'A enviar...'}</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" />
+                  <span>
+                    {editingSubmittedRequest ? 'Guardar alterações no pedido' : 'Enviar pedido'}
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
+        }
+      >
+        <form id="quick-service-modal-form" onSubmit={handleSubmitOfficial} noValidate className="space-y-3.5">
                 {formError && (
                   <div
                     role="alert"
@@ -3911,52 +3919,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                     <option key={sc.id} value={sc.name} />
                   ))}
                 </datalist>
-              </div>
-
-              {/* Modal Foot */}
-              <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2.5 px-4 sm:px-[22px] py-4 border-t border-[#E8E8ED] bg-[#FBFBFD]">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-sm font-bold text-[#232529] cursor-pointer transition-colors"
-                >
-                  Cancelar
-                </button>
-
-                {!editingSubmittedRequest && (
-                  <button
-                    type="button"
-                    onClick={handleSaveDraft}
-                    className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full border border-[#E8E8ED] bg-[#F2F2F7] hover:brightness-95 text-sm font-bold text-[#232529] cursor-pointer transition-all"
-                  >
-                    {editingDraftId ? 'Guardar alterações' : 'Guardar rascunho'}
-                  </button>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-60"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{editingSubmittedRequest ? 'A guardar...' : 'A enviar...'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4" />
-                      <span>
-                        {editingSubmittedRequest ? 'Guardar alterações no pedido' : 'Enviar pedido'}
-                      </span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+        </form>
+      </ModalShell>
 
       {/* =====================================================================
           TOAST NOTIFICATION

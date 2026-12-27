@@ -97,7 +97,6 @@ const ALL_SUPABASE_COLLECTIONS: Array<{
   { col: 'meeting_signals', pageLimit: 200 },
   { col: 'meeting_chat', pageLimit: 500 },
   { col: 'backups', pageLimit: 100 },
-  { col: 'rag_documents', pageLimit: 200 },
 ];
 
 export function getSupabaseSchemaSql(): string {

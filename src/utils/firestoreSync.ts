@@ -5540,16 +5540,23 @@ function mergeByIdNonDestructive<T = any>(
  * Used automatically when Firestore daily read quota is exhausted (429) or core local caches
  * are empty on startup, ensuring no SIGRE data appears zeroed or lost.
  */
-export async function hydrateAllFromExpressBackup(): Promise<ForceCloudSyncResult | null> {
+export async function hydrateAllFromExpressBackup(
+  collections?: string[]
+): Promise<ForceCloudSyncResult | null> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
   if (!isExpressApiAvailable()) return null;
   if (expressBackupHydrationPromise) return expressBackupHydrationPromise;
+
+  const querySuffix =
+    Array.isArray(collections) && collections.length > 0
+      ? `?collections=${encodeURIComponent(collections.join(','))}`
+      : '';
 
   expressBackupHydrationPromise = (async (): Promise<ForceCloudSyncResult | null> => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort('backup-hydration-timeout'), 12000);
     try {
-      const res = await fetch('/api/network/state', {
+      const res = await fetch(`/api/network/state${querySuffix}`, {
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       });

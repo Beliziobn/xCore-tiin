@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { X, FileDown, Printer, Award, BookOpen, CheckCircle2, Loader2, Check, GraduationCap } from 'lucide-react';
+import { FileDown, Printer, Award, BookOpen, CheckCircle2, Loader2, Check, GraduationCap } from 'lucide-react';
 import { StudentProfile } from '../../data/teacherData';
 import type { TeacherTurmaAssignment } from '../../types';
 import { exportPautaToPDF, PautaMetadata } from '../../utils/pautaPdfExporter';
+import { ModalShell } from '../ui/SigrePrimitives';
 import {
   consolidateTurmaPauta,
   normalizeStudentMatchKey,
@@ -444,36 +445,22 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
+    <ModalShell
       id="pauta-pdf-export-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pauta-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#232529]/45 backdrop-blur-xs animate-in fade-in duration-200 print:p-0 print:bg-white print:static"
+      isOpen={isOpen}
+      onClose={onClose}
+      title={
+        isFinal
+          ? 'Pauta Final (PDF)'
+          : isAllDisciplines
+            ? `Pauta do ${selectedPeriodo}º Trimestre (PDF)`
+            : `Mini-Pauta do ${selectedPeriodo}º Trimestre (PDF)`
+      }
+      icon={<Award className="w-5 h-5" />}
+      maxWidthClass="max-w-6xl"
+      bodyClassName="flex-1 flex flex-col overflow-hidden bg-[#F2F2F7] print:bg-white"
+      printClean
     >
-      <div className="bg-[#F2F2F7] rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible">
-        {/* Header Bar */}
-        <div className="no-print print:hidden bg-white text-[#232529] px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-[#E8E8ED] shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 flex items-center justify-center text-[#f75142] shrink-0">
-              <Award className="w-5 h-5" />
-            </div>
-            <h3 id="pauta-modal-title" className="text-base sm:text-lg font-bold tracking-tight text-[#232529] truncate">
-              {isFinal ? 'Pauta Final (PDF)' : isAllDisciplines ? `Pauta do ${selectedPeriodo}º Trimestre (PDF)` : `Mini-Pauta do ${selectedPeriodo}º Trimestre (PDF)`}
-            </h3>
-          </div>
-
-          <button
-            id="btn-close-pauta-modal"
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            title="Fechar janela"
-            aria-label="Fechar janela"
-          >
-            <X className="w-4.5 h-4.5" />
-          </button>
-        </div>
 
         {/* Modal Toolbar: Configuração Independente de Período, Disciplina e Classe */}
         <div className="no-print print:hidden p-4 sm:p-5 bg-[#FBFBFD] border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0">
@@ -1137,7 +1124,6 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             </div>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

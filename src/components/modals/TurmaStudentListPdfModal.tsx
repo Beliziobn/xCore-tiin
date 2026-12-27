@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  X,
   FileDown,
   Printer,
   Search,
@@ -24,6 +23,7 @@ import {
 import { exportTurmaStudentListToPDF } from '../../utils/turmaPdfExporter';
 import { printSinglePageA4Clean } from '../../utils/declaracaoPdfGenerator';
 import type { TeacherTurmaAssignment } from '../../types';
+import { ModalShell } from '../ui/SigrePrimitives';
 
 const formatDobPt = (raw?: string): string => {
   const clean = (raw || '').trim();
@@ -252,92 +252,73 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
     'h-10 px-4 rounded-full ring-1 ring-[#E8E8ED] bg-[#F2F2F7] text-xs sm:text-sm text-[#232529] outline-none transition-all focus:bg-white focus:ring-2 focus:ring-[#f75142]';
 
   return (
-    <div
+    <ModalShell
       id="turma-student-list-pdf-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-[#232529]/45 backdrop-blur-xs animate-in fade-in duration-150 print:static print:p-0 print:bg-white"
-    >
-      <div className="bg-[#F2F2F7] rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-h-none print:rounded-none print:shadow-none print:ring-0 print:bg-white">
-        {toastMsg && (
-          <div className="no-print fixed top-4 left-4 right-4 sm:left-auto sm:top-6 sm:right-6 z-60 bg-white text-[#232529] px-4 py-3 rounded-full shadow-[var(--shadow-soft-modal)] ring-1 ring-[#E8E8ED] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-            <Check className="w-4 h-4 text-[#f75142] shrink-0" />
-            <span className="min-w-0 break-words">{toastMsg}</span>
-          </div>
-        )}
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Lista Nominal da Turma"
+      subtitle={`${metadata.escola}, ${metadata.classe} (${metadata.turma}), Ano Lectivo ${metadata.anoLectivo}`}
+      icon={<ClipboardList className="w-5 h-5" />}
+      maxWidthClass="max-w-6xl"
+      bodyClassName="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5 bg-[#F2F2F7] print:bg-white print:overflow-visible print:p-0"
+      printClean
+      headerRight={
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+            className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Alternar ordenação alfabética"
+          >
+            <ArrowUpDown className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Ordem: {sortDirection === 'asc' ? 'A–Z' : 'Z–A'}</span>
+          </button>
 
-        <div className="no-print bg-white px-4 sm:px-7 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 border-b border-[#E8E8ED] shrink-0">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-              <ClipboardList className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-lg sm:text-xl font-bold text-[#232529] tracking-tight truncate">
-                Lista Nominal da Turma
-              </h2>
-              <p className="text-xs text-[#6E6E73] truncate">
-                {metadata.escola}, {metadata.classe} ({metadata.turma}), Ano Lectivo {metadata.anoLectivo}
-              </p>
-            </div>
-          </div>
+          <button
+            id="btn-modal-baixar-pdf-az"
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isExporting}
+            className="h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+          >
+            {isExporting ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>A gerar PDF...</span>
+              </>
+            ) : exportSuccess ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>PDF Gerado</span>
+              </>
+            ) : (
+              <>
+                <FileDown className="w-3.5 h-3.5" />
+                <span>Descarregar PDF</span>
+              </>
+            )}
+          </button>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Alternar ordenação alfabética"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5" />
-              <span>Ordem: {sortDirection === 'asc' ? 'A–Z' : 'Z–A'}</span>
-            </button>
-
-            <button
-              id="btn-modal-baixar-pdf-az"
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={isExporting}
-              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
-            >
-              {isExporting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>A gerar PDF...</span>
-                </>
-              ) : exportSuccess ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>PDF Gerado</span>
-                </>
-              ) : (
-                <>
-                  <FileDown className="w-3.5 h-3.5" />
-                  <span>Descarregar PDF</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handlePrintA4}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Imprimir Folha A4"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Imprimir A4</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Fechar janela"
-              className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer ml-1"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handlePrintA4}
+            className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="Imprimir Folha A4"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Imprimir A4</span>
+          </button>
         </div>
+      }
+    >
+      {toastMsg && (
+        <div className="no-print fixed top-4 left-4 right-4 sm:left-auto sm:top-6 sm:right-6 z-[120] bg-white text-[#232529] px-4 py-3 rounded-full shadow-[var(--shadow-soft-modal)] ring-1 ring-[#E8E8ED] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+          <Check className="w-4 h-4 text-[#f75142] shrink-0" />
+          <span className="min-w-0 break-words">{toastMsg}</span>
+        </div>
+      )}
 
-        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5 print:overflow-visible print:p-0">
-          <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-full ring-1 ring-[#E8E8ED] w-full sm:w-fit">
               <button
                 type="button"
@@ -853,8 +834,6 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               </div>
             </div>
           </section>
-        </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

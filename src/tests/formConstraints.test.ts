@@ -31,7 +31,7 @@ describe('TDD: Form Constraints & Input Sanitization (SSD)', () => {
 
   describe('Validação de Telefone de Angola', () => {
     test('aceita número com prefixo internacional +244 e 9 dígitos iniciados por 9', () => {
-      const res = validateAngolaPhone('');
+      const res = validateAngolaPhone('+244 923 456 789');
       assert.equal(res.isValid, true);
     });
 

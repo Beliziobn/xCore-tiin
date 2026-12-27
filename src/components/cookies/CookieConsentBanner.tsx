@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Cookie, ShieldCheck, Check, X, SlidersHorizontal, Lock, Eye, BarChart3 } from 'lucide-react';
+import { ModalShell } from '../ui/SigrePrimitives';
 
 export interface CookiePreferences {
   necessary: boolean; // always true
@@ -35,7 +36,17 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        setPreferences(parsed);
+        if (parsed && typeof parsed === 'object') {
+          setPreferences({
+            necessary: true,
+            functional: Boolean(parsed.functional ?? true),
+            analytics: Boolean(parsed.analytics ?? false),
+            timestamp: typeof parsed.timestamp === 'string' ? parsed.timestamp : '',
+          });
+        } else {
+          localStorage.removeItem(STORAGE_KEY);
+          setIsVisible(true);
+        }
       } else {
         // Small delay for smooth entry on initial visit
         const timer = setTimeout(() => {
@@ -44,6 +55,9 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
         return () => clearTimeout(timer);
       }
     } catch {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {}
       setIsVisible(true);
     }
   }, []);
@@ -184,47 +198,50 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
         </aside>
       )}
 
-      {/* 2. Detailed Cookie Preferences Modal */}
-      {isPreferencesOpen && (
-        <div
-          id="sigre-cookie-preferences-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cookie-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#232529]/45 backdrop-blur-xs animate-in fade-in duration-200"
-        >
-          <div className="bg-white text-[#232529] rounded-[24px] max-w-xl w-full shadow-[0_24px_64px_rgba(35,37,41,0.18)] border border-[#E8E8ED] overflow-hidden flex flex-col max-h-[90vh]">
-            
-            {/* Modal Header */}
-            <div className="bg-white px-6 py-5 border-b border-[#E8E8ED] flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-[14px] bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/15 flex items-center justify-center">
-                  <Cookie className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 id="cookie-modal-title" className="text-lg font-bold text-[#232529] tracking-tight">
-                    Preferências de Cookies
-                  </h3>
-                  <p className="text-xs text-[#6E6E73] font-medium">
-                    Personalize as categorias de armazenamento e privacidade escolar
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setIsPreferencesOpen(false)}
-                className="p-2 rounded-full text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
-                aria-label="Fechar configurações de cookies"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {/* 2. Detailed Cookie Preferences Modal (ModalShell) */}
+      <ModalShell
+        id="sigre-cookie-preferences-modal"
+        isOpen={isPreferencesOpen}
+        onClose={() => setIsPreferencesOpen(false)}
+        title="Preferências de Cookies"
+        subtitle="Personalize as categorias de armazenamento e privacidade escolar"
+        icon={<Cookie className="w-5 h-5" />}
+        size="md"
+        zIndexClass="z-[120]"
+        footer={
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
+            <div className="text-[11px] text-[#6E6E73] text-center sm:text-left">
+              Última actualização de consentimento:{' '}
+              <span className="font-semibold text-[#232529]">
+                {preferences.timestamp
+                  ? new Date(preferences.timestamp).toLocaleDateString('pt-AO')
+                  : 'Pendente'}
+              </span>
             </div>
 
-            {/* Modal Body with Cookie Categories */}
-            <div className="p-6 overflow-y-auto space-y-4 text-xs sm:text-sm">
-              <p className="text-[#383B42] leading-relaxed">
-                Em conformidade com a <strong>Lei n.º 22/11 (Protecção de Dados Pessoais de Angola)</strong>, garantimos transparência total no processamento de dados nas instituições escolares geridas pela plataforma Sigre.
-              </p>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={handleRejectNonEssential}
+                className="flex-1 sm:flex-none px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white text-[#383B42] hover:bg-[#F2F2F7] text-xs font-medium transition-colors cursor-pointer"
+              >
+                Recusar Opcionais
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveCustomPreferences}
+                className="flex-1 sm:flex-none px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
+              >
+                Guardar Preferências
+              </button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-4 text-xs sm:text-sm">
+          <p className="text-[#383B42] leading-relaxed">
+            Em conformidade com a <strong>Lei n.º 22/11 (Protecção de Dados Pessoais de Angola)</strong>, garantimos transparência total no processamento de dados nas instituições escolares geridas pela plataforma Sigre.
+          </p>
 
               {/* Category 1: Strictly Necessary (Always Active) */}
               <div className="p-4 rounded-[18px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-2">
@@ -296,40 +313,8 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                   <strong className="text-[#232529]">Compromisso de Protecção à Infância:</strong> Nenhum dado de registo de menores de idade ou histórico disciplinar é monitorizado ou fornecido a redes de anunciantes.
                 </span>
               </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="bg-[#F2F2F7] px-6 py-4 border-t border-[#E8E8ED] flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
-              <div className="text-[11px] text-[#6E6E73] text-center sm:text-left">
-                Última actualização de consentimento:{' '}
-                <span className="font-semibold text-[#232529]">
-                  {preferences.timestamp
-                    ? new Date(preferences.timestamp).toLocaleDateString('pt-AO')
-                    : 'Pendente'}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={handleRejectNonEssential}
-                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white text-[#383B42] hover:bg-[#F2F2F7] text-xs font-medium transition-colors cursor-pointer"
-                >
-                  Recusar Opcionais
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveCustomPreferences}
-                  className="flex-1 sm:flex-none px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
-                >
-                  Guardar Preferências
-                </button>
-              </div>
-            </div>
-
-          </div>
         </div>
-      )}
+      </ModalShell>
     </>
   );
 };

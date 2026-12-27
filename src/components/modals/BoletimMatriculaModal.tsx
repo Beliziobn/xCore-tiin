@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import type { StudentRegistrationData } from '../../types';
 import { formatDataExtenso } from '../../utils/boletimGenerator';
 import { exportBoletimToPDF } from '../../utils/boletimPdfExporter';
 import { AngolaCoatOfArms } from '../boletim/BoletimOfficialAssets';
 import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
 import { SigreIcon } from '../ui/SigreIcon';
+import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
 
 interface BoletimMatriculaModalProps {
   isOpen: boolean;
@@ -117,14 +119,18 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
     };
   }, [isOpen, student]);
 
-  // Close with Escape
+  // Close with Escape & lock body scroll
   useEffect(() => {
     if (!isOpen) return;
+    const releaseLock = acquireModalBodyScrollLock();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      releaseLock();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen || !student) return null;
@@ -168,13 +174,15 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
     setManualZoom(Math.min(1.4, Number((base + 0.1).toFixed(2))));
   };
 
-  return (
+  const modalNode = (
     <div
       id="boletim-workspace"
+      data-modal-shell="true"
+      data-no-sheet="true"
       role="dialog"
       aria-modal="true"
       aria-label="Boletim de Matrícula"
-      className="fixed inset-0 z-50 bg-[#F2F2F7] flex flex-col overflow-hidden animate-in fade-in duration-150 print:static print:inset-auto print:bg-white print:overflow-visible"
+      className="fixed inset-0 z-[100] bg-[#F2F2F7] flex flex-col overflow-hidden animate-in fade-in duration-150 print:static print:inset-auto print:bg-white print:overflow-visible"
     >
       {/* Barra superior limpa de espaço de trabalho (oculta na impressão) */}
       <header className="bg-[#FFFFFF] border-b border-[#E8E8ED] px-4 sm:px-6 h-16 flex items-center justify-between gap-3 shrink-0 print:hidden">
@@ -547,4 +555,9 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
       </main>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 };

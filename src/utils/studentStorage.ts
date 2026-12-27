@@ -1352,134 +1352,133 @@ export function saveStudent(
       console.warn('[studentStorage] Erro ao atualizar ucore_admin_students:', err);
     }
 
-    // 3–5. Defer heavy secondary mirrors & school counter recount off the immediate paint frame
+    // 3. Sync with ucore_director_students (synchronous so director views and callers see new students immediately)
     cachedStudentIdentSignature = '';
+    try {
+      const rawDirStudents = localStorage.getItem('ucore_director_students');
+      const dirStudentsList: DirectorStudent[] = rawDirStudents ? JSON.parse(rawDirStudents) : [];
+      const mirrorRegData = stripHeavyMediaForMirror(ensuredData, true);
+      const syncedDirStudent: DirectorStudent & { escola?: string; schoolName?: string; schoolId?: string } = {
+        id: syncedAdminStudent.id,
+        name: syncedAdminStudent.name,
+        idade: ensuredData.idade || 10,
+        gradeClass: syncedAdminStudent.gradeClass,
+        room: syncedAdminStudent.room,
+        turma: syncedAdminStudent.turma,
+        teacherName: 'Docente Titular',
+        guardianName: syncedAdminStudent.guardianName,
+        location: resolvedSchoolName,
+        escola: resolvedSchoolName,
+        schoolName: resolvedSchoolName,
+        schoolId: resolvedSchoolId,
+        hasDocuments: syncedAdminStudent.hasDocuments,
+        documentType: syncedAdminStudent.documentType,
+        numeroDocumento: syncedAdminStudent.numeroDocumento,
+        dataNascimento: syncedAdminStudent.dataNascimento,
+        albinismo: Boolean(ensuredData.albinismo),
+        condicaoMatricula: syncedAdminStudent.condicaoMatricula,
+        foto: syncedAdminStudent.foto,
+        anexoDocumentoNome: syncedAdminStudent.anexoDocumentoNome,
+        presenceRate: syncedAdminStudent.presenceRate,
+        performanceScore: 0,
+        registrationData: mirrorRegData,
+      };
+      const existingDirIdx = Array.isArray(dirStudentsList)
+        ? dirStudentsList.findIndex((s) => {
+            if (s.id === syncedDirStudent.id) return true;
+            if (!normalizedEnsuredDoc) return false;
+            const sDoc = normalizeStudentIdentificationNumber(
+              s.numeroDocumento || s.registrationData?.numeroDocumento
+            );
+            return Boolean(sDoc && sDoc === normalizedEnsuredDoc);
+          })
+        : -1;
+      const nextDirStudents = Array.isArray(dirStudentsList) ? [...dirStudentsList] : [];
+      if (existingDirIdx >= 0) {
+        nextDirStudents[existingDirIdx] = { ...nextDirStudents[existingDirIdx], ...syncedDirStudent };
+      } else {
+        nextDirStudents.unshift(syncedDirStudent);
+      }
+      safeSetStudentLocalStorage('ucore_director_students', nextDirStudents, true);
+    } catch (err) {
+      console.warn('[studentStorage] Erro ao atualizar ucore_director_students:', err);
+    }
+
+    // 4. Sync with ucore_teacher_students (synchronous so teacher views stay consistent immediately)
+    try {
+      const rawTeacherStudents = localStorage.getItem('ucore_teacher_students');
+      const teacherStudentsList: any[] = rawTeacherStudents ? JSON.parse(rawTeacherStudents) : [];
+      const mirrorRegData = stripHeavyMediaForMirror(ensuredData, true);
+      const existingTeachIdx = Array.isArray(teacherStudentsList)
+        ? teacherStudentsList.findIndex((s) => {
+            if (s.id === syncedAdminStudent.id) return true;
+            if (!normalizedEnsuredDoc) return false;
+            const sDoc = normalizeStudentIdentificationNumber(
+              s.numeroDocumento || s.registrationData?.numeroDocumento
+            );
+            return Boolean(sDoc && sDoc === normalizedEnsuredDoc);
+          })
+        : -1;
+      const nextTeachStudents = Array.isArray(teacherStudentsList) ? [...teacherStudentsList] : [];
+      const existingEntry = existingTeachIdx >= 0 ? nextTeachStudents[existingTeachIdx] : undefined;
+      const teacherStudentEntry = {
+        id: syncedAdminStudent.id,
+        name: syncedAdminStudent.name,
+        escola: resolvedSchoolName,
+        schoolName: resolvedSchoolName,
+        schoolId: resolvedSchoolId,
+        registrationData: mirrorRegData,
+        numeroChamada: existingEntry?.numeroChamada || nextTeachStudents.length + 1,
+        sala: syncedAdminStudent.room,
+        turma: syncedAdminStudent.turma,
+        periodo: ensuredData.periodo || ensuredData.turno || 'Manhã',
+        classe: syncedAdminStudent.gradeClass,
+        genero: ensuredData.genero === 'M' ? 'M' : 'F',
+        idade: ensuredData.idade || 10,
+        dataNascimento: ensuredData.dataNascimento,
+        albinismo: Boolean(ensuredData.albinismo),
+        condicaoMatricula: ensuredData.condicaoMatricula,
+        foto: syncedAdminStudent.foto,
+        tipoDocumento: syncedAdminStudent.documentType,
+        numeroDocumento: syncedAdminStudent.numeroDocumento,
+        anexoDocumentoNome: syncedAdminStudent.anexoDocumentoNome,
+        temDocumentos: syncedAdminStudent.hasDocuments,
+        nomePai: ensuredData.nomePai,
+        nomeMae: ensuredData.nomeMae,
+        encarregado: syncedAdminStudent.guardianName,
+        parentescoEncarregado: ensuredData.parentescoEncarregado,
+        telefone: ensuredData.telefone || '',
+        telefoneAlternativo: ensuredData.telefoneAlternativo,
+        endereco: syncedAdminStudent.location,
+        observacoes: ensuredData.observacoes || '',
+        presencaPercent: existingEntry?.presencaPercent ?? syncedAdminStudent.presenceRate,
+        faltas: existingEntry?.faltas ?? 0,
+        age: ensuredData.idade || 10,
+        gender: syncedAdminStudent.gender === 'F' ? 'Feminino' : 'Masculino',
+        attendance: syncedAdminStudent.presenceRate,
+        status: 'Ativo' as const,
+        guardian: syncedAdminStudent.guardianName,
+        phone: ensuredData.telefone || '',
+        disciplinas: existingEntry?.disciplinas || ['Língua Portuguesa', 'Matemática', 'Estudo do Meio'],
+        grades: existingEntry?.grades || [],
+        notes: ensuredData.observacoes || '',
+      };
+      if (existingTeachIdx >= 0) {
+        nextTeachStudents[existingTeachIdx] = { ...nextTeachStudents[existingTeachIdx], ...teacherStudentEntry };
+      } else {
+        nextTeachStudents.unshift(teacherStudentEntry);
+      }
+      safeSetStudentLocalStorage('ucore_teacher_students', nextTeachStudents, true);
+    } catch (err) {
+      console.warn('[studentStorage] Erro ao atualizar ucore_teacher_students:', err);
+    }
+
+    // 5. Defer school student counter recount off the immediate paint frame
     const deferredAdminSnapshot = nextAdminStudents;
     const scheduleDeferred = typeof window !== 'undefined' && typeof window.setTimeout === 'function'
       ? window.setTimeout.bind(window)
       : globalThis.setTimeout;
     scheduleDeferred(() => {
-      // 3. Sync with ucore_director_students
-      try {
-        const rawDirStudents = localStorage.getItem('ucore_director_students');
-        const dirStudentsList: DirectorStudent[] = rawDirStudents ? JSON.parse(rawDirStudents) : [];
-        const mirrorRegData = stripHeavyMediaForMirror(ensuredData, true);
-        const syncedDirStudent: DirectorStudent & { escola?: string; schoolName?: string; schoolId?: string } = {
-          id: syncedAdminStudent.id,
-          name: syncedAdminStudent.name,
-          idade: ensuredData.idade || 10,
-          gradeClass: syncedAdminStudent.gradeClass,
-          room: syncedAdminStudent.room,
-          turma: syncedAdminStudent.turma,
-          teacherName: 'Docente Titular',
-          guardianName: syncedAdminStudent.guardianName,
-          location: resolvedSchoolName,
-          escola: resolvedSchoolName,
-          schoolName: resolvedSchoolName,
-          schoolId: resolvedSchoolId,
-          hasDocuments: syncedAdminStudent.hasDocuments,
-          documentType: syncedAdminStudent.documentType,
-          numeroDocumento: syncedAdminStudent.numeroDocumento,
-          dataNascimento: syncedAdminStudent.dataNascimento,
-          albinismo: Boolean(ensuredData.albinismo),
-          condicaoMatricula: syncedAdminStudent.condicaoMatricula,
-          foto: syncedAdminStudent.foto,
-          anexoDocumentoNome: syncedAdminStudent.anexoDocumentoNome,
-          presenceRate: syncedAdminStudent.presenceRate,
-          performanceScore: 0,
-          registrationData: mirrorRegData,
-        };
-        const existingDirIdx = Array.isArray(dirStudentsList)
-          ? dirStudentsList.findIndex((s) => {
-              if (s.id === syncedDirStudent.id) return true;
-              if (!normalizedEnsuredDoc) return false;
-              const sDoc = normalizeStudentIdentificationNumber(
-                s.numeroDocumento || s.registrationData?.numeroDocumento
-              );
-              return Boolean(sDoc && sDoc === normalizedEnsuredDoc);
-            })
-          : -1;
-        const nextDirStudents = Array.isArray(dirStudentsList) ? [...dirStudentsList] : [];
-        if (existingDirIdx >= 0) {
-          nextDirStudents[existingDirIdx] = { ...nextDirStudents[existingDirIdx], ...syncedDirStudent };
-        } else {
-          nextDirStudents.unshift(syncedDirStudent);
-        }
-        safeSetStudentLocalStorage('ucore_director_students', nextDirStudents, true);
-      } catch (err) {
-        console.warn('[studentStorage] Erro ao atualizar ucore_director_students:', err);
-      }
-
-      // 4. Sync with ucore_teacher_students
-      try {
-        const rawTeacherStudents = localStorage.getItem('ucore_teacher_students');
-        const teacherStudentsList: any[] = rawTeacherStudents ? JSON.parse(rawTeacherStudents) : [];
-        const mirrorRegData = stripHeavyMediaForMirror(ensuredData, true);
-        const existingTeachIdx = Array.isArray(teacherStudentsList)
-          ? teacherStudentsList.findIndex((s) => {
-              if (s.id === syncedAdminStudent.id) return true;
-              if (!normalizedEnsuredDoc) return false;
-              const sDoc = normalizeStudentIdentificationNumber(
-                s.numeroDocumento || s.registrationData?.numeroDocumento
-              );
-              return Boolean(sDoc && sDoc === normalizedEnsuredDoc);
-            })
-          : -1;
-        const nextTeachStudents = Array.isArray(teacherStudentsList) ? [...teacherStudentsList] : [];
-        const existingEntry = existingTeachIdx >= 0 ? nextTeachStudents[existingTeachIdx] : undefined;
-        const teacherStudentEntry = {
-          id: syncedAdminStudent.id,
-          name: syncedAdminStudent.name,
-          escola: resolvedSchoolName,
-          schoolName: resolvedSchoolName,
-          schoolId: resolvedSchoolId,
-          registrationData: mirrorRegData,
-          numeroChamada: existingEntry?.numeroChamada || nextTeachStudents.length + 1,
-          sala: syncedAdminStudent.room,
-          turma: syncedAdminStudent.turma,
-          periodo: ensuredData.periodo || ensuredData.turno || 'Manhã',
-          classe: syncedAdminStudent.gradeClass,
-          genero: ensuredData.genero === 'M' ? 'M' : 'F',
-          idade: ensuredData.idade || 10,
-          dataNascimento: ensuredData.dataNascimento,
-          albinismo: Boolean(ensuredData.albinismo),
-          condicaoMatricula: ensuredData.condicaoMatricula,
-          foto: syncedAdminStudent.foto,
-          tipoDocumento: syncedAdminStudent.documentType,
-          numeroDocumento: syncedAdminStudent.numeroDocumento,
-          anexoDocumentoNome: syncedAdminStudent.anexoDocumentoNome,
-          temDocumentos: syncedAdminStudent.hasDocuments,
-          nomePai: ensuredData.nomePai,
-          nomeMae: ensuredData.nomeMae,
-          encarregado: syncedAdminStudent.guardianName,
-          parentescoEncarregado: ensuredData.parentescoEncarregado,
-          telefone: ensuredData.telefone || '',
-          telefoneAlternativo: ensuredData.telefoneAlternativo,
-          endereco: syncedAdminStudent.location,
-          observacoes: ensuredData.observacoes || '',
-          presencaPercent: existingEntry?.presencaPercent ?? syncedAdminStudent.presenceRate,
-          faltas: existingEntry?.faltas ?? 0,
-          age: ensuredData.idade || 10,
-          gender: syncedAdminStudent.gender === 'F' ? 'Feminino' : 'Masculino',
-          attendance: syncedAdminStudent.presenceRate,
-          status: 'Ativo' as const,
-          guardian: syncedAdminStudent.guardianName,
-          phone: ensuredData.telefone || '',
-          disciplinas: existingEntry?.disciplinas || ['Língua Portuguesa', 'Matemática', 'Estudo do Meio'],
-          grades: existingEntry?.grades || [],
-          notes: ensuredData.observacoes || '',
-        };
-        if (existingTeachIdx >= 0) {
-          nextTeachStudents[existingTeachIdx] = { ...nextTeachStudents[existingTeachIdx], ...teacherStudentEntry };
-        } else {
-          nextTeachStudents.unshift(teacherStudentEntry);
-        }
-        safeSetStudentLocalStorage('ucore_teacher_students', nextTeachStudents, true);
-      } catch (err) {
-        console.warn('[studentStorage] Erro ao atualizar ucore_teacher_students:', err);
-      }
-
-      // 5. Sync school student counters strictly for the ONE affected school
       try {
         const rawSchools = localStorage.getItem('ucore_admin_schools');
         if (rawSchools) {

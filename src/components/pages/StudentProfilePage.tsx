@@ -40,6 +40,7 @@ import { exportStudentBoletimNotasToPDF } from '../../utils/boletimPdfExporter';
 import {
   normalizeStudentGradeList,
   safeArray,
+  safeReadLocalStorageArray,
   sanitizeMiniPautaPayloadForSubmit,
 } from '../../utils/gradeDataSanitizer';
 import { showGlobalSaveToast } from '../ui/SaveFeedbackProvider';
@@ -329,48 +330,30 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         if (isSameCanonicalTeacher(t, userCand)) candidates.push(t);
       });
 
-      const rawDir = localStorage.getItem('ucore_director_teachers_v1');
-      if (rawDir) {
-        const parsedDir = JSON.parse(rawDir);
-        if (Array.isArray(parsedDir)) {
-          parsedDir.forEach((t: any) => {
-            if (isSameCanonicalTeacher(t, userCand)) candidates.push(t);
-          });
-        }
-      }
+      safeReadLocalStorageArray<any>('ucore_director_teachers_v1').forEach((t: any) => {
+        if (isSameCanonicalTeacher(t, userCand)) candidates.push(t);
+      });
 
-      const rawAdmin = localStorage.getItem('ucore_admin_teachers');
-      if (rawAdmin) {
-        const parsedAdmin = JSON.parse(rawAdmin);
-        if (Array.isArray(parsedAdmin)) {
-          parsedAdmin.forEach((t: any) => {
-            if (isSameCanonicalTeacher(t, userCand)) candidates.push(t);
-          });
-        }
-      }
+      safeReadLocalStorageArray<any>('ucore_admin_teachers').forEach((t: any) => {
+        if (isSameCanonicalTeacher(t, userCand)) candidates.push(t);
+      });
 
-      const rawUsers = localStorage.getItem('ucore_registered_users');
-      if (rawUsers) {
-        const parsedUsers = JSON.parse(rawUsers);
-        if (Array.isArray(parsedUsers)) {
-          parsedUsers.forEach((u: any) => {
-            if (
-              u &&
-              (Array.isArray(u.assignedTurmas) || typeof u._clearAssignments === 'boolean') &&
-              isSameCanonicalTeacher(
-                {
-                  ...u,
-                  biNif: u.biNumber || u.biNif,
-                  name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.name,
-                },
-                userCand
-              )
-            ) {
-              candidates.push(u);
-            }
-          });
+      safeReadLocalStorageArray<any>('ucore_registered_users').forEach((u: any) => {
+        if (
+          u &&
+          (Array.isArray(u.assignedTurmas) || typeof u._clearAssignments === 'boolean') &&
+          isSameCanonicalTeacher(
+            {
+              ...u,
+              biNif: u.biNumber || u.biNif,
+              name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.name,
+            },
+            userCand
+          )
+        ) {
+          candidates.push(u);
         }
-      }
+      });
 
       if (candidates.length === 0) {
         return { assignedTurmas: [] as TeacherTurmaAssignment[], fallbackDisciplinas: '' };

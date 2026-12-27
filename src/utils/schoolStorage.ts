@@ -778,6 +778,10 @@ export function deleteSchoolAndRelatedData(schoolId: string, schoolName?: string
     // Also delete from backend network store so all other users/sessions see the removal
     fetch(`/api/network/schools/${encodeURIComponent(targetId || 'by-name')}?name=${encodeURIComponent(targetNameNorm)}`, {
       method: 'DELETE',
+      headers: {
+        'x-sigre-client-request': 'sigre-quessua-2026',
+        'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
+      },
     }).catch(() => {});
 
     return nextSchools;
@@ -3445,7 +3449,7 @@ export function purgeModeloCentralData(): void {
   try {
     const filterArrayKey = (key: string, predicate: (item: any) => boolean) => {
       const raw = localStorage.getItem(key);
-      if (!raw) return;
+      if (!raw || raw.length < 15) return;
       try {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
@@ -3521,14 +3525,20 @@ export function purgeModeloCentralData(): void {
   }
 }
 
-// Defer Modelo Central purge once per session so initial boot never blocks main thread
+// Defer Modelo Central purge to idle time once per session so mobile boot & paint remain instant
 if (typeof window !== 'undefined') {
   try {
     if (sessionStorage.getItem('sigre_modelo_purged_v1') !== '1') {
       sessionStorage.setItem('sigre_modelo_purged_v1', '1');
+      const runPurge = () => purgeModeloCentralData();
+      const ric = (window as any).requestIdleCallback;
       setTimeout(() => {
-        purgeModeloCentralData();
-      }, 200);
+        if (typeof ric === 'function') {
+          ric(runPurge, { timeout: 3500 });
+        } else {
+          runPurge();
+        }
+      }, 2800);
     }
   } catch {}
 }

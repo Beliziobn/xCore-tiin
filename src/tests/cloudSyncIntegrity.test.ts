@@ -58,12 +58,12 @@ describe('SIGRE Multi-Device Cloud Sync Integrity (100% Supabase)', () => {
     assert.match(efecPageSrc, /serverTotalCount \?\? records\.length/);
   });
 
-  test('Rule 4: Resilient Supabase Realtime (INSERT/UPDATE/DELETE, reconnect & 60s lightweight fallback)', async () => {
+  test('Rule 4: Resilient Supabase Realtime (INSERT/UPDATE/DELETE, reconnect & 180s lightweight fallback)', async () => {
     const syncMod = await import('../utils/firestoreSync');
     assert.equal(typeof syncMod.forceCloudFullSync, 'function');
 
     const supaSyncSrc = fs.readFileSync(path.resolve('src/utils/supabaseSync.ts'), 'utf8');
-    assert.match(supaSyncSrc, /SUPABASE_FALLBACK_POLL_MS\s*=\s*60_000/);
+    assert.match(supaSyncSrc, /SUPABASE_FALLBACK_POLL_MS\s*=\s*180_000/);
     assert.match(supaSyncSrc, /CHANNEL_ERROR/);
     assert.match(supaSyncSrc, /TIMED_OUT/);
     assert.match(supaSyncSrc, /CLOSED/);

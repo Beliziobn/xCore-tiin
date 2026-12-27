@@ -40,6 +40,7 @@ import {
   type QualitativeGradeLabel,
 } from '../../data/educationStructure';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
+import { safeReadLocalStorageArray } from '../../utils/gradeDataSanitizer';
 import {
   ActionProgressButton,
   ConfirmDestructiveAction,
@@ -148,43 +149,25 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       getStoredTeachers().forEach((t) => {
         if (matchesUserRecord(t)) candidates.push(t);
       });
-      const rawDir = localStorage.getItem('ucore_director_teachers_v1');
-      if (rawDir) {
-        const parsedDir = JSON.parse(rawDir);
-        if (Array.isArray(parsedDir)) {
-          parsedDir.forEach((t: any) => {
-            if (matchesUserRecord(t)) candidates.push(t);
-          });
+      safeReadLocalStorageArray<any>('ucore_director_teachers_v1').forEach((t: any) => {
+        if (matchesUserRecord(t)) candidates.push(t);
+      });
+      safeReadLocalStorageArray<any>('ucore_admin_teachers').forEach((t: any) => {
+        if (matchesUserRecord(t)) candidates.push(t);
+      });
+      safeReadLocalStorageArray<any>('ucore_registered_users').forEach((u: any) => {
+        if (
+          u &&
+          (Array.isArray(u.assignedTurmas) || typeof u._clearAssignments === 'boolean') &&
+          matchesUserRecord({
+            ...u,
+            biNif: u.biNumber || u.biNif,
+            name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.name,
+          })
+        ) {
+          candidates.push(u);
         }
-      }
-      const rawAdmin = localStorage.getItem('ucore_admin_teachers');
-      if (rawAdmin) {
-        const parsedAdmin = JSON.parse(rawAdmin);
-        if (Array.isArray(parsedAdmin)) {
-          parsedAdmin.forEach((t: any) => {
-            if (matchesUserRecord(t)) candidates.push(t);
-          });
-        }
-      }
-      const rawUsers = localStorage.getItem('ucore_registered_users');
-      if (rawUsers) {
-        const parsedUsers = JSON.parse(rawUsers);
-        if (Array.isArray(parsedUsers)) {
-          parsedUsers.forEach((u: any) => {
-            if (
-              u &&
-              (Array.isArray(u.assignedTurmas) || typeof u._clearAssignments === 'boolean') &&
-              matchesUserRecord({
-                ...u,
-                biNif: u.biNumber || u.biNif,
-                name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.name,
-              })
-            ) {
-              candidates.push(u);
-            }
-          });
-        }
-      }
+      });
 
       if (candidates.length === 0) return [];
       let bestRec = candidates[0];

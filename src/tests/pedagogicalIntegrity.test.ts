@@ -55,15 +55,11 @@ import {
 
 describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e Pautas)', () => {
   describe('Escalas de Avaliação Oficiais por Classe/Etapa/Módulo', () => {
-    test('Iniciação, 1ª, 3ª e 4ª Classe e PRAEER Etapas 1–2 usam escala qualitativa (Decreto 424/25, Anexo I)', () => {
+    test('Iniciação e 1ª Classe usam escala qualitativa + quantitativa 0–10', () => {
       for (const classe of [
         'Iniciação',
         'Classe de Iniciação',
         '1ª Classe',
-        '3ª Classe',
-        '4ª Classe',
-        'PRAEER 1ª Etapa',
-        'PRAEER 2ª Etapa',
       ]) {
         const scale = getGradingScaleForClass(classe);
         assert.equal(scale.type, 'qualitativo', `Esperado qualitativo para ${classe}`);
@@ -84,8 +80,19 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       }
     });
 
-    test('5ª e 6ª Classe e PRAEER 3ª Etapa usam escala mista 0 a 10 (positiva >= 5 — Decreto 424/25)', () => {
-      for (const classe of ['5ª Classe', '6ª Classe', 'PRAEER 3ª Etapa']) {
+    test('3ª a 6ª Classe, PRAEER (1ª–3ª Etapa) e Módulos 1–3 usam escala quantitativa 0 a 10 (positiva >= 5)', () => {
+      for (const classe of [
+        '3ª Classe',
+        '4ª Classe',
+        '5ª Classe',
+        '6ª Classe',
+        'PRAEER 1ª Etapa',
+        'PRAEER 2ª Etapa',
+        'PRAEER 3ª Etapa',
+        'Módulo 1',
+        'Módulo 2',
+        'Módulo 3',
+      ]) {
         const scale = getGradingScaleForClass(classe);
         assert.equal(scale.type, 'escala_0_10', `Esperado escala_0_10 para ${classe}`);
         assert.equal(scale.maxNumeric, 10);
@@ -93,7 +100,7 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       }
     });
 
-    test('7ª a 12ª Classe (I e II Ciclo) e Módulos 1-3 usam escala 0 a 20 (positiva >= 10)', () => {
+    test('7ª a 13ª Classe (I e II Ciclo) e EJA Secundário usam escala 0 a 20 (positiva >= 10)', () => {
       for (const classe of [
         '7ª Classe',
         '8ª Classe',
@@ -102,9 +109,8 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
         '11ª Classe',
         '12ª Classe',
         '13ª Classe',
-        'Módulo 1',
-        'Módulo 2',
-        'Módulo 3',
+        'I.º Ano do EJA',
+        'II.º Ano do EJA',
       ]) {
         const scale = getGradingScaleForClass(classe);
         assert.equal(scale.type, 'escala_0_20', `Esperado escala_0_20 para ${classe}`);

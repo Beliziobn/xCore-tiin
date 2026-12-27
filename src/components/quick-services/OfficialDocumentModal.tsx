@@ -1,5 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { SigreIcon } from '../ui/SigreIcon';
+import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
 import { formatDateTimeNoSeconds } from '../ui/ValidatedField';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import directorSignatureImg from '../../assets/images/assinatura_director_black.webp';
@@ -193,6 +195,19 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
     }
   }, [request, genderOverride]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const releaseLock = acquireModalBodyScrollLock();
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      releaseLock();
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen || !request) return null;
 
   const isSigreAdminService =
@@ -303,8 +318,16 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
   const canPrintOrDownloadCurrentView =
     viewMode === 'requerimento' || !isEmissionBlockedInModal;
 
-  return (
-    <div className="fixed inset-0 z-[140] flex items-center justify-center p-3 sm:p-6 bg-[#232529]/45 backdrop-blur-xs overflow-y-auto print:block print:p-0 print:bg-white print:static print:inset-auto">
+  const modalNode = (
+    <div
+      data-modal-shell="true"
+      data-no-sheet="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Documento Oficial"
+      onClick={onClose}
+      className="fixed inset-0 z-[140] flex items-center justify-center p-3 sm:p-6 bg-[#232529]/45 backdrop-blur-xs overflow-y-auto print:block print:p-0 print:bg-white print:static print:inset-auto"
+    >
       <style>{`
         #official-modal-print-sheet,
         #official-modal-print-sheet * {
@@ -524,7 +547,10 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
           }
         }
       `}</style>
-      <div className="bg-white rounded-[28px] max-w-4xl w-full ring-1 ring-[#232529]/[0.06] shadow-[0_24px_64px_rgba(35,37,41,0.18)] flex flex-col max-h-[92vh] overflow-hidden print:block print:max-h-none print:border-0 print:ring-0 print:shadow-none print:rounded-none print:max-w-none print:w-full">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-[28px] max-w-4xl w-full ring-1 ring-[#232529]/[0.06] shadow-[0_24px_64px_rgba(35,37,41,0.18)] flex flex-col max-h-[92vh] overflow-hidden print:block print:max-h-none print:border-0 print:ring-0 print:shadow-none print:rounded-none print:max-w-none print:w-full"
+      >
         {/* Top Control Bar (Hidden during print) — Clean Light Header */}
         <div className="px-5 sm:px-6 py-4 bg-white border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
@@ -1912,4 +1938,9 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 };

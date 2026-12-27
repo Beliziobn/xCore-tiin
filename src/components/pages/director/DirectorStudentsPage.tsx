@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useDeferredValue, Suspense } from 'react';
 import { Search, Plus, Filter, ChevronDown, FileDown, Trash2, School } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
@@ -66,6 +66,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
   });
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || 'std-1');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [docFilter, setDocFilter] = useState<'all' | 'with-docs' | 'without-docs' | 'albino'>('all');
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -403,7 +404,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
 
   // Filtered list strictly scoped to activeDirectorSchool
   const filteredStudents = useMemo(() => {
-    const queryLow = searchQuery.toLowerCase();
+    const queryLow = deferredSearchQuery.toLowerCase();
     return schoolScopedStudents.filter((s) => {
       const matchesSearch =
         !queryLow ||
@@ -422,14 +423,14 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
 
       return matchesSearch && matchesDoc;
     });
-  }, [schoolScopedStudents, searchQuery, docFilter]);
+  }, [schoolScopedStudents, deferredSearchQuery, docFilter]);
 
   const PAGE_SIZE = 25;
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, docFilter, activeDirectorSchool?.id]);
+  }, [deferredSearchQuery, docFilter, activeDirectorSchool?.id]);
 
   const paginatedStudents = useMemo(() => {
     const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));

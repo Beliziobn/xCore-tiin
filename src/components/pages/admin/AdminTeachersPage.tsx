@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useDeferredValue, Suspense } from 'react';
 import { Search, Plus, User as UserIcon, ShieldCheck, FileText, Edit3, CheckCircle2, Trash2 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
@@ -55,6 +55,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   isLoggedIn,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [schoolFilter, setSchoolFilter] = useState('all');
   const [naturezaFilter, setNaturezaFilter] = useState('all');
   const [formacaoFilter, setFormacaoFilter] = useState('all');
@@ -153,7 +154,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
 
   // Filtered teachers list (strictly separating actual teaching Docentes from Subdirectores/Director Administrativo/Não-Docentes)
   const filteredTeachers = useMemo(() => {
-    const query = searchTerm.toLowerCase();
+    const query = deferredSearchTerm.toLowerCase();
     return detailedTeachers.filter((t) => {
       if (String(t.status || 'Ativo').toLowerCase() === 'inativo') return false;
       const isNonTeaching = isSubdirectorOrNonTeachingRole(t);
@@ -180,14 +181,14 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
 
       return matchesSearch && matchesSchool && matchesNatureza && matchesFormacao && matchesAccount;
     });
-  }, [detailedTeachers, searchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter, accountFilter]);
+  }, [detailedTeachers, deferredSearchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter, accountFilter]);
 
   const PAGE_SIZE = 25;
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter, accountFilter]);
+  }, [deferredSearchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter, accountFilter]);
 
   const paginatedTeachers = useMemo(() => {
     const totalPages = Math.max(1, Math.ceil(filteredTeachers.length / PAGE_SIZE));

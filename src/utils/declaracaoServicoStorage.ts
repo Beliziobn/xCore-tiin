@@ -391,6 +391,10 @@ export function deleteDeclaracaoServicoRecord(id: string): void {
   );
   fetch(`/api/declaracao-servico/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+    headers: {
+      'x-sigre-client-request': 'sigre-quessua-2026',
+      'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
+    },
   }).catch(() => {});
 
   if (typeof window !== 'undefined') {

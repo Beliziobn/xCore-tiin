@@ -46,8 +46,8 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
 
     return {
       autoSync: sess.settings?.autoSync ?? true,
-      emailAlerts: sess.settings?.emailAlerts ?? true,
-      dailyReports: sess.settings?.dailyReports ?? true,
+      emailAlerts: false,
+      dailyReports: false,
       showPercentages: sess.settings?.showPercentages ?? true,
       privacyLevel: sess.settings?.privacyLevel ?? 'institucional',
       accessScope: sess.settings?.accessScope ?? (sess.unit || 'Instituição'),
@@ -137,16 +137,13 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
               key: 'autoSync' as const,
               icon: 'sync',
               title: 'Sincronização automática',
-            },
-            {
-              key: 'emailAlerts' as const,
-              icon: 'notifications',
-              title: 'Alertas críticos por e-mail',
+              description: 'Actualiza dados e contadores em segundo plano enquanto trabalha.',
             },
             {
               key: 'showPercentages' as const,
               icon: 'percent',
               title: 'Indicadores em percentagem',
+              description: 'Mostra taxas percentuais nos cartões de resumo do painel inicial.',
             },
           ].map((item) => (
             <div
@@ -157,9 +154,14 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 <div className="w-8 h-8 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
                   <SigreIcon name={item.icon} size={17} />
                 </div>
-                <p className="font-semibold text-[#232529] text-[13px] leading-snug">
-                  {item.title}
-                </p>
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#232529] text-[13px] leading-snug">
+                    {item.title}
+                  </p>
+                  <p className="text-[11.5px] text-[#6E6E73] leading-snug mt-0.5">
+                    {item.description}
+                  </p>
+                </div>
               </div>
               <label className="relative inline-flex items-center cursor-pointer shrink-0">
                 <input

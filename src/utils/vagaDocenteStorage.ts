@@ -191,7 +191,7 @@ export async function syncVagasDocentesFromFirestore(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort('sync-timeout'), 12000);
     try {
-      const res = await fetch('/api/network/state', {
+      const res = await fetch('/api/network/state?collections=cadastroDocente', {
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       });

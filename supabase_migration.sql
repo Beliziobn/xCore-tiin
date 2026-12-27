@@ -1,21 +1,22 @@
 -- ============================================================================
--- SIGRE Angola (Município de Quêssua) — Migração Completa Firestore → Supabase
+-- SIGRE Angola (Município de Quêssua) — Migração Completa Supabase PostgreSQL
 -- Ficheiro: supabase_migration.sql
--- Versão: 2.0 (Idempotente: seguro para executar múltiplas vezes no SQL Editor)
+-- Versão: 3.0 (Idempotente: seguro para executar múltiplas vezes no SQL Editor)
 --
 -- O QUE ESTE SCRIPT FAZ:
 -- 1. Cria funções auxiliares de validação e segurança (search_path protegido).
--- 2. Cria todas as 32 tabelas espelhando 100% das coleções e subcoleções do
---    Cloud Firestore + tabela `system_health` para failover automático.
--- 3. Garante `id text PRIMARY KEY` em todas as tabelas (preserva IDs exatos
---    do Firestore e impede duplicações em upserts repetidos).
--- 4. Garante em TODAS as 32 tabelas os campos de sincronização:
+-- 2. Cria todas as 39 tabelas de domínio do SIGRE (incluindo módulos
+--    pedagógicos, turmas/períodos, homologações, notificações operacionais e
+--    `system_health` para monitorização).
+-- 3. Garante `id text PRIMARY KEY` em todas as tabelas (impede duplicações em
+--    upserts repetidos).
+-- 4. Garante em TODAS as 39 tabelas os campos de sincronização:
 --      - updated_at timestamptz DEFAULT now()
---      - sync_source text DEFAULT 'firestore'
+--      - sync_source text DEFAULT 'supabase'
 --      - pending_firestore_sync boolean DEFAULT false
 --    (incluindo ALTER TABLE IF EXISTS para atualizar bases já existentes).
--- 5. Traduz todas as regras de `firestore.rules` em políticas RLS no Supabase
---    com `ENABLE ROW LEVEL SECURITY` e `DROP POLICY IF EXISTS`.
+-- 5. Aplica políticas RLS consistentes com `ENABLE ROW LEVEL SECURITY` e
+--    `DROP POLICY IF EXISTS`.
 -- 6. Ativa Supabase Realtime em todas as tabelas de sincronização ativa.
 -- ============================================================================
 
@@ -86,7 +87,9 @@ LANGUAGE sql
 IMMUTABLE
 AS $$
   SELECT public.sigre_bounded_jsonb(payload)
-    AND coalesce(doc_status, 'pendente') IN ('pendente', 'em_analise', 'aprovado', 'rejeitado')
+    AND coalesce(lower(doc_status), 'pendente') IN (
+      'pendente', 'indefinido', 'indeferido', 'em_analise', 'aprovado', 'homologado', 'rejeitado'
+    )
     AND (
       NOT (payload ? 'email')
       OR (
@@ -98,7 +101,9 @@ AS $$
       NOT (payload ? 'status')
       OR (
         jsonb_typeof(payload -> 'status') = 'string'
-        AND (payload ->> 'status') IN ('pendente', 'em_analise', 'aprovado', 'rejeitado')
+        AND lower(payload ->> 'status') IN (
+          'pendente', 'indefinido', 'indeferido', 'em_analise', 'aprovado', 'homologado', 'rejeitado'
+        )
       )
     );
 $$;
@@ -111,6 +116,17 @@ BEGIN
   IF NEW.updated_at IS NULL THEN
     NEW.updated_at := now();
   END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.sigre_set_updated_at_ms()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at := now();
+  NEW.updated_at_ms := (extract(epoch from now()) * 1000)::bigint;
   RETURN NEW;
 END;
 $$;
@@ -138,9 +154,9 @@ AS $$
 $$;
 
 -- ----------------------------------------------------------------------------
--- 2. TABELAS DE DOMÍNIO SIGRE (TODAS AS 32 TABELAS)
+-- 2. TABELAS DE DOMÍNIO SIGRE (TODAS AS 39 TABELAS)
 --    Padrão híbrido: colunas indexadas + documento integral em `data jsonb`
---    para migração 100% sem perdas de qualquer campo do Firestore.
+--    para persistência 100% sem perdas.
 -- ----------------------------------------------------------------------------
 
 -- 2.1 Escolas (/schools)
@@ -251,20 +267,29 @@ CREATE TABLE IF NOT EXISTS public.students (
   escola text,
   numero_documento text,
   bi text,
+  turma_id text,
+  sala_id text,
   turma text,
   classe text,
   genero text,
   status text DEFAULT 'Ativo',
+  estado_matricula text NOT NULL DEFAULT 'activa',
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
   sync_source text NOT NULL DEFAULT 'firestore',
   pending_firestore_sync boolean NOT NULL DEFAULT false,
   data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
+ALTER TABLE public.students
+  ADD COLUMN IF NOT EXISTS turma_id text,
+  ADD COLUMN IF NOT EXISTS sala_id text,
+  ADD COLUMN IF NOT EXISTS estado_matricula text NOT NULL DEFAULT 'activa';
 CREATE INDEX IF NOT EXISTS idx_students_updated_at ON public.students (updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_students_school_id ON public.students (school_id);
 CREATE INDEX IF NOT EXISTS idx_students_num_doc ON public.students (upper(numero_documento));
 CREATE INDEX IF NOT EXISTS idx_students_bi ON public.students (upper(bi));
+CREATE INDEX IF NOT EXISTS idx_students_turma_id_estado ON public.students (turma_id, estado_matricula);
+CREATE INDEX IF NOT EXISTS idx_students_sala_id ON public.students (sala_id);
 
 -- 2.7 Contas de Utilizadores (/users)
 CREATE TABLE IF NOT EXISTS public.users (
@@ -310,6 +335,8 @@ CREATE TABLE IF NOT EXISTS public.applications (
   email text,
   bi_number text,
   app_type text,
+  perfil text,
+  classe text,
   school_id text,
   school_name text,
   status text DEFAULT 'pendente',
@@ -319,10 +346,18 @@ CREATE TABLE IF NOT EXISTS public.applications (
   pending_firestore_sync boolean NOT NULL DEFAULT false,
   data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
+ALTER TABLE public.applications
+  ADD COLUMN IF NOT EXISTS school_name text,
+  ADD COLUMN IF NOT EXISTS classe text,
+  ADD COLUMN IF NOT EXISTS perfil text;
 CREATE INDEX IF NOT EXISTS idx_applications_updated_at ON public.applications (updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_applications_status ON public.applications (status);
 CREATE INDEX IF NOT EXISTS idx_applications_email ON public.applications (lower(email));
 CREATE INDEX IF NOT EXISTS idx_applications_school_id ON public.applications (school_id);
+CREATE INDEX IF NOT EXISTS idx_applications_school_name ON public.applications (school_name);
+CREATE INDEX IF NOT EXISTS idx_applications_classe ON public.applications (classe);
+CREATE INDEX IF NOT EXISTS idx_applications_perfil ON public.applications (perfil);
+CREATE INDEX IF NOT EXISTS idx_applications_app_type ON public.applications (app_type);
 
 -- 2.10 Pedidos de Serviços Rápidos (/quickRequests)
 CREATE TABLE IF NOT EXISTS public.quick_requests (
@@ -433,22 +468,44 @@ CREATE TABLE IF NOT EXISTS public.rooms (
   id text PRIMARY KEY,
   school_id text,
   school_name text,
+  ano_lectivo text NOT NULL DEFAULT '2026/2027',
+  nome text,
+  numero text,
+  sala_pendente_confirmacao boolean NOT NULL DEFAULT false,
+  estado text NOT NULL DEFAULT 'activa',
+  tipo text DEFAULT 'Regular',
   status text,
+  created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
   sync_source text NOT NULL DEFAULT 'firestore',
   pending_firestore_sync boolean NOT NULL DEFAULT false,
   data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
+ALTER TABLE public.rooms
+  ADD COLUMN IF NOT EXISTS ano_lectivo text NOT NULL DEFAULT '2026/2027',
+  ADD COLUMN IF NOT EXISTS nome text,
+  ADD COLUMN IF NOT EXISTS numero text,
+  ADD COLUMN IF NOT EXISTS sala_pendente_confirmacao boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS estado text NOT NULL DEFAULT 'activa',
+  ADD COLUMN IF NOT EXISTS tipo text DEFAULT 'Regular',
+  ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 CREATE INDEX IF NOT EXISTS idx_rooms_updated_at ON public.rooms (updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_rooms_school_id ON public.rooms (school_id);
+CREATE INDEX IF NOT EXISTS idx_rooms_school_ano ON public.rooms (school_id, ano_lectivo);
+CREATE INDEX IF NOT EXISTS idx_rooms_school_name ON public.rooms (school_name);
 
--- 2.17 Classes e Turmas (/classes)
+-- 2.17 Classes (/classes)
 CREATE TABLE IF NOT EXISTS public.classes (
   id text PRIMARY KEY,
   school_id text,
   school_name text,
   teacher_id text,
+  classe text,
+  nivel text,
+  ciclo text,
+  regime text,
+  ano_lectivo text,
   status text,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
@@ -456,8 +513,17 @@ CREATE TABLE IF NOT EXISTS public.classes (
   pending_firestore_sync boolean NOT NULL DEFAULT false,
   data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
+ALTER TABLE public.classes
+  ADD COLUMN IF NOT EXISTS classe text,
+  ADD COLUMN IF NOT EXISTS nivel text,
+  ADD COLUMN IF NOT EXISTS ciclo text,
+  ADD COLUMN IF NOT EXISTS regime text,
+  ADD COLUMN IF NOT EXISTS ano_lectivo text;
 CREATE INDEX IF NOT EXISTS idx_classes_updated_at ON public.classes (updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_classes_school_id ON public.classes (school_id);
+CREATE INDEX IF NOT EXISTS idx_classes_classe ON public.classes (classe);
+CREATE INDEX IF NOT EXISTS idx_classes_nivel ON public.classes (nivel);
+CREATE INDEX IF NOT EXISTS idx_classes_status ON public.classes (status);
 
 -- 2.18 Mensagens de Chat Institucional (/chatMessages)
 CREATE TABLE IF NOT EXISTS public.chat_messages (
@@ -662,25 +728,241 @@ CREATE TABLE IF NOT EXISTS public.backups (
 );
 CREATE INDEX IF NOT EXISTS idx_backups_timestamp ON public.backups (timestamp DESC);
 
--- 2.31 Base de Conhecimento RAG (/rag_documents)
-CREATE TABLE IF NOT EXISTS public.rag_documents (
+-- 2.31 Períodos Escolares (/periodos)
+CREATE TABLE IF NOT EXISTS public.periodos (
   id text PRIMARY KEY,
-  title text NOT NULL DEFAULT 'Documento SIGRE',
-  category text,
-  author text,
-  created_at timestamptz NOT NULL DEFAULT now(),
+  school_id text,
+  school_name text,
+  nome text,
+  codigo text,
+  horario_inicio text,
+  horario_fim text,
+  status text DEFAULT 'Ativo',
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
-  sync_source text NOT NULL DEFAULT 'firestore',
+  sync_source text NOT NULL DEFAULT 'supabase',
   pending_firestore_sync boolean NOT NULL DEFAULT false,
   data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
-CREATE INDEX IF NOT EXISTS idx_rag_documents_created_at ON public.rag_documents (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_periodos_school_id ON public.periodos (school_id);
+CREATE INDEX IF NOT EXISTS idx_periodos_codigo ON public.periodos (codigo);
+CREATE INDEX IF NOT EXISTS idx_periodos_status ON public.periodos (status);
+CREATE INDEX IF NOT EXISTS idx_periodos_updated_at ON public.periodos (updated_at DESC);
 
--- 2.32 Saúde do Sistema e Failover Automático (system_health)
+-- 2.32 Turmas Reais (/turmas)
+CREATE TABLE IF NOT EXISTS public.turmas (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  classe_id text,
+  classe text,
+  periodo_id text,
+  periodo text,
+  nome text,
+  designacao text,
+  sala_id text,
+  sala text,
+  nivel_ensino text,
+  opcao_nivel text,
+  modalidade text NOT NULL DEFAULT 'primario_regular',
+  curso text NOT NULL DEFAULT '',
+  turno text DEFAULT 'Manhã',
+  horario_opcional text,
+  teacher_id text,
+  teacher_name text,
+  teacher_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  teacher_names jsonb NOT NULL DEFAULT '[]'::jsonb,
+  capacidade integer DEFAULT 45,
+  capacidade_maxima integer NOT NULL DEFAULT 45,
+  capacidade_alterada_por text,
+  capacidade_motivo text,
+  capacidade_alterada_em timestamptz,
+  origem_reconciliacao boolean NOT NULL DEFAULT false,
+  ano_lectivo text DEFAULT '2026/2027',
+  status text DEFAULT 'Ativa',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_turmas_school_id ON public.turmas (school_id);
+CREATE INDEX IF NOT EXISTS idx_turmas_classe ON public.turmas (classe);
+CREATE INDEX IF NOT EXISTS idx_turmas_sala_id ON public.turmas (sala_id);
+CREATE INDEX IF NOT EXISTS idx_turmas_teacher_id ON public.turmas (teacher_id);
+CREATE INDEX IF NOT EXISTS idx_turmas_ano_lectivo ON public.turmas (ano_lectivo);
+CREATE INDEX IF NOT EXISTS idx_turmas_status ON public.turmas (status);
+CREATE INDEX IF NOT EXISTS idx_turmas_updated_at ON public.turmas (updated_at DESC);
+
+-- 2.33 Notas de Alunos (/notas_alunos)
+CREATE TABLE IF NOT EXISTS public.notas_alunos (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  student_id text,
+  student_name text,
+  turma_id text,
+  turma text,
+  classe text,
+  disciplina text,
+  trimestre text,
+  mac numeric,
+  npt numeric,
+  mt numeric,
+  mfd numeric,
+  observacao text,
+  teacher_id text,
+  ano_lectivo text,
+  status text DEFAULT 'lancada',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_notas_alunos_school_id ON public.notas_alunos (school_id);
+CREATE INDEX IF NOT EXISTS idx_notas_alunos_student_id ON public.notas_alunos (student_id);
+CREATE INDEX IF NOT EXISTS idx_notas_alunos_turma_id ON public.notas_alunos (turma_id);
+CREATE INDEX IF NOT EXISTS idx_notas_alunos_classe ON public.notas_alunos (classe);
+CREATE INDEX IF NOT EXISTS idx_notas_alunos_disciplina ON public.notas_alunos (disciplina);
+CREATE INDEX IF NOT EXISTS idx_notas_alunos_updated_at ON public.notas_alunos (updated_at DESC);
+
+-- 2.34 Mini-Pautas Trimestrais (/mini_pautas_trimestrais)
+CREATE TABLE IF NOT EXISTS public.mini_pautas_trimestrais (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  turma_id text,
+  turma text,
+  classe text,
+  periodo text,
+  disciplina text,
+  trimestre text,
+  teacher_id text,
+  teacher_name text,
+  ano_lectivo text,
+  escala_avaliacao text,
+  estado text DEFAULT 'rascunho',
+  versao integer NOT NULL DEFAULT 1,
+  ultimo_motivo_devolucao text,
+  ultima_resposta_professor text,
+  devolvida_por text,
+  devolvida_em timestamptz,
+  aprovada_por text,
+  aprovada_em timestamptz,
+  historico jsonb NOT NULL DEFAULT '[]'::jsonb,
+  status text DEFAULT 'em_preenchimento',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_mini_pautas_trim_school_id ON public.mini_pautas_trimestrais (school_id);
+CREATE INDEX IF NOT EXISTS idx_mini_pautas_trim_turma_id ON public.mini_pautas_trimestrais (turma_id);
+CREATE INDEX IF NOT EXISTS idx_mini_pautas_trim_classe ON public.mini_pautas_trimestrais (classe);
+CREATE INDEX IF NOT EXISTS idx_mini_pautas_trim_status ON public.mini_pautas_trimestrais (status);
+CREATE INDEX IF NOT EXISTS idx_mini_pautas_trim_updated_at ON public.mini_pautas_trimestrais (updated_at DESC);
+
+-- 2.35 Mini-Pautas por Disciplina (/mini_pautas_disciplinas)
+CREATE TABLE IF NOT EXISTS public.mini_pautas_disciplinas (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  turma_id text,
+  turma text,
+  classe text,
+  disciplina text,
+  teacher_id text,
+  teacher_name text,
+  ano_lectivo text,
+  status text DEFAULT 'em_preenchimento',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_mini_pautas_disc_school_id ON public.mini_pautas_disciplinas (school_id);
+CREATE INDEX IF NOT EXISTS idx_mini_pautas_disc_turma_id ON public.mini_pautas_disciplinas (turma_id);
+CREATE INDEX IF NOT EXISTS idx_mini_pautas_disc_updated_at ON public.mini_pautas_disciplinas (updated_at DESC);
+
+-- 2.36 Pautas Finais (/pautas_finais)
+CREATE TABLE IF NOT EXISTS public.pautas_finais (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  turma_id text,
+  turma text,
+  classe text,
+  periodo text,
+  ano_lectivo text,
+  status text DEFAULT 'pendente',
+  homologada_por text,
+  homologada_em timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_pautas_finais_school_id ON public.pautas_finais (school_id);
+CREATE INDEX IF NOT EXISTS idx_pautas_finais_turma_id ON public.pautas_finais (turma_id);
+CREATE INDEX IF NOT EXISTS idx_pautas_finais_updated_at ON public.pautas_finais (updated_at DESC);
+
+-- 2.37 Homologações (/homologacoes)
+CREATE TABLE IF NOT EXISTS public.homologacoes (
+  id text PRIMARY KEY,
+  user_id text,
+  email text,
+  app_type text,
+  perfil text,
+  classe text,
+  school_id text,
+  school_name text,
+  status text NOT NULL DEFAULT 'pendente',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_homologacoes_status ON public.homologacoes (status);
+CREATE INDEX IF NOT EXISTS idx_homologacoes_school_id ON public.homologacoes (school_id);
+CREATE INDEX IF NOT EXISTS idx_homologacoes_email ON public.homologacoes (lower(email));
+CREATE INDEX IF NOT EXISTS idx_homologacoes_updated_at ON public.homologacoes (updated_at DESC);
+
+-- 2.38 Notificações Operacionais Persistentes (/notificacoes_operacionais)
+CREATE TABLE IF NOT EXISTS public.notificacoes_operacionais (
+  id text PRIMARY KEY,
+  user_id text,
+  role_destino text NOT NULL,
+  school_id text,
+  school_name text,
+  tipo text NOT NULL,
+  entidade_id text NOT NULL,
+  titulo text NOT NULL,
+  mensagem text NOT NULL,
+  classe text,
+  turma text,
+  disciplina text,
+  trimestre text,
+  lida boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_notif_op_school_role_lida ON public.notificacoes_operacionais (school_id, role_destino, lida, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notif_op_user_lida ON public.notificacoes_operacionais (user_id, lida, created_at DESC);
+
+-- 2.39 Saúde do Sistema e Monitorização (system_health)
 CREATE TABLE IF NOT EXISTS public.system_health (
   id text PRIMARY KEY,
-  active_backend text NOT NULL DEFAULT 'firestore'
+  active_backend text NOT NULL DEFAULT 'supabase'
     CHECK (active_backend IN ('firestore', 'supabase', 'hybrid')),
   firestore_status text NOT NULL DEFAULT 'online'
     CHECK (firestore_status IN ('online', 'degraded', 'quota_exceeded', 'offline')),
@@ -694,7 +976,7 @@ CREATE TABLE IF NOT EXISTS public.system_health (
   last_failover_at timestamptz,
   pending_sync_count integer NOT NULL DEFAULT 0,
   updated_at timestamptz NOT NULL DEFAULT now(),
-  sync_source text NOT NULL DEFAULT 'firestore',
+  sync_source text NOT NULL DEFAULT 'supabase',
   pending_firestore_sync boolean NOT NULL DEFAULT false,
   data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
@@ -703,7 +985,7 @@ ALTER TABLE public.system_health
   ADD COLUMN IF NOT EXISTS firestore_quota_exceeded boolean NOT NULL DEFAULT false;
 
 INSERT INTO public.system_health (id, active_backend, firestore_status, supabase_status, failover_active, firestore_quota_exceeded, sync_source, pending_firestore_sync, data)
-VALUES ('primary', 'firestore', 'online', 'online', false, false, 'supabase', false, '{}'::jsonb)
+VALUES ('primary', 'supabase', 'online', 'online', false, false, 'supabase', false, '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
@@ -716,21 +998,23 @@ DECLARE
   tbl text;
   all_tables text[] := ARRAY[
     'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
-    'users', 'admins', 'applications', 'quick_requests', 'efectividade',
-    'declaracao_servico', 'grades', 'attendance', 'announcements', 'rooms',
-    'classes', 'chat_messages', 'guias_ferias', 'guias_colocacao',
-    'fichas_avaliacao', 'cadastro_docente', 'tombstones', 'audit_logs',
-    'stats', 'meetings', 'meeting_participants', 'meeting_signals',
-    'meeting_chat', 'backups', 'rag_documents', 'system_health'
+    'users', 'admins', 'applications', 'homologacoes', 'quick_requests',
+    'efectividade', 'declaracao_servico', 'grades', 'notas_alunos',
+    'mini_pautas_trimestrais', 'mini_pautas_disciplinas', 'pautas_finais',
+    'attendance', 'announcements', 'rooms', 'classes', 'periodos', 'turmas',
+    'chat_messages', 'guias_ferias', 'guias_colocacao', 'fichas_avaliacao',
+    'cadastro_docente', 'tombstones', 'audit_logs', 'stats', 'meetings',
+    'meeting_participants', 'meeting_signals', 'meeting_chat', 'backups',
+    'notificacoes_operacionais', 'system_health'
   ];
 BEGIN
   FOREACH tbl IN ARRAY all_tables
   LOOP
     EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();', tbl);
-    EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS sync_source text DEFAULT ''firestore'';', tbl);
+    EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS sync_source text DEFAULT ''supabase'';', tbl);
     EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS pending_firestore_sync boolean DEFAULT false;', tbl);
     EXECUTE format('ALTER TABLE public.%I ALTER COLUMN updated_at SET DEFAULT now();', tbl);
-    EXECUTE format('ALTER TABLE public.%I ALTER COLUMN sync_source SET DEFAULT ''firestore'';', tbl);
+    EXECUTE format('ALTER TABLE public.%I ALTER COLUMN sync_source SET DEFAULT ''supabase'';', tbl);
     EXECUTE format('ALTER TABLE public.%I ALTER COLUMN pending_firestore_sync SET DEFAULT false;', tbl);
     EXECUTE format(
       'CREATE INDEX IF NOT EXISTS %I ON public.%I (pending_firestore_sync) WHERE pending_firestore_sync = true;',
@@ -816,10 +1100,12 @@ DECLARE
   standard_tables text[] := ARRAY[
     'directors', 'dme_staff', 'staff', 'teachers', 'students',
     'users', 'quick_requests', 'efectividade', 'declaracao_servico',
-    'grades', 'attendance', 'announcements', 'rooms', 'classes',
+    'grades', 'notas_alunos', 'mini_pautas_trimestrais',
+    'mini_pautas_disciplinas', 'pautas_finais', 'attendance',
+    'announcements', 'rooms', 'classes', 'periodos', 'turmas',
     'chat_messages', 'guias_ferias', 'guias_colocacao', 'fichas_avaliacao',
     'cadastro_docente', 'tombstones', 'meetings', 'meeting_participants',
-    'meeting_signals', 'meeting_chat'
+    'meeting_signals', 'meeting_chat', 'notificacoes_operacionais'
   ];
 BEGIN
   FOREACH tbl IN ARRAY standard_tables
@@ -875,31 +1161,38 @@ CREATE POLICY sigre_update_schools ON public.schools
 CREATE POLICY sigre_delete_schools ON public.schools
   FOR DELETE USING (public.sigre_valid_id(id));
 
--- 5.3 applications (validação de email <= 180 e enum de status)
-ALTER TABLE public.applications ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS sigre_select_applications ON public.applications;
-DROP POLICY IF EXISTS sigre_insert_applications ON public.applications;
-DROP POLICY IF EXISTS sigre_update_applications ON public.applications;
-DROP POLICY IF EXISTS sigre_delete_applications ON public.applications;
-CREATE POLICY sigre_select_applications ON public.applications
-  FOR SELECT USING (public.sigre_valid_id(id));
-CREATE POLICY sigre_insert_applications ON public.applications
-  FOR INSERT WITH CHECK (
-    public.sigre_valid_id(id)
-    AND public.sigre_valid_application_payload(data, status)
-    AND public.sigre_valid_sync_source(sync_source)
-    AND (email IS NULL OR length(email) <= 180)
-  );
-CREATE POLICY sigre_update_applications ON public.applications
-  FOR UPDATE USING (public.sigre_valid_id(id))
-  WITH CHECK (
-    public.sigre_valid_id(id)
-    AND public.sigre_valid_application_payload(data, status)
-    AND public.sigre_valid_sync_source(sync_source)
-    AND (email IS NULL OR length(email) <= 180)
-  );
-CREATE POLICY sigre_delete_applications ON public.applications
-  FOR DELETE USING (public.sigre_valid_id(id));
+-- 5.3 applications e homologacoes (validação de email <= 180 e enum de status)
+DO $$
+DECLARE
+  app_tbl text;
+  app_tables text[] := ARRAY['applications', 'homologacoes'];
+BEGIN
+  FOREACH app_tbl IN ARRAY app_tables
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', app_tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_select_%I ON public.%I;', app_tbl, app_tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_insert_%I ON public.%I;', app_tbl, app_tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_update_%I ON public.%I;', app_tbl, app_tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_delete_%I ON public.%I;', app_tbl, app_tbl);
+
+    EXECUTE format(
+      'CREATE POLICY sigre_select_%I ON public.%I FOR SELECT USING (public.sigre_valid_id(id));',
+      app_tbl, app_tbl
+    );
+    EXECUTE format(
+      'CREATE POLICY sigre_insert_%I ON public.%I FOR INSERT WITH CHECK (public.sigre_valid_id(id) AND public.sigre_valid_application_payload(data, status) AND public.sigre_valid_sync_source(sync_source) AND (email IS NULL OR length(email) <= 180));',
+      app_tbl, app_tbl
+    );
+    EXECUTE format(
+      'CREATE POLICY sigre_update_%I ON public.%I FOR UPDATE USING (public.sigre_valid_id(id)) WITH CHECK (public.sigre_valid_id(id) AND public.sigre_valid_application_payload(data, status) AND public.sigre_valid_sync_source(sync_source) AND (email IS NULL OR length(email) <= 180));',
+      app_tbl, app_tbl
+    );
+    EXECUTE format(
+      'CREATE POLICY sigre_delete_%I ON public.%I FOR DELETE USING (public.sigre_valid_id(id));',
+      app_tbl, app_tbl
+    );
+  END LOOP;
+END $$;
 
 -- 5.4 admins (estritamente restrita — zero escalação de privilégio anónima)
 ALTER TABLE public.admins ENABLE ROW LEVEL SECURITY;
@@ -972,35 +1265,7 @@ CREATE POLICY sigre_insert_backups ON public.backups
     AND public.sigre_valid_sync_source(sync_source)
   );
 
--- 5.8 rag_documents (title <= 300 obrigatório)
-ALTER TABLE public.rag_documents ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS sigre_select_rag ON public.rag_documents;
-DROP POLICY IF EXISTS sigre_insert_rag ON public.rag_documents;
-DROP POLICY IF EXISTS sigre_update_rag ON public.rag_documents;
-DROP POLICY IF EXISTS sigre_delete_rag ON public.rag_documents;
-CREATE POLICY sigre_select_rag ON public.rag_documents
-  FOR SELECT USING (public.sigre_valid_id(id));
-CREATE POLICY sigre_insert_rag ON public.rag_documents
-  FOR INSERT WITH CHECK (
-    public.sigre_valid_id(id)
-    AND length(coalesce(title, '')) > 0
-    AND length(title) <= 300
-    AND public.sigre_bounded_jsonb(data)
-    AND public.sigre_valid_sync_source(sync_source)
-  );
-CREATE POLICY sigre_update_rag ON public.rag_documents
-  FOR UPDATE USING (public.sigre_valid_id(id))
-  WITH CHECK (
-    public.sigre_valid_id(id)
-    AND length(coalesce(title, '')) > 0
-    AND length(title) <= 300
-    AND public.sigre_bounded_jsonb(data)
-    AND public.sigre_valid_sync_source(sync_source)
-  );
-CREATE POLICY sigre_delete_rag ON public.rag_documents
-  FOR DELETE USING (public.sigre_valid_id(id));
-
--- 5.9 system_health (monitorização de failover automático; sem DELETE)
+-- 5.8 system_health (monitorização de saúde do sistema; sem DELETE)
 ALTER TABLE public.system_health ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS sigre_select_system_health ON public.system_health;
 DROP POLICY IF EXISTS sigre_insert_system_health ON public.system_health;
@@ -1037,13 +1302,14 @@ DECLARE
   rt_tbl text;
   rt_tables text[] := ARRAY[
     'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
-    'users', 'applications', 'quick_requests', 'efectividade',
-    'declaracao_servico', 'grades', 'attendance', 'announcements',
-    'rooms', 'classes', 'chat_messages', 'guias_ferias',
+    'users', 'applications', 'homologacoes', 'quick_requests', 'efectividade',
+    'declaracao_servico', 'grades', 'notas_alunos', 'mini_pautas_trimestrais',
+    'mini_pautas_disciplinas', 'pautas_finais', 'attendance', 'announcements',
+    'rooms', 'classes', 'periodos', 'turmas', 'chat_messages', 'guias_ferias',
     'guias_colocacao', 'fichas_avaliacao', 'cadastro_docente',
     'audit_logs', 'tombstones', 'stats', 'meetings',
     'meeting_participants', 'meeting_signals', 'meeting_chat',
-    'system_health'
+    'notificacoes_operacionais', 'system_health'
   ];
 BEGIN
   FOREACH rt_tbl IN ARRAY rt_tables
@@ -1068,7 +1334,8 @@ DECLARE
   protected_tables text[] := ARRAY[
     'directors', 'dme_staff', 'staff', 'teachers', 'students',
     'users', 'efectividade', 'declaracao_servico', 'grades',
-    'attendance', 'guias_ferias', 'guias_colocacao',
+    'notas_alunos', 'mini_pautas_trimestrais', 'mini_pautas_disciplinas',
+    'pautas_finais', 'attendance', 'guias_ferias', 'guias_colocacao',
     'fichas_avaliacao', 'cadastro_docente', 'tombstones', 'backups'
   ];
 BEGIN
@@ -1084,5 +1351,5 @@ END $$;
 */
 
 -- ----------------------------------------------------------------------------
--- FIM DA MIGRAÇÃO SIGRE — 32 tabelas, RLS e Realtime prontos.
+-- FIM DA MIGRAÇÃO SIGRE — 39 tabelas, RLS e Realtime prontos.
 -- ----------------------------------------------------------------------------

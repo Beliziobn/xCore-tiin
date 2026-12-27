@@ -20,7 +20,11 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128 && !id.matches('.*(/|\\.\\.).*');
+      return id is string
+        && id.size() > 0
+        && id.size() <= 128
+        && !id.matches('.*(/|\\\\|\\s|\\?|#|%|\\$|\\[|\\]).*')
+        && !id.matches('.*\\.\\..*');
     }
 
     // Allow Firestore server aggregation queries (getCountFromServer() sends request.query.limit == null)
@@ -74,6 +78,28 @@ service cloud.firestore {
         && isBoundedDocument()
         && hasSafeSchoolLogo()
         && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 200));
+    }
+
+    function isValidUserWrite(userId) {
+      return isValidId(userId)
+        && isBoundedDocument()
+        && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 180))
+        && (!('role' in request.resource.data) || (request.resource.data.role is string && request.resource.data.role.size() <= 40))
+        && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 180));
+    }
+
+    function isValidTurmaWrite(turmaId) {
+      return isValidId(turmaId)
+        && isBoundedDocument()
+        && (!('capacidadeMaxima' in request.resource.data)
+            || (request.resource.data.capacidadeMaxima is number
+                && request.resource.data.capacidadeMaxima >= 1
+                && request.resource.data.capacidadeMaxima <= 150))
+        && (!('classe' in request.resource.data) || (request.resource.data.classe is string && request.resource.data.classe.size() <= 80))
+        && (!('designacao' in request.resource.data) || (request.resource.data.designacao is string && request.resource.data.designacao.size() <= 40))
+        && (!('turno' in request.resource.data) || request.resource.data.turno in ['Manhã', 'Tarde', 'Noite'])
+        && (!('teacherIds' in request.resource.data) || (request.resource.data.teacherIds is list && request.resource.data.teacherIds.size() <= 25))
+        && (!('teacherNames' in request.resource.data) || (request.resource.data.teacherNames is list && request.resource.data.teacherNames.size() <= 25));
     }
 
     function isValidEntityWrite(docId) {
@@ -231,6 +257,17 @@ service cloud.firestore {
     }
 
     // ==========================================
+    // Collection: /turmas/{turmaId} (limit <= 250)
+    // Source of truth for logical school turmas & capacity bounds
+    // ==========================================
+    match /turmas/{turmaId} {
+      allow get: if isValidId(turmaId);
+      allow list: if hasBoundedQueryLimit(250);
+      allow create, update: if isValidTurmaWrite(turmaId);
+      allow delete: if isValidId(turmaId);
+    }
+
+    // ==========================================
     // Collection: /chatMessages/{messageId} (limit <= 50)
     // ==========================================
     match /chatMessages/{messageId} {
@@ -296,7 +333,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isValidId(userId);
       allow list: if hasBoundedQueryLimit(250);
-      allow create, update: if isValidEntityWrite(userId);
+      allow create, update: if isValidUserWrite(userId);
       allow delete: if isValidId(userId);
     }
 
@@ -377,18 +414,6 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // ==========================================
-    // Collection: /rag_documents/{docId} (limit <= 50)
-    // Normative RAG knowledge base documents
-    // ==========================================
-    match /rag_documents/{docId} {
-      allow get: if isValidId(docId);
-      allow list: if hasBoundedQueryLimit(50);
-      allow create, update: if isValidEntityWrite(docId)
-        && request.resource.data.title is string
-        && request.resource.data.title.size() <= 300;
-      allow delete: if isValidId(docId);
-    }
 
     // Connection test document
     match /test/connection {

@@ -1066,6 +1066,11 @@ export async function deleteQuickRequest(id: string): Promise<boolean> {
       isExpressApiAvailable()
         ? fetch(`/api/quick-requests/${encodeURIComponent(id)}`, {
             method: 'DELETE',
+            headers: {
+              'x-sigre-client-request': 'sigre-quessua-2026',
+              'x-sigre-actor-role':
+                (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
+            },
           }).catch(() => undefined)
         : Promise.resolve(),
     ]);
@@ -1094,7 +1099,15 @@ export async function clearAllQuickRequests(): Promise<{ success: boolean; count
     const [cloudCount] = await Promise.all([
       clearAllQuickRequestsFromFirestore(),
       isExpressApiAvailable()
-        ? fetch('/api/quick-requests/clear-all', { method: 'POST' }).catch(() => undefined)
+        ? fetch('/api/quick-requests/clear-all', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-sigre-client-request': 'sigre-quessua-2026',
+              'x-sigre-actor-role':
+                (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
+            },
+          }).catch(() => undefined)
         : Promise.resolve(),
     ]);
 

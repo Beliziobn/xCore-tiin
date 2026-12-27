@@ -328,9 +328,17 @@ export function installChunkLoadErrorRecovery(): void {
     }
   } catch {}
 
-  // 1. Higienizar JSON corrompido no localStorage e limpar Service Workers obsoletos
-  sanitizeCorruptedLocalStorageKeys();
-  cleanupStaleServiceWorkersAndCaches(false).catch(() => {});
+  // 1. Defer heavy localStorage scanning & SW cache cleanup until after first paint on mobile
+  const runDeferredRecoveryHygiene = () => {
+    sanitizeCorruptedLocalStorageKeys();
+    cleanupStaleServiceWorkersAndCaches(false).catch(() => {});
+  };
+  const ric = (window as any).requestIdleCallback;
+  if (typeof ric === 'function') {
+    setTimeout(() => ric(runDeferredRecoveryHygiene, { timeout: 3000 }), 1200);
+  } else {
+    setTimeout(runDeferredRecoveryHygiene, 1500);
+  }
 
   // 2. Listener oficial do Vite para erros de preload de chunks (vite:preloadError)
   window.addEventListener('vite:preloadError', (event: Event) => {

@@ -124,7 +124,7 @@
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
+    text-rendering: auto;
   }
 
   html.dark,
@@ -259,7 +259,6 @@
   font-feature-settings: 'liga';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
   font-variation-settings: 'FILL' 0, 'wght' 580, 'GRAD' 25, 'opsz' 24;
   user-select: none;
   flex-shrink: 0;
@@ -268,11 +267,15 @@
 
 .ms-icon {
   transform-origin: center;
-  transition:
-    font-variation-settings 190ms ease-out,
-    transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    color 160ms ease-out;
-  will-change: transform;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-icon {
+    transition:
+      font-variation-settings 190ms ease-out,
+      transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      color 160ms ease-out;
+  }
 }
 
 .ms-icon-active,
@@ -308,6 +311,8 @@
   45% { transform: translate3d(0, -2.5px, 0) scale(1.1); }
 }
 
+/* Directional nudges & icon micro-motions — desktop pointer devices only (prevents sticky tap stalls on mobile) */
+@media (hover: hover) and (pointer: fine) {
 /* Directional nudges */
 .ms-icon-nudge-right:hover,
 button:hover .ms-icon-nudge-right,
@@ -469,6 +474,7 @@ a:hover .ms-icon-bounce-soft,
 .group:hover .ms-icon-bounce-soft,
 label:hover .ms-icon-bounce-soft {
   animation: ms-bounce-soft 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2265,13 +2271,42 @@ html.dark .sigre-sk::after {
   }
 }
 
-/* On mobile/tablet touch viewports, avoid heavy backdrop-blur compositor passes on lists & cards */
+/* On mobile/tablet touch viewports, eliminate heavy backdrop-blur, multi-layer shadows, tap delay & layout thrash */
 @media screen and (max-width: 1024px) {
+  :root {
+    --shadow-soft-card: 0 1px 4px rgba(35, 37, 41, 0.05);
+    --shadow-soft-hover: 0 2px 8px rgba(35, 37, 41, 0.07);
+    --shadow-soft-cta: 0 3px 10px rgba(247, 81, 66, 0.2);
+  }
+
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .soft-table tbody tr {
+    contain: layout style;
+  }
+
+  .soft-card {
+    transition: none;
+  }
+
+  .soft-card-hover:hover {
+    transform: none;
+  }
+
   [class*="backdrop-blur-md"],
   [class*="backdrop-blur-lg"],
   [class*="backdrop-blur-xl"],
   [class*="backdrop-blur-sm"],
-  [class*="backdrop-blur-xs"] {
+  [class*="backdrop-blur-xs"],
+  [class*="backdrop-blur-"] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }

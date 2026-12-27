@@ -125,6 +125,7 @@ import { clearAllSwrCache } from './utils/swrCache';
 import { trackRouteSwitch } from './utils/perfMonitor';
 import { isExpressApiAvailable } from './utils/apiAvailability';
 import { saveStudent, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
+import { safeReadLocalStorageArray } from './utils/gradeDataSanitizer';
 import {
   getSubdirectorRoleProfile,
   isSameCanonicalTeacher,
@@ -485,10 +486,8 @@ export default function App() {
           .filter((t) => t && !isModeloCentralSchool(t.schoolName))
           .map(sanitizeAdminTeacherItem);
       }
-      const savedReg = localStorage.getItem('ucore_registered_teachers_v2');
-      if (savedReg) {
-        const regList = JSON.parse(savedReg);
-        if (Array.isArray(regList) && regList.length > 0) {
+      const regList = safeReadLocalStorageArray<any>('ucore_registered_teachers_v2');
+      if (regList.length > 0) {
           return regList
             .filter((r: any) => r && !isModeloCentralSchool(r.nomeEscola))
             .map((r: any) => {
@@ -521,7 +520,6 @@ export default function App() {
                 registrationData: r,
               };
             });
-        }
       }
       return initialAdminTeachers.map(sanitizeAdminTeacherItem);
     } catch {
@@ -531,9 +529,8 @@ export default function App() {
 
   const [adminStudents, setAdminStudents] = useState<AdminStudent[]>(() => {
     try {
-      const saved = localStorage.getItem('ucore_admin_students');
-      const parsed: AdminStudent[] = saved ? JSON.parse(saved) : [];
-      const list = Array.isArray(parsed) && parsed.length > 0 ? parsed : initialAdminStudents;
+      const parsed = safeReadLocalStorageArray<AdminStudent>('ucore_admin_students');
+      const list = parsed.length > 0 ? parsed : initialAdminStudents;
       if (Array.isArray(list) && list.length > 0) {
         return list.filter(
           (st) =>
@@ -543,10 +540,8 @@ export default function App() {
             !isModeloCentralSchool(st.schoolName)
         );
       }
-      const savedReg = localStorage.getItem('ucore_registered_students_v2');
-      if (savedReg) {
-        const regList = JSON.parse(savedReg);
-        if (Array.isArray(regList) && regList.length > 0) {
+      const regList = safeReadLocalStorageArray<any>('ucore_registered_students_v2');
+      if (regList.length > 0) {
           return regList
             .filter(
               (s: any) =>
@@ -579,7 +574,6 @@ export default function App() {
               schoolType: s.naturezaEscola || 'Pública',
               registrationData: s,
             }));
-        }
       }
       return initialAdminStudents;
     } catch {
@@ -589,9 +583,8 @@ export default function App() {
 
   const [adminDirectors, setAdminDirectors] = useState<AdminDirector[]>(() => {
     try {
-      const saved = localStorage.getItem('ucore_admin_directors');
-      const parsed: AdminDirector[] = saved ? JSON.parse(saved) : [];
-      const list = Array.isArray(parsed) && parsed.length > 0 ? parsed : initialAdminDirectors;
+      const parsed = safeReadLocalStorageArray<AdminDirector>('ucore_admin_directors');
+      const list = parsed.length > 0 ? parsed : initialAdminDirectors;
       return Array.isArray(list) ? list.filter((d) => d && !isModeloCentralSchool(d.schoolName)) : initialAdminDirectors;
     } catch {
       return initialAdminDirectors;
@@ -695,85 +688,81 @@ export default function App() {
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
 
     const runSyncNow = () => {
-      try {
-        const savedStudents = localStorage.getItem('ucore_admin_students');
-        if (savedStudents && savedStudents !== lastRawSyncRef.current.students) {
-          lastRawSyncRef.current.students = savedStudents;
-          const parsed = JSON.parse(savedStudents);
-          if (Array.isArray(parsed)) setAdminStudents(parsed);
-        }
-        let teacherDataChanged = false;
-        const savedTeachers = localStorage.getItem('ucore_admin_teachers');
-        if (savedTeachers && savedTeachers !== lastRawSyncRef.current.teachers) {
-          lastRawSyncRef.current.teachers = savedTeachers;
-          const parsed = JSON.parse(savedTeachers);
-          if (Array.isArray(parsed)) setAdminTeachers(parsed);
-          teacherDataChanged = true;
-        }
-        const savedRegTeachers = localStorage.getItem('ucore_registered_teachers_v2');
-        if (savedRegTeachers !== lastRawSyncRef.current.regTeachers) {
-          lastRawSyncRef.current.regTeachers = savedRegTeachers;
-          teacherDataChanged = true;
-        }
-        const savedDirTeachers = localStorage.getItem('ucore_director_teachers_v1');
-        if (savedDirTeachers !== lastRawSyncRef.current.dirTeachers) {
-          lastRawSyncRef.current.dirTeachers = savedDirTeachers;
-          teacherDataChanged = true;
-        }
-        if (teacherDataChanged) {
-          setTeacherSyncTick((v) => v + 1);
-        }
-        const savedActiveUser = localStorage.getItem('ucore_active_user');
-        if (savedActiveUser && sessionStorage.getItem('ucore_session_active') === 'true') {
-          try {
-            const parsedActive = JSON.parse(savedActiveUser);
-            if (
-              parsedActive &&
-              currentUserRef.current &&
-              parsedActive.id === currentUserRef.current.id &&
-              JSON.stringify(parsedActive) !== JSON.stringify(currentUserRef.current)
-            ) {
-              setCurrentUser(parsedActive);
-              setTeacherSyncTick((v) => v + 1);
-            }
-          } catch {}
-        }
-        const savedSchools = localStorage.getItem('ucore_admin_schools');
-        if (savedSchools && savedSchools !== lastRawSyncRef.current.schools) {
-          const parsed = JSON.parse(savedSchools);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const cleanSchools = deduplicateSchoolsCanonical(parsed);
-            const cleanJson = JSON.stringify(cleanSchools);
-            lastRawSyncRef.current.schools = cleanJson;
-            setAdminSchools(cleanSchools);
+      const savedStudents = localStorage.getItem('ucore_admin_students');
+      if (savedStudents && savedStudents !== lastRawSyncRef.current.students) {
+        lastRawSyncRef.current.students = savedStudents;
+        const parsed = safeReadLocalStorageArray<AdminStudent>('ucore_admin_students');
+        if (parsed.length > 0 || savedStudents.trim() === '[]') setAdminStudents(parsed);
+      }
+      let teacherDataChanged = false;
+      const savedTeachers = localStorage.getItem('ucore_admin_teachers');
+      if (savedTeachers && savedTeachers !== lastRawSyncRef.current.teachers) {
+        lastRawSyncRef.current.teachers = savedTeachers;
+        const parsed = safeReadLocalStorageArray<AdminTeacher>('ucore_admin_teachers');
+        if (parsed.length > 0 || savedTeachers.trim() === '[]') setAdminTeachers(parsed);
+        teacherDataChanged = true;
+      }
+      const savedRegTeachers = localStorage.getItem('ucore_registered_teachers_v2');
+      if (savedRegTeachers !== lastRawSyncRef.current.regTeachers) {
+        lastRawSyncRef.current.regTeachers = savedRegTeachers;
+        teacherDataChanged = true;
+      }
+      const savedDirTeachers = localStorage.getItem('ucore_director_teachers_v1');
+      if (savedDirTeachers !== lastRawSyncRef.current.dirTeachers) {
+        lastRawSyncRef.current.dirTeachers = savedDirTeachers;
+        teacherDataChanged = true;
+      }
+      if (teacherDataChanged) {
+        setTeacherSyncTick((v) => v + 1);
+      }
+      const savedActiveUser = localStorage.getItem('ucore_active_user');
+      if (savedActiveUser && sessionStorage.getItem('ucore_session_active') === 'true') {
+        try {
+          const parsedActive = JSON.parse(savedActiveUser);
+          if (
+            parsedActive &&
+            currentUserRef.current &&
+            parsedActive.id === currentUserRef.current.id &&
+            JSON.stringify(parsedActive) !== JSON.stringify(currentUserRef.current)
+          ) {
+            setCurrentUser(parsedActive);
+            setTeacherSyncTick((v) => v + 1);
           }
+        } catch {}
+      }
+      const savedSchools = localStorage.getItem('ucore_admin_schools');
+      if (savedSchools && savedSchools !== lastRawSyncRef.current.schools) {
+        const parsed = safeReadLocalStorageArray<AdminSchool>('ucore_admin_schools');
+        if (parsed.length > 0) {
+          const cleanSchools = deduplicateSchoolsCanonical(parsed);
+          const cleanJson = JSON.stringify(cleanSchools);
+          lastRawSyncRef.current.schools = cleanJson;
+          setAdminSchools(cleanSchools);
         }
-        const savedDirectors = localStorage.getItem('ucore_admin_directors');
-        if (savedDirectors && savedDirectors !== lastRawSyncRef.current.directors) {
-          lastRawSyncRef.current.directors = savedDirectors;
-          const parsed = JSON.parse(savedDirectors);
-          if (Array.isArray(parsed)) setAdminDirectors(parsed);
-        }
-        const savedTeacherStudents = localStorage.getItem('ucore_teacher_students');
-        if (savedTeacherStudents && savedTeacherStudents !== lastRawSyncRef.current.teacherStudents) {
-          lastRawSyncRef.current.teacherStudents = savedTeacherStudents;
-          const parsed = JSON.parse(savedTeacherStudents);
-          if (Array.isArray(parsed)) setTeacherStudents(parsed);
-        }
-        const savedChatMessages = localStorage.getItem('ucore_chat_messages');
-        if (savedChatMessages && savedChatMessages !== lastRawSyncRef.current.chatMessages) {
-          lastRawSyncRef.current.chatMessages = savedChatMessages;
-          const parsed = JSON.parse(savedChatMessages);
-          if (Array.isArray(parsed) && parsed.length > 0) setChatMessages(parsed);
-        }
-        const savedChatChannels = localStorage.getItem('ucore_chat_channels_v3');
-        if (savedChatChannels && savedChatChannels !== lastRawSyncRef.current.chatChannels) {
-          lastRawSyncRef.current.chatChannels = savedChatChannels;
-          const parsed = JSON.parse(savedChatChannels);
-          if (Array.isArray(parsed) && parsed.length > 0) setChatChannels(parsed);
-        }
-      } catch {
-        // ignore
+      }
+      const savedDirectors = localStorage.getItem('ucore_admin_directors');
+      if (savedDirectors && savedDirectors !== lastRawSyncRef.current.directors) {
+        lastRawSyncRef.current.directors = savedDirectors;
+        const parsed = safeReadLocalStorageArray<AdminDirector>('ucore_admin_directors');
+        if (parsed.length > 0 || savedDirectors.trim() === '[]') setAdminDirectors(parsed);
+      }
+      const savedTeacherStudents = localStorage.getItem('ucore_teacher_students');
+      if (savedTeacherStudents && savedTeacherStudents !== lastRawSyncRef.current.teacherStudents) {
+        lastRawSyncRef.current.teacherStudents = savedTeacherStudents;
+        const parsed = safeReadLocalStorageArray<any>('ucore_teacher_students');
+        if (parsed.length > 0 || savedTeacherStudents.trim() === '[]') setTeacherStudents(parsed);
+      }
+      const savedChatMessages = localStorage.getItem('ucore_chat_messages');
+      if (savedChatMessages && savedChatMessages !== lastRawSyncRef.current.chatMessages) {
+        lastRawSyncRef.current.chatMessages = savedChatMessages;
+        const parsed = safeReadLocalStorageArray<ChatMessage>('ucore_chat_messages');
+        if (parsed.length > 0) setChatMessages(parsed);
+      }
+      const savedChatChannels = localStorage.getItem('ucore_chat_channels_v3');
+      if (savedChatChannels && savedChatChannels !== lastRawSyncRef.current.chatChannels) {
+        lastRawSyncRef.current.chatChannels = savedChatChannels;
+        const parsed = safeReadLocalStorageArray<any>('ucore_chat_channels_v3');
+        if (parsed.length > 0) setChatChannels(parsed);
       }
     };
 
@@ -882,43 +871,47 @@ export default function App() {
         .catch(() => {});
     }
 
-    // Automatic non-destructive recovery from Express server store when Firestore daily read quota
-    // is exhausted or any core SIGRE localStorage cache is empty (e.g., fresh browser / cleared cache).
-    if (isExpressApiAvailable()) {
-      const hasMissingCoreCache = (() => {
-        const coreKeys = [
-          'sigre_cadastramento_efectividade_v2',
-          'sigre_declaracao_servico_v1',
-          'sigre_guias_ferias_records_v1',
-          'cadastro-docente-registos',
-          'ucore_admin_schools',
-          'ucore_admin_teachers',
-          'ucore_pending_applications',
+    // Automatic non-destructive recovery from Express server store ONLY when authenticated,
+    // once per session, and strictly for missing core collections (prevents downloading ~2MB on every mobile reload).
+    let backupHydrationTimer: ReturnType<typeof setTimeout> | null = null;
+    if (isExpressApiAvailable() && sessionStorage.getItem('ucore_session_active') === 'true') {
+      const alreadyHydratedThisSession = sessionStorage.getItem('sigre_express_hydrated_v1') === '1';
+      if (!alreadyHydratedThisSession) {
+        const missingCollections: string[] = [];
+        const coreCollectionMap: Array<[string, string]> = [
+          ['ucore_admin_schools', 'schools'],
+          ['ucore_admin_teachers', 'teachers'],
+          ['ucore_admin_students', 'students'],
         ];
-        return coreKeys.some((key) => {
+        for (const [storageKey, colName] of coreCollectionMap) {
           try {
-            const raw = localStorage.getItem(key);
-            if (!raw) return true;
-            const parsed = JSON.parse(raw);
-            return !Array.isArray(parsed) || parsed.length === 0;
-          } catch {
-            return true;
-          }
-        });
-      })();
-
-      if (hasMissingCoreCache) {
-        hydrateAllFromExpressBackup()
-          .then((res) => {
-            if (res?.ok) {
-              if (Array.isArray(res.schools) && res.schools.length > 0) {
-                lastRawSyncRef.current.schools = JSON.stringify(res.schools);
-                setAdminSchools(res.schools);
-              }
-              runSyncNow();
+            const raw = localStorage.getItem(storageKey);
+            if (!raw || raw.length < 10) {
+              missingCollections.push(colName);
             }
-          })
-          .catch((err) => console.error('[App] Falha ao hidratar backup:', err));
+          } catch {
+            missingCollections.push(colName);
+          }
+        }
+
+        if (missingCollections.length > 0) {
+          backupHydrationTimer = setTimeout(() => {
+            try {
+              sessionStorage.setItem('sigre_express_hydrated_v1', '1');
+            } catch {}
+            hydrateAllFromExpressBackup(missingCollections)
+              .then((res) => {
+                if (res?.ok) {
+                  if (Array.isArray(res.schools) && res.schools.length > 0) {
+                    lastRawSyncRef.current.schools = JSON.stringify(res.schools);
+                    setAdminSchools(res.schools);
+                  }
+                  runSyncNow();
+                }
+              })
+              .catch((err) => console.error('[App] Falha ao hidratar backup:', err));
+          }, 1200);
+        }
       }
     }
 
@@ -953,6 +946,7 @@ export default function App() {
       } catch {}
     }
     return () => {
+      if (backupHydrationTimer) clearTimeout(backupHydrationTimer);
       if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('sigre-minipautas-updated', bumpMiniPautas);
@@ -1078,32 +1072,44 @@ export default function App() {
     }
   }, [currentUser, adminSchools]);
 
-  // One-time cleanup on mount to purge banned student std-1794515948755 from all local storages and Firestore
+  // Deferred one-time idle cleanup to purge banned student std-1794515948755 without blocking initial mobile render
   useEffect(() => {
-    try {
-      [
-        'ucore_admin_students',
-        'ucore_registered_students_v2',
-        'ucore_director_students',
-        'ucore_teacher_students',
-      ].forEach((key) => {
-        const raw = localStorage.getItem(key);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const cleaned = parsed.filter(
-            (st: any) => st && st.id !== 'std-1794515948755' && !isBannedSchoolOrEntity(st)
-          );
-          if (cleaned.length !== parsed.length) {
-            localStorage.setItem(key, JSON.stringify(cleaned));
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      try {
+        if (sessionStorage.getItem('sigre_banned_std_purged_v1') === '1') return;
+        sessionStorage.setItem('sigre_banned_std_purged_v1', '1');
+        [
+          'ucore_admin_students',
+          'ucore_registered_students_v2',
+          'ucore_director_students',
+          'ucore_teacher_students',
+        ].forEach((key) => {
+          const raw = localStorage.getItem(key);
+          if (!raw || !raw.includes('std-1794515948755')) return;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const cleaned = parsed.filter(
+              (st: any) => st && st.id !== 'std-1794515948755' && !isBannedSchoolOrEntity(st)
+            );
+            if (cleaned.length !== parsed.length) {
+              localStorage.setItem(key, JSON.stringify(cleaned));
+            }
           }
-        }
-      });
-      setAdminStudents((prev) =>
-        prev.filter((st) => st && st.id !== 'std-1794515948755' && !isBannedSchoolOrEntity(st))
-      );
-      deleteStudentFromFirestore('std-1794515948755').catch(() => {});
-    } catch {}
+        });
+        setAdminStudents((prev) =>
+          prev.some((st) => !st || st.id === 'std-1794515948755' || isBannedSchoolOrEntity(st))
+            ? prev.filter((st) => st && st.id !== 'std-1794515948755' && !isBannedSchoolOrEntity(st))
+            : prev
+        );
+        deleteStudentFromFirestore('std-1794515948755').catch(() => {});
+      } catch {}
+    }, 2200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   // Immediately terminate active session if revoked/invalidated OR auto-promote if approved on another device
@@ -1405,6 +1411,29 @@ export default function App() {
     return 'diretor'; // default to diretor as requested by user
   });
 
+  const readAutoSyncForRole = (roleKey: string): boolean => {
+    try {
+      const saved = localStorage.getItem('ucore_session_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.[roleKey]?.settings && typeof parsed[roleKey].settings.autoSync === 'boolean') {
+          return parsed[roleKey].settings.autoSync;
+        }
+      }
+    } catch {
+      // fallback to enabled
+    }
+    return true;
+  };
+
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState<boolean>(() =>
+    readAutoSyncForRole(activeRole)
+  );
+
+  useEffect(() => {
+    setAutoSyncEnabled(readAutoSyncForRole(activeRole));
+  }, [activeRole]);
+
   // View-scoped, role-scoped & session-gated real-time Firestore listeners (Rules 1-5):
   // Attaches ONLY listeners needed for the current view/role + single-doc stats/dashboard,
   // Session-level Firestore listeners (dashboard stats, applications, quick requests)
@@ -1474,7 +1503,7 @@ export default function App() {
 
   // View-scoped Supabase listener — deferred after navigation paint settles so page switch never stutters
   useEffect(() => {
-    if (!currentUser || currentUser.status !== 'ativo') return;
+    if (!currentUser || currentUser.status !== 'ativo' || !autoSyncEnabled) return;
     let cancelled = false;
     let idleId: number | null = null;
 
@@ -1522,14 +1551,14 @@ export default function App() {
         (window as any).cancelIdleCallback(idleId);
       }
     };
-  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, currentView, activeRole, firestoreReinitTick]);
+  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, currentView, activeRole, firestoreReinitTick, autoSyncEnabled]);
 
   // Prefetching em massa no arranque removido: as rotas principais são carregadas estaticamente sem saturar CPU/rede.
 
   // Canal global cirúrgico Supabase Realtime (`sigre-sync`) + contadores leves (head: true) + fallback 60s
   const globalRealtimeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!currentUser || currentUser.status !== 'ativo') return;
+    if (!currentUser || currentUser.status !== 'ativo' || !autoSyncEnabled) return;
 
     let cancelled = false;
     let isRefreshingCounts = false;
@@ -1561,12 +1590,20 @@ export default function App() {
       }, delayMs);
     };
 
-    // 1. Arranque ultrarrápido em paralelo: resgate de fila offline + contadores exatos (head: true) + keep-alive quente
-    const stopKeepAlive = startSupabaseKeepAlive(45_000);
-    void Promise.all([
-      rescuePendingOfflineQueueToSupabase().catch(() => undefined),
-      refreshLightweightCounts('startup-head-counts'),
-    ]);
+    // 1. Stagger background rescue, head counts & keep-alive after initial mobile paint settles
+    let stopKeepAlive: (() => void) | null = null;
+    const startupCountTimer = setTimeout(() => {
+      if (cancelled) return;
+      void Promise.all([
+        rescuePendingOfflineQueueToSupabase().catch(() => undefined),
+        refreshLightweightCounts('startup-head-counts'),
+      ]);
+    }, 850);
+    const keepAliveTimer = setTimeout(() => {
+      if (!cancelled) {
+        stopKeepAlive = startSupabaseKeepAlive(45_000);
+      }
+    }, 4500);
 
     // 2. Atualização cirúrgica direta em memória (INSERT, UPDATE, DELETE) — ZERO fetchAllRows em massa!
     const upsertById = <T extends { id: string }>(prev: T[], incoming: T): T[] => {
@@ -1712,15 +1749,17 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      clearTimeout(startupCountTimer);
+      clearTimeout(keepAliveTimer);
       if (globalRealtimeRefreshTimerRef.current) {
         clearTimeout(globalRealtimeRefreshTimerRef.current);
         globalRealtimeRefreshTimerRef.current = null;
       }
       unsubGlobalRealtime();
       unsubFocus();
-      stopKeepAlive();
+      if (stopKeepAlive) stopKeepAlive();
     };
-  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName]);
+  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, autoSyncEnabled]);
 
 
 
@@ -3005,26 +3044,16 @@ export default function App() {
         if (Array.isArray(syncedSchools) && syncedSchools.length > 0) {
           setAdminSchools(syncedSchools);
         }
-        try {
-          const tRaw = localStorage.getItem('ucore_admin_teachers');
-          if (tRaw) {
-            const tParsed = JSON.parse(tRaw);
-            if (Array.isArray(tParsed) && tParsed.length > 0) setAdminTeachers(tParsed);
-          }
-          const dRaw = localStorage.getItem('ucore_admin_directors');
-          if (dRaw) {
-            const dParsed = JSON.parse(dRaw);
-            if (Array.isArray(dParsed) && dParsed.length > 0) setAdminDirectors(dParsed);
-          }
-          const sRaw = localStorage.getItem('ucore_admin_students');
-          if (sRaw) {
-            const sParsed = JSON.parse(sRaw);
-            if (Array.isArray(sParsed)) {
-              lastRawSyncRef.current.students = sRaw;
-              setAdminStudents(sParsed);
-            }
-          }
-        } catch {}
+        const tParsed = safeReadLocalStorageArray<AdminTeacher>('ucore_admin_teachers');
+        if (tParsed.length > 0) setAdminTeachers(tParsed);
+        const dParsed = safeReadLocalStorageArray<AdminDirector>('ucore_admin_directors');
+        if (dParsed.length > 0) setAdminDirectors(dParsed);
+        const sRaw = localStorage.getItem('ucore_admin_students');
+        if (sRaw) {
+          const sParsed = safeReadLocalStorageArray<AdminStudent>('ucore_admin_students');
+          lastRawSyncRef.current.students = sRaw;
+          setAdminStudents(sParsed);
+        }
         window.dispatchEvent(new CustomEvent('sigre-data-synced'));
         window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
         window.dispatchEvent(new CustomEvent('ucore-students-updated'));
@@ -3102,6 +3131,7 @@ export default function App() {
   };
 
   const handleSaveSettings = (updated: SessionSettings) => {
+    setAutoSyncEnabled(updated.autoSync !== false);
     setAllSessions((prev) => {
       const updatedSessions = {
         ...prev,
@@ -3180,19 +3210,13 @@ export default function App() {
           setAdminDirectors(parsedDirs);
         }
       }
-      const rawTeachers = localStorage.getItem('ucore_admin_teachers');
-      if (rawTeachers) {
-        const parsedTeachers = JSON.parse(rawTeachers);
-        if (Array.isArray(parsedTeachers) && parsedTeachers.length > 0) {
-          setAdminTeachers(parsedTeachers);
-        }
+      const parsedTeachers = safeReadLocalStorageArray<AdminTeacher>('ucore_admin_teachers');
+      if (parsedTeachers.length > 0) {
+        setAdminTeachers(parsedTeachers);
       }
-      const rawSchools = localStorage.getItem('ucore_admin_schools');
-      if (rawSchools) {
-        const parsedSchools = JSON.parse(rawSchools);
-        if (Array.isArray(parsedSchools) && parsedSchools.length > 0) {
-          setAdminSchools(parsedSchools);
-        }
+      const parsedSchools = safeReadLocalStorageArray<AdminSchool>('ucore_admin_schools');
+      if (parsedSchools.length > 0) {
+        setAdminSchools(parsedSchools);
       }
     } catch {
       // ignore

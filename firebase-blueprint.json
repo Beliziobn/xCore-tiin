@@ -660,23 +660,31 @@
       },
       "required": ["id", "filename", "actor"]
     },
-    "RagDocument": {
-      "title": "RagDocument",
-      "description": "Documento normativo indexado na Base de Conhecimento RAG SIGRE",
+    "Turma": {
+      "title": "Turma",
+      "description": "Turma lógica real vinculada a uma sala física, classe, turno e escola no SIGRE",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "title": { "type": "string" },
-        "category": { "type": "string" },
-        "summary": { "type": "string" },
-        "author": { "type": "string" },
-        "legalReference": { "type": "string" },
-        "chunkCount": { "type": "number" },
-        "content": { "type": "string" },
+        "schoolId": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "anoLectivo": { "type": "string" },
+        "salaId": { "type": "string" },
+        "salaNome": { "type": "string" },
+        "modalidade": { "type": "string" },
+        "classe": { "type": "string" },
+        "curso": { "type": "string" },
+        "designacao": { "type": "string" },
+        "nome": { "type": "string" },
+        "turno": { "type": "string" },
+        "capacidadeMaxima": { "type": "number" },
+        "teacherIds": { "type": "array", "items": { "type": "string" } },
+        "teacherNames": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string" },
         "createdAt": { "type": "string" },
-        "isCustom": { "type": "boolean" }
+        "updatedAt": { "type": "string" }
       },
-      "required": ["id", "title", "category", "content"]
+      "required": ["id", "schoolName", "classe", "designacao", "turno", "capacidadeMaxima"]
     }
   },
   "firestore": {
@@ -860,11 +868,11 @@
       },
       "description": "Cofre imutável de snapshots de backup e restauração SIGRE"
     },
-    "/rag_documents/{docId}": {
+    "/turmas/{turmaId}": {
       "schema": {
-        "$ref": "#/entities/RagDocument"
+        "$ref": "#/entities/Turma"
       },
-      "description": "Base normativa e documentos institucionais indexados no motor RAG"
+      "description": "Turmas lógicas reais vinculadas às salas físicas e escolas (fonte única de verdade de turmas e vagas)"
     }
   }
 }
