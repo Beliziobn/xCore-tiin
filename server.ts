@@ -2946,55 +2946,207 @@ async function startServer() {
     return { ok: timingSafeEqualStr(cleanSubmitted, configured) };
   };
 
-  const requirePrivilegedAdminAction = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const FIREBASE_PROJECT_ID_SERVER = String(
+    process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || "sigre-7b309"
+  ).trim();
+  const VERIFIED_ADMIN_EMAILS = new Set([
+    "dmedoquessua@gmail.com",
+    "beliziodos20@gmail.com",
+    "socienciadaeduca2018@gmail.com",
+  ]);
+  const FIREBASE_JWKS_URL =
+    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+
+  let cachedFirebaseJwks: { keys: Record<string, any>; expiresAt: number } | null = null;
+
+  const fetchFirebasePublicKeys = async (): Promise<Record<string, any>> => {
+    if (cachedFirebaseJwks && cachedFirebaseJwks.expiresAt > Date.now()) {
+      return cachedFirebaseJwks.keys;
+    }
+    const resp = await fetch(FIREBASE_JWKS_URL);
+    if (!resp.ok) {
+      throw new Error(`Falha ao obter chaves públicas do Firebase Auth (${resp.status}).`);
+    }
+    const body = (await resp.json()) as { keys?: Array<Record<string, any>> };
+    const map: Record<string, any> = {};
+    for (const jwk of body.keys || []) {
+      if (jwk.kid) map[String(jwk.kid)] = jwk;
+    }
+    const cacheControl = String(resp.headers.get("cache-control") || "");
+    const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+    const ttlMs = maxAgeMatch ? Math.min(Number(maxAgeMatch[1]) * 1000, 6 * 3600_000) : 3600_000;
+    cachedFirebaseJwks = { keys: map, expiresAt: Date.now() + Math.max(ttlMs, 300_000) };
+    return map;
+  };
+
+  interface VerifiedFirebaseIdentity {
+    uid: string;
+    email: string;
+    emailVerified: boolean;
+    role: string;
+  }
+
+  const resolveServerRoleForIdentity = (email: string, uid: string): string => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail && VERIFIED_ADMIN_EMAILS.has(cleanEmail)) return "admin";
+    const matchedUser = (networkStore.users || []).find(
+      (u: any) =>
+        (uid && (String(u?.userId || "") === uid || String(u?.authUid || "") === uid || String(u?.id || "") === uid)) ||
+        (cleanEmail && String(u?.email || "").trim().toLowerCase() === cleanEmail)
+    );
+    if (matchedUser?.role) {
+      const r = String(matchedUser.role).trim().toLowerCase();
+      if (r === "admin" || r === "super_admin" || r === "administrador") return "admin";
+      if (r === "diretor" || r === "director" || r === "diretor_geral") return "diretor";
+      if (r === "professor" || r === "docente") return "professor";
+      return r;
+    }
+    const isDirector = (networkStore.directors || []).some(
+      (d: any) => cleanEmail && (String(d?.email || "").trim().toLowerCase() === cleanEmail || String(d?.emailPessoal || "").trim().toLowerCase() === cleanEmail)
+    );
+    if (isDirector) return "diretor";
+    const isTeacher = (networkStore.teachers || []).some(
+      (t: any) => cleanEmail && String(t?.email || "").trim().toLowerCase() === cleanEmail
+    );
+    if (isTeacher) return "professor";
+    return "visitante";
+  };
+
+  const verifyFirebaseIdToken = async (token: string): Promise<VerifiedFirebaseIdentity> => {
+    const parts = token.split(".");
+    if (parts.length !== 3) {
+      throw new Error("Token JWT malformado.");
+    }
+    const [headerB64, payloadB64, sigB64] = parts;
+    const header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    if (header.alg !== "RS256" || !header.kid) {
+      throw new Error("Algoritmo ou identificador de chave JWT inválido.");
+    }
+    const jwks = await fetchFirebasePublicKeys();
+    const jwk = jwks[String(header.kid)];
+    if (!jwk) {
+      throw new Error("Chave pública JWT não reconhecida.");
+    }
+    const publicKey = crypto.createPublicKey({ key: jwk, format: "jwk" });
+    const signedData = Buffer.from(`${headerB64}.${payloadB64}`, "utf8");
+    const signature = Buffer.from(sigB64, "base64url");
+    const validSig = crypto.verify("RSA-SHA256", signedData, publicKey, signature);
+    if (!validSig) {
+      throw new Error("Assinatura JWT inválida.");
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expectedIss = `https://securetoken.google.com/${FIREBASE_PROJECT_ID_SERVER}`;
+    if (payload.iss !== expectedIss || payload.aud !== FIREBASE_PROJECT_ID_SERVER) {
+      throw new Error("Emissor ou audiência JWT inválidos.");
+    }
+    if (typeof payload.exp !== "number" || payload.exp <= nowSec) {
+      throw new Error("Sessão JWT expirada.");
+    }
+    if (typeof payload.iat !== "number" || payload.iat > nowSec + 300) {
+      throw new Error("Data de emissão JWT inválida.");
+    }
+    if (typeof payload.sub !== "string" || payload.sub.length === 0) {
+      throw new Error("Identificador de utilizador JWT ausente.");
+    }
+    const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+    const emailVerified = Boolean(payload.email_verified);
+    const role = email && emailVerified && VERIFIED_ADMIN_EMAILS.has(email)
+      ? "admin"
+      : resolveServerRoleForIdentity(email, payload.sub);
+    return { uid: payload.sub, email, emailVerified, role };
+  };
+
+  const isStrictAuthRequired = (): boolean =>
+    process.env.SIGRE_STRICT_AUTH === "true" || process.env.NODE_ENV === "production";
+
+  const authenticatePrivilegedRequest = async (
+    req: express.Request,
+    res: express.Response,
+    label: string
+  ): Promise<{ ok: true; actorEmail: string; actorRole: string; verified: boolean } | { ok: false }> => {
+    const authHeader = String(req.headers["authorization"] || "").trim();
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+
+    if (bearerMatch && bearerMatch[1]) {
+      try {
+        const identity = await verifyFirebaseIdToken(bearerMatch[1].trim());
+        if (identity.role !== "admin" && identity.role !== "diretor") {
+          res.status(403).json({
+            success: false,
+            error: `Acesso negado: o perfil verificado (${identity.role}) não tem permissão para ${label}.`,
+          });
+          return { ok: false };
+        }
+        return { ok: true, actorEmail: identity.email || identity.uid, actorRole: identity.role, verified: true };
+      } catch (err: any) {
+        res.status(401).json({
+          success: false,
+          error: `Sessão inválida ou expirada (${err?.message || "token JWT rejeitado"}). Inicie sessão novamente.`,
+        });
+        return { ok: false };
+      }
+    }
+
+    if (isStrictAuthRequired()) {
+      res.status(401).json({
+        success: false,
+        error: `Autenticação obrigatória (token Firebase Auth em falta) para ${label}.`,
+      });
+      return { ok: false };
+    }
+
+    // Fallback apenas para desenvolvimento local quando SIGRE_STRICT_AUTH != 'true'
     const clientToken = String(req.headers["x-sigre-client-request"] || "");
     const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
     const actorRole = String(req.headers["x-sigre-actor-role"] || "").trim().toLowerCase();
-
     if (clientToken !== "sigre-quessua-2026" && secFetchSite !== "same-origin") {
-      return res.status(403).json({
+      res.status(403).json({
         success: false,
-        error: "Acesso negado: operação administrativa requer origem institucional verificada.",
+        error: `Acesso negado: ${label} requer origem institucional verificada ou token autenticado.`,
       });
+      return { ok: false };
     }
     if (actorRole && actorRole !== "admin" && actorRole !== "diretor") {
-      return res.status(403).json({
+      res.status(403).json({
         success: false,
-        error: "Acesso negado: o perfil actual não tem permissão para esta operação administrativa.",
+        error: `Acesso negado: o perfil actual não tem permissão para ${label}.`,
       });
+      return { ok: false };
     }
-    auditLogsStore.push({
-      id: `priv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      action: `PRIVILEGED_${req.method.toUpperCase()}`,
-      severity: "WARNING",
-      actorId: String(req.headers["x-admin-email"] || req.body?.adminEmail || req.body?.actorEmail || actorRole || "institucional"),
+    return {
+      ok: true,
+      actorEmail: String(req.headers["x-admin-email"] || req.body?.adminEmail || req.body?.actorEmail || "dev-local"),
       actorRole: actorRole || "admin",
-      details: `Operação administrativa executada em ${req.path}`,
-      timestamp: new Date().toISOString(),
-      ipAddress: getClientIp(req),
+      verified: false,
+    };
+  };
+
+  const requirePrivilegedAdminAction = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    void authenticatePrivilegedRequest(req, res, "esta operação administrativa").then((authResult) => {
+      if (!authResult.ok) return;
+      (req as any).sigreAuth = authResult;
+      auditLogsStore.push({
+        id: `priv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        action: `PRIVILEGED_${req.method.toUpperCase()}`,
+        severity: "WARNING",
+        actorId: authResult.actorEmail,
+        actorRole: authResult.actorRole,
+        details: `Operação administrativa executada em ${req.path} (jwt=${authResult.verified ? "verificado" : "dev-fallback"})`,
+        timestamp: new Date().toISOString(),
+        ipAddress: getClientIp(req),
+      });
+      if (auditLogsStore.length > 500) auditLogsStore.shift();
+      next();
     });
-    if (auditLogsStore.length > 500) auditLogsStore.shift();
-    next();
   };
 
   const requirePrivilegedReadAction = (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const clientToken = String(req.headers["x-sigre-client-request"] || "");
-    const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
-    const actorRole = String(req.headers["x-sigre-actor-role"] || "").trim().toLowerCase();
-
-    if (clientToken !== "sigre-quessua-2026" && secFetchSite !== "same-origin") {
-      return res.status(403).json({
-        success: false,
-        error: "Acesso negado: leitura administrativa requer origem institucional verificada.",
-      });
-    }
-    if (actorRole && actorRole !== "admin" && actorRole !== "diretor") {
-      return res.status(403).json({
-        success: false,
-        error: "Acesso negado: o perfil actual não tem permissão para consultar estes registos.",
-      });
-    }
-    next();
+    void authenticatePrivilegedRequest(req, res, "consultar estes registos").then((authResult) => {
+      if (!authResult.ok) return;
+      (req as any).sigreAuth = authResult;
+      next();
+    });
   };
 
   // API routes FIRST
@@ -3900,7 +4052,7 @@ async function startServer() {
   });
 
   // Generic entity deletion endpoint across all collections with permanent tombstone registration
-  app.delete("/api/network/entity/:collection/:id", sensitiveApiLimiter, (req, res) => {
+  app.delete("/api/network/entity/:collection/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
     const rawCol = String(req.params.collection || "").trim();
     const rawTargetId = String(req.params.id || "").trim();
     const targetId = rawTargetId.toLowerCase();

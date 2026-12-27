@@ -5,6 +5,7 @@ import {
   fetchEfectividadeFromFirestore,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
+import { buildSigreAuthHeaders } from './authHeaders';
 import { ANGOLA_PROVINCIAS_NAMES } from '../data/angolaLocations';
 
 export interface CadastramentoEfectividadeRecord {
@@ -141,16 +142,15 @@ export async function clearAllEfectividadeRecords(
   }
 
   try {
-    // Send authenticated wipe command to server (server validates SIGRE_ADMIN_RESTORE_CODE)
+    // Send authenticated wipe command to server (server validates Firebase JWT + SIGRE_ADMIN_RESTORE_CODE)
+    const authHeaders = await buildSigreAuthHeaders({
+      'Content-Type': 'application/json',
+      'x-admin-email': adminEmail,
+      'x-confirmation-code': cleanCode,
+    });
     const res = await fetch('/api/efectividade', {
       method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-admin-email': adminEmail,
-        'x-confirmation-code': cleanCode,
-        'x-sigre-client-request': 'sigre-quessua-2026',
-        'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
-      },
+      headers: authHeaders,
       body: JSON.stringify({ adminEmail, confirmationCode: cleanCode }),
     });
 
@@ -487,15 +487,16 @@ export function deleteEfectividadeRecord(id: string): boolean {
     );
 
     // Delete immediately on the shared backend database
-    fetch(`/api/efectividade/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: {
-        'x-sigre-client-request': 'sigre-quessua-2026',
-        'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
-      },
-    }).catch((err) => {
-      console.warn('Falha temporária ao eliminar registo no servidor:', err);
-    });
+    void buildSigreAuthHeaders()
+      .then((headers) =>
+        fetch(`/api/efectividade/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers,
+        })
+      )
+      .catch((err) => {
+        console.warn('Falha temporária ao eliminar registo no servidor:', err);
+      });
 
     return true;
   } catch {

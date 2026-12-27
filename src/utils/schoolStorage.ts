@@ -1,3 +1,4 @@
+import { buildSigreAuthHeaders } from './authHeaders';
 import type {
   AdminSchool,
   SchoolRegistrationData,
@@ -776,13 +777,12 @@ export function deleteSchoolAndRelatedData(schoolId: string, schoolName?: string
     }
 
     // Also delete from backend network store so all other users/sessions see the removal
-    fetch(`/api/network/schools/${encodeURIComponent(targetId || 'by-name')}?name=${encodeURIComponent(targetNameNorm)}`, {
-      method: 'DELETE',
-      headers: {
-        'x-sigre-client-request': 'sigre-quessua-2026',
-        'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
-      },
-    }).catch(() => {});
+    void buildSigreAuthHeaders().then((headers) =>
+      fetch(`/api/network/schools/${encodeURIComponent(targetId || 'by-name')}?name=${encodeURIComponent(targetNameNorm)}`, {
+        method: 'DELETE',
+        headers,
+      })
+    ).catch(() => {});
 
     return nextSchools;
   } catch (err) {

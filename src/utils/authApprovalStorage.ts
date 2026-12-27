@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import { initialAdminSchools, initialAdminDirectors } from '../data/adminData';
 import { getLoadedCanonicalSeedSync } from './canonicalSeedLoader';
+import { buildSigreAuthHeaders } from './authHeaders';
 import { directorTeachersData } from '../data/directorData';
 import { saveApplicationToFirestore, fetchApplicationsFromFirestoreWithStatus, fetchApplicationsByStatusPage, fetchCollectionCount, fetchDashboardStats, type CloudPageCursor, type FirestorePageResult, PAGINATION_PAGE_SIZE, deleteApplicationFromFirestore, clearApprovedApplicationsFromFirestore, subscribeToApplications, saveSchoolToFirestore, saveTeacherToFirestore, saveDirectorToFirestore, saveDmeStaffToFirestore, saveStaffToFirestore, saveUserToFirestore, deleteUserFromFirestore, deleteTeacherFromFirestore, deleteDirectorFromFirestore, deleteDmeStaffFromFirestore, deleteStaffFromFirestore, isBannedSchoolOrEntity, isEntityTombstoned, removeEntityTombstone } from './firestoreSync';
 import { encodePasswordVerifier, deleteUserCredentials } from './passwordService';
@@ -4411,13 +4412,10 @@ export async function deleteApplication(applicationId: string): Promise<boolean>
     // Call server DELETE when Express API is available
     if (isExpressApiAvailable()) {
       try {
+        const headers = await buildSigreAuthHeaders({ 'Content-Type': 'application/json' });
         await fetch(`/api/network/applications/${encodeURIComponent(applicationId)}`, {
           method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-sigre-client-request': 'sigre-quessua-2026',
-            'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
-          },
+          headers,
         });
       } catch (err) {
         console.warn('Falha ao comunicar exclusão ao servidor:', err);
@@ -4518,14 +4516,10 @@ export async function clearAllHomologatedData(): Promise<{ success: boolean; cou
     let serverCount = approved.length;
     if (isExpressApiAvailable()) {
       try {
+        const headers = await buildSigreAuthHeaders({ 'Content-Type': 'application/json' });
         const res = await fetch('/api/network/clear-homologated', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-sigre-client-request': 'sigre-quessua-2026',
-            'x-sigre-actor-role':
-              (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
-          },
+          headers,
         });
         if (checkExpressApiResponse(res) && res.ok) {
           const data = await res.json();

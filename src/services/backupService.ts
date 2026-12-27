@@ -8,6 +8,7 @@ import { supabaseFetchCollectionPaginated, supabaseGetDoc, supabaseSetDoc } from
 import { flushAllLocalDataToCloudAndServer } from '../utils/firestoreSync';
 import { syncSchoolsFromServer } from '../utils/schoolStorage';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../utils/apiAvailability';
+import { buildSigreAuthHeaders } from '../utils/authHeaders';
 import {
   initialAdminSchools,
   initialAdminDirectors,
@@ -218,13 +219,9 @@ export async function fetchBackupsList(): Promise<BackupListResponse> {
     // 1. Express API when running with local Node backend
     if (isExpressApiAvailable()) {
       try {
+        const headers = await buildSigreAuthHeaders({ Accept: 'application/json' });
         const res = await fetch('/api/backup/list', {
-          headers: {
-            Accept: 'application/json',
-            'x-sigre-client-request': 'sigre-quessua-2026',
-            'x-sigre-actor-role':
-              (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
-          },
+          headers,
         });
         if (checkExpressApiResponse(res)) {
           const data = await res.json();
@@ -336,14 +333,10 @@ export async function createManualBackup(
         if (isExpressApiAvailable()) {
           try {
             report(48, 'A solicitar snapshot ao servidor...');
+            const headers = await buildSigreAuthHeaders({ 'Content-Type': 'application/json' });
             const res = await fetch('/api/backup/create', {
               method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-sigre-client-request': 'sigre-quessua-2026',
-                'x-sigre-actor-role':
-                  (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
-              },
+              headers,
               body: JSON.stringify({ label, actorEmail }),
             });
             if (checkExpressApiResponse(res)) {
@@ -444,14 +437,10 @@ export async function restoreDatabaseFromBackup(
         if (isExpressApiAvailable()) {
           try {
             report(35, 'A restaurar a partir do servidor...');
+            const headers = await buildSigreAuthHeaders({ 'Content-Type': 'application/json' });
             const res = await fetch('/api/backup/restore', {
               method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-sigre-client-request': 'sigre-quessua-2026',
-                'x-sigre-actor-role':
-                  (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
-              },
+              headers,
               body: JSON.stringify({
                 backupId: backupIdOrFilename,
                 filename: backupIdOrFilename.endsWith('.json') ? backupIdOrFilename : undefined,

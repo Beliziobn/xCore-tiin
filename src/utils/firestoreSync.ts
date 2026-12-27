@@ -36,6 +36,7 @@ import {
   resolveCanonicalSchool,
 } from './schoolMatcher';
 import { isSupabaseConfigured } from '../supabase';
+import { buildSigreAuthHeaders } from './authHeaders';
 import {
   supabaseGetDoc,
   supabaseDocExists,
@@ -542,11 +543,10 @@ async function deleteEntityFromExpressApi(colName: string, docId: string): Promi
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort('express-delete-timeout'), 12_000);
   try {
+    const headers = await buildSigreAuthHeaders();
     const res = await fetch(`/api/network/entity/${encodeURIComponent(colName)}/${encodeURIComponent(docId)}`, {
       method: 'DELETE',
-      headers: {
-        'X-SIGRE-Client-Request': 'sigre-quessua-2026',
-      },
+      headers,
       signal: controller.signal,
     });
     const validApi = checkExpressApiResponse(res);
@@ -1263,9 +1263,14 @@ export function addEntityTombstone(col: string, id: string, skipRemotePropagatio
         }
       }
       if (isExpressApiAvailable()) {
-        fetch(`/api/network/entity/${encodeURIComponent(col)}/${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-        }).catch(() => {});
+        void buildSigreAuthHeaders()
+          .then((headers) =>
+            fetch(`/api/network/entity/${encodeURIComponent(col)}/${encodeURIComponent(id)}`, {
+              method: 'DELETE',
+              headers,
+            })
+          )
+          .catch(() => {});
       }
     }
   } catch {}

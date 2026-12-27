@@ -4,6 +4,7 @@ import {
   fetchDeclaracaoServicoFromFirestore,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
+import { buildSigreAuthHeaders } from './authHeaders';
 import { ANGOLA_PROVINCIAS_NAMES } from '../data/angolaLocations';
 
 export interface DeclaracaoServicoRecord {
@@ -389,13 +390,14 @@ export function deleteDeclaracaoServicoRecord(id: string): void {
   deleteDeclaracaoServicoFromFirestore(id).catch((err) =>
     console.error('[DeclaracaoServicoStorage] Erro ao eliminar declaração de serviço no Supabase:', err)
   );
-  fetch(`/api/declaracao-servico/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    headers: {
-      'x-sigre-client-request': 'sigre-quessua-2026',
-      'x-sigre-actor-role': localStorage.getItem('ucore_active_role') || 'admin',
-    },
-  }).catch(() => {});
+  void buildSigreAuthHeaders()
+    .then((headers) =>
+      fetch(`/api/declaracao-servico/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers,
+      })
+    )
+    .catch(() => {});
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: current } }));

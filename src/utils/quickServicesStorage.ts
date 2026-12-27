@@ -5,6 +5,7 @@ import type {
   QuickServiceGradeItem,
 } from '../types';
 import { MAX_TURMA_CAPACITY } from '../types';
+import { buildSigreAuthHeaders } from './authHeaders';
 import {
   saveQuickRequestToFirestore,
   fetchQuickRequestsFromFirestore,
@@ -1064,14 +1065,12 @@ export async function deleteQuickRequest(id: string): Promise<boolean> {
     await Promise.all([
       deleteQuickRequestFromFirestore(id),
       isExpressApiAvailable()
-        ? fetch(`/api/quick-requests/${encodeURIComponent(id)}`, {
-            method: 'DELETE',
-            headers: {
-              'x-sigre-client-request': 'sigre-quessua-2026',
-              'x-sigre-actor-role':
-                (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
-            },
-          }).catch(() => undefined)
+        ? buildSigreAuthHeaders().then((headers) =>
+            fetch(`/api/quick-requests/${encodeURIComponent(id)}`, {
+              method: 'DELETE',
+              headers,
+            })
+          ).catch(() => undefined)
         : Promise.resolve(),
     ]);
 
@@ -1099,15 +1098,12 @@ export async function clearAllQuickRequests(): Promise<{ success: boolean; count
     const [cloudCount] = await Promise.all([
       clearAllQuickRequestsFromFirestore(),
       isExpressApiAvailable()
-        ? fetch('/api/quick-requests/clear-all', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-sigre-client-request': 'sigre-quessua-2026',
-              'x-sigre-actor-role':
-                (typeof localStorage !== 'undefined' && localStorage.getItem('ucore_active_role')) || 'admin',
-            },
-          }).catch(() => undefined)
+        ? buildSigreAuthHeaders({ 'Content-Type': 'application/json' }).then((headers) =>
+            fetch('/api/quick-requests/clear-all', {
+              method: 'POST',
+              headers,
+            })
+          ).catch(() => undefined)
         : Promise.resolve(),
     ]);
 

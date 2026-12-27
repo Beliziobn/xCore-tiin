@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { auth } from './firebase';
 
 const envSupabaseUrl =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL
@@ -15,6 +16,10 @@ const envActiveDb =
     ? String(import.meta.env.VITE_ACTIVE_DB).trim().toLowerCase()
     : 'supabase';
 
+const envUseFirebaseJwtForSupabase =
+  typeof import.meta !== 'undefined' &&
+  String(import.meta.env?.VITE_SUPABASE_FIREBASE_AUTH || '').trim().toLowerCase() === 'true';
+
 export const SUPABASE_URL = envSupabaseUrl;
 export const SUPABASE_ANON_KEY = envSupabaseAnonKey;
 
@@ -29,17 +34,11 @@ export function hasSupabaseCredentials(): boolean {
   );
 }
 
-const FAILOVER_STORAGE_KEY = 'sigre_supabase_emergency_failover_v1';
-
-export function setSupabaseEmergencyFailover(active: boolean): void {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
-  try {
-    if (active) {
-      localStorage.setItem(FAILOVER_STORAGE_KEY, '1');
-    } else {
-      localStorage.removeItem(FAILOVER_STORAGE_KEY);
-    }
-  } catch {}
+/**
+ * @deprecated Mantido apenas por compatibilidade de importação. O Supabase é sempre o banco principal.
+ */
+export function setSupabaseEmergencyFailover(_active: boolean): void {
+  // No-op: evita estado dividido (split-brain) por flags antigas no localStorage
 }
 
 /**
@@ -81,6 +80,19 @@ export function getSupabaseClient(): SupabaseClient | null {
   if (!supabaseInstance) {
     injectSupabasePreconnect(SUPABASE_URL);
     supabaseInstance = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      ...(envUseFirebaseJwtForSupabase
+        ? {
+            accessToken: async () => {
+              try {
+                const user = auth?.currentUser;
+                if (user && typeof user.getIdToken === 'function') {
+                  return await user.getIdToken(false);
+                }
+              } catch {}
+              return null;
+            },
+          }
+        : {}),
       auth: {
         persistSession: false,
         autoRefreshToken: false,
