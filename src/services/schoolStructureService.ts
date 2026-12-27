@@ -527,6 +527,8 @@ function normalizeRemoteTurma(raw: any): RealSchoolTurma | null {
     anoLectivo: String(raw.anoLectivo || raw.ano_lectivo || DEFAULT_ANO_LECTIVO),
     salaId: String(raw.salaId || raw.sala_id || ''),
     salaNome: String(raw.salaNome || raw.sala || 'Sala por definir'),
+    nivelEnsino: raw.nivelEnsino || raw.nivel_ensino || undefined,
+    opcaoNivel: raw.opcaoNivel || raw.opcao_nivel || undefined,
     modalidade: (raw.modalidade || inferModalidadeFromClasse(classe)) as StudentModalidadeKey,
     classe,
     curso: String(raw.curso || ''),
@@ -757,6 +759,76 @@ export function getSharedRoomNotice(params: {
   const roomName = room?.nome || first.salaNome || 'Esta sala';
   const extra = peers.length > 1 ? ` e mais ${peers.length - 1}` : '';
   return `${roomName} já tem ${first.classe} ${first.designacao}${extra} (${first.turno}) — partilha permitida`;
+}
+
+/**
+ * Converte índice 0-based em letra lógica de turma: 0 -> A, 1 -> B, ..., 25 -> Z, 26 -> AA...
+ */
+export function indexToTurmaLetter(index: number): string {
+  let n = Math.max(0, Math.floor(index));
+  let result = '';
+  do {
+    result = String.fromCharCode(65 + (n % 26)) + result;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return result;
+}
+
+/**
+ * Gera automaticamente a próxima designação lógica de turma (A -> B -> C -> ... -> Z -> AA)
+ * para a classe/curso na escola actual:
+ * - Se for a primeira turma da classe, gera 'A' (Turma A).
+ * - Se 'A' já existir (ex.: atingiu o limite de alunos), gera 'B' (Turma B), e assim sucessivamente.
+ */
+export function getNextLogicalTurmaDesignacao(params: {
+  schoolId?: string;
+  schoolName: string;
+  anoLectivo?: string;
+  modalidade?: StudentModalidadeKey;
+  classe: string;
+  curso?: string;
+  turmasPool?: RealSchoolTurma[];
+}): {
+  nextDesignacao: string;
+  nextTurmaName: string;
+  existingForClass: RealSchoolTurma[];
+  isFirstTurma: boolean;
+} {
+  const anoLectivo = params.anoLectivo || DEFAULT_ANO_LECTIVO;
+  const allTurmas =
+    params.turmasPool ?? getCachedRealTurmas(params.schoolId, params.schoolName, anoLectivo);
+
+  const targetClassNorm = params.classe ? normCompare(params.classe) : '';
+  const targetCursoNorm = params.curso ? normCompare(params.curso) : '';
+
+  const existingForClass = allTurmas.filter((t) => {
+    if (t.status === 'Inativa') return false;
+    if (params.modalidade && t.modalidade && t.modalidade !== params.modalidade) {
+      if (!targetClassNorm || normCompare(t.classe) !== targetClassNorm) return false;
+    }
+    if (targetClassNorm && normCompare(t.classe) !== targetClassNorm) return false;
+    if (targetCursoNorm && t.curso && normCompare(t.curso) !== targetCursoNorm) return false;
+    return true;
+  });
+
+  const usedLetters = new Set(
+    existingForClass.map((t) => normalizeDesignacao(t.designacao || t.nome || '').toUpperCase())
+  );
+
+  let idx = 0;
+  let candidate = 'A';
+  while (idx < 702) {
+    candidate = indexToTurmaLetter(idx);
+    if (!usedLetters.has(candidate)) break;
+    idx += 1;
+  }
+
+  return {
+    nextDesignacao: candidate,
+    nextTurmaName: formatTurmaDisplayName(candidate),
+    existingForClass,
+    isFirstTurma: existingForClass.length === 0,
+  };
 }
 
 /**

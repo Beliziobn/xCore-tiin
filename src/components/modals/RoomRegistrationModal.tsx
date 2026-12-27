@@ -23,6 +23,7 @@ import {
   findDuplicateRealTurma,
   getCachedRealRooms,
   getCachedRealTurmas,
+  getNextLogicalTurmaDesignacao,
   getSharedRoomNotice,
   inferModalidadeFromClasse,
   normalizeClassForDisplay,
@@ -239,14 +240,24 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
       setModalidade(prefillModalidade || normEdu.modalidadeKey);
       setClasse(normEdu.classe);
       setCurso(normEdu.curso);
+      const nextLogical = getNextLogicalTurmaDesignacao({
+        schoolId,
+        schoolName,
+        anoLectivo: DEFAULT_ANO_LECTIVO,
+        modalidade: prefillModalidade || normEdu.modalidadeKey,
+        classe: normEdu.classe,
+        curso: normEdu.curso,
+        turmasPool,
+      });
+      setDesignacao(nextLogical.nextDesignacao);
     } else {
       // Estado inicial fechado: nenhuma opção pré-aberta até o utilizador clicar num nível
       setNivelSelection(null);
       setModalidade('primario_regular');
       setClasse('');
       setCurso('');
+      setDesignacao('A');
     }
-    setDesignacao('A');
     setTurno('Manhã');
     setHorarioOpcional('');
     setCapacidade(String(DEFAULT_TURMA_CAPACITY));
@@ -882,13 +893,26 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                     return;
                   }
                   const mappedMod = mapEducationLevelToModalidadeKey(next.levelId);
-                  setModalidade(mappedMod);
-                  setClasse(next.classe || next.optionId);
-                  setCurso(
+                  const nextClasse = next.classe || next.optionId;
+                  const nextCurso =
                     next.levelId === 'secundario_ii_ciclo'
                       ? next.curso || next.optionId || II_CICLO_COURSES[0]
-                      : ''
-                  );
+                      : '';
+                  setModalidade(mappedMod);
+                  setClasse(nextClasse);
+                  setCurso(nextCurso);
+                  if (!activeEditingTurma) {
+                    const nextLogical = getNextLogicalTurmaDesignacao({
+                      schoolId,
+                      schoolName,
+                      anoLectivo: DEFAULT_ANO_LECTIVO,
+                      modalidade: mappedMod,
+                      classe: nextClasse,
+                      curso: nextCurso,
+                      turmasPool,
+                    });
+                    setDesignacao(nextLogical.nextDesignacao);
+                  }
                 }}
               />
             </div>

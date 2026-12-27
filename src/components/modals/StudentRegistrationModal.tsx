@@ -1,6 +1,6 @@
 import React, { useState, useId, useRef, useEffect, useMemo } from 'react';
 import { SigreIcon } from '../ui/SigreIcon';
-import { ModalShell, ActionProgressButton } from '../ui/SigrePrimitives';
+import { ModalShell, ActionProgressButton, StatusPill } from '../ui/SigrePrimitives';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { SmoothCollapse } from '../ui/SmoothCollapse';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
@@ -62,21 +62,27 @@ import {
 import { syncSchoolsFromServer } from '../../utils/schoolStorage';
 import { resolveCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
 import { BoletimMatriculaModal } from './BoletimMatriculaModal';
-import { RoomRegistrationModal } from './RoomRegistrationModal';
 import {
   DEFAULT_ANO_LECTIVO,
   DEFAULT_TURMA_CAPACITY,
+  buildDeterministicRoomId,
+  buildDeterministicTurmaId,
   canManageSchoolStructureAndPautas,
   enrollStudentWithCapacityGuard,
   fetchRealRoomsAndTurmas,
   getCachedRealRooms,
   getCachedRealTurmas,
+  getNextLogicalTurmaDesignacao,
   getRealTurmasWithOccupancy,
+  getSharedRoomNotice,
   normalizeDesignacao,
+  saveRealRoomConfirmed,
+  saveRealTurmaConfirmed,
   updateTurmaCapacityConfirmed,
   type RealSchoolRoom,
   type RealSchoolTurma,
   type RealTurmaWithOccupancy,
+  type RealTurno,
 } from '../../services/schoolStructureService';
 import {
   validateAngolaBI,
@@ -410,6 +416,11 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   );
   const [structureRefreshTick, setStructureRefreshTick] = useState(0);
   const [inlineCreateTurmaOpen, setInlineCreateTurmaOpen] = useState(false);
+  const [quickTurmaRoomId, setQuickTurmaRoomId] = useState<string>('');
+  const [quickTurmaNewRoomName, setQuickTurmaNewRoomName] = useState<string>('Sala 1');
+  const [quickTurmaTurno, setQuickTurmaTurno] = useState<RealTurno>('Manhã');
+  const [quickTurmaError, setQuickTurmaError] = useState<string | null>(null);
+  const [isSavingQuickTurma, setIsSavingQuickTurma] = useState(false);
   const [inlineCapacityOpen, setInlineCapacityOpen] = useState(false);
   const [inlineCapTurmaId, setInlineCapTurmaId] = useState('');
   const [inlineCapValue, setInlineCapValue] = useState('50');
@@ -551,6 +562,195 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       return o.isFull && !isOwn;
     });
   }, [realTurmaOptions, initialData?.id, originalStudentTurmaId]);
+
+  const confirmedSchoolRooms = useMemo<RealSchoolRoom[]>(() => {
+    return schoolRoomsPool
+      .filter((r) => !r.salaPendenteConfirmacao && r.estado !== 'inactiva')
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt', { numeric: true }));
+  }, [schoolRoomsPool]);
+
+  const logicalNextTurma = useMemo(() => {
+    if (!activeStructureSchoolName || !classeEtapaModulo) {
+      return {
+        nextDesignacao: 'A',
+        nextTurmaName: 'Turma A',
+        existingForClass: [] as RealSchoolTurma[],
+        isFirstTurma: true,
+      };
+    }
+    return getNextLogicalTurmaDesignacao({
+      schoolId: activeStructureSchoolId,
+      schoolName: activeStructureSchoolName,
+      anoLectivo: DEFAULT_ANO_LECTIVO,
+      modalidade: tipoEscolaModalidade,
+      classe: classeEtapaModulo,
+      curso: isCiclo2Modality(tipoEscolaModalidade) ? cursosCiclo2[0] || '' : '',
+      turmasPool: schoolTurmasPool,
+    });
+  }, [
+    activeStructureSchoolId,
+    activeStructureSchoolName,
+    tipoEscolaModalidade,
+    classeEtapaModulo,
+    cursosCiclo2,
+    schoolTurmasPool,
+  ]);
+
+  const quickTurmaSharedNotice = useMemo(() => {
+    if (!inlineCreateTurmaOpen || !quickTurmaRoomId || quickTurmaRoomId === '__new__') return null;
+    return getSharedRoomNotice({
+      salaId: quickTurmaRoomId,
+      turno: quickTurmaTurno,
+      schoolId: activeStructureSchoolId,
+      schoolName: activeStructureSchoolName,
+      turmasPool: schoolTurmasPool,
+      roomsPool: schoolRoomsPool,
+    });
+  }, [
+    inlineCreateTurmaOpen,
+    quickTurmaRoomId,
+    quickTurmaTurno,
+    activeStructureSchoolId,
+    activeStructureSchoolName,
+    schoolTurmasPool,
+    schoolRoomsPool,
+  ]);
+
+  const openQuickCreateTurma = () => {
+    setQuickTurmaError(null);
+    if (confirmedSchoolRooms.length > 0) {
+      setQuickTurmaRoomId(confirmedSchoolRooms[0].id);
+      setQuickTurmaNewRoomName(`Sala ${confirmedSchoolRooms.length + 1}`);
+    } else {
+      setQuickTurmaRoomId('__new__');
+      setQuickTurmaNewRoomName('Sala 1');
+    }
+    setQuickTurmaTurno(
+      turno === 'Tarde' ? 'Tarde' : turno === 'Noite' ? 'Noite' : 'Manhã'
+    );
+    setInlineCreateTurmaOpen(true);
+  };
+
+  const handleQuickCreateLogicalTurma = async () => {
+    setQuickTurmaError(null);
+    if (!activeStructureSchoolName) {
+      setQuickTurmaError('Seleccione primeiro a escola antes de criar a turma.');
+      return;
+    }
+    if (!classeEtapaModulo) {
+      setQuickTurmaError('Seleccione primeiro a classe, etapa ou módulo.');
+      return;
+    }
+
+    const isCreatingNewRoom = !quickTurmaRoomId || quickTurmaRoomId === '__new__';
+    const trimmedNewRoom = quickTurmaNewRoomName.trim();
+    if (isCreatingNewRoom && !trimmedNewRoom) {
+      setQuickTurmaError('Indique a que sala esta turma pertence (ex.: Sala 1).');
+      return;
+    }
+
+    const effectiveCurso = isCiclo2Modality(tipoEscolaModalidade) ? cursosCiclo2[0] || '' : '';
+    const nextLetter = logicalNextTurma.nextDesignacao;
+    const nextName = logicalNextTurma.nextTurmaName;
+
+    setIsSavingQuickTurma(true);
+    showGlobalSaveSpinner(`A criar ${nextName} (${classeEtapaModulo})...`);
+    try {
+      let targetRoom: RealSchoolRoom | undefined;
+
+      if (isCreatingNewRoom) {
+        const roomDisplay = /^\d+$/.test(trimmedNewRoom) ? `Sala ${trimmedNewRoom}` : trimmedNewRoom;
+        const existingSameName = confirmedSchoolRooms.find(
+          (r) => r.nome.trim().toLowerCase() === roomDisplay.toLowerCase()
+        );
+        if (existingSameName) {
+          targetRoom = existingSameName;
+        } else {
+          const roomId = buildDeterministicRoomId(
+            activeStructureSchoolId,
+            activeStructureSchoolName,
+            DEFAULT_ANO_LECTIVO,
+            roomDisplay
+          );
+          const roomRes = await saveRealRoomConfirmed({
+            id: roomId,
+            schoolId: activeStructureSchoolId || undefined,
+            schoolName: activeStructureSchoolName,
+            anoLectivo: DEFAULT_ANO_LECTIVO,
+            nome: roomDisplay,
+            numero: roomDisplay,
+            tipo: 'Regular',
+            salaPendenteConfirmacao: false,
+            estado: 'activa',
+          });
+          if (!roomRes.ok || !roomRes.data) {
+            setQuickTurmaError(roomRes.error || 'Não foi possível guardar a sala no banco de dados.');
+            return;
+          }
+          targetRoom = roomRes.data;
+        }
+      } else {
+        targetRoom = schoolRoomsPool.find((r) => r.id === quickTurmaRoomId);
+        if (!targetRoom) {
+          setQuickTurmaError('A sala seleccionada não foi encontrada. Tente novamente.');
+          return;
+        }
+      }
+
+      const turmaId = buildDeterministicTurmaId({
+        schoolId: activeStructureSchoolId,
+        schoolName: activeStructureSchoolName,
+        anoLectivo: DEFAULT_ANO_LECTIVO,
+        modalidade: tipoEscolaModalidade,
+        classe: classeEtapaModulo,
+        curso: effectiveCurso,
+        designacao: nextLetter,
+        turno: quickTurmaTurno,
+      });
+
+      const turmaRes = await saveRealTurmaConfirmed({
+        id: turmaId,
+        schoolId: activeStructureSchoolId || undefined,
+        schoolName: activeStructureSchoolName,
+        anoLectivo: DEFAULT_ANO_LECTIVO,
+        salaId: targetRoom.id,
+        salaNome: targetRoom.nome,
+        nivelEnsino: nivelSelection?.levelId,
+        opcaoNivel: nivelSelection?.optionId,
+        modalidade: tipoEscolaModalidade,
+        classe: classeEtapaModulo,
+        curso: effectiveCurso,
+        designacao: nextLetter,
+        turno: quickTurmaTurno,
+        capacidadeMaxima: DEFAULT_TURMA_CAPACITY,
+        origemReconciliacao: false,
+        teacherIds: [],
+        teacherNames: [],
+        status: 'Ativa',
+      });
+
+      if (!turmaRes.ok || !turmaRes.data) {
+        setQuickTurmaError(turmaRes.error || 'Não foi possível criar a turma no banco de dados.');
+        return;
+      }
+
+      const created = turmaRes.data;
+      setStructureRefreshTick((v) => v + 1);
+      setSelectedTurmaId(created.id);
+      setTurma(created.nome);
+      setSala(created.salaNome);
+      setTurno(created.turno);
+      setSubmitError(null);
+      setInlineCreateTurmaOpen(false);
+      showGlobalSaveToast(
+        'success',
+        `${created.classe} · ${created.nome} (${created.salaNome}, ${created.turno}) criada e guardada em Minhas Salas.`
+      );
+    } finally {
+      setIsSavingQuickTurma(false);
+      hideGlobalSaveSpinner();
+    }
+  };
 
   const [transferido, setTransferido] = useState<boolean>(initialData?.transferido || false);
   const [escolaOrigem, setEscolaOrigem] = useState<string>(initialData?.escolaOrigem || '');
@@ -1387,12 +1587,22 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           {/* Turma real (em cascata estrita) + Sala derivada só-leitura */}
           <div className="md:col-span-2 lg:col-span-3 space-y-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <ValidatedField
-                label="Turma (turmas reais da escola)"
-                required
-                isSelect
-                className="sm:col-span-2"
-              >
+              <div className="sm:col-span-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[13px] font-semibold text-[#232529]">
+                    Turma (turmas reais da escola) <span className="text-[#f75142]">*</span>
+                  </label>
+                  {canManageTurmas && classeEtapaModulo && (
+                    <button
+                      type="button"
+                      onClick={openQuickCreateTurma}
+                      className="h-7 px-3 rounded-full bg-[#f75142]/[0.1] hover:bg-[#f75142]/[0.16] text-[#f75142] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <SigreIcon name="add" size={14} className="text-[#f75142]" />
+                      <span>Criar {logicalNextTurma.nextTurmaName}</span>
+                    </button>
+                  )}
+                </div>
                 <select
                   data-student-field="turma"
                   disabled={realTurmaOptions.length === 0}
@@ -1440,7 +1650,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                     </>
                   )}
                 </select>
-              </ValidatedField>
+              </div>
 
               <ValidatedField label="Sala (automática)">
                 <input
@@ -1457,19 +1667,22 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             </div>
 
             {/* Aviso inline quando não há nenhuma turma real criada para a classe */}
-            {realTurmaOptions.length === 0 && (
+            {realTurmaOptions.length === 0 && classeEtapaModulo && (
               <div className="rounded-[18px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs text-[#383B42] font-medium">
                   <SigreIcon name="info" size={16} className="text-[#f75142] shrink-0" />
-                  <span>Nenhuma turma criada para {classeEtapaModulo}</span>
+                  <span>
+                    Nenhuma turma criada para {classeEtapaModulo} — será gerada automaticamente a{' '}
+                    <strong className="text-[#232529]">{logicalNextTurma.nextTurmaName}</strong>.
+                  </span>
                 </div>
                 {canManageTurmas && (
                   <button
                     type="button"
-                    onClick={() => setInlineCreateTurmaOpen(true)}
+                    onClick={openQuickCreateTurma}
                     className="h-8 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer transition-all"
                   >
-                    Criar turma
+                    Criar {logicalNextTurma.nextTurmaName}
                   </button>
                 )}
               </div>
@@ -1481,17 +1694,18 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 <div className="flex items-center gap-2 text-xs text-[#232529] font-semibold">
                   <SigreIcon name="warning" size={16} className="text-[#f75142] shrink-0" />
                   <span>
-                    Todas as {realTurmaOptions.length} turmas de {classeEtapaModulo} atingiram o limite
+                    Todas as {realTurmaOptions.length} turmas de {classeEtapaModulo} atingiram o limite — gere a{' '}
+                    <span className="text-[#f75142]">{logicalNextTurma.nextTurmaName}</span>
                   </span>
                 </div>
                 {canManageTurmas && (
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setInlineCreateTurmaOpen(true)}
+                      onClick={openQuickCreateTurma}
                       className="h-8 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer"
                     >
-                      Criar nova turma
+                      Criar {logicalNextTurma.nextTurmaName}
                     </button>
                     <button
                       type="button"
@@ -1906,30 +2120,173 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         </div>
       </form>
 
-      {/* Atalho inline: Criar Turma sem perder os dados já preenchidos do aluno */}
-      <RoomRegistrationModal
+      {/* Criação rápida de turma lógica (A -> B -> C...) perguntando apenas Sala e Período */}
+      <ModalShell
         isOpen={inlineCreateTurmaOpen}
-        onClose={() => setInlineCreateTurmaOpen(false)}
-        onSuccess={(payload) => {
-          setStructureRefreshTick((v) => v + 1);
-          if (payload?.turma?.id) {
-            setSelectedTurmaId(payload.turma.id);
-            setTurma(payload.turma.nome);
-            setSala(payload.turma.salaNome);
-            setTurno(payload.turma.turno);
-          }
-          setSubmitError(null);
+        onClose={() => {
+          if (!isSavingQuickTurma) setInlineCreateTurmaOpen(false);
         }}
-        schoolName={activeStructureSchoolName}
-        schoolId={activeStructureSchoolId}
-        currentUser={effectiveUser}
-        initialMode="turma_only"
-        prefillModalidade={tipoEscolaModalidade}
-        prefillClasse={classeEtapaModulo}
-        prefillCurso={isCiclo2Modality(tipoEscolaModalidade) ? cursosCiclo2[0] || '' : ''}
-        existingRooms={schoolRoomsPool}
-        existingTurmas={schoolTurmasPool}
-      />
+        size="sm"
+        icon="meeting_room"
+        title={`Criar ${logicalNextTurma.nextTurmaName}`}
+        subtitle={`${classeEtapaModulo || 'Turma'}${
+          isCiclo2Modality(tipoEscolaModalidade) && cursosCiclo2[0] ? ` · ${cursosCiclo2[0]}` : ''
+        }`}
+        footer={
+          <div className="w-full flex items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={isSavingQuickTurma}
+              onClick={() => setInlineCreateTurmaOpen(false)}
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <ActionProgressButton
+              type="button"
+              isLoading={isSavingQuickTurma}
+              label={`Criar ${logicalNextTurma.nextTurmaName}`}
+              loadingLabel="A criar..."
+              icon="check"
+              onClick={() => void handleQuickCreateLogicalTurma()}
+            />
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {/* Resumo da turma lógica gerada automaticamente */}
+          <div className="rounded-[20px] bg-[#FBFBFD] p-4 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-9 h-9 rounded-full bg-[#f75142]/[0.1] text-[#f75142] text-sm font-bold flex items-center justify-center shrink-0">
+                  {logicalNextTurma.nextDesignacao}
+                </span>
+                <div>
+                  <div className="text-sm font-bold text-[#232529]">
+                    {classeEtapaModulo} · {logicalNextTurma.nextTurmaName}
+                  </div>
+                  <div className="text-[11.5px] text-[#6E6E73]">
+                    Limite padrão: {DEFAULT_TURMA_CAPACITY} alunos · Ano {DEFAULT_ANO_LECTIVO}
+                  </div>
+                </div>
+              </div>
+              <StatusPill variant="neutral">Automática</StatusPill>
+            </div>
+            <p className="text-xs text-[#6E6E73] leading-relaxed">
+              {logicalNextTurma.isFirstTurma
+                ? `Primeira turma desta classe — gerada automaticamente como ${logicalNextTurma.nextTurmaName}.`
+                : allRealTurmasFull
+                  ? `As turmas anteriores (${logicalNextTurma.existingForClass
+                      .map((t) => t.designacao)
+                      .join(', ')}) atingiram o limite — a gerar automaticamente ${logicalNextTurma.nextTurmaName}.`
+                  : `Já existem as turmas ${logicalNextTurma.existingForClass
+                      .map((t) => t.designacao)
+                      .join(', ')} — próxima turma lógica: ${logicalNextTurma.nextTurmaName}.`}
+            </p>
+          </div>
+
+          {/* Pergunta 1: A que sala pertence? */}
+          <div className="space-y-2.5">
+            {confirmedSchoolRooms.length > 0 ? (
+              <ValidatedField
+                label="A que sala pertence esta turma?"
+                htmlFor="std-quick-turma-sala"
+                isSelect
+                required
+              >
+                <select
+                  id="std-quick-turma-sala"
+                  value={quickTurmaRoomId}
+                  onChange={(e) => {
+                    setQuickTurmaRoomId(e.target.value);
+                    setQuickTurmaError(null);
+                  }}
+                  className={validatedSelectClass()}
+                >
+                  {confirmedSchoolRooms.map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.nome}
+                      {room.tipo && room.tipo !== 'Regular' ? ` (${room.tipo})` : ''}
+                    </option>
+                  ))}
+                  <option value="__new__">+ Criar nova sala física…</option>
+                </select>
+              </ValidatedField>
+            ) : null}
+
+            {(!quickTurmaRoomId || quickTurmaRoomId === '__new__' || confirmedSchoolRooms.length === 0) && (
+              <ValidatedField
+                label={
+                  confirmedSchoolRooms.length === 0
+                    ? 'A que sala pertence esta turma?'
+                    : 'Nome / Número da nova sala'
+                }
+                htmlFor="std-quick-turma-new-sala"
+                required
+              >
+                <input
+                  id="std-quick-turma-new-sala"
+                  type="text"
+                  placeholder="Ex.: Sala 1"
+                  value={quickTurmaNewRoomName}
+                  onChange={(e) => {
+                    setQuickTurmaNewRoomName(e.target.value);
+                    setQuickTurmaError(null);
+                  }}
+                  className={validatedInputClass()}
+                />
+              </ValidatedField>
+            )}
+
+            {quickTurmaSharedNotice && (
+              <div className="flex items-center gap-2 rounded-[14px] bg-[#FBFBFD] px-3 py-2 text-xs text-[#383B42] ring-1 ring-[#E8E8ED]">
+                <SigreIcon name="info" size={16} className="text-[#6E6E73] shrink-0" />
+                <span>{quickTurmaSharedNotice}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Pergunta 2: Período (Manhã / Tarde / Noite) */}
+          <div className="space-y-2">
+            <label className="block text-[13px] font-semibold text-[#232529]">
+              Período <span className="text-[#f75142]">*</span>
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {(['Manhã', 'Tarde', 'Noite'] as RealTurno[]).map((p) => {
+                const active = quickTurmaTurno === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setQuickTurmaTurno(p)}
+                    className={`h-10 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#f75142] text-white hover:brightness-95'
+                        : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="text-[11.5px] text-[#6E6E73]">
+            A turma será guardada no banco de dados e aparecerá automaticamente na página{' '}
+            <strong className="text-[#383B42]">Minhas Salas</strong>.
+          </p>
+
+          {quickTurmaError && (
+            <div
+              role="alert"
+              className="rounded-[14px] bg-[#f75142]/[0.08] px-3.5 py-2.5 text-xs font-semibold text-[#f75142]"
+            >
+              {quickTurmaError}
+            </div>
+          )}
+        </div>
+      </ModalShell>
 
       {/* Atalho inline: Aumentar limite de turma lotada (> 45) */}
       <ModalShell
