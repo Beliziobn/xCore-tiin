@@ -291,12 +291,19 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   const photoInputId = useId();
   const docInputId = useId();
   const formId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
+  const keepOpenForNextRef = useRef(false);
+  const [batchEnrolledCount, setBatchEnrolledCount] = useState(0);
 
   const [schoolRefreshTick, setSchoolRefreshTick] = useState(0);
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setBatchEnrolledCount(0);
+      keepOpenForNextRef.current = false;
+      return;
+    }
     const hasSchoolsCached =
       (propSchools && propSchools.length > 0) || getRegisteredSchoolsFromStorage().length > 0;
     if (!hasSchoolsCached) {
@@ -304,10 +311,18 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         .then(() => setSchoolRefreshTick((t) => t + 1))
         .catch(() => {});
     }
-    const handleSync = () => setSchoolRefreshTick((t) => t + 1);
+    let syncTimer: number | null = null;
+    const handleSync = () => {
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+      syncTimer = window.setTimeout(() => {
+        syncTimer = null;
+        setSchoolRefreshTick((t) => t + 1);
+      }, 160);
+    };
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('storage', handleSync);
     return () => {
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('storage', handleSync);
     };
@@ -1578,10 +1593,40 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       if (isEditing) {
         showGlobalSaveToast('success', 'Matrícula actualizada com sucesso.');
         onClose();
+      } else if (keepOpenForNextRef.current) {
+        keepOpenForNextRef.current = false;
+        showGlobalSaveToast(
+          'success',
+          `${saved.nomeCompleto || saved.name} matriculado(a) em ${derivedTurmaName}. Pronto para o próximo aluno.`
+        );
+        setBatchEnrolledCount((c) => c + 1);
+        setNomeCompleto('');
+        setDataNascimento('');
+        setNumeroDocumento('');
+        setEncarregado('');
+        setTelefone('');
+        setTelefoneAlternativo('');
+        setObservacoes('');
+        setFoto(undefined);
+        setAnexoDocumento(undefined);
+        setAnexoDocumentoNome('');
+        setAlbinismo(false);
+        setAlunoRepetente(false);
+        setTransferido(false);
+        setEscolaOrigem('');
+        setTemNecessidadesEspeciais(false);
+        setSelectedDisabilities([]);
+        setMoreOpen(false);
+        setSubmitError(null);
+        validation.resetValidation();
+        requestAnimationFrame(() => {
+          focusFieldByKey('nomeCompleto', 'data-student-field');
+        });
       } else {
         setRegisteredStudentForBoletim(saved);
       }
     } finally {
+      keepOpenForNextRef.current = false;
       hideGlobalSaveSpinner();
       setIsSaving(false);
     }
@@ -1625,15 +1670,30 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2.5 ml-auto">
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
             <button
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13.5px] font-medium hover:bg-[#E8E8ED] disabled:opacity-50 transition cursor-pointer"
+              className="h-10 px-4 sm:px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-medium hover:bg-[#E8E8ED] disabled:opacity-50 transition cursor-pointer whitespace-nowrap"
             >
               Cancelar
             </button>
+            {!initialData && (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => {
+                  keepOpenForNextRef.current = true;
+                  formRef.current?.requestSubmit();
+                }}
+                title="Guarda este aluno e mantém Escola, Classe e Turma preenchidos para matricular o próximo imediatamente"
+                className="h-10 px-4 rounded-full bg-[#FFFFFF] border border-[#E8E8ED] text-[#232529] text-[13px] font-semibold hover:bg-[#F2F2F7] disabled:opacity-50 transition cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <SigreIcon name="person_add" size={16} hoverEffect="none" className="text-[#f75142]" />
+                <span>Guardar e Novo</span>
+              </button>
+            )}
             <ActionProgressButton
               type="submit"
               form={formId}
@@ -1642,6 +1702,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               busy={isSaving}
               busyLabel="A guardar..."
               actionKey="student-registration-submit"
+              onClick={() => {
+                keepOpenForNextRef.current = false;
+              }}
             >
               {initialData ? 'Guardar alterações' : 'Registar'}
             </ActionProgressButton>
@@ -1649,7 +1712,19 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         </div>
       }
     >
-      <form id={formId} onSubmit={handleSubmit} noValidate className="space-y-5">
+      <form ref={formRef} id={formId} onSubmit={handleSubmit} noValidate className="space-y-5">
+        {!initialData && batchEnrolledCount > 0 && (
+          <div className="px-4 py-2.5 rounded-[14px] bg-[#FBFBFD] border border-[#E8E8ED] text-[#232529] text-[12.5px] font-medium flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2">
+              <SigreIcon name="check_circle" size={16} filled className="text-[#f75142]" />
+              <span>
+                <strong className="tabular-nums">{batchEnrolledCount}</strong>{' '}
+                {batchEnrolledCount === 1 ? 'aluno matriculado' : 'alunos matriculados'} nesta sequência — escola, classe e turma mantidos.
+              </span>
+            </span>
+          </div>
+        )}
+
         {submitError && (
           <div
             role="alert"

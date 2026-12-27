@@ -366,11 +366,13 @@ export function saveFichaAvaliacaoRecord(
     saveFichaAvaliacaoToFirestore(finalRecord).catch((err) =>
       console.error('[FichaAvaliacaoStorage] Erro ao gravar no Firestore:', err)
     );
-    fetch('/api/network/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fichasAvaliacao: updated }),
-    }).catch((err) => console.error('[FichaAvaliacaoStorage] Erro ao sincronizar gravação:', err));
+    if (isExpressApiAvailable()) {
+      fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fichasAvaliacao: updated }),
+      }).catch((err) => console.error('[FichaAvaliacaoStorage] Erro ao sincronizar gravação:', err));
+    }
     window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated', { detail: finalRecord }));
   } catch (err) {
     console.error('[FichaAvaliacaoStorage] Erro ao guardar localmente:', err);
@@ -387,11 +389,13 @@ export function deleteFichaAvaliacaoRecord(id: string): boolean {
       console.error('[FichaAvaliacaoStorage] Erro ao eliminar no Firestore:', err)
     );
     localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
-    fetch('/api/network/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fichasAvaliacao: filtered }),
-    }).catch((err) => console.error('[FichaAvaliacaoStorage] Erro ao sincronizar eliminação:', err));
+    if (isExpressApiAvailable()) {
+      fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fichasAvaliacao: filtered }),
+      }).catch((err) => console.error('[FichaAvaliacaoStorage] Erro ao sincronizar eliminação:', err));
+    }
     window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated'));
     return true;
   } catch (err) {

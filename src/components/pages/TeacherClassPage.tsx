@@ -66,7 +66,7 @@ interface TeacherClassPageProps {
   schools?: AdminSchool[];
 }
 
-export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
+export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   onBackToStats,
   onSelectStudent,
   onAddStudent,
@@ -253,8 +253,39 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
   const [miniPautasVersion, setMiniPautasVersion] = useState(0);
 
   useEffect(() => {
-    const onUpdated = () => setMiniPautasVersion((v) => v + 1);
-    const onTeachersUpdated = () => setTeacherVersion((v) => v + 1);
+    let miniPautaTimer: number | null = null;
+    let teacherTimer: number | null = null;
+    let workflowTimer: number | null = null;
+
+    const scheduleMiniPautaRefresh = () => {
+      if (miniPautaTimer !== null) window.clearTimeout(miniPautaTimer);
+      miniPautaTimer = window.setTimeout(() => {
+        miniPautaTimer = null;
+        setMiniPautasVersion((v) => v + 1);
+      }, 160);
+    };
+
+    const scheduleTeacherRefresh = () => {
+      if (teacherTimer !== null) window.clearTimeout(teacherTimer);
+      teacherTimer = window.setTimeout(() => {
+        teacherTimer = null;
+        setTeacherVersion((v) => v + 1);
+      }, 160);
+    };
+
+    const scheduleWorkflowRefresh = () => {
+      if (workflowTimer !== null) window.clearTimeout(workflowTimer);
+      workflowTimer = window.setTimeout(() => {
+        workflowTimer = null;
+        setWorkflowVersion((v) => v + 1);
+      }, 160);
+    };
+
+    const onGlobalSynced = () => {
+      scheduleMiniPautaRefresh();
+      scheduleTeacherRefresh();
+    };
+
     const onStorageEvent = (e: StorageEvent) => {
       if (
         !e.key ||
@@ -262,7 +293,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         e.key === 'ucore_admin_students' ||
         e.key === 'ucore_teacher_students'
       ) {
-        setMiniPautasVersion((v) => v + 1);
+        scheduleMiniPautaRefresh();
       }
       if (
         !e.key ||
@@ -274,7 +305,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         e.key === 'ucore_teachers_sync_ping' ||
         e.key === 'ucore_director_classes'
       ) {
-        setTeacherVersion((v) => v + 1);
+        scheduleTeacherRefresh();
       }
     };
     let bc: BroadcastChannel | null = null;
@@ -283,9 +314,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         bc = new BroadcastChannel('sigre_realtime_channel');
         bc.onmessage = (ev) => {
           if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
-            setTeacherVersion((v) => v + 1);
+            scheduleTeacherRefresh();
           } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
-            setMiniPautasVersion((v) => v + 1);
+            scheduleMiniPautaRefresh();
           }
         };
       } catch {}
@@ -304,28 +335,28 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       }, 80);
     };
 
-    const onWorkflowUpdated = () => setWorkflowVersion((v) => v + 1);
     applyPendingDeepLink();
     void syncMiniPautaWorkflowsFromSupabase().then(() => setWorkflowVersion((v) => v + 1));
 
-    window.addEventListener('sigre-minipautas-updated', onUpdated);
-    window.addEventListener('sigre-minipauta-workflow-updated', onWorkflowUpdated);
+    window.addEventListener('sigre-minipautas-updated', scheduleMiniPautaRefresh);
+    window.addEventListener('sigre-minipauta-workflow-updated', scheduleWorkflowRefresh);
     window.addEventListener('sigre-open-minipauta-target', applyPendingDeepLink);
-    window.addEventListener('ucore-students-updated', onUpdated);
-    window.addEventListener('sigre-data-synced', onUpdated);
-    window.addEventListener('sigre-data-synced', onTeachersUpdated);
-    window.addEventListener('ucore-teachers-updated', onTeachersUpdated);
-    window.addEventListener('ucore-auth-changed', onTeachersUpdated);
+    window.addEventListener('ucore-students-updated', scheduleMiniPautaRefresh);
+    window.addEventListener('sigre-data-synced', onGlobalSynced);
+    window.addEventListener('ucore-teachers-updated', scheduleTeacherRefresh);
+    window.addEventListener('ucore-auth-changed', scheduleTeacherRefresh);
     window.addEventListener('storage', onStorageEvent);
     return () => {
-      window.removeEventListener('sigre-minipautas-updated', onUpdated);
-      window.removeEventListener('sigre-minipauta-workflow-updated', onWorkflowUpdated);
+      if (miniPautaTimer !== null) window.clearTimeout(miniPautaTimer);
+      if (teacherTimer !== null) window.clearTimeout(teacherTimer);
+      if (workflowTimer !== null) window.clearTimeout(workflowTimer);
+      window.removeEventListener('sigre-minipautas-updated', scheduleMiniPautaRefresh);
+      window.removeEventListener('sigre-minipauta-workflow-updated', scheduleWorkflowRefresh);
       window.removeEventListener('sigre-open-minipauta-target', applyPendingDeepLink);
-      window.removeEventListener('ucore-students-updated', onUpdated);
-      window.removeEventListener('sigre-data-synced', onUpdated);
-      window.removeEventListener('sigre-data-synced', onTeachersUpdated);
-      window.removeEventListener('ucore-teachers-updated', onTeachersUpdated);
-      window.removeEventListener('ucore-auth-changed', onTeachersUpdated);
+      window.removeEventListener('ucore-students-updated', scheduleMiniPautaRefresh);
+      window.removeEventListener('sigre-data-synced', onGlobalSynced);
+      window.removeEventListener('ucore-teachers-updated', scheduleTeacherRefresh);
+      window.removeEventListener('ucore-auth-changed', scheduleTeacherRefresh);
       window.removeEventListener('storage', onStorageEvent);
       if (bc) {
         try {
@@ -3311,69 +3342,77 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       )}
 
       {/* Modal de Matrícula / Edição de Aluno */}
-      <StudentRegistrationModal
-        isOpen={isRegisterModalOpen}
-        onClose={() => {
-          setIsRegisterModalOpen(false);
-          setEditingStudent(null);
-        }}
-        initialData={editingStudent}
-        onSuccess={async (data) => {
-          await handleSuccessRegistration(data);
-        }}
-        defaultGradeClass={selectedMiniPautaClasse}
-        defaultTurma={selectedMiniPautaTurma}
-        defaultRoom={activeTurmaInfo.sala}
-        defaultPeriod={activeTurmaInfo.turno}
-        schoolName={editingStudent?.escola || effectiveSchoolName || schoolName}
-        schoolId={editingStudent?.schoolId || effectiveSchoolId}
-        schools={schools}
-        lockSchool={true}
-      />
+      {isRegisterModalOpen && (
+        <StudentRegistrationModal
+          isOpen={isRegisterModalOpen}
+          onClose={() => {
+            setIsRegisterModalOpen(false);
+            setEditingStudent(null);
+          }}
+          initialData={editingStudent}
+          onSuccess={async (data) => {
+            await handleSuccessRegistration(data);
+          }}
+          defaultGradeClass={selectedMiniPautaClasse}
+          defaultTurma={selectedMiniPautaTurma}
+          defaultRoom={activeTurmaInfo.sala}
+          defaultPeriod={activeTurmaInfo.turno}
+          schoolName={editingStudent?.escola || effectiveSchoolName || schoolName}
+          schoolId={editingStudent?.schoolId || effectiveSchoolId}
+          schools={schools}
+          lockSchool={true}
+        />
+      )}
 
       {/* Modal de Lista de Alunos em PDF (A-Z) */}
-      <TurmaStudentListPdfModal
-        isOpen={isTurmaPdfModalOpen}
-        onClose={() => setIsTurmaPdfModalOpen(false)}
-        initialClass={selectedMiniPautaClasse}
-        initialTurma={selectedMiniPautaTurma}
-        schoolName={effectiveSchoolName || 'Unidade Escolar'}
-        teacherAssignedTurmas={isTeacherUser ? teacherAssignedTurmas : undefined}
-        professorTitular={activeTeacherName}
-      />
+      {isTurmaPdfModalOpen && (
+        <TurmaStudentListPdfModal
+          isOpen={isTurmaPdfModalOpen}
+          onClose={() => setIsTurmaPdfModalOpen(false)}
+          initialClass={selectedMiniPautaClasse}
+          initialTurma={selectedMiniPautaTurma}
+          schoolName={effectiveSchoolName || 'Unidade Escolar'}
+          teacherAssignedTurmas={isTeacherUser ? teacherAssignedTurmas : undefined}
+          professorTitular={activeTeacherName}
+        />
+      )}
 
       {/* Modal de Exportação da Pauta com Notas e Médias em PDF */}
-      <PautaPdfExportModal
-        isOpen={isPautaPdfModalOpen}
-        onClose={() => setIsPautaPdfModalOpen(false)}
-        students={activeTurmaStudents}
-        teacherAssignedTurmas={isTeacherUser ? teacherAssignedTurmas : undefined}
-        selectedDisciplineInitial={selectedDiscipline}
-        metadata={{
-          escola: effectiveSchoolName || 'Unidade Escolar',
-          turma: selectedMiniPautaTurma,
-          classe: selectedMiniPautaClasse,
-          turno: activeTurmaInfo.turno,
-          sala: activeTurmaInfo.sala,
-          anoLectivo: '2026/2027',
-          trimestre: `${selectedTrimestre}º Trimestre`,
-          professorTitular: activeTeacherName,
-        }}
-      />
+      {isPautaPdfModalOpen && (
+        <PautaPdfExportModal
+          isOpen={isPautaPdfModalOpen}
+          onClose={() => setIsPautaPdfModalOpen(false)}
+          students={activeTurmaStudents}
+          teacherAssignedTurmas={isTeacherUser ? teacherAssignedTurmas : undefined}
+          selectedDisciplineInitial={selectedDiscipline}
+          metadata={{
+            escola: effectiveSchoolName || 'Unidade Escolar',
+            turma: selectedMiniPautaTurma,
+            classe: selectedMiniPautaClasse,
+            turno: activeTurmaInfo.turno,
+            sala: activeTurmaInfo.sala,
+            anoLectivo: '2026/2027',
+            trimestre: `${selectedTrimestre}º Trimestre`,
+            professorTitular: activeTeacherName,
+          }}
+        />
+      )}
       {/* Modal de Emissão de Boletins de Notas por Turma / Sala (Professor) */}
-      <TeacherBoletimNotasModal
-        isOpen={isBoletimModalOpen}
-        onClose={() => setIsBoletimModalOpen(false)}
-        schoolName={effectiveSchoolName || schoolName || 'Unidade Escolar'}
-        schoolId={effectiveSchoolId}
-        teacherName={activeTeacherName}
-        assignedTurmas={teacherAssignedTurmas}
-        allStudents={students}
-        initialClasse={selectedMiniPautaClasse}
-        initialTurma={selectedMiniPautaTurma}
-        initialSala={selectedMiniPautaSala !== 'Todas as Salas' ? selectedMiniPautaSala : undefined}
-      />
+      {isBoletimModalOpen && (
+        <TeacherBoletimNotasModal
+          isOpen={isBoletimModalOpen}
+          onClose={() => setIsBoletimModalOpen(false)}
+          schoolName={effectiveSchoolName || schoolName || 'Unidade Escolar'}
+          schoolId={effectiveSchoolId}
+          teacherName={activeTeacherName}
+          assignedTurmas={teacherAssignedTurmas}
+          allStudents={students}
+          initialClasse={selectedMiniPautaClasse}
+          initialTurma={selectedMiniPautaTurma}
+          initialSala={selectedMiniPautaSala !== 'Todas as Salas' ? selectedMiniPautaSala : undefined}
+        />
+      )}
     </div>
   );
-};
+});
 

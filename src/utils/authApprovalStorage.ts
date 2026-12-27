@@ -4940,7 +4940,7 @@ export function syncUpdatedUserProfileAcrossSystem(
           }
         }
       }
-      if (Object.keys(payload).length > 0) {
+      if (Object.keys(payload).length > 0 && isExpressApiAvailable()) {
         fetch('/api/network/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

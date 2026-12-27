@@ -9,6 +9,8 @@
 
 export const loadAuthPage = () =>
   import('../components/pages/AuthPage').then((m) => ({ default: m.AuthPage }));
+export const loadPublicLandingPage = () =>
+  import('../components/pages/PublicLandingPage').then((m) => ({ default: m.PublicLandingPage }));
 export const loadPendingApprovalPage = () =>
   import('../components/pages/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage }));
 export const loadCloudFooter = () =>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CheckCircle2,
   Edit3,
@@ -68,7 +68,7 @@ interface DirectorPautasPageProps {
   currentUser?: UserAccount | null;
 }
 
-export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
+export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(({
   onOpenGetStarted,
   isLoggedIn,
   schoolName = '',
@@ -115,7 +115,15 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   const [actionError, setActionError] = useState<string | null>(null);
   const [isTransitioningId, setIsTransitioningId] = useState<string | null>(null);
 
-  const loadHomologationsFromSupabase = async (targetSchoolName?: string) => {
+  const lastHomologationsFetchRef = useRef<number>(0);
+  const reloadDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const loadHomologationsFromSupabase = async (targetSchoolName?: string, force = false) => {
+    const now = Date.now();
+    if (!force && lastHomologationsFetchRef.current > 0 && now - lastHomologationsFetchRef.current < 8000) {
+      return;
+    }
+    lastHomologationsFetchRef.current = now;
     try {
       const rows = await fetchPautasFinaisFromSupabase();
       const refSchoolName = (targetSchoolName || schoolName || currentUser?.schoolName || '').trim();
@@ -145,15 +153,23 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     }
   };
 
-  const reloadMiniPautas = () => {
+  const reloadMiniPautas = (forceHomologations = false) => {
     setAllMiniPautas(getStoredMiniPautas());
     setStudentsSyncTick((v) => v + 1);
-    void loadHomologationsFromSupabase();
+    void loadHomologationsFromSupabase(undefined, forceHomologations);
+  };
+
+  const scheduleReloadMiniPautas = () => {
+    if (reloadDebounceRef.current) clearTimeout(reloadDebounceRef.current);
+    reloadDebounceRef.current = setTimeout(() => {
+      reloadDebounceRef.current = null;
+      reloadMiniPautas(false);
+    }, 180);
   };
 
   useEffect(() => {
-    reloadMiniPautas();
-    const handler = () => reloadMiniPautas();
+    reloadMiniPautas(true);
+    const handler = () => scheduleReloadMiniPautas();
     let bc: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
       try {
@@ -166,7 +182,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
             msgType === 'CARGO_UPDATED' ||
             msgType === 'SCHOOLS_UPDATED'
           ) {
-            reloadMiniPautas();
+            scheduleReloadMiniPautas();
           }
         };
       } catch {}
@@ -196,6 +212,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     window.addEventListener('sigre-data-synced', handler);
     window.addEventListener('storage', handler);
     return () => {
+      if (reloadDebounceRef.current) {
+        clearTimeout(reloadDebounceRef.current);
+        reloadDebounceRef.current = null;
+      }
       window.removeEventListener('sigre-minipautas-updated', handler);
       window.removeEventListener('sigre-minipauta-workflow-updated', handleWorkflowSync);
       window.removeEventListener('sigre-open-minipauta-target', applyDeepLinkIfAny);
@@ -1999,4 +2019,4 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       </ModalShell>
     </div>
   );
-};
+});

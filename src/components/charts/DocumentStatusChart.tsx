@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
 import { SigreIcon } from '../ui/SigreIcon';
@@ -35,7 +35,6 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
   onSelectDocStatus,
 }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [autoIndex, setAutoIndex] = useState<number | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<'com_docs' | 'sem_docs' | null>(null);
   const [displayUnit, setDisplayUnit] = useState<'percent' | 'count'>('percent');
 
@@ -72,26 +71,12 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
     [isFocusWithoutDocs, pieData]
   );
 
-  useEffect(() => {
-    if (hoveredIndex !== null || selectedStatus !== null || grandTotal <= 0) {
-      if (hoveredIndex !== null || selectedStatus !== null) setAutoIndex(null);
-      return;
-    }
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setAutoIndex((prev) => (prev === null ? 0 : (prev + 1) % 2));
-    }, 3800);
-    return () => window.clearInterval(timer);
-  }, [hoveredIndex, selectedStatus, grandTotal]);
-
   const activeIdx =
     hoveredIndex !== null
       ? hoveredIndex
       : selectedStatus
         ? focusedData.findIndex((d) => d.id === selectedStatus)
-        : autoIndex;
+        : null;
   const activeItem = activeIdx !== null && activeIdx >= 0 ? focusedData[activeIdx] : null;
   const hoveredItem = hoveredIndex !== null ? focusedData[hoveredIndex] : null;
 

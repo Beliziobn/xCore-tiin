@@ -42,7 +42,7 @@ interface DirectorRoomsPageProps {
 
 const SHIFT_ORDER: RealTurno[] = ['Manhã', 'Tarde', 'Noite'];
 
-export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
+export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
   onOpenGetStarted,
   isLoggedIn,
   schoolName = '',
@@ -122,12 +122,20 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
   useEffect(() => {
     refreshFromCache();
     void syncAndReconcile(false);
-    const onUpdated = () => refreshFromCache();
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
+    const onUpdated = () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        refreshFromCache();
+      }, 150);
+    };
     window.addEventListener('sigre-school-structure-updated', onUpdated);
     window.addEventListener('ucore-students-updated', onUpdated);
     window.addEventListener('ucore-teachers-updated', onUpdated);
     window.addEventListener('sigre-data-synced', onUpdated);
     return () => {
+      if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-school-structure-updated', onUpdated);
       window.removeEventListener('ucore-students-updated', onUpdated);
       window.removeEventListener('ucore-teachers-updated', onUpdated);
@@ -691,22 +699,24 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
       </div>
 
       {/* Create / Edit Room or Turma Modal */}
-      <RoomRegistrationModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onSuccess={() => {
-          refreshFromCache();
-        }}
-        schoolName={schoolName}
-        schoolId={schoolId}
-        currentUser={currentUser}
-        initialMode={modalMode}
-        editingRoom={editingRoom}
-        editingTurma={editingTurma}
-        prefillRoomId={prefillRoomId}
-        existingRooms={rooms}
-        existingTurmas={turmas}
-      />
+      {modalOpen && (
+        <RoomRegistrationModal
+          isOpen={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onSuccess={() => {
+            refreshFromCache();
+          }}
+          schoolName={schoolName}
+          schoolId={schoolId}
+          currentUser={currentUser}
+          initialMode={modalMode}
+          editingRoom={editingRoom}
+          editingTurma={editingTurma}
+          prefillRoomId={prefillRoomId}
+          existingRooms={rooms}
+          existingTurmas={turmas}
+        />
+      )}
 
       {/* Audited Capacity Adjustment Modal (45+ for Director / Subdirector / Admin) */}
       <ModalShell
@@ -804,4 +814,4 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
       </ModalShell>
     </div>
   );
-};
+});

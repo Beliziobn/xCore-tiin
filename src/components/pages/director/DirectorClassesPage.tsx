@@ -45,7 +45,7 @@ interface DirectorClassesPageProps {
   currentUser?: UserAccount | null;
 }
 
-export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
+export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.memo(({
   onOpenGetStarted,
   isLoggedIn,
   onNavigateToPautas,
@@ -83,17 +83,22 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
     setSelectedClassId((prev) =>
       nextClasses.some((c) => c.id === prev) ? prev : nextClasses[0]?.id || ''
     );
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
     const handleSync = () => {
-      setClassesList(getOrInitializeSchoolClasses(schoolName));
-      try {
-        const savedTeachers = localStorage.getItem('ucore_director_teachers_v1');
-        if (savedTeachers) {
-          const parsedTeachers = JSON.parse(savedTeachers);
-          if (Array.isArray(parsedTeachers) && parsedTeachers.length > 0) {
-            setRawTeachers(parsedTeachers);
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        setClassesList(getOrInitializeSchoolClasses(schoolName));
+        try {
+          const savedTeachers = localStorage.getItem('ucore_director_teachers_v1');
+          if (savedTeachers) {
+            const parsedTeachers = JSON.parse(savedTeachers);
+            if (Array.isArray(parsedTeachers) && parsedTeachers.length > 0) {
+              setRawTeachers(parsedTeachers);
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }, 160);
     };
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('ucore-teachers-updated', handleSync);
@@ -111,6 +116,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       } catch {}
     }
     return () => {
+      if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('ucore-teachers-updated', handleSync);
       window.removeEventListener('ucore-students-updated', handleSync);
@@ -901,24 +907,28 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       </div>
 
       {/* Registration Modal */}
-      <DirectorRegistrationModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        entityType="classes"
-        schoolName={schoolName}
-        schoolId={currentUser?.schoolId}
-        currentUser={currentUser}
-        onSuccess={handleCreateSuccess}
-      />
+      {isModalOpen && (
+        <DirectorRegistrationModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          entityType="classes"
+          schoolName={schoolName}
+          schoolId={currentUser?.schoolId}
+          currentUser={currentUser}
+          onSuccess={handleCreateSuccess}
+        />
+      )}
 
       {/* Turma Student List PDF Modal (A-Z) */}
-      <TurmaStudentListPdfModal
-        isOpen={isPdfModalOpen}
-        onClose={() => setIsPdfModalOpen(false)}
-        initialClass={pdfModalClass}
-        initialTurma={pdfModalTurma}
-        schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
-      />
+      {isPdfModalOpen && (
+        <TurmaStudentListPdfModal
+          isOpen={isPdfModalOpen}
+          onClose={() => setIsPdfModalOpen(false)}
+          initialClass={pdfModalClass}
+          initialTurma={pdfModalTurma}
+          schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
+        />
+      )}
     </div>
   );
-};
+});

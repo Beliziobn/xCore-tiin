@@ -683,6 +683,7 @@ export async function transitionMiniPautaWorkflow(params: {
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('sigre-minipautas-updated', { detail: nextWorkflow }));
+    window.dispatchEvent(new CustomEvent('sigre-minipauta-workflow-updated', { detail: nextWorkflow }));
   }
 
   return { ok: true, workflow: nextWorkflow };

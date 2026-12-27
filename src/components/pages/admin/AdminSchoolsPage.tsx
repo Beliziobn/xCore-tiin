@@ -41,7 +41,7 @@ interface AdminSchoolsPageProps {
   isLoggedIn?: boolean;
 }
 
-export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
+export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
   schools,
   teachers: teachersProp,
   students: studentsProp,
@@ -976,15 +976,17 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
       />
 
       {/* School Detail Modal (Ficha Institucional SIGE) */}
-      <SchoolDetailModal
-        isOpen={!!detailSchool}
-        onClose={() => setDetailSchool(null)}
-        school={detailSchool}
-        onEdit={(sch) => {
-          setDetailSchool(null);
-          setEditingSchool(sch);
-        }}
-      />
+      {detailSchool && (
+        <SchoolDetailModal
+          isOpen={!!detailSchool}
+          onClose={() => setDetailSchool(null)}
+          school={detailSchool}
+          onEdit={(sch) => {
+            setDetailSchool(null);
+            setEditingSchool(sch);
+          }}
+        />
+      )}
 
       {/* School Registration & Edit Modal */}
       {editingSchool && (
@@ -1002,13 +1004,15 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
       )}
 
       {/* Advanced Filter Drawer */}
-      <SchoolAdvancedFilterDrawer
-        isOpen={isFilterDrawerOpen}
-        onClose={() => setIsFilterDrawerOpen(false)}
-        filters={advancedFilters}
-        onFilterChange={setAdvancedFilters}
-        schools={schools}
-      />
+      {isFilterDrawerOpen && (
+        <SchoolAdvancedFilterDrawer
+          isOpen={isFilterDrawerOpen}
+          onClose={() => setIsFilterDrawerOpen(false)}
+          filters={advancedFilters}
+          onFilterChange={setAdvancedFilters}
+          schools={schools}
+        />
+      )}
     </div>
   );
-};
+});

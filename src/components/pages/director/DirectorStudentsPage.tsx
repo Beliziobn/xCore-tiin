@@ -36,7 +36,7 @@ interface DirectorStudentsPageProps {
   currentUser?: UserAccount | null;
 }
 
-export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
+export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.memo(({
   onOpenGetStarted,
   isLoggedIn,
   onAddStudentGlobal,
@@ -70,20 +70,26 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
   const [syncTick, setSyncTick] = useState(0);
 
   useEffect(() => {
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
     const handleSync = () => {
-      try {
-        const saved = localStorage.getItem('ucore_director_students');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) setStudents(parsed);
-        }
-      } catch {}
-      setSyncTick((t) => t + 1);
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        try {
+          const saved = localStorage.getItem('ucore_director_students');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) setStudents(parsed);
+          }
+        } catch {}
+        setSyncTick((t) => t + 1);
+      }, 160);
     };
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('ucore-students-updated', handleSync);
     window.addEventListener('storage', handleSync);
     return () => {
+      if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('ucore-students-updated', handleSync);
       window.removeEventListener('storage', handleSync);
@@ -899,23 +905,27 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       </div>
 
       {/* Registration Modal */}
-      <DirectorRegistrationModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        entityType="alunos"
-        onSuccess={handleCreateSuccess}
-        schoolName={activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName}
-        schoolId={activeDirectorSchool?.id || currentUser?.schoolId}
-        schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
-        lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
-      />
+      {isModalOpen && (
+        <DirectorRegistrationModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          entityType="alunos"
+          onSuccess={handleCreateSuccess}
+          schoolName={activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName}
+          schoolId={activeDirectorSchool?.id || currentUser?.schoolId}
+          schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
+          lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
+        />
+      )}
 
       {/* Analytical Matrix Modal */}
-      <StudentAnalyticalMatrixModal
-        isOpen={isMatrixModalOpen}
-        onClose={() => setIsMatrixModalOpen(false)}
-        students={consolidatedStudentsForMatrix}
-      />
+      {isMatrixModalOpen && (
+        <StudentAnalyticalMatrixModal
+          isOpen={isMatrixModalOpen}
+          onClose={() => setIsMatrixModalOpen(false)}
+          students={consolidatedStudentsForMatrix}
+        />
+      )}
 
       {/* Modal de Confirmação para Apagar 1 Aluno */}
       <ConfirmDestructiveAction
@@ -932,55 +942,61 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       />
 
       {/* Student Detail Modal */}
-      <StudentDetailModal
-        isOpen={isDetailModalOpen}
-        onClose={() => setIsDetailModalOpen(false)}
-        student={currentStudent ? getRegistrationDataFromDirectorStudent(currentStudent) : null}
-        onEdit={(st) => {
-          setEditingStudent(st);
-          setIsEditModalOpen(true);
-        }}
-        onDelete={(st) => {
-          deleteStudent(st.id, st.nomeCompleto || st.name);
-          setStudents((prev) => {
-            const next = prev.filter((s) => s.id !== st.id);
-            try {
-              localStorage.setItem('ucore_director_students', JSON.stringify(next));
-            } catch {}
-            return next;
-          });
-        }}
-      />
+      {isDetailModalOpen && (
+        <StudentDetailModal
+          isOpen={isDetailModalOpen}
+          onClose={() => setIsDetailModalOpen(false)}
+          student={currentStudent ? getRegistrationDataFromDirectorStudent(currentStudent) : null}
+          onEdit={(st) => {
+            setEditingStudent(st);
+            setIsEditModalOpen(true);
+          }}
+          onDelete={(st) => {
+            deleteStudent(st.id, st.nomeCompleto || st.name);
+            setStudents((prev) => {
+              const next = prev.filter((s) => s.id !== st.id);
+              try {
+                localStorage.setItem('ucore_director_students', JSON.stringify(next));
+              } catch {}
+              return next;
+            });
+          }}
+        />
+      )}
 
       {/* Student Edit Modal */}
-      <StudentRegistrationModal
-        isOpen={isEditModalOpen}
-        onClose={() => {
-          setIsEditModalOpen(false);
-          setEditingStudent(null);
-        }}
-        initialData={editingStudent}
-        onSuccess={async (updated) => {
-          if (updated) {
-            await handleCreateSuccess(updated);
-          }
-          setIsEditModalOpen(false);
-          setEditingStudent(null);
-        }}
-        schoolName={editingStudent?.escola || activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName || ''}
-        schoolId={editingStudent?.schoolId || activeDirectorSchool?.id || currentUser?.schoolId}
-        schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
-        lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
-      />
+      {isEditModalOpen && (
+        <StudentRegistrationModal
+          isOpen={isEditModalOpen}
+          onClose={() => {
+            setIsEditModalOpen(false);
+            setEditingStudent(null);
+          }}
+          initialData={editingStudent}
+          onSuccess={async (updated) => {
+            if (updated) {
+              await handleCreateSuccess(updated);
+            }
+            setIsEditModalOpen(false);
+            setEditingStudent(null);
+          }}
+          schoolName={editingStudent?.escola || activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName || ''}
+          schoolId={editingStudent?.schoolId || activeDirectorSchool?.id || currentUser?.schoolId}
+          schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
+          lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
+        />
+      )}
 
       {/* Turma Student List PDF Modal (A-Z) */}
-      <TurmaStudentListPdfModal
-        isOpen={isTurmaPdfModalOpen}
-        onClose={() => setIsTurmaPdfModalOpen(false)}
-        initialClass={turmaPdfClass}
-        initialTurma={turmaPdfTurma}
-        schoolName={directorSchoolQuota.schoolName || 'Unidade Escolar Municipal'}
-      />
+      {isTurmaPdfModalOpen && (
+        <TurmaStudentListPdfModal
+          isOpen={isTurmaPdfModalOpen}
+          onClose={() => setIsTurmaPdfModalOpen(false)}
+          initialClass={turmaPdfClass}
+          initialTurma={turmaPdfTurma}
+          schoolName={directorSchoolQuota.schoolName || 'Unidade Escolar Municipal'}
+        />
+      )}
     </div>
   );
-};
+});

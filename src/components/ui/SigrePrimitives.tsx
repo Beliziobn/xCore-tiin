@@ -75,7 +75,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#232529]/45 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto`}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#232529]/50 p-3 sm:p-5 overflow-y-auto`}
       role="dialog"
       aria-modal="true"
       onClick={closeOnBackdrop ? onClose : undefined}

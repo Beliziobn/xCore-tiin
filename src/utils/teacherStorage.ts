@@ -1990,11 +1990,13 @@ export function deleteTeacher(
           console.error('[teacherStorage] Erro ao eliminar registo duplicado de docente no Supabase:', err)
         );
       }
-      fetch('/api/network/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teachers: filteredAdmin }),
-      }).catch((err) => console.error('[teacherStorage] Erro ao espelhar lista de docentes:', err));
+      if (isExpressApiAvailable()) {
+        fetch('/api/network/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ teachers: filteredAdmin }),
+        }).catch((err) => console.error('[teacherStorage] Erro ao espelhar lista de docentes:', err));
+      }
 
       window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
@@ -3214,11 +3216,13 @@ export function distributeTeacherTurmas(
       if (anyGlobalChange) {
         localStorage.setItem('ucore_director_classes', JSON.stringify(updatedClasses));
         localStorage.setItem('sigre_director_classes', JSON.stringify(updatedClasses));
-        fetch('/api/network/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ classes: updatedClasses }),
-        }).catch(() => {});
+        if (isExpressApiAvailable()) {
+          fetch('/api/network/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ classes: updatedClasses }),
+          }).catch(() => {});
+        }
       }
     }
 

@@ -11,9 +11,11 @@ import { supabaseSetDocDetailed } from '../utils/supabaseSync';
 import { isExpressApiAvailable } from '../utils/apiAvailability';
 
 const LOCAL_STORAGE_KEY = 'ucore_audit_logs_v1';
-const MAX_LOCAL_LOGS = 500;
+const MAX_LOCAL_LOGS = 120;
 
 export class AuditLogger {
+  private static memoryCache: AuditLog[] | null = null;
+  private static persistTimer: ReturnType<typeof setTimeout> | null = null;
   /**
    * Gera checksum determinístico para verificar integridade e detectar adulteração
    */
@@ -94,40 +96,54 @@ export class AuditLogger {
       } catch {}
     }
 
-    // 3. Persistir exclusivamente no Supabase (único destino de escrita do SIGRE)
+    // 3. Persistir no Supabase em segundo plano (sem bloquear a acção do utilizador)
     if (typeof window !== 'undefined' && isSupabaseConfigured()) {
-      try {
-        const res = await Promise.race([
-          supabaseSetDocDetailed(
-            'audit_logs',
-            id,
-            {
-              id: logItem.id,
-              action: logItem.action,
-              severity: logItem.severity,
-              actorId: logItem.actorId,
-              actorRole: logItem.actorRole,
-              targetId: logItem.targetId || null,
-              targetType: logItem.targetType || null,
-              details: logItem.details,
-              timestamp: logItem.timestamp,
-              updatedAt: logItem.timestamp,
-            },
-            false
-          ),
-          new Promise<{ ok: boolean; error?: string }>((resolve) =>
-            setTimeout(() => resolve({ ok: false, error: 'Tempo limite excedido ao gravar audit_logs.' }), 4000)
-          ),
-        ]);
-        if (!res.ok && res.error) {
-          console.warn('[AuditLogger] Falha ao persistir em audit_logs no Supabase:', res.error);
-        }
-      } catch (err) {
-        console.warn('[AuditLogger] Exceção ao persistir em audit_logs no Supabase:', err);
-      }
+      void supabaseSetDocDetailed(
+        'audit_logs',
+        id,
+        {
+          id: logItem.id,
+          action: logItem.action,
+          severity: logItem.severity,
+          actorId: logItem.actorId,
+          actorRole: logItem.actorRole,
+          targetId: logItem.targetId || null,
+          targetType: logItem.targetType || null,
+          details: logItem.details,
+          timestamp: logItem.timestamp,
+          updatedAt: logItem.timestamp,
+        },
+        false
+      )
+        .then((res) => {
+          if (!res.ok && res.error) {
+            console.warn('[AuditLogger] Falha ao persistir em audit_logs no Supabase:', res.error);
+          }
+        })
+        .catch((err) => {
+          console.warn('[AuditLogger] Exceção ao persistir em audit_logs no Supabase:', err);
+        });
     }
 
     return logItem;
+  }
+
+  private static loadLogsToMemory(): AuditLog[] {
+    if (this.memoryCache !== null) return this.memoryCache;
+    if (typeof window === 'undefined' || !window.localStorage) {
+      this.memoryCache = this.getInitialSeedLogs();
+      return this.memoryCache;
+    }
+    try {
+      const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      this.memoryCache = Array.isArray(parsed) && parsed.length > 0
+        ? parsed.slice(0, MAX_LOCAL_LOGS)
+        : this.getInitialSeedLogs();
+    } catch {
+      this.memoryCache = this.getInitialSeedLogs();
+    }
+    return this.memoryCache;
   }
 
   /**
@@ -139,43 +155,44 @@ export class AuditLogger {
     actorId?: string;
     limit?: number;
   }): AuditLog[] {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return this.getInitialSeedLogs();
+    let logs = this.loadLogsToMemory();
+
+    if (options?.action) {
+      logs = logs.filter((l) => l.action === options.action);
     }
-    try {
-      const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-      let logs: AuditLog[] = raw ? JSON.parse(raw) : [];
-
-      if (!logs || logs.length === 0) {
-        logs = this.getInitialSeedLogs();
-      }
-
-      if (options?.action) {
-        logs = logs.filter((l) => l.action === options.action);
-      }
-      if (options?.severity) {
-        logs = logs.filter((l) => l.severity === options.severity);
-      }
-      if (options?.actorId) {
-        logs = logs.filter((l) => l.actorId === options.actorId);
-      }
-
-      const maxLimit = options?.limit || 100;
-      return logs.slice(0, maxLimit);
-    } catch {
-      return this.getInitialSeedLogs();
+    if (options?.severity) {
+      logs = logs.filter((l) => l.severity === options.severity);
     }
+    if (options?.actorId) {
+      logs = logs.filter((l) => l.actorId === options.actorId);
+    }
+
+    const maxLimit = options?.limit || 100;
+    return logs.slice(0, maxLimit);
   }
 
   private static saveToLocalCache(log: AuditLog): void {
+    const current = this.loadLogsToMemory();
+    this.memoryCache = [log, ...current].slice(0, MAX_LOCAL_LOGS);
     if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      const current = this.getAuditLogs({ limit: MAX_LOCAL_LOGS });
-      const updated = [log, ...current].slice(0, MAX_LOCAL_LOGS);
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updated));
-    } catch (e) {
-      console.warn('Falha ao gravar log no cache local:', e);
-    }
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      const write = () => {
+        try {
+          if (this.memoryCache) {
+            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(this.memoryCache));
+          }
+        } catch (e) {
+          console.warn('Falha ao gravar log no cache local:', e);
+        }
+      };
+      if (typeof (window as any).requestIdleCallback === 'function') {
+        (window as any).requestIdleCallback(write, { timeout: 1500 });
+      } else {
+        write();
+      }
+    }, 150);
   }
 
   private static getInitialSeedLogs(): AuditLog[] {

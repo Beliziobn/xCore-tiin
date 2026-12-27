@@ -38,7 +38,7 @@ interface AdminTeachersPageProps {
   isLoggedIn?: boolean;
 }
 
-export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
+export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   onOpenGetStarted,
   teachers,
   schools: propSchools,
@@ -76,17 +76,26 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
 
   // Sync stored teachers on mount, prop updates, and local/cloud real-time changes
   useEffect(() => {
-    const refresh = () => {
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
+    const refreshNow = () => {
       setDetailedTeachers(getStoredTeachers());
     };
-    refresh();
-    window.addEventListener('ucore-teachers-updated', refresh);
-    window.addEventListener('sigre-data-synced', refresh);
-    window.addEventListener('storage', refresh);
+    const refreshDebounced = () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        setDetailedTeachers(getStoredTeachers());
+      }, 160);
+    };
+    refreshNow();
+    window.addEventListener('ucore-teachers-updated', refreshDebounced);
+    window.addEventListener('sigre-data-synced', refreshDebounced);
+    window.addEventListener('storage', refreshDebounced);
     return () => {
-      window.removeEventListener('ucore-teachers-updated', refresh);
-      window.removeEventListener('sigre-data-synced', refresh);
-      window.removeEventListener('storage', refresh);
+      if (syncTimer) clearTimeout(syncTimer);
+      window.removeEventListener('ucore-teachers-updated', refreshDebounced);
+      window.removeEventListener('sigre-data-synced', refreshDebounced);
+      window.removeEventListener('storage', refreshDebounced);
     };
   }, [teachers]);
 
@@ -721,40 +730,46 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
       </div>
 
       {/* 1. Modal: Novo Cadastro ou Edição de Professor (Admin escolhe livremente qualquer escola) */}
-      <TeacherRegistrationModal
-        isOpen={isRegisterModalOpen}
-        onClose={() => {
-          setIsRegisterModalOpen(false);
-          setEditingTeacherData(null);
-        }}
-        initialData={editingTeacherData}
-        onSuccess={handleTeacherSaved}
-        schools={canonicalSchoolsList}
-        defaultSchoolId={preselectedSchoolId}
-        defaultSchoolName={preselectedSchoolName || availableSchools[0] || 'Complexo Escolar N.º 12 - Quêssua Sede'}
-        lockSchool={false}
-        defaultMunicipality="Quêssua"
-        defaultProvince="Malanje"
-        authorName="Administrador Geral"
-      />
+      {isRegisterModalOpen && (
+        <TeacherRegistrationModal
+          isOpen={isRegisterModalOpen}
+          onClose={() => {
+            setIsRegisterModalOpen(false);
+            setEditingTeacherData(null);
+          }}
+          initialData={editingTeacherData}
+          onSuccess={handleTeacherSaved}
+          schools={canonicalSchoolsList}
+          defaultSchoolId={preselectedSchoolId}
+          defaultSchoolName={preselectedSchoolName || availableSchools[0] || 'Complexo Escolar N.º 12 - Quêssua Sede'}
+          lockSchool={false}
+          defaultMunicipality="Quêssua"
+          defaultProvince="Malanje"
+          authorName="Administrador Geral"
+        />
+      )}
 
       {/* 2. Modal: Ficha Cadastral Completa & Histórico de Auditoria */}
-      <TeacherDetailModal
-        isOpen={Boolean(detailModalTeacher)}
-        onClose={() => setDetailModalTeacher(null)}
-        teacher={detailModalTeacher}
-        onEdit={(teacherToEdit) => {
-          setEditingTeacherData(teacherToEdit);
-          setIsRegisterModalOpen(true);
-        }}
-      />
+      {detailModalTeacher && (
+        <TeacherDetailModal
+          isOpen={Boolean(detailModalTeacher)}
+          onClose={() => setDetailModalTeacher(null)}
+          teacher={detailModalTeacher}
+          onEdit={(teacherToEdit) => {
+            setEditingTeacherData(teacherToEdit);
+            setIsRegisterModalOpen(true);
+          }}
+        />
+      )}
 
       {/* 3. Modal: Matriz Analítica & Exportação */}
-      <TeacherAnalyticalMatrixModal
-        isOpen={isMatrixModalOpen}
-        onClose={() => setIsMatrixModalOpen(false)}
-        teachers={detailedTeachers}
-      />
+      {isMatrixModalOpen && (
+        <TeacherAnalyticalMatrixModal
+          isOpen={isMatrixModalOpen}
+          onClose={() => setIsMatrixModalOpen(false)}
+          teachers={detailedTeachers}
+        />
+      )}
 
       {/* 4. Modal: Confirmação de Eliminação de Professor */}
       <ConfirmDestructiveAction
@@ -771,4 +786,4 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
       />
     </div>
   );
-};
+});

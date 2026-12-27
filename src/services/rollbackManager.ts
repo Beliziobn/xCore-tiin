@@ -38,11 +38,31 @@ export interface RollbackResult {
 }
 
 const STORAGE_KEY_TRANSACTIONS = 'ucore_transaction_history_v1';
-const MAX_TRANSACTION_HISTORY = 100;
+const MAX_TRANSACTION_HISTORY = 30;
+
+function sanitizeTransactionSnapshot(state: any): any {
+  if (state === null || state === undefined) return null;
+  try {
+    return JSON.parse(
+      JSON.stringify(state, (_key, val) => {
+        if (typeof val === 'string' && val.length > 2048) {
+          if (val.startsWith('data:') || /^[A-Za-z0-9+/=]{2048,}$/.test(val.slice(0, 2048))) {
+            return '[anexo_omitido_snapshot]';
+          }
+          return val.slice(0, 2048);
+        }
+        return val;
+      })
+    );
+  } catch {
+    return null;
+  }
+}
 
 class RollbackManagerService {
   private transactions: StateTransaction[] = [];
   private listeners: Array<(transactions: StateTransaction[]) => void> = [];
+  private persistTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.loadTransactions();
@@ -56,7 +76,8 @@ class RollbackManagerService {
     try {
       const stored = localStorage.getItem(STORAGE_KEY_TRANSACTIONS);
       if (stored) {
-        this.transactions = JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        this.transactions = Array.isArray(parsed) ? parsed.slice(0, MAX_TRANSACTION_HISTORY) : [];
       }
     } catch (e) {
       console.error('Falha ao carregar histórico de transações para rollback:', e);
@@ -65,16 +86,29 @@ class RollbackManagerService {
   }
 
   private saveTransactions(): void {
+    this.notifyListeners();
     if (typeof window === 'undefined' || !window.localStorage) {
-      this.notifyListeners();
       return;
     }
-    try {
-      localStorage.setItem(STORAGE_KEY_TRANSACTIONS, JSON.stringify(this.transactions.slice(0, MAX_TRANSACTION_HISTORY)));
-    } catch (e) {
-      console.error('Falha ao persistir transações para rollback:', e);
-    }
-    this.notifyListeners();
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      const write = () => {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY_TRANSACTIONS,
+            JSON.stringify(this.transactions.slice(0, MAX_TRANSACTION_HISTORY))
+          );
+        } catch (e) {
+          console.warn('Falha ao persistir transações para rollback:', e);
+        }
+      };
+      if (typeof (window as any).requestIdleCallback === 'function') {
+        (window as any).requestIdleCallback(write, { timeout: 1500 });
+      } else {
+        write();
+      }
+    }, 120);
   }
 
   public subscribe(listener: (transactions: StateTransaction[]) => void): () => void {
@@ -115,15 +149,15 @@ class RollbackManagerService {
       authorId: params.authorId || 'sys-admin',
       authorName: params.authorName || 'Administrador',
       authorRole: params.authorRole || 'admin',
-      previousState: params.previousState ? JSON.parse(JSON.stringify(params.previousState)) : null,
-      newState: params.newState ? JSON.parse(JSON.stringify(params.newState)) : null,
+      previousState: sanitizeTransactionSnapshot(params.previousState),
+      newState: sanitizeTransactionSnapshot(params.newState),
       rolledBack: false,
       metadata: params.metadata,
     };
 
     this.transactions.unshift(tx);
     if (this.transactions.length > MAX_TRANSACTION_HISTORY) {
-      this.transactions.pop();
+      this.transactions.length = MAX_TRANSACTION_HISTORY;
     }
     this.saveTransactions();
 

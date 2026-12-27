@@ -78,16 +78,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
     return [];
   }, [effectiveRange, externalData, weeklyData, monthlyData]);
 
-  useEffect(() => {
-    if (isPaused || currentData.length < 2) return;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setSelectedIndex((prev) => (prev + 1) % currentData.length);
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [isPaused, currentData.length]);
+  // Interactive selection via hover/click only (no background setInterval churn)
 
   const calculatedRate = useMemo(() => {
     if (!currentData.length) return initialAvg || 0;

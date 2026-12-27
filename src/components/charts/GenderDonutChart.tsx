@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
 import { SigreIcon } from '../ui/SigreIcon';
@@ -31,7 +31,6 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
   onSelectGender,
 }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [autoIndex, setAutoIndex] = useState<number | null>(null);
   const [selectedGender, setSelectedGender] = useState<'Feminino' | 'Masculino' | null>(null);
   const [displayUnit, setDisplayUnit] = useState<'percent' | 'count'>('percent');
 
@@ -63,27 +62,12 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
     [safeFemaleCount, safeMaleCount, femalePercent, malePercent]
   );
 
-  // Calm autonomous focus cycle when idle
-  useEffect(() => {
-    if (hoveredIndex !== null || selectedGender !== null || sumCounts <= 0) {
-      if (hoveredIndex !== null || selectedGender !== null) setAutoIndex(null);
-      return;
-    }
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setAutoIndex((prev) => (prev === null ? 0 : (prev + 1) % 2));
-    }, 3600);
-    return () => window.clearInterval(timer);
-  }, [hoveredIndex, selectedGender, sumCounts]);
-
   const activeIdx =
     hoveredIndex !== null
       ? hoveredIndex
       : selectedGender
         ? data.findIndex((d) => d.name === selectedGender)
-        : autoIndex;
+        : null;
   const activeItem = activeIdx !== null && activeIdx >= 0 ? data[activeIdx] : null;
   const hoveredItem = hoveredIndex !== null ? data[hoveredIndex] : null;
 

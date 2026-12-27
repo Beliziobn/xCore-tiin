@@ -32,7 +32,7 @@ interface AdminStudentsPageProps {
   isLoggedIn?: boolean;
 }
 
-export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
+export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
   onOpenGetStarted,
   students,
   schools,
@@ -67,11 +67,19 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
   });
 
   useEffect(() => {
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
     const refresh = () => {
-      setDetailedStudents(getStoredStudents());
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        setDetailedStudents(getStoredStudents());
+      }, 160);
     };
     window.addEventListener('sigre-data-synced', refresh);
-    return () => window.removeEventListener('sigre-data-synced', refresh);
+    return () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      window.removeEventListener('sigre-data-synced', refresh);
+    };
   }, []);
 
   // O(1) lookup indexes for detailedStudents (eliminates O(N²) .find() inside loops)
@@ -751,26 +759,30 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
       />
 
       {/* Student Analytical Matrix Modal */}
-      <StudentAnalyticalMatrixModal
-        isOpen={isMatrixModalOpen}
-        onClose={() => setIsMatrixModalOpen(false)}
-        students={consolidatedStudentsForMatrix}
-      />
+      {isMatrixModalOpen && (
+        <StudentAnalyticalMatrixModal
+          isOpen={isMatrixModalOpen}
+          onClose={() => setIsMatrixModalOpen(false)}
+          students={consolidatedStudentsForMatrix}
+        />
+      )}
 
       {/* Student Detail Modal (Consulta, Edição e Exclusão para o Administrador) */}
-      <StudentDetailModal
-        isOpen={isDetailModalOpen}
-        onClose={() => setIsDetailModalOpen(false)}
-        student={activeStudent ? getRegistrationDataFromAdminStudent(activeStudent) : null}
-        onEdit={(st) => {
-          setEditingStudent(st);
-          setIsRegisterModalOpen(true);
-        }}
-        onDelete={(st) => {
-          deleteStudent(st.id, st.nomeCompleto || st.name);
-          setDetailedStudents(getStoredStudents());
-        }}
-      />
+      {isDetailModalOpen && (
+        <StudentDetailModal
+          isOpen={isDetailModalOpen}
+          onClose={() => setIsDetailModalOpen(false)}
+          student={activeStudent ? getRegistrationDataFromAdminStudent(activeStudent) : null}
+          onEdit={(st) => {
+            setEditingStudent(st);
+            setIsRegisterModalOpen(true);
+          }}
+          onDelete={(st) => {
+            deleteStudent(st.id, st.nomeCompleto || st.name);
+            setDetailedStudents(getStoredStudents());
+          }}
+        />
+      )}
 
       {/* Standalone Boletim de Matrícula Modal */}
       {boletimStudent && (
@@ -782,92 +794,96 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
       )}
 
       {/* Turma Student List PDF Modal (A-Z) */}
-      <TurmaStudentListPdfModal
-        isOpen={isTurmaPdfModalOpen}
-        onClose={() => setIsTurmaPdfModalOpen(false)}
-        initialClass="4ª Classe"
-        initialTurma="Turma A"
-        schoolName={activeStudent?.schoolName || schools[0]?.name || 'Unidade Escolar Municipal'}
-      />
+      {isTurmaPdfModalOpen && (
+        <TurmaStudentListPdfModal
+          isOpen={isTurmaPdfModalOpen}
+          onClose={() => setIsTurmaPdfModalOpen(false)}
+          initialClass="4ª Classe"
+          initialTurma="Turma A"
+          schoolName={activeStudent?.schoolName || schools[0]?.name || 'Unidade Escolar Municipal'}
+        />
+      )}
 
       {/* Modal de Matrícula / Edição de Aluno */}
-      <StudentRegistrationModal
-        isOpen={isRegisterModalOpen}
-        onClose={() => {
-          setIsRegisterModalOpen(false);
-          setEditingStudent(null);
-        }}
-        initialData={editingStudent}
-        schools={schools}
-        schoolName={
-          editingStudent?.escola ||
-          (schoolFilter !== 'all' ? schoolFilter : schools[0]?.name || '')
-        }
-        schoolId={
-          editingStudent?.schoolId ||
-          (schoolFilter !== 'all'
-            ? resolveCanonicalSchool(schools, { schoolName: schoolFilter })?.id
-            : schools[0]?.id)
-        }
-        lockSchool={false}
-        onSuccess={async (studentData) => {
-          setDetailedStudents((prev) => [
-            studentData,
-            ...prev.filter((s) => s.id !== studentData.id),
-          ]);
-          const matchedSchool = resolveCanonicalSchool(schools, {
-            schoolId: studentData.schoolId,
-            schoolName: studentData.escola,
-          });
-          const resolvedSchoolName =
-            matchedSchool?.name || studentData.escola || schools[0]?.name || 'Unidade Escolar';
-          const resolvedSchoolId =
-            matchedSchool?.id || studentData.schoolId || schools[0]?.id;
-          const existingAdmin = students.find((s) => s.id === studentData.id);
+      {isRegisterModalOpen && (
+        <StudentRegistrationModal
+          isOpen={isRegisterModalOpen}
+          onClose={() => {
+            setIsRegisterModalOpen(false);
+            setEditingStudent(null);
+          }}
+          initialData={editingStudent}
+          schools={schools}
+          schoolName={
+            editingStudent?.escola ||
+            (schoolFilter !== 'all' ? schoolFilter : schools[0]?.name || '')
+          }
+          schoolId={
+            editingStudent?.schoolId ||
+            (schoolFilter !== 'all'
+              ? resolveCanonicalSchool(schools, { schoolName: schoolFilter })?.id
+              : schools[0]?.id)
+          }
+          lockSchool={false}
+          onSuccess={async (studentData) => {
+            setDetailedStudents((prev) => [
+              studentData,
+              ...prev.filter((s) => s.id !== studentData.id),
+            ]);
+            const matchedSchool = resolveCanonicalSchool(schools, {
+              schoolId: studentData.schoolId,
+              schoolName: studentData.escola,
+            });
+            const resolvedSchoolName =
+              matchedSchool?.name || studentData.escola || schools[0]?.name || 'Unidade Escolar';
+            const resolvedSchoolId =
+              matchedSchool?.id || studentData.schoolId || schools[0]?.id;
+            const existingAdmin = students.find((s) => s.id === studentData.id);
 
-          if (onAddStudentGlobal) {
-            const hasDocs =
-              studentData.possuiDocumento ??
-              studentData.hasDocuments ??
-              (studentData.tipoDocumento ? studentData.tipoDocumento !== 'sem Documento' : true);
-            const adminFormatted: AdminStudent = {
-              id: studentData.id,
-              name: studentData.nomeCompleto || studentData.name,
-              gender: studentData.genero === 'M' ? 'M' : 'F',
-              gradeClass: studentData.classeEtapaModulo || studentData.classe || '1ª Classe',
-              room: studentData.sala || 'Sala 1',
-              turma: studentData.turma || 'Turma A',
-              guardianName: studentData.encarregado || '—',
-              location: studentData.endereco || 'Quêssua, Malanje',
-              presenceRate: existingAdmin?.presenceRate ?? 97.0,
-              hasDocuments: hasDocs,
-              documentType: studentData.tipoDocumento || (hasDocs ? 'BI' : 'sem Documento'),
-              numeroDocumento: studentData.numeroDocumento,
-              dataNascimento: studentData.dataNascimento,
-              idade: studentData.idade,
-              albinismo: Boolean(studentData.albinismo),
-              condicaoMatricula: studentData.condicaoMatricula,
-              foto: studentData.foto,
-              anexoDocumentoNome: studentData.anexoDocumentoNome,
-              performanceScore: existingAdmin?.performanceScore ?? 0,
-              schoolName: resolvedSchoolName,
-              schoolId: resolvedSchoolId,
-              schoolType: studentData.naturezaEscola || 'Pública',
-              registrationData: {
-                ...studentData,
-                escola: resolvedSchoolName,
+            if (onAddStudentGlobal) {
+              const hasDocs =
+                studentData.possuiDocumento ??
+                studentData.hasDocuments ??
+                (studentData.tipoDocumento ? studentData.tipoDocumento !== 'sem Documento' : true);
+              const adminFormatted: AdminStudent = {
+                id: studentData.id,
+                name: studentData.nomeCompleto || studentData.name,
+                gender: studentData.genero === 'M' ? 'M' : 'F',
+                gradeClass: studentData.classeEtapaModulo || studentData.classe || '1ª Classe',
+                room: studentData.sala || 'Sala 1',
+                turma: studentData.turma || 'Turma A',
+                guardianName: studentData.encarregado || '—',
+                location: studentData.endereco || 'Quêssua, Malanje',
+                presenceRate: existingAdmin?.presenceRate ?? 97.0,
+                hasDocuments: hasDocs,
+                documentType: studentData.tipoDocumento || (hasDocs ? 'BI' : 'sem Documento'),
+                numeroDocumento: studentData.numeroDocumento,
+                dataNascimento: studentData.dataNascimento,
+                idade: studentData.idade,
+                albinismo: Boolean(studentData.albinismo),
+                condicaoMatricula: studentData.condicaoMatricula,
+                foto: studentData.foto,
+                anexoDocumentoNome: studentData.anexoDocumentoNome,
+                performanceScore: existingAdmin?.performanceScore ?? 0,
+                schoolName: resolvedSchoolName,
                 schoolId: resolvedSchoolId,
-              },
-            };
-            await onAddStudentGlobal(adminFormatted);
-          }
-          if (schoolFilter !== 'all' && schoolFilter !== resolvedSchoolName) {
-            setSchoolFilter(resolvedSchoolName);
-          }
-          setSelectedStudentId(studentData.id);
-          setEditingStudent(null);
-        }}
-      />
+                schoolType: studentData.naturezaEscola || 'Pública',
+                registrationData: {
+                  ...studentData,
+                  escola: resolvedSchoolName,
+                  schoolId: resolvedSchoolId,
+                },
+              };
+              await onAddStudentGlobal(adminFormatted);
+            }
+            if (schoolFilter !== 'all' && schoolFilter !== resolvedSchoolName) {
+              setSchoolFilter(resolvedSchoolName);
+            }
+            setSelectedStudentId(studentData.id);
+            setEditingStudent(null);
+          }}
+        />
+      )}
     </div>
   );
-};
+});

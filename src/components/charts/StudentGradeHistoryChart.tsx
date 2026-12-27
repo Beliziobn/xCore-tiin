@@ -172,20 +172,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
 
   const effectiveRange = availableRanges.includes(activeRange) ? activeRange : availableRanges[0];
 
-  useEffect(() => {
-    if (isPaused || selectedSubject || trimesterDataset.length < 2) return;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setInternalSelectedSubject((prev) => {
-        const idx = trimesterDataset.findIndex((d) => d.subject === prev);
-        const nextIdx = (idx + 1) % trimesterDataset.length;
-        return trimesterDataset[nextIdx].subject;
-      });
-    }, 3600);
-    return () => window.clearInterval(timer);
-  }, [isPaused, selectedSubject, trimesterDataset]);
+  // Interactive selection via click/hover only (no background setInterval churn)
 
   const summaryStats = useMemo(() => {
     if (!trimesterDataset.length) {

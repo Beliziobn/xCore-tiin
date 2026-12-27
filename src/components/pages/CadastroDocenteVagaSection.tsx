@@ -35,6 +35,7 @@ import {
 import type { UserAccount } from '../../types';
 import { submitQuickServiceRequest } from '../../utils/quickServicesStorage';
 import { saveCadastroDocenteToFirestore, deleteCadastroDocenteFromFirestore, subscribeToCadastroDocente } from '../../utils/firestoreSync';
+import { isExpressApiAvailable } from '../../utils/apiAvailability';
 import {
   type VagaDocenteStatusFluxo,
   type CadastroDocenteVagaRecord,
@@ -339,11 +340,13 @@ const loadRecords = loadVagaDocenteRecords;
 function saveRecordsToStorage(list: CadastroDocenteVagaRecord[]): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    fetch('/api/network/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cadastroDocente: list }),
-    }).catch((err) => console.error('[CadastroDocente] Erro ao sincronizar vagas com servidor:', err));
+    if (isExpressApiAvailable()) {
+      fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cadastroDocente: list }),
+      }).catch((err) => console.error('[CadastroDocente] Erro ao sincronizar vagas com servidor:', err));
+    }
     window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
     window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
   } catch {

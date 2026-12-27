@@ -418,11 +418,13 @@ export function saveGuiaColocacaoRecord(
     saveGuiaColocacaoToFirestore(finalRecord).catch((err) =>
       console.error('[GuiaColocacaoStorage] Erro ao gravar no Firestore:', err)
     );
-    fetch('/api/network/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guiasColocacao: updated }),
-    }).catch((err) => console.error('[GuiaColocacaoStorage] Erro ao sincronizar gravação:', err));
+    if (isExpressApiAvailable()) {
+      fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guiasColocacao: updated }),
+      }).catch((err) => console.error('[GuiaColocacaoStorage] Erro ao sincronizar gravação:', err));
+    }
     window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated', { detail: finalRecord }));
   } catch (err) {
     console.error('[GuiaColocacaoStorage] Erro ao guardar localmente:', err);
@@ -439,11 +441,13 @@ export function deleteGuiaColocacaoRecord(id: string): boolean {
       console.error('[GuiaColocacaoStorage] Erro ao eliminar no Firestore:', err)
     );
     localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
-    fetch('/api/network/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guiasColocacao: filtered }),
-    }).catch((err) => console.error('[GuiaColocacaoStorage] Erro ao sincronizar eliminação:', err));
+    if (isExpressApiAvailable()) {
+      fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guiasColocacao: filtered }),
+      }).catch((err) => console.error('[GuiaColocacaoStorage] Erro ao sincronizar eliminação:', err));
+    }
     window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated'));
     return true;
   } catch (err) {

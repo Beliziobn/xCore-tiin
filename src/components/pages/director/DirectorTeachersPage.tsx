@@ -43,7 +43,7 @@ interface DirectorTeachersPageProps {
   directorName?: string;
 }
 
-export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
+export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.memo(({
   onOpenGetStarted,
   isLoggedIn,
   onAddTeacherGlobal,
@@ -135,22 +135,28 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
   useEffect(() => {
     refreshPending();
     setSchoolClasses(getOrInitializeSchoolClasses(schoolName));
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
     const handleSync = () => {
-      refreshPending();
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY_DIRECTOR_TEACHERS);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) setTeachers(parsed);
-        }
-      } catch {}
-      setSchoolClasses(getOrInitializeSchoolClasses(schoolName));
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        refreshPending();
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_DIRECTOR_TEACHERS);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) setTeachers(parsed);
+          }
+        } catch {}
+        setSchoolClasses(getOrInitializeSchoolClasses(schoolName));
+      }, 160);
     };
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('ucore-teachers-updated', handleSync);
     window.addEventListener('ucore-students-updated', handleSync);
     window.addEventListener('storage', handleSync);
     return () => {
+      if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('ucore-teachers-updated', handleSync);
       window.removeEventListener('ucore-students-updated', handleSync);
@@ -2060,23 +2066,25 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       )}
 
       {/* Modal da Direção: Edição de Alocação, Sala, Turma e Grade de Horários */}
-      <DirectorTeacherEditModal
-        isOpen={isEditModalOpen}
-        onClose={() => {
-          setIsEditModalOpen(false);
-          setTeacherToEdit(null);
-        }}
-        teacher={teacherToEdit}
-        schoolName={schoolName}
-        directorName={directorName}
-        initialTab={editModalInitialTab}
-        allSchoolTeachers={teachingOnlySchoolTeachers}
-        onSave={handleSaveEditedTeacher}
-        onOpenFullDossier={(teacher) => {
-          setIsEditModalOpen(false);
-          handleOpenFullDossier(teacher);
-        }}
-      />
+      {isEditModalOpen && (
+        <DirectorTeacherEditModal
+          isOpen={isEditModalOpen}
+          onClose={() => {
+            setIsEditModalOpen(false);
+            setTeacherToEdit(null);
+          }}
+          teacher={teacherToEdit}
+          schoolName={schoolName}
+          directorName={directorName}
+          initialTab={editModalInitialTab}
+          allSchoolTeachers={teachingOnlySchoolTeachers}
+          onSave={handleSaveEditedTeacher}
+          onOpenFullDossier={(teacher) => {
+            setIsEditModalOpen(false);
+            handleOpenFullDossier(teacher);
+          }}
+        />
+      )}
 
       {/* Modal Ministerial de 8 Etapas: Dossiê e Re-edição Completa (estritamente bloqueado à escola activa) */}
       {isFullDossierModalOpen && dossierToEdit && (
@@ -2103,17 +2111,19 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       )}
 
       {/* Registration Modal para Novos Cadastros (estritamente bloqueado à escola activa) */}
-      <DirectorRegistrationModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        entityType="professores"
-        onSuccess={handleCreateSuccess}
-        schoolName={schoolName || currentUser?.schoolName || ''}
-        schoolId={schoolId || currentUser?.schoolId}
-        schools={propSchools && propSchools.length > 0 ? propSchools : getRegisteredSchoolsFromStorage()}
-        lockSchool={true}
-        directorName={directorName}
-      />
+      {isModalOpen && (
+        <DirectorRegistrationModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          entityType="professores"
+          onSuccess={handleCreateSuccess}
+          schoolName={schoolName || currentUser?.schoolName || ''}
+          schoolId={schoolId || currentUser?.schoolId}
+          schools={propSchools && propSchools.length > 0 ? propSchools : getRegisteredSchoolsFromStorage()}
+          lockSchool={true}
+          directorName={directorName}
+        />
+      )}
 
       {/* Modal de Confirmação de Exclusão de Professor */}
       <ConfirmDestructiveAction
@@ -2130,4 +2140,4 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       />
     </div>
   );
-};
+});

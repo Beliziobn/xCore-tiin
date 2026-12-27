@@ -1,19 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { SigreIcon } from '../ui/SigreIcon';
 
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
-  return reduced;
-}
-
 /* ============================================================================
  * 1. RadialPetalChart — Pétalas em gota arredondada dispostas radialmente
  * ============================================================================ */
@@ -64,9 +51,7 @@ export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
   onSelect,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [autoIdx, setAutoIdx] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
-  const reducedMotion = usePrefersReducedMotion();
   const items = useMemo(() => (data || []).slice(0, 8), [data]);
   const count = Math.max(items.length, 1);
 
@@ -75,24 +60,12 @@ export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // Gentle autonomous petal focus cycle (pauses instantly while user hovers)
-  useEffect(() => {
-    if (reducedMotion || hoveredIdx !== null || items.length < 2) {
-      if (hoveredIdx !== null) setAutoIdx(null);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setAutoIdx((prev) => (prev === null ? 0 : (prev + 1) % items.length));
-    }, 3200);
-    return () => window.clearInterval(timer);
-  }, [reducedMotion, hoveredIdx, items.length]);
-
   const avg = useMemo(() => {
     if (!items.length) return 0;
     return Math.round(items.reduce((acc, i) => acc + Math.max(0, Math.min(100, i.value)), 0) / items.length);
   }, [items]);
 
-  const effectiveIdx = hoveredIdx !== null ? hoveredIdx : autoIdx;
+  const effectiveIdx = hoveredIdx;
   const activeItem = effectiveIdx !== null ? items[effectiveIdx] : null;
   const cx = 140;
   const cy = 140;
@@ -301,26 +274,13 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
   onSelect,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [autoIdx, setAutoIdx] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
-  const reducedMotion = usePrefersReducedMotion();
   const items = data || [];
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setMounted(true));
     return () => cancelAnimationFrame(raf);
   }, []);
-
-  useEffect(() => {
-    if (reducedMotion || hoveredIdx !== null || items.length < 2) {
-      if (hoveredIdx !== null) setAutoIdx(null);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setAutoIdx((prev) => (prev === null ? 0 : (prev + 1) % items.length));
-    }, 3400);
-    return () => window.clearInterval(timer);
-  }, [reducedMotion, hoveredIdx, items.length]);
 
   if (!items.length) {
     return (
@@ -343,7 +303,7 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
           const textInside = pct >= 18;
           const display = item.displayValue ?? `${Math.round(pct)}%`;
           const isHovered = hoveredIdx === idx;
-          const isAutoActive = hoveredIdx === null && autoIdx === idx;
+          const isAutoActive = false;
           const isDimmed = hoveredIdx !== null && !isHovered;
 
           return (
@@ -448,9 +408,7 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
   showLegend = true,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [autoIdx, setAutoIdx] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
-  const reducedMotion = usePrefersReducedMotion();
   const items = useMemo(() => (rings || []).slice(0, 3), [rings]);
 
   useEffect(() => {
@@ -458,23 +416,12 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  useEffect(() => {
-    if (reducedMotion || hoveredIdx !== null || items.length < 2) {
-      if (hoveredIdx !== null) setAutoIdx(null);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setAutoIdx((prev) => (prev === null ? 0 : (prev + 1) % items.length));
-    }, 3400);
-    return () => window.clearInterval(timer);
-  }, [reducedMotion, hoveredIdx, items.length]);
-
   const avg = useMemo(() => {
     if (!items.length) return 0;
     return Math.round(items.reduce((s, r) => s + Math.max(0, Math.min(100, r.value)), 0) / items.length);
   }, [items]);
 
-  const effectiveIdx = hoveredIdx !== null ? hoveredIdx : autoIdx;
+  const effectiveIdx = hoveredIdx;
   const activeRing = effectiveIdx !== null ? items[effectiveIdx] : null;
   const vb = 220;
   const c = vb / 2;
@@ -634,8 +581,6 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
   centerLabel = 'Total',
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [autoIdx, setAutoIdx] = useState<number | null>(null);
-  const reducedMotion = usePrefersReducedMotion();
 
   const normalized = useMemo(() => {
     const clean = (segments || []).filter((s) => s.value > 0);
@@ -651,21 +596,6 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
       })),
     };
   }, [segments]);
-
-  useEffect(() => {
-    if (reducedMotion || hoveredIdx !== null || normalized.items.length < 2) {
-      if (hoveredIdx !== null || normalized.items.length < 2) setAutoIdx(null);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setAutoIdx((prev) => {
-        if (prev === null) return 0;
-        if (prev + 1 >= normalized.items.length) return null; // pause back on total between cycles
-        return prev + 1;
-      });
-    }, 3600);
-    return () => window.clearInterval(timer);
-  }, [reducedMotion, hoveredIdx, normalized.items.length]);
 
   if (normalized.items.length === 0 || normalized.total === 0) {
     return (
@@ -748,7 +678,7 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
   resolveSideCollisions(rawSlices.filter((s) => !s.isRight));
   const slices = rawSlices;
 
-  const effectiveIdx = hoveredIdx !== null ? hoveredIdx : autoIdx;
+  const effectiveIdx = hoveredIdx;
   const activeSlice = effectiveIdx !== null ? slices[effectiveIdx] : null;
   const showHoveredOnly = hoveredIdx !== null && activeSlice !== null;
 

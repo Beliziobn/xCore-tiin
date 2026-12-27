@@ -249,11 +249,13 @@ export function saveGuiaFeriasRecord(record: Omit<GuiaFeriasRecord, 'id' | 'cria
     saveGuiaFeriasToFirestore(finalRecord).catch((err) =>
       console.error('[GuiaFeriasStorage] Erro ao gravar no Firestore:', err)
     );
-    fetch('/api/network/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guiasFerias: updated }),
-    }).catch((err) => console.error('[GuiaFeriasStorage] Erro ao sincronizar gravação:', err));
+    if (isExpressApiAvailable()) {
+      fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guiasFerias: updated }),
+      }).catch((err) => console.error('[GuiaFeriasStorage] Erro ao sincronizar gravação:', err));
+    }
     window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated', { detail: finalRecord }));
   } catch (err) {
     console.error('[GuiaFeriasStorage] Erro ao guardar localmente:', err);
@@ -270,11 +272,13 @@ export function deleteGuiaFeriasRecord(id: string): boolean {
     deleteGuiaFeriasFromFirestore(id).catch((err) =>
       console.error('[GuiaFeriasStorage] Erro ao eliminar no Firestore:', err)
     );
-    fetch('/api/network/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guiasFerias: filtered }),
-    }).catch((err) => console.error('[GuiaFeriasStorage] Erro ao sincronizar eliminação:', err));
+    if (isExpressApiAvailable()) {
+      fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guiasFerias: filtered }),
+      }).catch((err) => console.error('[GuiaFeriasStorage] Erro ao sincronizar eliminação:', err));
+    }
     window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated'));
     return true;
   } catch (err) {

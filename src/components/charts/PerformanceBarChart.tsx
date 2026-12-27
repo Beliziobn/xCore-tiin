@@ -81,16 +81,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
     return [];
   }, [effectiveRange, externalData, annualData, subjectsData]);
 
-  useEffect(() => {
-    if (isPaused || currentData.length < 2) return;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setSelectedIndex((prev) => (prev + 1) % currentData.length);
-    }, 3400);
-    return () => window.clearInterval(timer);
-  }, [isPaused, currentData.length]);
+  // Interactive selection via hover/click only (no background setInterval churn)
 
   const averageApproval = useMemo(() => {
     if (!currentData.length) return 0;

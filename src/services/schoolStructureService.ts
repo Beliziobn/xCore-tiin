@@ -340,9 +340,15 @@ export function buildDeterministicRoomId(
 // Armazenamento Local + Sincronização Confirmada Supabase
 // ---------------------------------------------------------------------------
 
+let lastStructureFetchAt = 0;
+let inFlightStructureFetch: Promise<void> | null = null;
+const STRUCTURE_FETCH_TTL_MS = 30_000;
+
 function emitStructureUpdated(detail?: any): void {
+  lastStructureFetchAt = 0;
   if (typeof window === 'undefined') return;
   try {
+    window.dispatchEvent(new CustomEvent('sigre-school-structure-updated', { detail }));
     window.dispatchEvent(new CustomEvent('sigre-structure-updated', { detail }));
     window.dispatchEvent(new CustomEvent('sigre-data-synced', { detail }));
   } catch {}
@@ -558,53 +564,67 @@ function normalizeRemoteTurma(raw: any): RealSchoolTurma | null {
 export async function fetchRealRoomsAndTurmas(
   schoolId?: string,
   schoolName?: string,
-  anoLectivo: string = DEFAULT_ANO_LECTIVO
+  anoLectivo: string = DEFAULT_ANO_LECTIVO,
+  options?: { force?: boolean }
 ): Promise<{ rooms: RealSchoolRoom[]; turmas: RealSchoolTurma[] }> {
   const localRoomsAll = getCachedRealRooms();
   const localTurmasAll = getCachedRealTurmas(undefined, undefined, '');
 
+  const isWarm =
+    !options?.force &&
+    lastStructureFetchAt > 0 &&
+    Date.now() - lastStructureFetchAt < STRUCTURE_FETCH_TTL_MS &&
+    (localRoomsAll.length > 0 || localTurmasAll.length > 0);
+
+  if (isWarm) {
+    return {
+      rooms: getCachedRealRooms(schoolId, schoolName),
+      turmas: getCachedRealTurmas(schoolId, schoolName, anoLectivo),
+    };
+  }
+
   if (isSupabaseConfigured()) {
     try {
-      const [remoteRoomsRaw, remoteTurmasRaw] = await Promise.all([
-        fetchAllRows<any>('rooms', { orderField: 'updatedAt', orderDirection: 'desc' }),
-        fetchAllRows<any>('turmas', { orderField: 'updatedAt', orderDirection: 'desc' }),
-      ]);
+      if (!inFlightStructureFetch) {
+        inFlightStructureFetch = (async () => {
+          const [remoteRoomsRaw, remoteTurmasRaw] = await Promise.all([
+            fetchAllRows<any>('rooms', { orderField: 'updatedAt', orderDirection: 'desc' }),
+            fetchAllRows<any>('turmas', { orderField: 'updatedAt', orderDirection: 'desc' }),
+          ]);
 
-      const mergedRooms = new Map<string, RealSchoolRoom>();
-      localRoomsAll.forEach((r) => mergedRooms.set(r.id, r));
-      remoteRoomsRaw.forEach((raw) => {
-        const parsed = normalizeRemoteRoom(raw);
-        if (!parsed) return;
-        const prev = mergedRooms.get(parsed.id);
-        if (!prev || parsed._updatedAt >= prev._updatedAt) {
-          mergedRooms.set(parsed.id, parsed);
-        }
-      });
-      const finalRoomsAll = Array.from(mergedRooms.values());
-      writeRoomsLocal(finalRoomsAll);
+          const curRooms = getCachedRealRooms();
+          const curTurmas = getCachedRealTurmas(undefined, undefined, '');
 
-      const mergedTurmas = new Map<string, RealSchoolTurma>();
-      localTurmasAll.forEach((t) => mergedTurmas.set(t.id, t));
-      remoteTurmasRaw.forEach((raw) => {
-        const parsed = normalizeRemoteTurma(raw);
-        if (!parsed) return;
-        const prev = mergedTurmas.get(parsed.id);
-        if (!prev || parsed._updatedAt >= prev._updatedAt) {
-          mergedTurmas.set(parsed.id, parsed);
-        }
-      });
-      const finalTurmasAll = Array.from(mergedTurmas.values());
-      writeTurmasLocal(finalTurmasAll);
+          const mergedRooms = new Map<string, RealSchoolRoom>();
+          curRooms.forEach((r) => mergedRooms.set(r.id, r));
+          remoteRoomsRaw.forEach((raw) => {
+            const parsed = normalizeRemoteRoom(raw);
+            if (!parsed) return;
+            const prev = mergedRooms.get(parsed.id);
+            if (!prev || parsed._updatedAt >= prev._updatedAt) {
+              mergedRooms.set(parsed.id, parsed);
+            }
+          });
+          writeRoomsLocal(Array.from(mergedRooms.values()));
 
-      return {
-        rooms: finalRoomsAll.filter((r) => matchesSchoolScope(r.schoolId, r.schoolName, schoolId, schoolName)),
-        turmas: finalTurmasAll.filter(
-          (t) =>
-            t.status !== 'Inativa' &&
-            (!anoLectivo || !t.anoLectivo || t.anoLectivo === anoLectivo) &&
-            matchesSchoolScope(t.schoolId, t.schoolName, schoolId, schoolName)
-        ),
-      };
+          const mergedTurmas = new Map<string, RealSchoolTurma>();
+          curTurmas.forEach((t) => mergedTurmas.set(t.id, t));
+          remoteTurmasRaw.forEach((raw) => {
+            const parsed = normalizeRemoteTurma(raw);
+            if (!parsed) return;
+            const prev = mergedTurmas.get(parsed.id);
+            if (!prev || parsed._updatedAt >= prev._updatedAt) {
+              mergedTurmas.set(parsed.id, parsed);
+            }
+          });
+          writeTurmasLocal(Array.from(mergedTurmas.values()));
+          lastStructureFetchAt = Date.now();
+        })().finally(() => {
+          inFlightStructureFetch = null;
+        });
+      }
+
+      await inFlightStructureFetch;
     } catch (err) {
       console.warn('[SchoolStructure] Falha ao sincronizar salas/turmas do Supabase, a usar cache local:', err);
     }

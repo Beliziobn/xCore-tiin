@@ -78,6 +78,10 @@ import {
 import { ActionProgressDock } from './components/common/ActionProgressDock';
 import { TeacherCompleteProfileCard } from './components/profile/TeacherCompleteProfileCard';
 import {
+  loadAuthPage,
+  loadPublicLandingPage,
+  loadPendingApprovalPage,
+  loadCloudFooter,
   loadAboutPlatformPage,
   loadTermsOfUsePage,
   loadPrivacyPolicyPage,
@@ -155,11 +159,11 @@ import { lazyWithChunkRetry, scheduleIdleLocalStorageWrite } from './utils/runti
 import { logoutGoogle } from './utils/googleAuth';
 import { X } from 'lucide-react';
 
-// Core entry, shell & primary role pages loaded statically so page switches paint immediately (<16ms) with ZERO lazy chunk stall
-import { AuthPage } from './components/pages/AuthPage';
-import { PublicLandingPage } from './components/pages/PublicLandingPage';
-import { PendingApprovalPage } from './components/pages/PendingApprovalPage';
-import { CloudFooter } from './components/CloudFooter';
+// Auth, public landing, pending approval & footer split into dedicated lazy chunks (rendered inside Suspense)
+const AuthPage = lazyWithChunkRetry(loadAuthPage);
+const PublicLandingPage = lazyWithChunkRetry(loadPublicLandingPage);
+const PendingApprovalPage = lazyWithChunkRetry(loadPendingApprovalPage);
+const CloudFooter = lazyWithChunkRetry(loadCloudFooter);
 import SchoolTeamSection from './components/ui/school-team-section';
 import { MobileFloatingNav } from './components/MobileFloatingNav';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';

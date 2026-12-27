@@ -1316,8 +1316,15 @@ function scheduleDirtyFlush(): void {
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(() => {
     flushTimer = null;
-    syncSchoolsFromServer().catch(() => {});
-  }, 120);
+    const runFlush = () => {
+      syncSchoolsFromServer().catch(() => {});
+    };
+    if (typeof window !== 'undefined' && typeof (window as any).requestIdleCallback === 'function') {
+      (window as any).requestIdleCallback(runFlush, { timeout: 2000 });
+    } else {
+      runFlush();
+    }
+  }, 3000);
 }
 
 let realtimeBroadcastChannelInstalled = false;
@@ -1501,7 +1508,7 @@ export function initUniversalRealtimeSyncEngine(): void {
         socketPullTimer = setTimeout(() => {
           socketPullTimer = null;
           syncSchoolsFromServer().catch(() => {});
-        }, 80);
+        }, 600);
       });
 
       realtimeSocket.on('connect', () => {

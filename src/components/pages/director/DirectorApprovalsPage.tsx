@@ -19,6 +19,7 @@ import { SigreCheckbox } from '../../ui/SigreCheckbox';
 import { SigreAutoTextarea } from '../../ui/SigreAutoTextarea';
 import { ModalShell, ActionProgressButton, StatusPill } from '../../ui/SigrePrimitives';
 import { SigreIcon } from '../../ui/SigreIcon';
+import { showGlobalSaveToast } from '../../ui/SaveFeedbackProvider';
 
 interface DirectorApprovalsPageProps {
   onOpenGetStarted?: () => void;
@@ -267,7 +268,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
       observacoesComplementares: approvalNotes.trim(),
     };
 
-    setTimeout(() => {
+    try {
       const effectiveDirectorName =
         appToApprove.approverDirectorName ||
         resolveSchoolDirectorName(null, appToApprove.schoolName || schoolName) ||
@@ -427,13 +428,14 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
           }
         }
 
-        const notify = showToast || alert;
+        const notify = showToast || ((msg: string) => showGlobalSaveToast('success', msg));
         notify(`Inscrição de ${updated.fullName} homologada com dados complementares pela Direção!`);
       }
+    } finally {
       setIsSubmitting(false);
       setIsApproveModalOpen(false);
       setAppToApprove(null);
-    }, 400);
+    }
   };
 
   // Open Rejection Modal
@@ -448,17 +450,18 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
     if (!appToReject || !rejectReason.trim()) return;
     setIsSubmitting(true);
 
-    setTimeout(() => {
+    try {
       const res = rejectApplication(appToReject.id, rejectReason.trim(), directorName);
       if (res.success) {
         loadApplications();
-        const notify = showToast || alert;
+        const notify = showToast || ((msg: string) => showGlobalSaveToast('info', msg));
         notify(`Inscrição de ${appToReject.fullName} indeferida.`);
       }
+    } finally {
       setIsSubmitting(false);
       setIsRejectModalOpen(false);
       setAppToReject(null);
-    }, 400);
+    }
   };
 
   return (
@@ -468,7 +471,11 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
         customTitle="Homologações"
         customSubtitle=""
         breadcrumbs={[
-          { label: 'Início', onClick: () => window.location.reload() },
+          {
+            label: 'Início',
+            onClick: () =>
+              window.dispatchEvent(new CustomEvent('sigre-navigate-view', { detail: { view: 'home' } })),
+          },
           { label: 'Direção Escolar' },
           { label: 'Homologações' },
         ]}

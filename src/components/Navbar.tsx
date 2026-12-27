@@ -691,7 +691,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         <nav
           id="sigre-navbar"
           aria-label="Navegação principal"
-          className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-[72px] flex items-center justify-end gap-1.5 sm:gap-2"
+          className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-3"
         >
         {/* Dynamic Scroll Progress Bar (GPU scaleX via ref — zero React re-renders) */}
         <div
@@ -702,10 +702,208 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           style={{ transform: 'scaleX(0)' }}
         />
 
-        {/* Navegação: Dropdown Páginas posicionado junto a Homologações / Inscrições */}
-        {currentUser && (
-          <div className="hidden md:flex items-center shrink-0">
-            {/* Páginas dropdown */}
+        {/* Navegação Principal Directa (1 clique) + Menu Mais */}
+        {currentUser ? (
+          <div className="hidden md:flex items-center gap-1 min-w-0">
+            {activeRole === 'admin' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectPage('admin-dashboard')}
+                  className={`inline-flex items-center gap-1.5 h-9 px-2.5 lg:px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    currentView === 'admin-dashboard' || currentView === 'home'
+                      ? 'bg-white text-[#f75142] font-semibold'
+                      : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                  }`}
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                  <span>Início</span>
+                </button>
+                {canUserAccessView(currentUser ?? null, 'admin-escolas').allowed && (
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('admin-escolas')}
+                    onClick={() => onSelectPage('admin-escolas')}
+                    className={`inline-flex items-center gap-1.5 h-9 px-2.5 lg:px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentView === 'admin-escolas'
+                        ? 'bg-white text-[#f75142] font-semibold'
+                        : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                    }`}
+                  >
+                    <School className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span>Escolas</span>
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'admin-directores').allowed && (
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('admin-directores')}
+                    onClick={() => onSelectPage('admin-directores')}
+                    className={`hidden lg:inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentView === 'admin-directores'
+                        ? 'bg-white text-[#f75142] font-semibold'
+                        : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                    }`}
+                  >
+                    <UserCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span>Directores</span>
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'admin-professores').allowed && (
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('admin-professores')}
+                    onClick={() => onSelectPage('admin-professores')}
+                    className={`inline-flex items-center gap-1.5 h-9 px-2.5 lg:px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentView === 'admin-professores'
+                        ? 'bg-white text-[#f75142] font-semibold'
+                        : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                    }`}
+                  >
+                    <GraduationCap className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span>Professores</span>
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'admin-alunos').allowed && (
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('admin-alunos')}
+                    onClick={() => onSelectPage('admin-alunos')}
+                    className={`inline-flex items-center gap-1.5 h-9 px-2.5 lg:px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentView === 'admin-alunos'
+                        ? 'bg-white text-[#f75142] font-semibold'
+                        : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span>Alunos</span>
+                  </button>
+                )}
+              </>
+            )}
+
+            {activeRole === 'diretor' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectPage('diretor-dashboard')}
+                  className={`inline-flex items-center gap-1.5 h-9 px-2.5 lg:px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    currentView === 'diretor-dashboard' || currentView === 'home'
+                      ? 'bg-white text-[#f75142] font-semibold'
+                      : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                  }`}
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                  <span>Início</span>
+                </button>
+                {canUserAccessView(currentUser ?? null, 'diretor-alunos').allowed && (
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('diretor-alunos')}
+                    onClick={() => onSelectPage('diretor-alunos')}
+                    className={`inline-flex items-center gap-1.5 h-9 px-2.5 lg:px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentView === 'diretor-alunos'
+                        ? 'bg-white text-[#f75142] font-semibold'
+                        : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span>Alunos</span>
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'diretor-professores').allowed && (
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('diretor-professores')}
+                    onClick={() => onSelectPage('diretor-professores')}
+                    className={`inline-flex items-center gap-1.5 h-9 px-2.5 lg:px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentView === 'diretor-professores'
+                        ? 'bg-white text-[#f75142] font-semibold'
+                        : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                    }`}
+                  >
+                    <GraduationCap className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span>Professores</span>
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'diretor-salas').allowed && (
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('diretor-salas')}
+                    onClick={() => onSelectPage('diretor-salas')}
+                    className={`hidden lg:inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentView === 'diretor-salas'
+                        ? 'bg-white text-[#f75142] font-semibold'
+                        : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                    }`}
+                  >
+                    <DoorOpen className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span>Salas</span>
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'diretor-pautas').allowed && (
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('diretor-pautas')}
+                    onClick={() => onSelectPage('diretor-pautas')}
+                    className={`inline-flex items-center gap-1.5 h-9 px-2.5 lg:px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      currentView === 'diretor-pautas'
+                        ? 'bg-white text-[#f75142] font-semibold'
+                        : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                    }`}
+                  >
+                    <ClipboardCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                    <span>Pautas</span>
+                  </button>
+                )}
+              </>
+            )}
+
+            {activeRole === 'professor' && (
+              <>
+                <button
+                  type="button"
+                  {...getPrefetchHandlers('minha-turma')}
+                  onClick={() => onSelectPage('minha-turma')}
+                  className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    currentView === 'minha-turma'
+                      ? 'bg-white text-[#f75142] font-semibold'
+                      : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                  <span>Minha Turma</span>
+                </button>
+                <button
+                  type="button"
+                  {...getPrefetchHandlers('professor-presenca')}
+                  onClick={() => onSelectPage('professor-presenca')}
+                  className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    currentView === 'professor-presenca'
+                      ? 'bg-white text-[#f75142] font-semibold'
+                      : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                  }`}
+                >
+                  <ClipboardCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                  <span>Chamada</span>
+                </button>
+                <button
+                  type="button"
+                  {...getPrefetchHandlers('estatisticas')}
+                  onClick={() => onSelectPage('estatisticas')}
+                  className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    currentView === 'estatisticas'
+                      ? 'bg-white text-[#f75142] font-semibold'
+                      : 'text-white/95 hover:bg-white/15 hover:text-white font-medium'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                  <span>Estatísticas</span>
+                </button>
+              </>
+            )}
+
+            {/* Menu Mais (acesso completo a todos os módulos) */}
             <div className="relative">
               <button
                 id="nav-paginas-dropdown"
@@ -715,16 +913,16 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-controls="nav-paginas-menu"
                 onClick={() => setShowPagesDropdown((prev) => !prev)}
                 onBlur={() => setTimeout(() => setShowPagesDropdown(false), 200)}
-                className={`inline-flex items-center gap-1.5 h-9 rounded-full px-3.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 h-9 rounded-full px-3 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   showPagesDropdown
                     ? 'bg-white/20 text-white'
                     : 'text-white/95 hover:bg-white/15 hover:text-white'
                 }`}
               >
-                <span>Páginas</span>
+                <span>Mais</span>
                 <ChevronDown
                   aria-hidden="true"
-                  className={`w-4 h-4 text-white/85 transition-transform duration-200 ${
+                  className={`w-3.5 h-3.5 text-white/85 transition-transform duration-200 ${
                     showPagesDropdown ? 'rotate-180 text-white' : ''
                   }`}
                 />
@@ -735,7 +933,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   id="nav-paginas-menu"
                   role="menu"
                   aria-label="Menu de páginas do sistema"
-                  className="absolute top-full right-0 mt-2.5 w-[272px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-88px)] overflow-y-auto bg-white rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.12)] border border-[#E8E8ED] p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
+                  className="absolute top-full left-0 mt-2.5 w-[272px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-88px)] overflow-y-auto bg-white rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.12)] border border-[#E8E8ED] p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
                 >
                   {activeRole === 'admin' ? (
                     <>
@@ -1181,6 +1379,8 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               )}
             </div>
           </div>
+        ) : (
+          <div aria-hidden="true" />
         )}
 
         {/* Zona Direita: Utilitários e Perfil */}
@@ -1223,7 +1423,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       id="navbar-director-quick-services-btn"
                       {...getPrefetchHandlers('diretor-servicos-rapidos')}
                       onClick={() => onSelectPage('diretor-servicos-rapidos')}
-                      className={`hidden lg:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`hidden xl:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                         currentView === 'diretor-servicos-rapidos'
                           ? 'bg-white text-[#f75142]'
                           : 'bg-white/15 hover:bg-white/25 text-white'
@@ -1453,7 +1653,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         <div data-no-sheet="true" className="md:hidden fixed inset-0 z-[115] no-print print:hidden">
           <div
             data-no-sheet="true"
-            className="fixed inset-0 bg-[#232529]/35 backdrop-blur-[2px] animate-in fade-in duration-150"
+            className="fixed inset-0 bg-[#232529]/45 animate-in fade-in duration-150"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
