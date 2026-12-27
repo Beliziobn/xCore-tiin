@@ -73,6 +73,8 @@ import {
   attachWindowFocusRevalidation,
   startSupabaseKeepAlive,
   wasEntityRecentlyCloudSynced,
+  getSigreFailedOutboxCount,
+  retrySigreFailedOutbox,
   SUPABASE_FALLBACK_POLL_MS,
 } from './utils/supabaseSync';
 import { ActionProgressDock } from './components/common/ActionProgressDock';
@@ -430,8 +432,17 @@ export default function App() {
     const handleOutboxStatus = (ev: Event) => {
       const detail = (ev as CustomEvent)?.detail;
       const msg = detail?.message;
-      if (msg) {
+      const status = detail?.status;
+      if (!msg) return;
+      if (status === 'error') {
+        setCloudWriteErrorBanner(msg);
+      } else {
         setToastMessage(msg);
+        if (status === 'flushed' && getSigreFailedOutboxCount() === 0) {
+          setCloudWriteErrorBanner((prev) =>
+            prev && prev.includes('retidos na fila') ? null : prev
+          );
+        }
       }
     };
     window.addEventListener('gmp-quota-exceeded', handleGmpQuotaExceeded);
@@ -5928,7 +5939,23 @@ export default function App() {
           role="alert"
           className="fixed top-[72px] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-xl z-[60] bg-[#f75142] text-white px-4 py-3 rounded-[20px] shadow-[0_12px_32px_rgba(255,87,87,0.28)] border border-[#f75142] text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
         >
-          <span className="leading-snug">{cloudWriteErrorBanner}</span>
+          <span className="leading-snug flex-1">{cloudWriteErrorBanner}</span>
+          {getSigreFailedOutboxCount() > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                void retrySigreFailedOutbox().then((res) => {
+                  if (res.errors.length === 0 && res.remaining === 0) {
+                    setCloudWriteErrorBanner(null);
+                    setToastMessage('Todos os registos pendentes foram sincronizados no Supabase.');
+                  }
+                });
+              }}
+              className="px-3 py-1.5 rounded-full bg-white text-[#f75142] hover:bg-white/90 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+            >
+              Reenviar pendentes
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setCloudWriteErrorBanner(null)}

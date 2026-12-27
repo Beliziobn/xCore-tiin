@@ -492,48 +492,52 @@ ALTER TABLE public.mini_pautas_trimestrais ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notificacoes_operacionais ENABLE ROW LEVEL SECURITY;
 
 DO $$
+DECLARE
+  tbl text;
+  target_tables text[] := ARRAY['rooms', 'turmas', 'mini_pautas_trimestrais', 'notificacoes_operacionais'];
 BEGIN
-  -- rooms
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'rooms' AND policyname = 'sigre_rooms_read'
-  ) THEN
-    CREATE POLICY sigre_rooms_read ON public.rooms FOR SELECT USING (true);
-  END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'rooms' AND policyname = 'sigre_rooms_write'
-  ) THEN
-    CREATE POLICY sigre_rooms_write ON public.rooms FOR ALL USING (true) WITH CHECK (true);
-  END IF;
+  FOREACH tbl IN ARRAY target_tables
+  LOOP
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO anon, authenticated;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_rooms_read ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_rooms_write ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_turmas_read ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_turmas_write ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_mini_pautas_trim_read ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_mini_pautas_trim_write ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_notif_op_read ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_notif_op_write ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_global_select_%I ON public.%I;', tbl, tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_global_insert_%I ON public.%I;', tbl, tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_global_update_%I ON public.%I;', tbl, tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_global_delete_%I ON public.%I;', tbl, tbl);
 
-  -- turmas
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'turmas'
-  ) THEN
-    CREATE POLICY sigre_turmas_read ON public.turmas FOR SELECT USING (true);
-    CREATE POLICY sigre_turmas_write ON public.turmas FOR ALL USING (true) WITH CHECK (true);
-  END IF;
+    EXECUTE format(
+      'CREATE POLICY sigre_global_select_%I ON public.%I FOR SELECT USING (public.sigre_valid_id(id));',
+      tbl, tbl
+    );
+    EXECUTE format(
+      'CREATE POLICY sigre_global_insert_%I ON public.%I FOR INSERT WITH CHECK (public.sigre_valid_id(id) AND public.sigre_bounded_jsonb(data));',
+      tbl, tbl
+    );
+    EXECUTE format(
+      'CREATE POLICY sigre_global_update_%I ON public.%I FOR UPDATE USING (public.sigre_valid_id(id)) WITH CHECK (public.sigre_valid_id(id) AND public.sigre_bounded_jsonb(data));',
+      tbl, tbl
+    );
+    EXECUTE format(
+      'CREATE POLICY sigre_global_delete_%I ON public.%I FOR DELETE USING (public.sigre_valid_id(id));',
+      tbl, tbl
+    );
 
-  -- mini_pautas_trimestrais
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'mini_pautas_trimestrais'
-  ) THEN
-    CREATE POLICY sigre_mini_pautas_trim_read ON public.mini_pautas_trimestrais FOR SELECT USING (true);
-    CREATE POLICY sigre_mini_pautas_trim_write ON public.mini_pautas_trimestrais FOR ALL USING (true) WITH CHECK (true);
-  END IF;
-
-  -- notificacoes_operacionais
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'notificacoes_operacionais' AND policyname = 'sigre_notif_op_read'
-  ) THEN
-    CREATE POLICY sigre_notif_op_read ON public.notificacoes_operacionais
-      FOR SELECT USING (true);
-  END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'notificacoes_operacionais' AND policyname = 'sigre_notif_op_write'
-  ) THEN
-    CREATE POLICY sigre_notif_op_write ON public.notificacoes_operacionais
-      FOR ALL USING (true) WITH CHECK (true);
-  END IF;
+    BEGIN
+      EXECUTE format('ALTER TABLE public.%I REPLICA IDENTITY FULL;', tbl);
+    EXCEPTION WHEN OTHERS THEN NULL;
+    END;
+    BEGIN
+      EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', tbl);
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END;
+  END LOOP;
 END $$;
 
 -- ============================================================================

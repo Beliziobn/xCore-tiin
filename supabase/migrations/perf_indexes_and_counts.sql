@@ -163,13 +163,15 @@ BEGIN
   IF to_regclass('public.applications') IS NOT NULL THEN
     SELECT count(*) INTO v_homologacoes_pendentes
     FROM public.applications
-    WHERE lower(coalesce(status, data->>'status', '')) IN ('pendente', 'pending');
+    WHERE lower(coalesce(status, data->>'status', '')) IN ('pendente', 'pending', 'em_analise', 'indefinido');
   END IF;
 
   IF to_regclass('public.quick_requests') IS NOT NULL THEN
     SELECT count(*) INTO v_servicos_pendentes
     FROM public.quick_requests
-    WHERE lower(coalesce(status, data->>'status', '')) IN ('pendente', 'pending');
+    WHERE lower(coalesce(status, data->>'status', '')) IN (
+      'pendente', 'pending', 'em_analise', 'aguardando_vaga_destino', 'vaga_confirmada'
+    );
   END IF;
 
   RETURN jsonb_build_object(

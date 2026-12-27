@@ -213,7 +213,8 @@ async function strictSupabaseDeleteDoc(
   }
 }
 
-const DEFAULT_CLOUD_WRITE_TIMEOUT_MS = 28_000;
+// Sem limite artificial de tempo: nunca aborta uma gravação válida no Supabase em redes móveis lentas
+const DEFAULT_CLOUD_WRITE_TIMEOUT_MS = 0;
 
 async function awaitCloudWrite<T>(op: Promise<T>, timeoutMs: number = DEFAULT_CLOUD_WRITE_TIMEOUT_MS): Promise<T> {
   if (!timeoutMs || timeoutMs <= 0 || !Number.isFinite(timeoutMs)) {

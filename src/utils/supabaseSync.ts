@@ -89,6 +89,14 @@ const COLLECTION_TO_TABLE: Record<string, string> = {
   system_health: 'system_health',
   notificacoes_operacionais: 'notificacoes_operacionais',
   operational_notifications: 'notificacoes_operacionais',
+  student_attendance: 'student_attendance',
+  studentAttendance: 'student_attendance',
+  teacher_attendance: 'teacher_attendance',
+  teacherAttendance: 'teacher_attendance',
+  attendance_notes: 'attendance_notes',
+  attendanceNotes: 'attendance_notes',
+  chat_channels: 'chat_channels',
+  chatChannels: 'chat_channels',
 };
 
 const FIELD_TO_COLUMN_BY_TABLE: Record<string, Record<string, string>> = {
@@ -339,7 +347,7 @@ const ALLOWED_COLUMNS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   dme_staff: new Set([...BASE_SYNC_COLS, 'email', 'role', 'status']),
   staff: new Set([...BASE_SYNC_COLS, 'email', 'school_id', 'school_name', 'bi_nif', 'funcao', 'municipio', 'status']),
   teachers: new Set([...BASE_SYNC_COLS, 'email', 'school_id', 'escola_id', 'school_name', 'nome_escola', 'bi_nif', 'bi', 'subject', 'status']),
-  students: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'escola', 'numero_documento', 'bi', 'turma', 'classe', 'genero', 'status']),
+  students: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'escola', 'numero_documento', 'bi', 'turma', 'turma_id', 'sala_id', 'classe', 'genero', 'estado_matricula', 'status']),
   users: new Set([...BASE_SYNC_COLS, 'user_id', 'auth_uid', 'email', 'role', 'scope', 'status', 'school_id', 'bi_number', 'account_validated', 'email_verified']),
   admins: new Set([...BASE_SYNC_COLS_NO_MS, 'email', 'created_at']),
   applications: new Set([...BASE_SYNC_COLS, 'user_id', 'email', 'bi_number', 'app_type', 'perfil', 'classe', 'school_id', 'school_name', 'status']),
@@ -349,15 +357,91 @@ const ALLOWED_COLUMNS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   declaracao_servico: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'teacher_id', 'status', 'bi']),
   grades: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'student_id', 'teacher_id', 'turma_id', 'status']),
   attendance: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'student_id', 'teacher_id', 'turma_id', 'status']),
+  student_attendance: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'student_id', 'turma_id', 'classe', 'turma', 'date', 'status']),
+  teacher_attendance: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'teacher_id', 'date', 'status']),
+  attendance_notes: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'author_id', 'date', 'status']),
   announcements: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'status']),
-  rooms: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'status']),
+  rooms: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'ano_lectivo', 'nome', 'numero', 'sala_pendente_confirmacao', 'estado', 'tipo', 'status', 'created_at']),
   classes: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'teacher_id', 'classe', 'nivel', 'ciclo', 'regime', 'ano_lectivo', 'status']),
   periodos: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'nome', 'codigo', 'horario_inicio', 'horario_fim', 'status']),
-  turmas: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'classe_id', 'classe', 'periodo_id', 'periodo', 'nome', 'sala', 'teacher_id', 'teacher_name', 'capacidade', 'ano_lectivo', 'status']),
+  turmas: new Set([
+    ...BASE_SYNC_COLS,
+    'school_id',
+    'school_name',
+    'classe_id',
+    'classe',
+    'periodo_id',
+    'periodo',
+    'turno',
+    'nome',
+    'designacao',
+    'modalidade',
+    'curso',
+    'nivel_ensino',
+    'opcao_nivel',
+    'horario_opcional',
+    'sala_id',
+    'sala',
+    'teacher_id',
+    'teacher_name',
+    'teacher_ids',
+    'teacher_names',
+    'capacidade',
+    'capacidade_maxima',
+    'capacidade_alterada_por',
+    'capacidade_motivo',
+    'capacidade_alterada_em',
+    'origem_reconciliacao',
+    'ano_lectivo',
+    'status',
+    'created_at',
+  ]),
   notas_alunos: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'student_id', 'student_name', 'turma_id', 'turma', 'classe', 'disciplina', 'trimestre', 'mac', 'npt', 'mt', 'mfd', 'observacao', 'teacher_id', 'ano_lectivo', 'status']),
-  mini_pautas_trimestrais: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'turma_id', 'turma', 'classe', 'periodo', 'disciplina', 'trimestre', 'teacher_id', 'teacher_name', 'ano_lectivo', 'status']),
+  mini_pautas_trimestrais: new Set([
+    ...BASE_SYNC_COLS,
+    'school_id',
+    'school_name',
+    'turma_id',
+    'turma',
+    'classe',
+    'periodo',
+    'disciplina',
+    'trimestre',
+    'teacher_id',
+    'teacher_name',
+    'ano_lectivo',
+    'escala_avaliacao',
+    'estado',
+    'versao',
+    'ultimo_motivo_devolucao',
+    'ultima_resposta_professor',
+    'devolvida_por',
+    'devolvida_em',
+    'aprovada_por',
+    'aprovada_em',
+    'historico',
+    'status',
+  ]),
   mini_pautas_disciplinas: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'turma_id', 'turma', 'classe', 'disciplina', 'teacher_id', 'teacher_name', 'ano_lectivo', 'status']),
   pautas_finais: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'turma_id', 'turma', 'classe', 'periodo', 'ano_lectivo', 'status', 'homologada_por', 'homologada_em']),
+  notificacoes_operacionais: new Set([
+    ...BASE_SYNC_COLS,
+    'user_id',
+    'role_destino',
+    'school_id',
+    'school_name',
+    'tipo',
+    'entidade_id',
+    'titulo',
+    'mensagem',
+    'classe',
+    'turma',
+    'disciplina',
+    'trimestre',
+    'lida',
+    'created_at',
+  ]),
+  chat_channels: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'name', 'type', 'status']),
   chat_messages: new Set([...BASE_SYNC_COLS, 'room_id', 'sender_id', 'school_id', 'status']),
   guias_ferias: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'teacher_id', 'bi', 'status']),
   guias_colocacao: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'teacher_id', 'bi', 'status']),
@@ -571,7 +655,11 @@ export function buildSupabaseRow(
         ? rawBi.toUpperCase()
         : null;
     row.turma = cleanData.turma || null;
+    row.turma_id = cleanData.turmaId || cleanData.turma_id || null;
+    row.sala_id = cleanData.salaId || cleanData.sala_id || null;
     row.classe = cleanData.classe || cleanData.gradeClass || null;
+    row.genero = cleanData.genero || cleanData.gender || null;
+    row.estado_matricula = cleanData.estadoMatricula || cleanData.estado_matricula || (cleanData.status === 'Transferido' ? 'transferido' : 'activo');
     row.status = cleanData.status || 'Ativo';
     row.updated_at = updatedAtIso;
     row.updated_at_ms = updatedAtMs;
@@ -620,19 +708,58 @@ export function buildSupabaseRow(
     row.status = cleanData.status || 'Ativo';
     row.updated_at = updatedAtIso;
     row.updated_at_ms = updatedAtMs;
+  } else if (table === 'rooms') {
+    row.school_id = cleanData.schoolId || cleanData.school_id || null;
+    row.school_name = cleanData.schoolName || cleanData.school_name || null;
+    row.ano_lectivo = cleanData.anoLectivo || cleanData.ano_lectivo || '2026/2027';
+    row.nome = cleanData.nome || cleanData.name || null;
+    row.numero = cleanData.numero || cleanData.number || null;
+    row.sala_pendente_confirmacao = Boolean(cleanData.salaPendenteConfirmacao ?? cleanData.sala_pendente_confirmacao ?? false);
+    row.estado = cleanData.estado || 'activa';
+    row.tipo = cleanData.tipo || cleanData.type || 'Regular';
+    row.status = cleanData.status || 'Ativa';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
   } else if (table === 'turmas') {
-    row.school_id = cleanData.schoolId || null;
-    row.school_name = cleanData.schoolName || null;
-    row.classe_id = cleanData.classeId || null;
+    row.school_id = cleanData.schoolId || cleanData.school_id || null;
+    row.school_name = cleanData.schoolName || cleanData.school_name || null;
+    row.classe_id = cleanData.classeId || cleanData.classe_id || null;
     row.classe = cleanData.classe || cleanData.gradeClass || null;
-    row.periodo_id = cleanData.periodoId || null;
+    row.periodo_id = cleanData.periodoId || cleanData.periodo_id || null;
     row.periodo = cleanData.periodo || cleanData.shift || null;
-    row.nome = cleanData.nome || cleanData.name || cleanData.turma || null;
+    row.turno = cleanData.turno || cleanData.periodo || cleanData.shift || 'Manhã';
+    row.nome = cleanData.nome || cleanData.name || cleanData.turma || cleanData.designacao || null;
+    row.designacao = cleanData.designacao || cleanData.nome || cleanData.name || cleanData.turma || null;
+    row.modalidade = cleanData.modalidade || 'primario_regular';
+    row.curso = cleanData.curso ?? '';
+    row.nivel_ensino = cleanData.nivelEnsino || cleanData.nivel_ensino || null;
+    row.opcao_nivel = cleanData.opcaoNivel || cleanData.opcao_nivel || null;
+    row.horario_opcional = cleanData.horarioOpcional || cleanData.horario_opcional || null;
+    row.sala_id = cleanData.salaId || cleanData.sala_id || null;
     row.sala = cleanData.sala || cleanData.roomName || null;
-    row.teacher_id = cleanData.teacherId || null;
-    row.teacher_name = cleanData.teacherName || null;
-    row.capacidade = typeof cleanData.capacidade === 'number' ? Math.round(cleanData.capacidade) : null;
-    row.ano_lectivo = cleanData.anoLectivo || cleanData.academicYear || null;
+    row.teacher_id = cleanData.teacherId || cleanData.teacher_id || null;
+    row.teacher_name = cleanData.teacherName || cleanData.teacher_name || null;
+    row.teacher_ids = Array.isArray(cleanData.teacherIds)
+      ? cleanData.teacherIds
+      : Array.isArray(cleanData.teacher_ids)
+        ? cleanData.teacher_ids
+        : [];
+    row.teacher_names = Array.isArray(cleanData.teacherNames)
+      ? cleanData.teacherNames
+      : Array.isArray(cleanData.teacher_names)
+        ? cleanData.teacher_names
+        : [];
+    const capRaw = cleanData.capacidadeMaxima ?? cleanData.capacidade_maxima ?? cleanData.capacidade;
+    const capNum = typeof capRaw === 'number' && Number.isFinite(capRaw) && capRaw > 0 ? Math.round(capRaw) : 45;
+    row.capacidade = capNum;
+    row.capacidade_maxima = capNum;
+    row.capacidade_alterada_por = cleanData.capacidadeAlteradaPor || cleanData.capacidade_alterada_por || null;
+    row.capacidade_motivo = cleanData.capacidadeMotivo || cleanData.capacidade_motivo || null;
+    row.capacidade_alterada_em = (cleanData.capacidadeAlteradaEm || cleanData.capacidade_alterada_em)
+      ? toIsoSafe(cleanData.capacidadeAlteradaEm || cleanData.capacidade_alterada_em)
+      : null;
+    row.origem_reconciliacao = Boolean(cleanData.origemReconciliacao ?? cleanData.origem_reconciliacao ?? false);
+    row.ano_lectivo = cleanData.anoLectivo || cleanData.ano_lectivo || cleanData.academicYear || '2026/2027';
     row.status = cleanData.status || 'Ativa';
     row.updated_at = updatedAtIso;
     row.updated_at_ms = updatedAtMs;
@@ -657,18 +784,30 @@ export function buildSupabaseRow(
     row.updated_at = updatedAtIso;
     row.updated_at_ms = updatedAtMs;
   } else if (table === 'mini_pautas_trimestrais') {
-    row.school_id = cleanData.schoolId || null;
-    row.school_name = cleanData.schoolName || null;
-    row.turma_id = cleanData.turmaId || null;
+    row.school_id = cleanData.schoolId || cleanData.school_id || null;
+    row.school_name = cleanData.schoolName || cleanData.school_name || null;
+    row.turma_id = cleanData.turmaId || cleanData.turma_id || null;
     row.turma = cleanData.turma || cleanData.turmaName || null;
     row.classe = cleanData.classe || null;
     row.periodo = cleanData.periodo || null;
     row.disciplina = cleanData.disciplina || cleanData.subject || null;
     row.trimestre = cleanData.trimestre || null;
-    row.teacher_id = cleanData.teacherId || null;
-    row.teacher_name = cleanData.teacherName || null;
-    row.ano_lectivo = cleanData.anoLectivo || cleanData.academicYear || null;
-    row.status = cleanData.status || 'em_preenchimento';
+    row.teacher_id = cleanData.teacherId || cleanData.teacher_id || null;
+    row.teacher_name = cleanData.teacherName || cleanData.teacher_name || null;
+    row.ano_lectivo = cleanData.anoLectivo || cleanData.ano_lectivo || cleanData.academicYear || '2026/2027';
+    row.escala_avaliacao = cleanData.escalaAvaliacao || cleanData.escala_avaliacao || null;
+    const rawEstado = String(cleanData.estado || cleanData.status || 'rascunho').toLowerCase();
+    const validEstados = new Set(['rascunho', 'submetida', 'devolvida', 'reenviada', 'aprovada']);
+    row.estado = validEstados.has(rawEstado) ? rawEstado : 'rascunho';
+    row.versao = typeof cleanData.versao === 'number' && Number.isFinite(cleanData.versao) && cleanData.versao >= 1 ? Math.round(cleanData.versao) : 1;
+    row.ultimo_motivo_devolucao = cleanData.ultimoMotivoDevolucao || cleanData.ultimo_motivo_devolucao || null;
+    row.ultima_resposta_professor = cleanData.ultimaRespostaProfessor || cleanData.ultima_resposta_professor || null;
+    row.devolvida_por = cleanData.devolvidaPor || cleanData.devolvida_por || null;
+    row.devolvida_em = (cleanData.devolvidaEm || cleanData.devolvida_em) ? toIsoSafe(cleanData.devolvidaEm || cleanData.devolvida_em) : null;
+    row.aprovada_por = cleanData.aprovadaPor || cleanData.aprovada_por || null;
+    row.aprovada_em = (cleanData.aprovadaEm || cleanData.aprovada_em) ? toIsoSafe(cleanData.aprovadaEm || cleanData.aprovada_em) : null;
+    row.historico = Array.isArray(cleanData.historico) ? cleanData.historico : [];
+    row.status = cleanData.status || row.estado || 'em_preenchimento';
     row.updated_at = updatedAtIso;
     row.updated_at_ms = updatedAtMs;
   } else if (table === 'mini_pautas_disciplinas') {
@@ -695,6 +834,45 @@ export function buildSupabaseRow(
     row.status = cleanData.status || 'pendente';
     row.homologada_por = cleanData.homologadaPor || null;
     row.homologada_em = cleanData.homologadaEm ? toIsoSafe(cleanData.homologadaEm) : null;
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'notificacoes_operacionais') {
+    row.user_id = cleanData.userId || cleanData.user_id || null;
+    row.role_destino = String(cleanData.roleDestino || cleanData.role_destino || 'director');
+    row.school_id = cleanData.schoolId || cleanData.school_id || null;
+    row.school_name = cleanData.schoolName || cleanData.school_name || null;
+    row.tipo = String(cleanData.tipo || 'sistema');
+    row.entidade_id = String(cleanData.entidadeId || cleanData.entidade_id || cleanId);
+    row.titulo = String(cleanData.titulo || cleanData.title || 'Notificação SIGRE');
+    row.mensagem = String(cleanData.mensagem || cleanData.message || '');
+    row.classe = cleanData.classe || null;
+    row.turma = cleanData.turma || null;
+    row.disciplina = cleanData.disciplina || null;
+    row.trimestre = cleanData.trimestre || null;
+    row.lida = Boolean(cleanData.lida ?? false);
+    row.created_at = toIsoSafe(cleanData.createdAt || cleanData.created_at || updatedAtIso);
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'student_attendance' || table === 'teacher_attendance' || table === 'attendance_notes' || table === 'chat_channels') {
+    row.school_id = cleanData.schoolId || cleanData.school_id || null;
+    row.school_name = cleanData.schoolName || cleanData.school_name || null;
+    if (table === 'student_attendance') {
+      row.student_id = cleanData.studentId || cleanData.student_id || null;
+      row.turma_id = cleanData.turmaId || cleanData.turma_id || null;
+      row.classe = cleanData.classe || null;
+      row.turma = cleanData.turma || null;
+      row.date = cleanData.date || null;
+    } else if (table === 'teacher_attendance') {
+      row.teacher_id = cleanData.teacherId || cleanData.teacher_id || null;
+      row.date = cleanData.date || null;
+    } else if (table === 'attendance_notes') {
+      row.author_id = cleanData.authorId || cleanData.author_id || null;
+      row.date = cleanData.date || null;
+    } else if (table === 'chat_channels') {
+      row.name = cleanData.name || cleanData.title || null;
+      row.type = cleanData.type || null;
+    }
+    row.status = cleanData.status || 'Ativo';
     row.updated_at = updatedAtIso;
     row.updated_at_ms = updatedAtMs;
   } else if (table === 'quick_requests') {
@@ -877,6 +1055,22 @@ export function extractSupabaseRecord<T = any>(row: any): T | null {
     if (row.mfd != null && base.mfd == null) base.mfd = Number(row.mfd);
     if (row.perfil != null && !base.perfil) base.perfil = row.perfil;
     if (row.app_type != null && !base.type) base.type = row.app_type;
+    if (row.sala_id != null && String(row.sala_id).trim() !== '' && !base.salaId) base.salaId = row.sala_id;
+    if (row.estado_matricula != null && String(row.estado_matricula).trim() !== '' && !base.estadoMatricula) base.estadoMatricula = row.estado_matricula;
+    if (row.escala_avaliacao != null && !base.escalaAvaliacao) base.escalaAvaliacao = row.escala_avaliacao;
+    if (row.estado != null && String(row.estado).trim() !== '' && !base.estado) base.estado = row.estado;
+    if (row.versao != null && base.versao == null) base.versao = Number(row.versao);
+    if (row.lida != null && base.lida == null) base.lida = Boolean(row.lida);
+    if (row.role_destino != null && !base.roleDestino) base.roleDestino = row.role_destino;
+    if (row.tipo != null && !base.tipo) base.tipo = row.tipo;
+    if (row.entidade_id != null && !base.entidadeId) base.entidadeId = row.entidade_id;
+    if (row.capacidade_maxima != null && base.capacidadeMaxima == null) base.capacidadeMaxima = Number(row.capacidade_maxima);
+    if (row.turno != null && !base.turno) base.turno = row.turno;
+    if (row.designacao != null && !base.designacao) base.designacao = row.designacao;
+    if (row.modalidade != null && !base.modalidade) base.modalidade = row.modalidade;
+    if (row.curso != null && base.curso == null) base.curso = row.curso;
+    if (Array.isArray(row.teacher_ids) && !Array.isArray(base.teacherIds)) base.teacherIds = row.teacher_ids;
+    if (Array.isArray(row.teacher_names) && !Array.isArray(base.teacherNames)) base.teacherNames = row.teacher_names;
     if (row.updated_at != null) base.updatedAt = row.updated_at;
     if (row.updated_at_ms != null) base._updatedAt = Number(row.updated_at_ms);
     return base as T;
@@ -971,7 +1165,7 @@ export interface SupabaseWriteResult<T = any> {
 }
 
 export const OFFLINE_OUTBOX_STORAGE_KEY = 'sigre_pending_outbox';
-const RETRY_BACKOFF_MS = [250, 600] as const;
+const RETRY_BACKOFF_MS = [300, 800, 1800] as const;
 const AUXILIARY_TELEMETRY_TABLES = new Set(['stats', 'audit_logs', 'system_health', 'backups']);
 const TRIGGER_SCHEMA_MISMATCH_TABLES = new Set<string>();
 
@@ -986,9 +1180,12 @@ export interface SigreOutboxEntry {
   queuedAt: number;
   attempts: number;
   lastError?: string;
+  failed?: boolean;
 }
 
 let isFlushingOutbox = false;
+let outboxRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let outboxRetryDelayMs = 3_000;
 
 export function formatSupabaseError(
   error: any,
@@ -1113,19 +1310,32 @@ function readOutbox(): SigreOutboxEntry[] {
   }
 }
 
-function writeOutbox(entries: SigreOutboxEntry[]): void {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+function writeOutbox(entries: SigreOutboxEntry[]): boolean {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
   try {
     if (entries.length === 0) {
       localStorage.removeItem(OFFLINE_OUTBOX_STORAGE_KEY);
     } else {
-      localStorage.setItem(OFFLINE_OUTBOX_STORAGE_KEY, JSON.stringify(entries.slice(-300)));
+      // Sem corte silencioso: mantém todos os registos pendentes até confirmação do Supabase
+      localStorage.setItem(OFFLINE_OUTBOX_STORAGE_KEY, JSON.stringify(entries));
     }
-  } catch {}
+    return true;
+  } catch (err: any) {
+    emitOutboxEvent({
+      status: 'error',
+      count: entries.length,
+      message: `Aviso crítico: espaço local do navegador esgotado ao proteger a fila de envio (${err?.message || 'QuotaExceeded'}). Mantenha o separador aberto com internet até sincronizar.`,
+    });
+    return false;
+  }
 }
 
 export function getSigrePendingOutboxCount(): number {
   return readOutbox().length;
+}
+
+export function getSigreFailedOutboxCount(): number {
+  return readOutbox().filter((e) => Boolean(e.failed)).length;
 }
 
 function emitOutboxEvent(detail: {
@@ -1138,6 +1348,30 @@ function emitOutboxEvent(detail: {
   try {
     window.dispatchEvent(new CustomEvent('sigre-outbox-status', { detail }));
   } catch {}
+}
+
+function scheduleOutboxRetry(): void {
+  if (typeof window === 'undefined') return;
+  const hasRetryable = readOutbox().some((e) => !e.failed);
+  if (!hasRetryable) {
+    outboxRetryDelayMs = 3_000;
+    if (outboxRetryTimer) {
+      clearTimeout(outboxRetryTimer);
+      outboxRetryTimer = null;
+    }
+    return;
+  }
+  if (outboxRetryTimer) return;
+  const waitMs = outboxRetryDelayMs;
+  outboxRetryDelayMs = Math.min(Math.round(outboxRetryDelayMs * 1.7), 30_000);
+  outboxRetryTimer = setTimeout(() => {
+    outboxRetryTimer = null;
+    if (!isBrowserOffline()) {
+      void flushSigrePendingOutbox();
+    } else {
+      scheduleOutboxRetry();
+    }
+  }, waitMs);
 }
 
 function enqueueOutbox(entry: Omit<SigreOutboxEntry, 'id' | 'queuedAt' | 'attempts'>): void {
@@ -1153,17 +1387,37 @@ function enqueueOutbox(entry: Omit<SigreOutboxEntry, 'id' | 'queuedAt' | 'attemp
     payload: entry.payload ? sanitizeJsonRootObject(entry.payload) : undefined,
     queuedAt: Date.now(),
     attempts: 0,
+    failed: false,
   });
   writeOutbox(filtered);
   emitOutboxEvent({
     status: 'queued',
     count: filtered.length,
     table: entry.table,
-    message: 'Sem internet — guardando assim que a ligação voltar',
+    message: isBrowserOffline()
+      ? 'Sem internet — registo protegido na fila para envio automático ao Supabase'
+      : 'Ligação lenta — envio automático para o Supabase em segundo plano',
   });
+  scheduleOutboxRetry();
 }
 
-function withSupabaseWriteTimeout<T>(op: PromiseLike<T>, timeoutMs: number = 15_000): Promise<T> {
+export async function retrySigreFailedOutbox(): Promise<{
+  flushed: number;
+  remaining: number;
+  errors: string[];
+}> {
+  const items = readOutbox();
+  if (items.length === 0) return { flushed: 0, remaining: 0, errors: [] };
+  const reset = items.map((item) => ({ ...item, failed: false }));
+  writeOutbox(reset);
+  outboxRetryDelayMs = 3_000;
+  return await flushSigrePendingOutbox();
+}
+
+function withSupabaseWriteTimeout<T>(op: PromiseLike<T>, timeoutMs: number = 0): Promise<T> {
+  if (!timeoutMs || timeoutMs <= 0 || !Number.isFinite(timeoutMs)) {
+    return Promise.resolve(op);
+  }
   let timer: ReturnType<typeof setTimeout> | null = null;
   return Promise.race([
     Promise.resolve(op),
@@ -1185,23 +1439,24 @@ async function executeRowWriteWithSchemaRecovery(
   cleanId: string,
   initialRow: Record<string, any>,
   mode: 'upsert' | 'update',
-  options?: { allowUpsertIfMissing?: boolean }
+  options?: { allowUpsertIfMissing?: boolean; timeoutMs?: number }
 ): Promise<{ data?: any; error?: any; usedUpsertFallback?: boolean }> {
   let workingRow: Record<string, any> = { ...initialRow };
   let triedStatusFallback = false;
   let effectiveMode: 'upsert' | 'update' = mode;
+  // ACK leve: confirma gravação real + RLS no servidor devolvendo apenas colunas mínimas (~95% mais rápido em redes móveis)
+  let ackSelect = AUXILIARY_TELEMETRY_TABLES.has(table) || table === 'admins' ? 'id' : 'id, updated_at';
 
-  for (let schemaAttempt = 0; schemaAttempt < 8; schemaAttempt++) {
-    // Confirmação real pelo servidor via .select().single() com timeout de 15s para nunca bloquear o utilizador
+  for (let schemaAttempt = 0; schemaAttempt < 12; schemaAttempt++) {
     let op: PromiseLike<{ data: any; error: any }>;
     if (effectiveMode === 'update') {
       const updatePatch = { ...workingRow };
       delete updatePatch.id;
-      op = client.from(table).update(updatePatch).eq('id', cleanId).select().single();
+      op = client.from(table).update(updatePatch).eq('id', cleanId).select(ackSelect).single();
     } else {
-      op = client.from(table).upsert(workingRow, { onConflict: 'id' }).select().single();
+      op = client.from(table).upsert(workingRow, { onConflict: 'id' }).select(ackSelect).single();
     }
-    const { data: returnedRow, error } = await withSupabaseWriteTimeout(op, 15_000);
+    const { data: returnedRow, error } = await withSupabaseWriteTimeout(op, options?.timeoutMs ?? 0);
     const result: { data?: any; error?: any; usedUpsertFallback?: boolean } = {
       data: returnedRow ?? null,
       error,
@@ -1232,6 +1487,10 @@ async function executeRowWriteWithSchemaRecovery(
     const err = result.error;
     // Recuperação automática de coluna ausente (PGRST204 / 42703): move/preserva em `data` JSONB e retira da raiz
     const missingCol = extractMissingColumnName(err);
+    if (missingCol === 'updated_at' && ackSelect !== 'id') {
+      ackSelect = 'id';
+      continue;
+    }
     if (missingCol && missingCol !== 'id' && missingCol !== 'data' && missingCol in workingRow) {
       getRuntimeMissingCols(table).add(missingCol);
       delete workingRow[missingCol];
@@ -1297,6 +1556,11 @@ export async function flushSigrePendingOutbox(): Promise<{
 
   try {
     for (const item of items) {
+      if (item.failed) {
+        // Nunca descartar silenciosamente: mantém visível para revisão/reenvio manual
+        remaining.push(item);
+        continue;
+      }
       if (isBrowserOffline()) {
         remaining.push(item);
         continue;
@@ -1305,7 +1569,7 @@ export async function flushSigrePendingOutbox(): Promise<{
         if (item.op === 'delete') {
           const { error } = await client.from(item.table).delete().eq('id', item.docId);
           if (error) throw error;
-          invalidateSwrTable(item.table);
+          deleteSwrRecord(item.table, item.docId);
           flushed++;
         } else {
           const row = buildSupabaseRow(item.table, item.docId, item.payload || {});
@@ -1317,16 +1581,27 @@ export async function flushSigrePendingOutbox(): Promise<{
             item.op === 'update' ? 'update' : 'upsert'
           );
           if (res.error) throw res.error;
-          invalidateSwrTable(item.table);
+          const confirmed = {
+            ...(item.payload || {}),
+            id: res.data?.id || item.docId,
+            ...(res.data?.updated_at ? { updatedAt: res.data.updated_at } : {}),
+          };
+          if (!AUXILIARY_TELEMETRY_TABLES.has(item.table)) {
+            upsertSwrRecord(item.table, confirmed);
+          } else {
+            invalidateSwrTable(item.table);
+          }
           flushed++;
         }
       } catch (err: any) {
-        const formatted = formatSupabaseError(err);
+        const formatted = formatSupabaseError(err, item.table);
         if (isTransientNetworkError(err)) {
-          remaining.push({ ...item, attempts: item.attempts + 1, lastError: formatted.formatted });
+          remaining.push({ ...item, attempts: item.attempts + 1, lastError: formatted.formatted, failed: false });
         } else {
+          // Zero perda silenciosa: preserva na fila com flag failed=true e avisa o utilizador
+          remaining.push({ ...item, attempts: item.attempts + 1, lastError: formatted.formatted, failed: true });
           errors.push(`${item.table}/${item.docId}: ${formatted.formatted}`);
-          console.error(`[Supabase Outbox] Falha definitiva ao sincronizar ${item.table}/${item.docId}:`, {
+          console.error(`[Supabase Outbox] Registo retido para revisão (${item.table}/${item.docId}):`, {
             code: formatted.code,
             message: formatted.message,
             details: formatted.details,
@@ -1336,7 +1611,14 @@ export async function flushSigrePendingOutbox(): Promise<{
       }
     }
     writeOutbox(remaining);
-    if (flushed > 0) {
+    if (errors.length > 0) {
+      emitOutboxEvent({
+        status: 'error',
+        count: remaining.length,
+        message: `${errors.length} registo(s) ficaram retidos na fila com erro e NÃO foram perdidos. Clique em "Reenviar pendentes" após verificar: ${errors[0]}`,
+      });
+    } else if (flushed > 0) {
+      outboxRetryDelayMs = 3_000;
       emitOutboxEvent({
         status: 'flushed',
         count: remaining.length,
@@ -1348,6 +1630,7 @@ export async function flushSigrePendingOutbox(): Promise<{
     }
   } finally {
     isFlushingOutbox = false;
+    scheduleOutboxRetry();
   }
 
   return { flushed, remaining: remaining.length, errors };
@@ -1358,12 +1641,25 @@ if (typeof window !== 'undefined') {
   if (!w.__sigreOutboxListenerAttached) {
     w.__sigreOutboxListenerAttached = true;
     window.addEventListener('online', () => {
+      outboxRetryDelayMs = 3_000;
       void flushSigrePendingOutbox();
     });
+    window.addEventListener('focus', () => {
+      if (!isBrowserOffline() && readOutbox().some((e) => !e.failed)) {
+        void flushSigrePendingOutbox();
+      }
+    });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && !isBrowserOffline() && readOutbox().some((e) => !e.failed)) {
+          void flushSigrePendingOutbox();
+        }
+      });
+    }
     if (navigator.onLine !== false && readOutbox().length > 0) {
       setTimeout(() => {
         void flushSigrePendingOutbox();
-      }, 1500);
+      }, 1000);
     }
   }
 }
@@ -1452,9 +1748,14 @@ export async function supabaseSetDocDetailed(
     try {
       const res = await executeRowWriteWithSchemaRecovery(client, table, cleanId, row, 'upsert');
       if (!res.error) {
-        const confirmedRecord = extractSupabaseRecord(res.data);
+        const confirmedRecord: Record<string, any> = {
+          ...finalPayload,
+          ...(row.data && typeof row.data === 'object' ? row.data : {}),
+          id: res.data?.id || cleanId,
+          ...(res.data?.updated_at ? { updatedAt: res.data.updated_at } : {}),
+        };
         markEntityCloudSynced(table, cleanId);
-        if (confirmedRecord && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
+        if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
           upsertSwrRecord(table, confirmedRecord);
         } else {
           invalidateSwrTable(table);
@@ -1600,9 +1901,14 @@ export async function supabaseUpdateDoc<T = any>(
         { allowUpsertIfMissing }
       );
       if (!res.error) {
-        const confirmedRecord = extractSupabaseRecord<T>(res.data);
+        const confirmedRecord = {
+          ...merged,
+          ...(row.data && typeof row.data === 'object' ? row.data : {}),
+          id: res.data?.id || cleanId,
+          ...(res.data?.updated_at ? { updatedAt: res.data.updated_at } : {}),
+        } as T;
         markEntityCloudSynced(table, cleanId);
-        if (confirmedRecord && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
+        if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
           upsertSwrRecord(table, confirmedRecord as Record<string, any>);
         } else {
           invalidateSwrTable(table);
@@ -1808,7 +2114,7 @@ export async function supabaseBatchUpsertDetailed(
       try {
         const { error } = await withSupabaseWriteTimeout(
           client.from(table).upsert(rows, { onConflict: 'id' }),
-          20_000
+          0
         );
         if (!error) {
           batchErrorObj = null;

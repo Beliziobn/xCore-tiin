@@ -69,7 +69,9 @@ LANGUAGE sql
 IMMUTABLE
 AS $$
   SELECT public.sigre_bounded_jsonb(payload)
-    AND coalesce(doc_status, 'pendente') IN ('pendente', 'em_analise', 'aprovado', 'rejeitado')
+    AND coalesce(lower(doc_status), 'pendente') IN (
+      'pendente', 'indefinido', 'indeferido', 'em_analise', 'aprovado', 'homologado', 'rejeitado'
+    )
     AND (
       NOT (payload ? 'email')
       OR (
@@ -81,7 +83,9 @@ AS $$
       NOT (payload ? 'status')
       OR (
         jsonb_typeof(payload -> 'status') = 'string'
-        AND (payload ->> 'status') IN ('pendente', 'em_analise', 'aprovado', 'rejeitado')
+        AND lower(payload ->> 'status') IN (
+          'pendente', 'indefinido', 'indeferido', 'em_analise', 'aprovado', 'homologado', 'rejeitado'
+        )
       )
     );
 $$;
@@ -625,7 +629,7 @@ CREATE INDEX IF NOT EXISTS idx_rag_documents_created_at ON public.rag_documents 
 
 CREATE TABLE IF NOT EXISTS public.system_health (
   id text PRIMARY KEY,
-  active_backend text NOT NULL DEFAULT 'firestore'
+  active_backend text NOT NULL DEFAULT 'supabase'
     CHECK (active_backend IN ('firestore', 'supabase', 'hybrid')),
   firestore_status text NOT NULL DEFAULT 'online'
     CHECK (firestore_status IN ('online', 'degraded', 'quota_exceeded', 'offline')),
@@ -639,7 +643,7 @@ CREATE TABLE IF NOT EXISTS public.system_health (
   last_failover_at timestamptz,
   pending_sync_count integer NOT NULL DEFAULT 0,
   updated_at timestamptz NOT NULL DEFAULT now(),
-  sync_source text NOT NULL DEFAULT 'firestore',
+  sync_source text NOT NULL DEFAULT 'supabase',
   pending_firestore_sync boolean NOT NULL DEFAULT false,
   data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
@@ -648,7 +652,7 @@ ALTER TABLE public.system_health
   ADD COLUMN IF NOT EXISTS firestore_quota_exceeded boolean NOT NULL DEFAULT false;
 
 INSERT INTO public.system_health (id, active_backend, firestore_status, supabase_status, failover_active, firestore_quota_exceeded, sync_source, pending_firestore_sync, data)
-VALUES ('primary', 'firestore', 'online', 'online', false, false, 'supabase', false, '{}'::jsonb)
+VALUES ('primary', 'supabase', 'online', 'online', false, false, 'supabase', false, '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
 DO $$
@@ -667,10 +671,11 @@ BEGIN
   FOREACH tbl IN ARRAY all_tables
   LOOP
     EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();', tbl);
-    EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS sync_source text DEFAULT ''firestore'';', tbl);
+    EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS updated_at_ms bigint DEFAULT ((extract(epoch from now()) * 1000)::bigint);', tbl);
+    EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS sync_source text DEFAULT ''supabase'';', tbl);
     EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS pending_firestore_sync boolean DEFAULT false;', tbl);
     EXECUTE format('ALTER TABLE public.%I ALTER COLUMN updated_at SET DEFAULT now();', tbl);
-    EXECUTE format('ALTER TABLE public.%I ALTER COLUMN sync_source SET DEFAULT ''firestore'';', tbl);
+    EXECUTE format('ALTER TABLE public.%I ALTER COLUMN sync_source SET DEFAULT ''supabase'';', tbl);
     EXECUTE format('ALTER TABLE public.%I ALTER COLUMN pending_firestore_sync SET DEFAULT false;', tbl);
     EXECUTE format(
       'CREATE INDEX IF NOT EXISTS %I ON public.%I (pending_firestore_sync) WHERE pending_firestore_sync = true;',
@@ -946,17 +951,27 @@ DECLARE
   rt_tbl text;
   rt_tables text[] := ARRAY[
     'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
-    'users', 'applications', 'quick_requests', 'efectividade',
-    'declaracao_servico', 'grades', 'attendance', 'announcements',
-    'rooms', 'classes', 'chat_messages', 'guias_ferias',
+    'users', 'applications', 'homologacoes', 'quick_requests', 'efectividade',
+    'declaracao_servico', 'grades', 'notas_alunos', 'mini_pautas_trimestrais',
+    'mini_pautas_disciplinas', 'pautas_finais', 'attendance', 'student_attendance',
+    'teacher_attendance', 'attendance_notes', 'announcements', 'rooms', 'classes',
+    'periodos', 'turmas', 'chat_channels', 'chat_messages', 'guias_ferias',
     'guias_colocacao', 'fichas_avaliacao', 'cadastro_docente',
     'audit_logs', 'tombstones', 'stats', 'meetings',
     'meeting_participants', 'meeting_signals', 'meeting_chat',
-    'system_health'
+    'notificacoes_operacionais', 'rag_documents', 'backups', 'system_health'
   ];
 BEGIN
   FOREACH rt_tbl IN ARRAY rt_tables
   LOOP
+    IF to_regclass('public.' || rt_tbl) IS NULL THEN
+      CONTINUE;
+    END IF;
+    BEGIN
+      EXECUTE format('ALTER TABLE public.%I REPLICA IDENTITY FULL;', rt_tbl);
+    EXCEPTION
+      WHEN OTHERS THEN NULL;
+    END;
     BEGIN
       EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', rt_tbl);
     EXCEPTION

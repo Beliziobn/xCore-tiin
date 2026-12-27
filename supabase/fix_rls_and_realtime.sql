@@ -55,11 +55,13 @@ DECLARE
     'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
     'users', 'applications', 'homologacoes', 'quick_requests', 'efectividade',
     'declaracao_servico', 'grades', 'notas_alunos', 'mini_pautas_trimestrais',
-    'mini_pautas_disciplinas', 'pautas_finais', 'attendance', 'announcements',
-    'rooms', 'classes', 'periodos', 'turmas', 'chat_messages', 'guias_ferias',
+    'mini_pautas_disciplinas', 'pautas_finais', 'attendance', 'student_attendance',
+    'teacher_attendance', 'attendance_notes', 'announcements', 'rooms', 'classes',
+    'periodos', 'turmas', 'chat_channels', 'chat_messages', 'guias_ferias',
     'guias_colocacao', 'fichas_avaliacao', 'cadastro_docente',
     'tombstones', 'stats', 'meetings', 'meeting_participants',
-    'meeting_signals', 'meeting_chat', 'rag_documents', 'system_health'
+    'meeting_signals', 'meeting_chat', 'notificacoes_operacionais',
+    'rag_documents', 'system_health'
   ];
   append_only_tables text[] := ARRAY['audit_logs', 'backups'];
 BEGIN
@@ -81,6 +83,14 @@ BEGIN
     EXECUTE format('DROP POLICY IF EXISTS sigre_global_insert_%I ON public.%I;', tbl, tbl);
     EXECUTE format('DROP POLICY IF EXISTS sigre_global_update_%I ON public.%I;', tbl, tbl);
     EXECUTE format('DROP POLICY IF EXISTS sigre_global_delete_%I ON public.%I;', tbl, tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_rooms_read ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_rooms_write ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_turmas_read ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_turmas_write ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_mini_pautas_trim_read ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_mini_pautas_trim_write ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_notif_op_read ON public.%I;', tbl);
+    EXECUTE format('DROP POLICY IF EXISTS sigre_notif_op_write ON public.%I;', tbl);
 
     EXECUTE format(
       'CREATE POLICY sigre_global_select_%I ON public.%I FOR SELECT USING (public.sigre_valid_id(id));',
@@ -136,12 +146,13 @@ DECLARE
     'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
     'users', 'applications', 'homologacoes', 'quick_requests', 'efectividade',
     'declaracao_servico', 'grades', 'notas_alunos', 'mini_pautas_trimestrais',
-    'mini_pautas_disciplinas', 'pautas_finais', 'attendance', 'announcements',
-    'rooms', 'classes', 'periodos', 'turmas', 'chat_messages', 'guias_ferias',
+    'mini_pautas_disciplinas', 'pautas_finais', 'attendance', 'student_attendance',
+    'teacher_attendance', 'attendance_notes', 'announcements', 'rooms', 'classes',
+    'periodos', 'turmas', 'chat_channels', 'chat_messages', 'guias_ferias',
     'guias_colocacao', 'fichas_avaliacao', 'cadastro_docente',
     'audit_logs', 'tombstones', 'stats', 'meetings',
     'meeting_participants', 'meeting_signals', 'meeting_chat',
-    'rag_documents', 'backups', 'system_health'
+    'notificacoes_operacionais', 'rag_documents', 'backups', 'system_health'
   ];
 BEGIN
   FOREACH rt_tbl IN ARRAY rt_tables
