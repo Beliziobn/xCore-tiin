@@ -199,7 +199,16 @@ export class DualValidationService {
       clientErrors.push(nameVal.error);
     }
 
-    if (data.tipoDocumento === 'BI' || (!data.tipoDocumento && data.biOuCedula)) {
+    const normDocType = normalizeStr(data.tipoDocumento);
+    const isNoDoc =
+      normDocType === 'sem documento' ||
+      normDocType === 'sem bi' ||
+      normDocType.includes('sem documento') ||
+      normDocType.includes('pendente') ||
+      normDocType.includes('nao possui');
+    const cleanDocNumber = isNoDoc ? '' : normalizeBI(data.biOuCedula);
+
+    if (!isNoDoc && (normDocType === 'bi' || (!normDocType && Boolean(cleanDocNumber)))) {
       const biVal = validateAngolaBI(data.biOuCedula);
       if (!biVal.isValid && biVal.error) {
         clientErrors.push(biVal.error);
@@ -222,7 +231,10 @@ export class DualValidationService {
     let serverValid = true;
     const serverErrors: string[] = [];
 
-    const shouldCheckDoc = data.tipoDocumento !== 'sem Documento' && Boolean(normalizeBI(data.biOuCedula));
+    const shouldCheckDoc = !isNoDoc && Boolean(cleanDocNumber);
+    const expressPayload = isNoDoc
+      ? { ...data, tipoDocumento: 'sem Documento', biOuCedula: '' }
+      : data;
 
     const expressCheck = (async () => {
       if (!isExpressApiAvailable()) return;
@@ -232,7 +244,7 @@ export class DualValidationService {
         const res = await fetch('/api/validate/student', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
+          body: JSON.stringify(expressPayload),
           signal: controller.signal,
         });
         clearTimeout(timer);

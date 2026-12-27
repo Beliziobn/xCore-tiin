@@ -5000,8 +5000,34 @@ async function startServer() {
     const nameVal = validateFullName(nomeCompleto || "");
     if (!nameVal.isValid && nameVal.error) errors.push(nameVal.error);
 
-    if (tipoDocumento === "BI" || (!tipoDocumento && biOuCedula)) {
-      const biVal = validateAngolaBI(biOuCedula || "");
+    const normDocType = String(tipoDocumento || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+    const normBiRaw = String(biOuCedula || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+    const isNoDoc =
+      normDocType === "sem documento" ||
+      normDocType === "sem bi" ||
+      normDocType.includes("sem documento") ||
+      normDocType.includes("pendente") ||
+      normDocType.includes("nao possui");
+    const isBiPlaceholder =
+      !normBiRaw ||
+      normBiRaw === "sem documento" ||
+      normBiRaw === "sem bi" ||
+      normBiRaw === "n/a" ||
+      normBiRaw === "na" ||
+      normBiRaw === "-" ||
+      normBiRaw === "—" ||
+      normBiRaw.startsWith("pendente");
+
+    if (!isNoDoc && (normDocType === "bi" || (!normDocType && !isBiPlaceholder))) {
+      const biVal = validateAngolaBI(isBiPlaceholder ? "" : String(biOuCedula || ""));
       if (!biVal.isValid && biVal.error) errors.push(biVal.error);
     }
 

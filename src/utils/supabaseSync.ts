@@ -536,8 +536,42 @@ export function buildSupabaseRow(
     row.school_id = cleanData.schoolId || null;
     row.school_name = cleanData.schoolName || cleanData.escola || null;
     row.escola = cleanData.escola || cleanData.schoolName || null;
-    row.numero_documento = cleanData.numeroDocumento ? String(cleanData.numeroDocumento).trim().toUpperCase() : null;
-    row.bi = cleanData.bi ? String(cleanData.bi).trim().toUpperCase() : null;
+    const normDocType = String(cleanData.tipoDocumento || cleanData.documentType || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase();
+    const isNoDoc =
+      normDocType === 'sem documento' ||
+      normDocType === 'sem bi' ||
+      normDocType.includes('sem documento') ||
+      normDocType.includes('pendente');
+    const rawNumDoc = cleanData.numeroDocumento ? String(cleanData.numeroDocumento).trim() : '';
+    const normNumDoc = rawNumDoc
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase();
+    const isDocPlaceholder =
+      !normNumDoc ||
+      normNumDoc === 'sem documento' ||
+      normNumDoc === 'sem bi' ||
+      normNumDoc === 'n/a' ||
+      normNumDoc === 'na' ||
+      normNumDoc === '-' ||
+      normNumDoc === '—' ||
+      normNumDoc.startsWith('pendente');
+    row.numero_documento = !isNoDoc && !isDocPlaceholder ? rawNumDoc.toUpperCase() : null;
+    const rawBi = cleanData.bi ? String(cleanData.bi).trim() : '';
+    const normBi = rawBi
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase();
+    row.bi =
+      !isNoDoc && rawBi && normBi !== 'sem documento' && !normBi.startsWith('pendente')
+        ? rawBi.toUpperCase()
+        : null;
     row.turma = cleanData.turma || null;
     row.classe = cleanData.classe || cleanData.gradeClass || null;
     row.status = cleanData.status || 'Ativo';
@@ -810,7 +844,20 @@ export function extractSupabaseRecord<T = any>(row: any): T | null {
     if (row.codigo_sige != null && String(row.codigo_sige).trim() !== '') base.codigoSIGE = row.codigo_sige;
     if (row.bi_nif != null && String(row.bi_nif).trim() !== '') base.biNif = row.bi_nif;
     if (row.bi != null && String(row.bi).trim() !== '') base.bi = row.bi;
-    if (row.numero_documento != null && String(row.numero_documento).trim() !== '') base.numeroDocumento = row.numero_documento;
+    if (row.numero_documento != null && String(row.numero_documento).trim() !== '') {
+      const normRowDoc = String(row.numero_documento)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+      if (
+        normRowDoc !== 'sem documento' &&
+        normRowDoc !== 'sem bi' &&
+        !normRowDoc.startsWith('pendente')
+      ) {
+        base.numeroDocumento = row.numero_documento;
+      }
+    }
     if (row.status != null && String(row.status).trim() !== '') base.status = row.status;
     if (row.email != null && String(row.email).trim() !== '') base.email = row.email;
     if (row.school_id != null && String(row.school_id).trim() !== '') base.schoolId = row.school_id;

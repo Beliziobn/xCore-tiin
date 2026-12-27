@@ -139,6 +139,112 @@ const getNonSpecialDefaultModality = (school?: AdminSchool | null): StudentModal
   return suggested || 'primario_regular';
 };
 
+type StudentFormFieldKey =
+  | 'nomeCompleto'
+  | 'genero'
+  | 'dataNascimento'
+  | 'numeroDocumento'
+  | 'escola'
+  | 'classeEtapaModulo'
+  | 'turma'
+  | 'encarregado'
+  | 'parentescoEncarregado'
+  | 'telefone'
+  | 'provincia'
+  | 'municipio'
+  | 'escolaOrigem'
+  | 'tiposDeficiencia';
+
+const isNoDocumentPlaceholder = (raw?: string | null): boolean => {
+  const norm = String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  if (!norm) return true;
+  return (
+    norm === 'sem documento' ||
+    norm === 'sem bi' ||
+    norm === 'nao possui' ||
+    norm === 'n/a' ||
+    norm === 'na' ||
+    norm === '-' ||
+    norm === '—' ||
+    norm.startsWith('pendente')
+  );
+};
+
+const normalizeStudentDocType = (
+  rawType?: string | null,
+  rawNumber?: string | null,
+  hasDocsFlag?: boolean
+): StudentDocumentType => {
+  const norm = String(rawType || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  if (
+    norm === 'sem documento' ||
+    norm === 'sem bi' ||
+    norm.includes('sem documento') ||
+    norm.includes('pendente') ||
+    norm.includes('nao possui')
+  ) {
+    return 'sem Documento';
+  }
+  if (hasDocsFlag === false && isNoDocumentPlaceholder(rawNumber)) {
+    return 'sem Documento';
+  }
+  if (norm.includes('cedul')) return 'Cedula pessoal';
+  if (norm.includes('assent')) return 'Assento';
+  if (norm.includes('passaport')) return 'Passaporte';
+  if (norm === 'bi' || norm === 'b.i.' || norm.includes('bilhete')) return 'BI';
+  if (isNoDocumentPlaceholder(rawNumber)) return 'sem Documento';
+  return 'BI';
+};
+
+const getDocumentNumberMeta = (docType: StudentDocumentType) => {
+  switch (docType) {
+    case 'sem Documento':
+      return {
+        label: 'N.º do documento',
+        placeholder: 'Dispensado (sem documento)',
+        hint: 'Dispensado — aluno registado sem documento',
+        required: false,
+      };
+    case 'BI':
+      return {
+        label: 'N.º do B.I.',
+        placeholder: 'Ex.: 000000000LA000',
+        hint: 'Obrigatório por ter seleccionado B.I. (9 dígitos + 2 letras + 3 dígitos)',
+        required: true,
+      };
+    case 'Cedula pessoal':
+    case 'Cédula':
+      return {
+        label: 'N.º da Cédula Pessoal',
+        placeholder: 'Ex.: CP-123456',
+        hint: 'Obrigatório por ter seleccionado Cédula Pessoal',
+        required: true,
+      };
+    case 'Assento':
+      return {
+        label: 'N.º do Assento de Nascimento',
+        placeholder: 'Ex.: AN-2024-001',
+        hint: 'Obrigatório por ter seleccionado Assento de Nascimento',
+        required: true,
+      };
+    case 'Passaporte':
+      return {
+        label: 'N.º do Passaporte',
+        placeholder: 'Ex.: N0000000',
+        hint: 'Obrigatório por ter seleccionado Passaporte',
+        required: true,
+      };
+  }
+};
+
 interface StudentRegistrationModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -304,14 +410,33 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   const [appliedSuggestionLabel, setAppliedSuggestionLabel] = useState<string>('');
   const [highlightClasse, setHighlightClasse] = useState(false);
   const classeSelectRef = useRef<HTMLSelectElement>(null);
-  const validation = useFormValidation<'nomeCompleto' | 'dataNascimento' | 'escola' | 'classeEtapaModulo' | 'encarregado' | 'telefone' | 'numeroDocumento'>();
+  const validation = useFormValidation<StudentFormFieldKey>();
   const prevIsOpenRef = useRef(false);
   const hasInitializedOpenSessionRef = useRef(false);
 
   // Core state
   const [nomeCompleto, setNomeCompleto] = useState(initialData?.nomeCompleto || initialData?.name || '');
-  const [tipoDocumento, setTipoDocumento] = useState<StudentDocumentType>(initialData?.tipoDocumento || 'BI');
-  const [numeroDocumento, setNumeroDocumento] = useState(initialData?.numeroDocumento || '');
+  const [tipoDocumento, setTipoDocumento] = useState<StudentDocumentType>(() =>
+    initialData
+      ? normalizeStudentDocType(
+          initialData.tipoDocumento || (initialData as any).documentType,
+          initialData.numeroDocumento,
+          initialData.possuiDocumento ?? (initialData as any).hasDocuments
+        )
+      : 'BI'
+  );
+  const [numeroDocumento, setNumeroDocumento] = useState(() => {
+    if (!initialData) return '';
+    const normType = normalizeStudentDocType(
+      initialData.tipoDocumento || (initialData as any).documentType,
+      initialData.numeroDocumento,
+      initialData.possuiDocumento ?? (initialData as any).hasDocuments
+    );
+    if (normType === 'sem Documento' || isNoDocumentPlaceholder(initialData.numeroDocumento)) {
+      return '';
+    }
+    return String(initialData.numeroDocumento || '').trim();
+  });
   const [genero, setGenero] = useState<'M' | 'F' | 'Outro'>(initialData?.genero || 'F');
   const [albinismo, setAlbinismo] = useState<boolean>(Boolean(initialData?.albinismo));
   const [dataNascimento, setDataNascimento] = useState(initialData?.dataNascimento || '');
@@ -901,8 +1026,17 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     if (!isOpen) return;
     if (initialData) {
       setNomeCompleto(initialData.nomeCompleto || initialData.name || '');
-      setTipoDocumento(initialData.tipoDocumento || 'BI');
-      setNumeroDocumento(initialData.numeroDocumento === 'Sem documento' ? '' : initialData.numeroDocumento || '');
+      const hydratedDocType = normalizeStudentDocType(
+        initialData.tipoDocumento || (initialData as any).documentType,
+        initialData.numeroDocumento,
+        initialData.possuiDocumento ?? (initialData as any).hasDocuments
+      );
+      setTipoDocumento(hydratedDocType);
+      setNumeroDocumento(
+        hydratedDocType === 'sem Documento' || isNoDocumentPlaceholder(initialData.numeroDocumento)
+          ? ''
+          : String(initialData.numeroDocumento || '').trim()
+      );
       setGenero(initialData.genero || 'F');
       setAlbinismo(Boolean(initialData.albinismo));
       setDataNascimento(initialData.dataNascimento || '');
@@ -977,8 +1111,17 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           const d = JSON.parse(rawDraft);
           if (d && typeof d === 'object') {
             if (d.nomeCompleto) setNomeCompleto(d.nomeCompleto);
-            if (d.tipoDocumento) setTipoDocumento(d.tipoDocumento);
-            if (d.numeroDocumento) setNumeroDocumento(d.numeroDocumento);
+            if (d.tipoDocumento) {
+              const normDraftType = normalizeStudentDocType(d.tipoDocumento, d.numeroDocumento);
+              setTipoDocumento(normDraftType);
+              setNumeroDocumento(
+                normDraftType === 'sem Documento' || isNoDocumentPlaceholder(d.numeroDocumento)
+                  ? ''
+                  : String(d.numeroDocumento || '').trim()
+              );
+            } else if (d.numeroDocumento && !isNoDocumentPlaceholder(d.numeroDocumento)) {
+              setNumeroDocumento(d.numeroDocumento);
+            }
             if (d.genero) setGenero(d.genero);
             if (typeof d.albinismo === 'boolean') setAlbinismo(d.albinismo);
             if (d.dataNascimento) setDataNascimento(d.dataNascimento);
@@ -1019,6 +1162,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
   const liveDocumentConflict = useMemo<DuplicateStudentIdentificationConflict | null>(() => {
     if (!isOpen || tipoDocumento === 'sem Documento') return null;
+    if (isNoDocumentPlaceholder(numeroDocumento)) return null;
     const normDoc = normalizeStudentIdentificationNumber(numeroDocumento);
     if (!normDoc || normDoc.length < 4) return null;
     const result = checkDuplicateStudentByIdentification({
@@ -1029,7 +1173,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     return result.isDuplicate ? result : null;
   }, [isOpen, tipoDocumento, numeroDocumento, initialData?.id]);
 
-  const clearErr = (key: 'nomeCompleto' | 'dataNascimento' | 'escola' | 'classeEtapaModulo' | 'encarregado' | 'telefone' | 'numeroDocumento') => {
+  const clearErr = (key: StudentFormFieldKey) => {
     validation.setFieldError(key, undefined);
   };
 
@@ -1053,12 +1197,20 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     };
   }, [dataNascimento, calculatedAgeData.age]);
 
-  const validateSingleField = (key: 'nomeCompleto' | 'dataNascimento' | 'escola' | 'classeEtapaModulo' | 'encarregado' | 'telefone' | 'numeroDocumento', overrideValue?: string): string | undefined => {
+  const validateSingleField = (
+    key: StudentFormFieldKey,
+    overrideValue?: string,
+    overrideDocType?: StudentDocumentType
+  ): string | undefined => {
     switch (key) {
       case 'nomeCompleto': {
         const v = (overrideValue ?? nomeCompleto).trim();
         if (!v) return 'Campo obrigatório';
         return validateFullName(v).isValid ? undefined : 'Indique nome e apelido completos';
+      }
+      case 'genero': {
+        const v = (overrideValue ?? genero).trim();
+        return v ? undefined : 'Seleccione o género';
       }
       case 'dataNascimento': {
         const v = overrideValue ?? dataNascimento;
@@ -1071,39 +1223,86 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         const v = (overrideValue ?? encarregado).trim();
         return v ? undefined : 'Campo obrigatório';
       }
+      case 'parentescoEncarregado': {
+        const v = (overrideValue ?? parentescoEncarregado).trim();
+        return v ? undefined : 'Seleccione o parentesco';
+      }
       case 'telefone': {
         const v = (overrideValue ?? telefone).trim();
-        if (!v) return undefined;
-        return validateAngolaPhone(v, false).isValid ? undefined : 'Telefone inválido';
+        if (!v) return 'Telefone do encarregado obrigatório';
+        return validateAngolaPhone(v, true).isValid ? undefined : 'Telefone inválido (ex.: +244 9XX XXX XXX)';
       }
       case 'numeroDocumento': {
+        const activeDocType = overrideDocType ?? tipoDocumento;
+        if (activeDocType === 'sem Documento') return undefined;
         const v = (overrideValue ?? numeroDocumento).trim();
-        if (!v || tipoDocumento === 'sem Documento') return undefined;
-        if (tipoDocumento === 'BI' && !validateAngolaBI(v).isValid) {
+        if (!v || isNoDocumentPlaceholder(v)) {
+          return 'Obrigatório para o documento seleccionado (ou escolha «Sem documento»)';
+        }
+        if (activeDocType === 'BI' && !validateAngolaBI(v).isValid) {
           return 'Formato esperado: 9 dígitos, 2 letras e 3 dígitos';
+        }
+        if (activeDocType !== 'BI' && v.length < 4) {
+          return 'Indique um n.º de documento válido (mín. 4 caracteres)';
         }
         const dup = checkDuplicateStudentByIdentification({
           numeroDocumento: v,
-          tipoDocumento,
+          tipoDocumento: activeDocType,
           excludeId: initialData?.id,
         });
-        return dup.isDuplicate ? 'Já registado' : undefined;
+        return dup.isDuplicate ? 'Este documento já está registado noutro aluno' : undefined;
       }
       case 'escola': {
         const v = (overrideValue ?? nomeEscola).trim();
-        return v ? undefined : 'Campo obrigatório';
+        return v ? undefined : 'Seleccione a escola';
       }
       case 'classeEtapaModulo': {
-        const v = overrideValue ?? classeEtapaModulo;
-        return v ? undefined : 'Campo obrigatório';
+        const v = (overrideValue ?? classeEtapaModulo).trim();
+        if (!v) return 'Seleccione o nível de ensino e a classe';
+        if (isCiclo2Modality(tipoEscolaModalidade) && cursosCiclo2.length === 0) {
+          return 'Seleccione também o curso do II.º Ciclo';
+        }
+        return undefined;
+      }
+      case 'turma': {
+        if (!classeEtapaModulo) return 'Seleccione primeiro a classe';
+        if (realTurmaOptions.length === 0) return 'Crie uma turma para esta classe antes de matricular';
+        if (!selectedRealTurma) return 'Seleccione uma turma disponível';
+        const isOwn = Boolean(initialData?.id && selectedRealTurma.turma.id === originalStudentTurmaId);
+        if (selectedRealTurma.isFull && !isOwn) {
+          return `A ${selectedRealTurma.turma.nome} atingiu o limite (${selectedRealTurma.maxCapacity} alunos)`;
+        }
+        return undefined;
+      }
+      case 'provincia': {
+        const v = (overrideValue ?? provincia).trim();
+        return v ? undefined : 'Seleccione a província';
+      }
+      case 'municipio': {
+        if (!provincia.trim()) return 'Seleccione primeiro a província';
+        const v = (overrideValue ?? municipio).trim();
+        return v ? undefined : 'Seleccione o município';
+      }
+      case 'escolaOrigem': {
+        if (!transferido) return undefined;
+        const v = (overrideValue ?? escolaOrigem).trim();
+        return v ? undefined : 'Obrigatório quando o aluno é transferido';
+      }
+      case 'tiposDeficiencia': {
+        if (!temNecessidadesEspeciais) return undefined;
+        return selectedDisabilities.length > 0
+          ? undefined
+          : 'Seleccione pelo menos um tipo de deficiência';
       }
     }
   };
 
   const handleToggleDisability = (d: StudentTipoDeficiencia) => {
-    setSelectedDisabilities((prev) =>
-      prev.includes(d) ? prev.filter((item) => item !== d) : [...prev, d]
-    );
+    setSelectedDisabilities((prev) => {
+      const next = prev.includes(d) ? prev.filter((item) => item !== d) : [...prev, d];
+      if (next.length > 0) clearErr('tiposDeficiencia');
+      return next;
+    });
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1168,26 +1367,26 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     if (isSaving) return;
     setSubmitError(null);
 
-    const nextErrors: Partial<Record<'nomeCompleto' | 'dataNascimento' | 'escola' | 'classeEtapaModulo' | 'encarregado' | 'telefone' | 'numeroDocumento', string>> = {};
+    const nextErrors: Partial<Record<StudentFormFieldKey, string>> = {};
     const trimmedName = nomeCompleto.trim();
-    const trimmedDoc = numeroDocumento.trim();
-    const effectiveDocType: StudentDocumentType =
-      !trimmedDoc ? 'sem Documento' : tipoDocumento === 'sem Documento' ? 'BI' : tipoDocumento;
+    const isWithoutDoc = tipoDocumento === 'sem Documento';
+    const effectiveDocType: StudentDocumentType = isWithoutDoc ? 'sem Documento' : tipoDocumento;
+    const trimmedDoc =
+      isWithoutDoc || isNoDocumentPlaceholder(numeroDocumento) ? '' : numeroDocumento.trim();
 
     nextErrors.nomeCompleto = validateSingleField('nomeCompleto', trimmedName);
+    nextErrors.genero = validateSingleField('genero', genero);
     nextErrors.dataNascimento = validateSingleField('dataNascimento', dataNascimento);
+    nextErrors.numeroDocumento = isWithoutDoc
+      ? undefined
+      : validateSingleField('numeroDocumento', trimmedDoc, effectiveDocType);
     nextErrors.encarregado = validateSingleField('encarregado', encarregado);
+    nextErrors.parentescoEncarregado = validateSingleField('parentescoEncarregado', parentescoEncarregado);
     nextErrors.telefone = validateSingleField('telefone', telefone);
-    if (effectiveDocType === 'BI' && trimmedDoc) {
-      nextErrors.numeroDocumento = validateSingleField('numeroDocumento', trimmedDoc);
-    } else if (effectiveDocType !== 'sem Documento' && trimmedDoc) {
-      const dup = checkDuplicateStudentByIdentification({
-        numeroDocumento: trimmedDoc,
-        tipoDocumento: effectiveDocType,
-        excludeId: initialData?.id,
-      });
-      if (dup.isDuplicate) nextErrors.numeroDocumento = 'Já registado';
-    }
+    nextErrors.provincia = validateSingleField('provincia', provincia);
+    nextErrors.municipio = validateSingleField('municipio', municipio);
+    nextErrors.escolaOrigem = validateSingleField('escolaOrigem', escolaOrigem);
+    nextErrors.tiposDeficiencia = validateSingleField('tiposDeficiencia');
 
     const canonicalSubmitSchool =
       lockedSchoolObj ||
@@ -1200,42 +1399,24 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     const effectiveSchoolName = (canonicalSubmitSchool?.name || lockedSchoolObj?.name || nomeEscola).trim();
     const effectiveSchoolId = canonicalSubmitSchool?.id || lockedSchoolObj?.id || selectedSchoolObj?.id || selectedSchoolId;
 
-    if (!effectiveSchoolName) nextErrors.escola = 'Campo obrigatório';
-    if (!classeEtapaModulo) nextErrors.classeEtapaModulo = 'Campo obrigatório';
-
-    if (realTurmaOptions.length === 0) {
-      setSubmitError(
-        `Nenhuma turma criada para ${classeEtapaModulo}. Crie primeiro uma turma antes de matricular.`
-      );
-      return;
-    }
-
-    if (allRealTurmasFull || !selectedRealTurma) {
-      setSubmitError(
-        `Todas as turmas de ${classeEtapaModulo} atingiram o limite. Crie uma nova turma ou aumente o limite.`
-      );
-      return;
-    }
-
-    const isEditingOwnSameTurma = Boolean(
-      initialData?.id && selectedRealTurma.turma.id === originalStudentTurmaId
-    );
-    if (selectedRealTurma.isFull && !isEditingOwnSameTurma) {
-      setSubmitError(
-        `A ${selectedRealTurma.turma.nome} atingiu o limite máximo (${selectedRealTurma.maxCapacity} alunos).`
-      );
-      return;
-    }
+    if (!effectiveSchoolName) nextErrors.escola = 'Seleccione a escola';
+    nextErrors.classeEtapaModulo = validateSingleField('classeEtapaModulo', classeEtapaModulo);
+    nextErrors.turma = validateSingleField('turma');
 
     const result = validation.validateAll(nextErrors);
     if (!result.valid) {
       const firstKey = result.firstErrorKey;
-      if (firstKey === 'numeroDocumento') {
+      if (firstKey === 'escolaOrigem' || firstKey === 'tiposDeficiencia') {
         setMoreOpen(true);
       }
       if (firstKey) {
         focusFieldByKey(firstKey, 'data-student-field');
       }
+      return;
+    }
+
+    if (!selectedRealTurma) {
+      setSubmitError('Seleccione uma turma disponível antes de continuar.');
       return;
     }
 
@@ -1247,11 +1428,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       const dualVal = await DualValidationService.validateStudent({
         id: initialData?.id,
         isEditing,
-        originalBiOuCedula:
-          initialData?.numeroDocumento === 'Sem documento' ? '' : initialData?.numeroDocumento || '',
+        originalBiOuCedula: isNoDocumentPlaceholder(initialData?.numeroDocumento)
+          ? ''
+          : String(initialData?.numeroDocumento || '').trim(),
         originalName: initialData?.nomeCompleto || initialData?.name || '',
         nomeCompleto: trimmedName,
-        biOuCedula: trimmedDoc,
+        biOuCedula: isWithoutDoc ? '' : trimmedDoc,
         tipoDocumento: effectiveDocType,
         dataNascimento,
         nomeEscola: effectiveSchoolName,
@@ -1275,10 +1457,11 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         dataNascimento,
         idade: calculatedAgeData.age,
         faixaEtariaCalculada: calculatedAgeData.suggestedFaixa,
+        possuiDocumento: !isWithoutDoc,
         tipoDocumento: effectiveDocType,
-        numeroDocumento: effectiveDocType === 'sem Documento' ? 'Sem documento' : trimmedDoc,
-        anexoDocumento,
-        anexoDocumentoNome,
+        numeroDocumento: isWithoutDoc ? 'Sem documento' : trimmedDoc,
+        anexoDocumento: isWithoutDoc ? undefined : anexoDocumento,
+        anexoDocumentoNome: isWithoutDoc ? undefined : anexoDocumentoNome,
         foto,
         naturezaEscola,
         tipoEscolaModalidade,
@@ -1474,264 +1657,161 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           </div>
         )}
 
-        {/* Campos essenciais (grelha alargada md/lg para evitar excesso de scroll) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <ValidatedField
-            label="Nome completo"
-            required
-            error={fieldErrors.nomeCompleto}
-            valid={validation.fieldState('nomeCompleto', Boolean(nomeCompleto.trim())) === 'valid'}
-            className="md:col-span-2 lg:col-span-2"
-          >
-            <input
-              type="text"
-              data-student-field="nomeCompleto"
-              value={nomeCompleto}
-              onBlur={() => validation.handleBlur('nomeCompleto', () => validateSingleField('nomeCompleto'))}
-              onChange={(e) => {
-                const v = e.target.value;
-                setNomeCompleto(v);
-                validation.handleChangeRevalidate('nomeCompleto', () => validateSingleField('nomeCompleto', v));
-              }}
-              className={validatedInputClass(validation.fieldState('nomeCompleto', Boolean(nomeCompleto.trim())))}
-            />
-          </ValidatedField>
-
-          <ValidatedField label="Género" isSelect>
-            <select
-              value={genero}
-              onChange={(e) => setGenero(e.target.value as 'M' | 'F' | 'Outro')}
-              className={validatedSelectClass()}
+        {/* 1. Identificação e Documentação */}
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <ValidatedField
+              label="Nome completo"
+              required
+              error={fieldErrors.nomeCompleto}
+              valid={validation.fieldState('nomeCompleto', Boolean(nomeCompleto.trim())) === 'valid'}
+              className="md:col-span-2 lg:col-span-2"
             >
-              <option value="F">Feminino</option>
-              <option value="M">Masculino</option>
-              <option value="Outro">Outro</option>
-            </select>
-          </ValidatedField>
-
-          <ValidatedField
-            label="Data de nascimento"
-            required
-            isDatePicker
-            error={fieldErrors.dataNascimento}
-            valid={validation.fieldState('dataNascimento', Boolean(dataNascimento)) === 'valid'}
-          >
-            <SigreDatePicker
-              data-field="dataNascimento"
-              value={dataNascimento}
-              onChange={(val) => {
-                setDataNascimento(val);
-                setSuggestionDismissedForDate('');
-                setAppliedSuggestionLabel('');
-                validation.handleBlur('dataNascimento', () => validateSingleField('dataNascimento', val));
-              }}
-              placeholder="DD/MM/AAAA"
-              minYear={1990}
-              maxYear={new Date().getFullYear()}
-              className={fieldErrors.dataNascimento ? '!bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/40' : ''}
-            />
-          </ValidatedField>
-
-          {/* 8 Níveis de Ensino com Revelação Progressiva (opções ocultas até clique) */}
-          <div className="md:col-span-2 lg:col-span-3 space-y-2" data-student-field="classeEtapaModulo">
-            <div className="flex items-center justify-between gap-2">
-              <label className="block text-[13px] font-medium text-[#383B42]">
-                Nível de ensino e classe / módulo / etapa / curso{' '}
-                <span aria-hidden="true" className="text-[#f75142] text-xs font-semibold">*</span>
-              </label>
-              {nivelSelection && (
-                <span className="text-[12px] font-semibold text-[#f75142]">
-                  {nivelSelection.levelId === 'secundario_ii_ciclo'
-                    ? `${nivelSelection.curso} · ${nivelSelection.classe}`
-                    : nivelSelection.optionId}
-                </span>
-              )}
-            </div>
-
-            <div className={highlightClasse ? 'rounded-[22px] ring-2 ring-[#f75142]/45 p-1' : ''}>
-              <EducationLevelPicker
-                mode="single"
-                compact
-                requireCiclo2Class
-                allowClear
-                value={nivelSelection}
-                onChange={(next) => {
-                  setNivelSelection(next);
-                  setAppliedSuggestionLabel('');
-                  setHighlightClasse(false);
-                  clearErr('classeEtapaModulo');
-                  if (!next) {
-                    setClasseEtapaModulo('');
-                    setCursosCiclo2([]);
-                    return;
-                  }
-                  const mappedMod = mapEducationLevelToModalidadeKey(next.levelId);
-                  setTipoEscolaModalidade(mappedMod);
-                  setClasseEtapaModulo(next.classe || next.optionId);
-                  setCursosCiclo2(
-                    next.levelId === 'secundario_ii_ciclo'
-                      ? [next.curso || next.optionId || II_CICLO_COURSES[0]]
-                      : []
-                  );
+              <input
+                type="text"
+                data-student-field="nomeCompleto"
+                value={nomeCompleto}
+                placeholder="Nome próprio e apelido"
+                onBlur={() => validation.handleBlur('nomeCompleto', () => validateSingleField('nomeCompleto'))}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setNomeCompleto(v);
+                  validation.handleChangeRevalidate('nomeCompleto', () => validateSingleField('nomeCompleto', v));
                 }}
+                className={validatedInputClass(validation.fieldState('nomeCompleto', Boolean(nomeCompleto.trim())))}
               />
-            </div>
+            </ValidatedField>
 
-            {fieldErrors.classeEtapaModulo && (
-              <p role="alert" className="text-[12px] text-[#f75142] font-medium">
-                {fieldErrors.classeEtapaModulo}
-              </p>
-            )}
-          </div>
+            <ValidatedField
+              label="Género"
+              required
+              isSelect
+              error={fieldErrors.genero}
+            >
+              <select
+                data-student-field="genero"
+                value={genero}
+                onChange={(e) => {
+                  setGenero(e.target.value as 'M' | 'F' | 'Outro');
+                  clearErr('genero');
+                }}
+                className={validatedSelectClass(fieldErrors.genero ? 'invalid' : 'idle')}
+              >
+                <option value="F">Feminino</option>
+                <option value="M">Masculino</option>
+                <option value="Outro">Outro</option>
+              </select>
+            </ValidatedField>
 
-          {/* Turma real (em cascata estrita) + Sala derivada só-leitura */}
-          <div className="md:col-span-2 lg:col-span-3 space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-[13px] font-semibold text-[#232529]">
-                    Turma (turmas reais da escola) <span className="text-[#f75142]">*</span>
-                  </label>
-                  {canManageTurmas && classeEtapaModulo && (
-                    <button
-                      type="button"
-                      onClick={openQuickCreateTurma}
-                      className="h-7 px-3 rounded-full bg-[#f75142]/[0.1] hover:bg-[#f75142]/[0.16] text-[#f75142] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
-                    >
-                      <SigreIcon name="add" size={14} className="text-[#f75142]" />
-                      <span>Criar {logicalNextTurma.nextTurmaName}</span>
-                    </button>
-                  )}
-                </div>
-                <select
-                  data-student-field="turma"
-                  disabled={realTurmaOptions.length === 0}
-                  value={selectedTurmaId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setSelectedTurmaId(nextId);
-                    const found = realTurmaOptions.find((o) => o.turma.id === nextId);
-                    if (found) {
-                      setTurma(found.turma.nome);
-                      setSala(found.turma.salaNome);
-                      setTurno(found.turma.turno);
-                    }
-                    setSubmitError(null);
-                  }}
-                  className={validatedSelectClass(
-                    undefined,
-                    realTurmaOptions.length === 0 ? 'opacity-60 cursor-not-allowed' : ''
-                  )}
-                >
-                  {realTurmaOptions.length === 0 ? (
-                    <option value="">Sem turmas criadas para esta classe</option>
-                  ) : (
-                    <>
-                      {!selectedTurmaId && (
-                        <option value="">Seleccione uma turma disponível</option>
-                      )}
-                      {realTurmaOptions.map((opt) => {
-                        const isOwn = Boolean(
-                          initialData?.id && opt.turma.id === originalStudentTurmaId
-                        );
-                        const optionLabel = opt.isFull
-                          ? `${opt.turma.nome} — ${opt.turma.salaNome}, ${opt.turma.turno} (${opt.activeCount}/${opt.maxCapacity}, Lotada)`
-                          : `${opt.turma.nome} — ${opt.turma.salaNome}, ${opt.turma.turno} (${opt.activeCount}/${opt.maxCapacity})`;
-                        return (
-                          <option
-                            key={opt.turma.id}
-                            value={opt.turma.id}
-                            disabled={opt.isFull && !isOwn}
-                          >
-                            {optionLabel}
-                          </option>
-                        );
-                      })}
-                    </>
-                  )}
-                </select>
-              </div>
+            <ValidatedField
+              label="Data de nascimento"
+              required
+              isDatePicker
+              error={fieldErrors.dataNascimento}
+              valid={validation.fieldState('dataNascimento', Boolean(dataNascimento)) === 'valid'}
+            >
+              <SigreDatePicker
+                data-field="dataNascimento"
+                value={dataNascimento}
+                onChange={(val) => {
+                  setDataNascimento(val);
+                  setSuggestionDismissedForDate('');
+                  setAppliedSuggestionLabel('');
+                  validation.handleBlur('dataNascimento', () => validateSingleField('dataNascimento', val));
+                }}
+                placeholder="DD/MM/AAAA"
+                minYear={1990}
+                maxYear={new Date().getFullYear()}
+                className={fieldErrors.dataNascimento ? '!bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/40' : ''}
+              />
+            </ValidatedField>
 
-              <ValidatedField label="Sala (automática)">
-                <input
-                  type="text"
-                  readOnly
-                  value={
-                    selectedRealTurma
-                      ? `${selectedRealTurma.turma.salaNome} (${selectedRealTurma.turma.turno})`
-                      : 'Definida pela turma'
-                  }
-                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#FBFBFD] border border-[#E8E8ED] text-[13.5px] font-medium text-[#383B42] cursor-default select-none"
-                />
-              </ValidatedField>
-            </div>
-
-            {/* Aviso inline quando não há nenhuma turma real criada para a classe */}
-            {realTurmaOptions.length === 0 && classeEtapaModulo && (
-              <div className="rounded-[18px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs text-[#383B42] font-medium">
-                  <SigreIcon name="info" size={16} className="text-[#f75142] shrink-0" />
-                  <span>
-                    Nenhuma turma criada para {classeEtapaModulo} — será gerada automaticamente a{' '}
-                    <strong className="text-[#232529]">{logicalNextTurma.nextTurmaName}</strong>.
-                  </span>
-                </div>
-                {canManageTurmas && (
-                  <button
-                    type="button"
-                    onClick={openQuickCreateTurma}
-                    className="h-8 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer transition-all"
+            {(() => {
+              const docMeta = getDocumentNumberMeta(tipoDocumento);
+              const isSemDoc = tipoDocumento === 'sem Documento';
+              return (
+                <>
+                  <ValidatedField
+                    label="Tipo de documento"
+                    required
+                    isSelect
+                    hint={isSemDoc ? 'Sem exigência de n.º de B.I.' : 'Define se o n.º abaixo é obrigatório'}
                   >
-                    Criar {logicalNextTurma.nextTurmaName}
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Aviso inline quando TODAS as turmas da classe atingiram o limite */}
-            {realTurmaOptions.length > 0 && allRealTurmasFull && (
-              <div className="rounded-[18px] bg-[#f75142]/[0.07] ring-1 ring-[#f75142]/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs text-[#232529] font-semibold">
-                  <SigreIcon name="warning" size={16} className="text-[#f75142] shrink-0" />
-                  <span>
-                    Todas as {realTurmaOptions.length} turmas de {classeEtapaModulo} atingiram o limite — gere a{' '}
-                    <span className="text-[#f75142]">{logicalNextTurma.nextTurmaName}</span>
-                  </span>
-                </div>
-                {canManageTurmas && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={openQuickCreateTurma}
-                      className="h-8 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Criar {logicalNextTurma.nextTurmaName}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const first = realTurmaOptions[0];
-                        if (first) {
-                          setInlineCapTurmaId(first.turma.id);
-                          setInlineCapValue(String(first.maxCapacity + 5));
-                          setInlineCapReason('');
-                          setInlineCapError(null);
-                          setInlineCapacityOpen(true);
+                    <select
+                      data-student-field="tipoDocumento"
+                      value={tipoDocumento}
+                      onChange={(e) => {
+                        const nextDocType = e.target.value as StudentDocumentType;
+                        setTipoDocumento(nextDocType);
+                        setSubmitError(null);
+                        if (nextDocType === 'sem Documento') {
+                          setNumeroDocumento('');
+                          clearErr('numeroDocumento');
+                        } else {
+                          clearErr('numeroDocumento');
                         }
                       }}
-                      className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#232529] ring-1 ring-[#E8E8ED] text-xs font-semibold cursor-pointer"
+                      className={validatedSelectClass()}
                     >
-                      Aumentar limite
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+                      <option value="BI">Bilhete de Identidade (B.I.)</option>
+                      <option value="Cedula pessoal">Cédula Pessoal</option>
+                      <option value="Assento">Assento de Nascimento</option>
+                      <option value="Passaporte">Passaporte</option>
+                      <option value="sem Documento">Sem documento</option>
+                    </select>
+                  </ValidatedField>
+
+                  <ValidatedField
+                    label={docMeta.label}
+                    required={docMeta.required}
+                    hint={docMeta.hint}
+                    error={
+                      isSemDoc
+                        ? undefined
+                        : fieldErrors.numeroDocumento || (liveDocumentConflict ? 'Já registado noutro aluno' : undefined)
+                    }
+                    valid={
+                      !isSemDoc &&
+                      validation.fieldState('numeroDocumento', Boolean(numeroDocumento.trim()) && !liveDocumentConflict) ===
+                        'valid'
+                    }
+                  >
+                    <input
+                      type="text"
+                      data-student-field="numeroDocumento"
+                      value={isSemDoc ? '' : numeroDocumento}
+                      disabled={isSemDoc}
+                      placeholder={docMeta.placeholder}
+                      onBlur={() => {
+                        if (isSemDoc) return;
+                        validation.handleBlur('numeroDocumento', () => validateSingleField('numeroDocumento'));
+                      }}
+                      onChange={(e) => {
+                        if (isSemDoc) return;
+                        const v = e.target.value.toUpperCase();
+                        setNumeroDocumento(v);
+                        validation.handleChangeRevalidate('numeroDocumento', () =>
+                          validateSingleField('numeroDocumento', v, tipoDocumento)
+                        );
+                      }}
+                      className={validatedInputClass(
+                        isSemDoc
+                          ? 'idle'
+                          : fieldErrors.numeroDocumento || liveDocumentConflict
+                            ? 'invalid'
+                            : validation.fieldState('numeroDocumento', Boolean(numeroDocumento.trim())),
+                        'font-mono uppercase disabled:bg-[#FBFBFD] disabled:text-[#6E6E73] disabled:cursor-not-allowed'
+                      )}
+                    />
+                  </ValidatedField>
+                </>
+              );
+            })()}
           </div>
 
           {/* Cartão inteligente de sugestão de classe por idade */}
           {ageSuggestion && suggestionDismissedForDate !== dataNascimento && (
-            <div className="md:col-span-2 lg:col-span-3 bg-[#F2F2F7] rounded-[16px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-[#F2F2F7] rounded-[16px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                 <span className="font-semibold text-[#232529] tabular-nums">
                   {ageSuggestion.age} {ageSuggestion.age === 1 ? 'ano' : 'anos'}
@@ -1769,6 +1849,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                       setAppliedSuggestionLabel(ageSuggestion.suggestedClass);
                       setHighlightClasse(false);
                       clearErr('classeEtapaModulo');
+                      clearErr('turma');
                     }}
                     className="h-8 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[12.5px] font-semibold transition cursor-pointer"
                   >
@@ -1791,14 +1872,26 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               )}
             </div>
           )}
+        </div>
 
-          {!isSchoolLocked && (
+        {/* 2. Enquadramento Escolar (Escola → Classe/Curso → Turma → Sala e Período) */}
+        <div className="rounded-[20px] bg-[#FBFBFD] p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-[#232529]">
+              Enquadramento escolar
+            </span>
+            <span className="text-[11.5px] text-[#6E6E73]">
+              Escola → Classe → Turma → Sala e período automáticos
+            </span>
+          </div>
+
+          {!isSchoolLocked ? (
             <ValidatedField
               label="Escola"
               required
               isSelect
+              hint="Define as turmas e salas disponíveis abaixo"
               error={fieldErrors.escola}
-              className="md:col-span-2 lg:col-span-3"
             >
               <select
                 data-student-field="escola"
@@ -1807,6 +1900,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   const found = selectableSchools.find((s) => s.id === e.target.value);
                   if (found) handleSelectSchoolFromSystem(found);
                   clearErr('escola');
+                  clearErr('turma');
                 }}
                 className={validatedSelectClass(fieldErrors.escola ? 'invalid' : 'idle')}
               >
@@ -1817,10 +1911,236 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 ))}
               </select>
             </ValidatedField>
+          ) : (
+            <div className="flex items-center gap-2 text-[12.5px] text-[#383B42] bg-[#F2F2F7] rounded-[14px] px-3.5 py-2.5">
+              <SigreIcon name="apartment" size={16} className="text-[#6E6E73] shrink-0" />
+              <span className="text-[#6E6E73]">Escola:</span>
+              <span className="font-semibold text-[#232529] truncate">
+                {normalizeSchoolDisplay(lockedSchoolObj?.name || nomeEscola)}
+              </span>
+            </div>
           )}
 
+          {/* 8 Níveis de Ensino com Revelação Progressiva */}
+          <div className="space-y-2" data-student-field="classeEtapaModulo">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-[13px] font-medium text-[#383B42]">
+                Nível de ensino e classe / módulo / etapa / curso{' '}
+                <span aria-hidden="true" className="text-[#f75142] text-xs font-semibold">*</span>
+              </label>
+              {nivelSelection && (
+                <span className="text-[12px] font-semibold text-[#f75142]">
+                  {nivelSelection.levelId === 'secundario_ii_ciclo'
+                    ? `${nivelSelection.curso} · ${nivelSelection.classe}`
+                    : nivelSelection.optionId}
+                </span>
+              )}
+            </div>
+
+            <div className={highlightClasse ? 'rounded-[22px] ring-2 ring-[#f75142]/45 p-1' : ''}>
+              <EducationLevelPicker
+                mode="single"
+                compact
+                requireCiclo2Class
+                allowClear
+                value={nivelSelection}
+                onChange={(next) => {
+                  setNivelSelection(next);
+                  setAppliedSuggestionLabel('');
+                  setHighlightClasse(false);
+                  clearErr('classeEtapaModulo');
+                  clearErr('turma');
+                  if (!next) {
+                    setClasseEtapaModulo('');
+                    setCursosCiclo2([]);
+                    return;
+                  }
+                  const mappedMod = mapEducationLevelToModalidadeKey(next.levelId);
+                  setTipoEscolaModalidade(mappedMod);
+                  setClasseEtapaModulo(next.classe || next.optionId);
+                  setCursosCiclo2(
+                    next.levelId === 'secundario_ii_ciclo'
+                      ? [next.curso || next.optionId || II_CICLO_COURSES[0]]
+                      : []
+                  );
+                }}
+              />
+            </div>
+
+            {fieldErrors.classeEtapaModulo && (
+              <p role="alert" className="text-[12px] text-[#f75142] font-medium">
+                {fieldErrors.classeEtapaModulo}
+              </p>
+            )}
+          </div>
+
+          {/* Turma real (em cascata estrita) + Sala/Período derivados só-leitura */}
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[13px] font-medium text-[#383B42]">
+                    Turma <span className="text-[#f75142] font-semibold">*</span>
+                  </label>
+                  {canManageTurmas && classeEtapaModulo && (
+                    <button
+                      type="button"
+                      onClick={openQuickCreateTurma}
+                      className="h-7 px-3 rounded-full bg-[#f75142]/[0.1] hover:bg-[#f75142]/[0.16] text-[#f75142] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <SigreIcon name="add" size={14} className="text-[#f75142]" />
+                      <span>Criar {logicalNextTurma.nextTurmaName}</span>
+                    </button>
+                  )}
+                </div>
+                <select
+                  data-student-field="turma"
+                  disabled={!classeEtapaModulo || realTurmaOptions.length === 0}
+                  value={selectedTurmaId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedTurmaId(nextId);
+                    const found = realTurmaOptions.find((o) => o.turma.id === nextId);
+                    if (found) {
+                      setTurma(found.turma.nome);
+                      setSala(found.turma.salaNome);
+                      setTurno(found.turma.turno);
+                    }
+                    clearErr('turma');
+                    setSubmitError(null);
+                  }}
+                  className={validatedSelectClass(
+                    fieldErrors.turma ? 'invalid' : 'idle',
+                    !classeEtapaModulo || realTurmaOptions.length === 0 ? 'opacity-65 cursor-not-allowed' : ''
+                  )}
+                >
+                  {!classeEtapaModulo ? (
+                    <option value="">Seleccione primeiro a classe acima</option>
+                  ) : realTurmaOptions.length === 0 ? (
+                    <option value="">Sem turmas criadas para {classeEtapaModulo}</option>
+                  ) : (
+                    <>
+                      {!selectedTurmaId && (
+                        <option value="">Seleccione uma turma disponível</option>
+                      )}
+                      {realTurmaOptions.map((opt) => {
+                        const isOwn = Boolean(
+                          initialData?.id && opt.turma.id === originalStudentTurmaId
+                        );
+                        const optionLabel = opt.isFull
+                          ? `${opt.turma.nome} — ${opt.turma.salaNome}, ${opt.turma.turno} (${opt.activeCount}/${opt.maxCapacity}, Lotada)`
+                          : `${opt.turma.nome} — ${opt.turma.salaNome}, ${opt.turma.turno} (${opt.activeCount}/${opt.maxCapacity})`;
+                        return (
+                          <option
+                            key={opt.turma.id}
+                            value={opt.turma.id}
+                            disabled={opt.isFull && !isOwn}
+                          >
+                            {optionLabel}
+                          </option>
+                        );
+                      })}
+                    </>
+                  )}
+                </select>
+                {fieldErrors.turma ? (
+                  <p role="alert" className="text-[12px] text-[#f75142] font-medium">
+                    {fieldErrors.turma}
+                  </p>
+                ) : (
+                  <p className="text-[11.5px] text-[#6E6E73]">
+                    {!classeEtapaModulo
+                      ? 'Depende da escola e classe seleccionadas'
+                      : `Turmas activas de ${classeEtapaModulo} nesta escola`}
+                  </p>
+                )}
+              </div>
+
+              <ValidatedField
+                label="Sala e período"
+                hint="Definidos automaticamente pela turma"
+              >
+                <input
+                  type="text"
+                  readOnly
+                  value={
+                    selectedRealTurma
+                      ? `${selectedRealTurma.turma.salaNome} · ${selectedRealTurma.turma.turno}`
+                      : 'Definida pela turma'
+                  }
+                  className="w-full h-11 px-3.5 rounded-[14px] bg-white text-[13.5px] font-medium text-[#383B42] cursor-default select-none"
+                />
+              </ValidatedField>
+            </div>
+
+            {/* Aviso inline quando não há nenhuma turma real criada para a classe */}
+            {realTurmaOptions.length === 0 && classeEtapaModulo && (
+              <div className="rounded-[18px] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-[#383B42] font-medium">
+                  <SigreIcon name="info" size={16} className="text-[#f75142] shrink-0" />
+                  <span>
+                    Nenhuma turma criada para {classeEtapaModulo} — será gerada automaticamente a{' '}
+                    <strong className="text-[#232529]">{logicalNextTurma.nextTurmaName}</strong>.
+                  </span>
+                </div>
+                {canManageTurmas && (
+                  <button
+                    type="button"
+                    onClick={openQuickCreateTurma}
+                    className="h-8 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer transition-all"
+                  >
+                    Criar {logicalNextTurma.nextTurmaName}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Aviso inline quando TODAS as turmas da classe atingiram o limite */}
+            {realTurmaOptions.length > 0 && allRealTurmasFull && (
+              <div className="rounded-[18px] bg-[#f75142]/[0.07] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-[#232529] font-semibold">
+                  <SigreIcon name="warning" size={16} className="text-[#f75142] shrink-0" />
+                  <span>
+                    Todas as {realTurmaOptions.length} turmas de {classeEtapaModulo} atingiram o limite — gere a{' '}
+                    <span className="text-[#f75142]">{logicalNextTurma.nextTurmaName}</span>
+                  </span>
+                </div>
+                {canManageTurmas && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={openQuickCreateTurma}
+                      className="h-8 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Criar {logicalNextTurma.nextTurmaName}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const first = realTurmaOptions[0];
+                        if (first) {
+                          setInlineCapTurmaId(first.turma.id);
+                          setInlineCapValue(String(first.maxCapacity + 5));
+                          setInlineCapReason('');
+                          setInlineCapError(null);
+                          setInlineCapacityOpen(true);
+                        }
+                      }}
+                      className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#232529] text-xs font-semibold cursor-pointer"
+                    >
+                      Aumentar limite
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 3. Encarregado de Educação e Residência (cascata Província → Município → Bairro) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <ValidatedField
-            label="Encarregado"
+            label="Encarregado de educação"
             required
             error={fieldErrors.encarregado}
             valid={validation.fieldState('encarregado', Boolean(encarregado.trim())) === 'valid'}
@@ -1829,6 +2149,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               type="text"
               data-student-field="encarregado"
               value={encarregado}
+              placeholder="Nome completo do encarregado"
               onBlur={() => validation.handleBlur('encarregado', () => validateSingleField('encarregado'))}
               onChange={(e) => {
                 const v = e.target.value;
@@ -1840,7 +2161,32 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           </ValidatedField>
 
           <ValidatedField
+            label="Parentesco"
+            required
+            isSelect
+            error={fieldErrors.parentescoEncarregado}
+          >
+            <select
+              data-student-field="parentescoEncarregado"
+              value={parentescoEncarregado}
+              onChange={(e) => {
+                setParentescoEncarregado(e.target.value);
+                clearErr('parentescoEncarregado');
+              }}
+              className={validatedSelectClass(fieldErrors.parentescoEncarregado ? 'invalid' : 'idle')}
+            >
+              <option value="Mãe">Mãe</option>
+              <option value="Pai">Pai</option>
+              <option value="Avó/Avô">Avó/Avô</option>
+              <option value="Tia/Tio">Tia/Tio</option>
+              <option value="Tutor Legal">Tutor Legal</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </ValidatedField>
+
+          <ValidatedField
             label="Telefone do encarregado"
+            required
             error={fieldErrors.telefone}
             valid={validation.fieldState('telefone', Boolean(telefone.trim())) === 'valid'}
           >
@@ -1862,9 +2208,67 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               className={validatedInputClass(validation.fieldState('telefone', Boolean(telefone.trim())), 'font-mono')}
             />
           </ValidatedField>
+
+          <ValidatedField
+            label="Província"
+            required
+            hasCustomChevron
+            error={fieldErrors.provincia}
+          >
+            <SigreLocationSelect
+              kind="provincia"
+              data-field="provincia"
+              value={provincia}
+              invalid={Boolean(fieldErrors.provincia)}
+              onChange={(val) => {
+                handleProvinceChange(val);
+                clearErr('provincia');
+                clearErr('municipio');
+              }}
+              aria-label="Província de residência"
+            />
+          </ValidatedField>
+
+          <ValidatedField
+            label="Município"
+            required
+            hasCustomChevron
+            hint={provincia ? `Municípios de ${provincia}` : 'Seleccione primeiro a província'}
+            error={fieldErrors.municipio}
+          >
+            <SigreLocationSelect
+              kind="municipio"
+              data-field="municipio"
+              province={provincia}
+              value={municipio}
+              disabled={!provincia}
+              invalid={Boolean(fieldErrors.municipio)}
+              onChange={(val) => {
+                handleMunicipalityChange(val);
+                clearErr('municipio');
+              }}
+              aria-label="Município de residência"
+            />
+          </ValidatedField>
+
+          <ValidatedField
+            label="Morada (Bairro)"
+            hasCustomChevron
+            hint={municipio ? `Bairros de ${municipio}` : 'Seleccione primeiro o município'}
+          >
+            <SigreLocationSelect
+              kind="bairro"
+              province={provincia}
+              municipality={municipio}
+              value={endereco}
+              disabled={!municipio}
+              onChange={setEndereco}
+              aria-label="Morada ou Bairro do aluno"
+            />
+          </ValidatedField>
         </div>
 
-        {/* Acordeão discreto: Mais dados */}
+        {/* Acordeão discreto: Condições específicas e dados complementares */}
         <div className="rounded-[20px] bg-[#FBFBFD] overflow-hidden">
           <button
             type="button"
@@ -1872,7 +2276,14 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             aria-expanded={moreOpen}
             className="w-full px-4 py-3.5 flex items-center justify-between text-[13px] font-semibold text-[#383B42] hover:bg-[#F2F2F7]/70 transition cursor-pointer"
           >
-            <span>Mais dados</span>
+            <span className="inline-flex items-center gap-2">
+              <span>Mais dados e condições específicas</span>
+              {(fieldErrors.escolaOrigem || fieldErrors.tiposDeficiencia) && (
+                <span className="text-[11px] font-semibold text-[#f75142] bg-[#f75142]/10 px-2 py-0.5 rounded-full">
+                  Campo obrigatório pendente
+                </span>
+              )}
+            </span>
             <SigreIcon
               name="expand_more"
               size={18}
@@ -1882,135 +2293,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           </button>
 
           <SmoothCollapse open={moreOpen}>
-            <div className="px-4 pb-5 pt-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 border-t border-[#E8E8ED]">
-              <ValidatedField label="Tipo de documento" isSelect>
-                <select
-                  value={tipoDocumento}
-                  onChange={(e) => setTipoDocumento(e.target.value as StudentDocumentType)}
-                  className={validatedSelectClass()}
-                >
-                  <option value="BI">Bilhete de Identidade</option>
-                  <option value="Cedula">Cédula Pessoal</option>
-                  <option value="Assento">Assento de Nascimento</option>
-                  <option value="sem Documento">Sem documento</option>
-                </select>
-              </ValidatedField>
-
-              <ValidatedField
-                label="N.º de B.I. / Cédula"
-                error={fieldErrors.numeroDocumento || (liveDocumentConflict ? 'Já registado' : undefined)}
-                valid={validation.fieldState('numeroDocumento', Boolean(numeroDocumento.trim()) && !liveDocumentConflict) === 'valid'}
-              >
-                <input
-                  type="text"
-                  data-student-field="numeroDocumento"
-                  value={numeroDocumento}
-                  disabled={tipoDocumento === 'sem Documento'}
-                  onBlur={() => validation.handleBlur('numeroDocumento', () => validateSingleField('numeroDocumento'))}
-                  onChange={(e) => {
-                    const v = e.target.value.toUpperCase();
-                    setNumeroDocumento(v);
-                    validation.handleChangeRevalidate('numeroDocumento', () => validateSingleField('numeroDocumento', v));
-                  }}
-                  className={validatedInputClass(
-                    fieldErrors.numeroDocumento || liveDocumentConflict
-                      ? 'invalid'
-                      : validation.fieldState('numeroDocumento', Boolean(numeroDocumento.trim())),
-                    'font-mono uppercase disabled:opacity-50'
-                  )}
-                />
-              </ValidatedField>
-
-              <div>
-                <label className={LABEL_CLASS}>Turno</label>
-                <SelectWrap>
-                  <select
-                    value={turno}
-                    onChange={(e) => setTurno(e.target.value as 'Manhã' | 'Tarde' | 'Noite' | 'Integral')}
-                    className={SELECT_CLASS}
-                  >
-                    <option value="Manhã">Manhã</option>
-                    <option value="Tarde">Tarde</option>
-                    <option value="Noite">Noite</option>
-                    <option value="Integral">Integral</option>
-                  </select>
-                </SelectWrap>
-              </div>
-
-              <div>
-                <label className={LABEL_CLASS}>Parentesco</label>
-                <SelectWrap>
-                  <select
-                    value={parentescoEncarregado}
-                    onChange={(e) => setParentescoEncarregado(e.target.value)}
-                    className={SELECT_CLASS}
-                  >
-                    <option value="Mãe">Mãe</option>
-                    <option value="Pai">Pai</option>
-                    <option value="Avó/Avô">Avó/Avô</option>
-                    <option value="Tia/Tio">Tia/Tio</option>
-                    <option value="Outro">Outro</option>
-                  </select>
-                </SelectWrap>
-              </div>
-
-              <div>
-                <label className={LABEL_CLASS}>Telefone alternativo</label>
-                <input
-                  type="tel"
-                  value={telefoneAlternativo}
-                  onChange={(e) => setTelefoneAlternativo(e.target.value)}
-                  placeholder="+244 9XX XXX XXX"
-                  className={`${INPUT_CLASS} font-mono`}
-                />
-              </div>
-
-              <div>
-                <ValidatedField label="Província" hasCustomChevron>
-                  <SigreLocationSelect
-                    kind="provincia"
-                    value={provincia}
-                    onChange={handleProvinceChange}
-                    aria-label="Província de residência"
-                  />
-                </ValidatedField>
-              </div>
-
-              <div>
-                <ValidatedField label="Município" hasCustomChevron>
-                  <SigreLocationSelect
-                    kind="municipio"
-                    province={provincia}
-                    value={municipio}
-                    onChange={handleMunicipalityChange}
-                    aria-label="Município de residência"
-                  />
-                </ValidatedField>
-              </div>
-
-              <div className="sm:col-span-2">
-                <ValidatedField label="Morada (Bairro)" hasCustomChevron>
-                  <SigreLocationSelect
-                    kind="bairro"
-                    province={provincia}
-                    municipality={municipio}
-                    value={endereco}
-                    onChange={setEndereco}
-                    aria-label="Morada ou Bairro do aluno"
-                  />
-                </ValidatedField>
-              </div>
-
-              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            <div className="px-4 pb-5 pt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 border-t border-[#E8E8ED]">
+              <div className="md:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <SigreCheckbox
                   checked={albinismo}
                   onChange={setAlbinismo}
                   label="Albinismo"
-                />
-                <SigreCheckbox
-                  checked={temNecessidadesEspeciais}
-                  onChange={setTemNecessidadesEspeciais}
-                  label="Necessidades especiais"
                 />
                 <SigreCheckbox
                   checked={alunoRepetente}
@@ -2019,26 +2307,69 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 />
                 <SigreCheckbox
                   checked={transferido}
-                  onChange={setTransferido}
+                  onChange={(checked) => {
+                    setTransferido(checked);
+                    if (!checked) {
+                      setEscolaOrigem('');
+                      clearErr('escolaOrigem');
+                    }
+                  }}
                   label="Transferido"
+                />
+                <SigreCheckbox
+                  checked={temNecessidadesEspeciais}
+                  onChange={(checked) => {
+                    setTemNecessidadesEspeciais(checked);
+                    if (!checked) {
+                      setSelectedDisabilities([]);
+                      clearErr('tiposDeficiencia');
+                    }
+                  }}
+                  label="Necessidades especiais"
                 />
               </div>
 
               {transferido && (
-                <div className="sm:col-span-2">
-                  <label className={LABEL_CLASS}>Escola de origem</label>
+                <ValidatedField
+                  label="Escola de origem"
+                  required
+                  hint="Obrigatório porque o aluno foi marcado como transferido"
+                  error={fieldErrors.escolaOrigem}
+                  valid={validation.fieldState('escolaOrigem', Boolean(escolaOrigem.trim())) === 'valid'}
+                  className="md:col-span-2 lg:col-span-3"
+                >
                   <input
                     type="text"
+                    data-student-field="escolaOrigem"
                     value={escolaOrigem}
-                    onChange={(e) => setEscolaOrigem(e.target.value)}
-                    className={INPUT_CLASS}
+                    placeholder="Nome da escola anterior"
+                    onBlur={() =>
+                      validation.handleBlur('escolaOrigem', () => validateSingleField('escolaOrigem'))
+                    }
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setEscolaOrigem(v);
+                      validation.handleChangeRevalidate('escolaOrigem', () =>
+                        validateSingleField('escolaOrigem', v)
+                      );
+                    }}
+                    className={validatedInputClass(
+                      validation.fieldState('escolaOrigem', Boolean(escolaOrigem.trim()))
+                    )}
                   />
-                </div>
+                </ValidatedField>
               )}
 
               {temNecessidadesEspeciais && (
-                <div className="sm:col-span-2">
-                  <label className={LABEL_CLASS}>Tipos de deficiência</label>
+                <div className="md:col-span-2 lg:col-span-3 space-y-2" data-student-field="tiposDeficiencia">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-[13px] font-medium text-[#383B42]">
+                      Tipos de deficiência <span className="text-[#f75142] text-xs font-semibold">*</span>
+                    </label>
+                    <span className="text-[11.5px] text-[#6E6E73]">
+                      Obrigatório por ter marcado necessidades especiais
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {DISABILITY_TYPES_OPTIONS.map((opt) => {
                       const active = selectedDisabilities.includes(opt);
@@ -2058,8 +2389,24 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                       );
                     })}
                   </div>
+                  {fieldErrors.tiposDeficiencia && (
+                    <p role="alert" className="text-[12px] text-[#f75142] font-medium">
+                      {fieldErrors.tiposDeficiencia}
+                    </p>
+                  )}
                 </div>
               )}
+
+              <div>
+                <label className={LABEL_CLASS}>Telefone alternativo</label>
+                <input
+                  type="tel"
+                  value={telefoneAlternativo}
+                  onChange={(e) => setTelefoneAlternativo(e.target.value)}
+                  placeholder="+244 9XX XXX XXX"
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
 
               <div>
                 <label htmlFor={photoInputId} className={LABEL_CLASS}>
@@ -2092,20 +2439,26 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   id={docInputId}
                   type="file"
                   accept="image/*,.pdf"
+                  disabled={tipoDocumento === 'sem Documento'}
                   onChange={handleDocUpload}
                   className="hidden"
                 />
                 <button
                   type="button"
+                  disabled={tipoDocumento === 'sem Documento'}
                   onClick={() => docInputRef.current?.click()}
-                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] transition flex items-center gap-2 cursor-pointer"
+                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-2 cursor-pointer"
                 >
                   <SigreIcon name="attach_file" size={18} className="text-[#6E6E73]" />
-                  <span className="truncate">{anexoDocumentoNome || 'Anexar ficheiro'}</span>
+                  <span className="truncate">
+                    {tipoDocumento === 'sem Documento'
+                      ? 'Dispensado (sem documento)'
+                      : anexoDocumentoNome || 'Anexar ficheiro'}
+                  </span>
                 </button>
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="md:col-span-2 lg:col-span-3">
                 <label className={LABEL_CLASS}>Observações</label>
                 <SigreAutoTextarea
                   minRows={2}
