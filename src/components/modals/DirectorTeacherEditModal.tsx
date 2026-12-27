@@ -649,26 +649,26 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
 
     const finalAssignments: TeacherTurmaAssignment[] = workingList.map((a) => ({
       ...a,
-      gradeClass: a.gradeClass.trim(),
-      turma: a.turma.trim(),
-      room: a.room.trim() || 'Sala por confirmar',
-      subject: a.subject.trim() || NO_DISCIPLINES_LABEL,
+      gradeClass: String(a.gradeClass || '').trim(),
+      turma: String(a.turma || '').trim(),
+      room: String(a.room || '').trim() || 'Sala por confirmar',
+      subject: String(a.subject || '').trim() || NO_DISCIPLINES_LABEL,
     }));
 
     const primary = finalAssignments[0];
 
     const updatedTeacher: DirectorTeacher = {
       ...teacher,
-      name: name.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      schoolName: targetSchool.trim(),
+      name: String(name || '').trim(),
+      phone: String(phone || '').trim(),
+      email: String(email || '').trim(),
+      schoolName: String(targetSchool || '').trim(),
       gradeClass: primary ? primary.gradeClass : 'Sem turma atribuída',
       room: primary ? primary.room : 'A definir',
       turma: primary ? primary.turma : '---',
       shift: primary ? primary.shift : shift,
-      subject: primary?.subject || subject.trim() || NO_DISCIPLINES_LABEL,
-      location: location.trim(),
+      subject: primary?.subject || String(subject || '').trim() || NO_DISCIPLINES_LABEL,
+      location: String(location || '').trim(),
       presenceRate: Number(presenceRate) || 98,
       directorName: teacher.directorName || directorName,
       assignedTurmas: finalAssignments,

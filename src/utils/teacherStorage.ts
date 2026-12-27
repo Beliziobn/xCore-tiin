@@ -2805,7 +2805,7 @@ export function distributeTeacherTurmas(
     return updatedTeacher;
   }
 
-  const norm = (s?: string) => (s || '').trim().toLowerCase();
+  const norm = (s?: unknown) => String(s || '').trim().toLowerCase();
   const roleProfile = getSubdirectorRoleProfile(updatedTeacher);
   const isSubdirector = roleProfile.isNonTeaching;
   const nowTs = Date.now();
@@ -2852,9 +2852,9 @@ export function distributeTeacherTurmas(
       ...a,
       gradeClass: normC,
       turma: normT,
-      room: (a.room || updatedTeacher.room || 'Sala 01').trim(),
+      room: String(a.room || updatedTeacher.room || 'Sala 01').trim(),
       shift: a.shift || updatedTeacher.shift || 'Manhã',
-      subject: (a.subject || updatedTeacher.subject || 'Regente (Todas as Disciplinas)').trim(),
+      subject: String(a.subject || updatedTeacher.subject || 'Regente (Todas as Disciplinas)').trim(),
     });
   });
 

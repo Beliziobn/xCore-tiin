@@ -53,8 +53,9 @@ const SYMBOL_ALIASES: Record<string, string> = {
   users: 'groups',
 };
 
-export function normalizeGoogleSymbol(name: string): string {
-  const key = (name || '').trim().toLowerCase();
+export function normalizeGoogleSymbol(name: unknown): string {
+  if (typeof name !== 'string') return 'apps';
+  const key = name.trim().toLowerCase();
   return SYMBOL_ALIASES[key] || key;
 }
 

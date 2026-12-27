@@ -34,7 +34,7 @@ export interface ModalShellProps {
   onClose: () => void;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
-  icon?: string;
+  icon?: string | React.ReactNode;
   size?: ModalShellSize;
   maxWidthClass?: string;
   headerRight?: React.ReactNode;
@@ -88,7 +88,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         <div className="px-6 sm:px-7 py-5 bg-white border-b border-[#E8E8ED] flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-              <SigreIcon name={icon} size={22} filled />
+              {typeof icon === 'string' ? <SigreIcon name={icon} size={22} filled /> : icon}
             </div>
             <div className="min-w-0">
               <h2 className="text-[17px] sm:text-[18px] font-bold text-[#232529] leading-snug tracking-tight truncate">
@@ -174,7 +174,7 @@ export const BentoPanel = SoftCard;
 export interface SoftTabItem<T extends string = string> {
   id: T;
   label: string;
-  icon?: string;
+  icon?: string | React.ReactNode;
   badge?: number;
 }
 
@@ -219,14 +219,17 @@ export function SoftTabs<T extends string = string>({
                 : 'text-[#6E6E73] hover:text-[#232529]'
             }`}
           >
-            {item.icon && (
-              <SigreIcon
-                name={item.icon}
-                size={16}
-                filled={isActive}
-                className={isActive ? 'text-[#f75142]' : 'text-[#6E6E73]'}
-              />
-            )}
+            {item.icon &&
+              (typeof item.icon === 'string' ? (
+                <SigreIcon
+                  name={item.icon}
+                  size={16}
+                  filled={isActive}
+                  className={isActive ? 'text-[#f75142]' : 'text-[#6E6E73]'}
+                />
+              ) : (
+                item.icon
+              ))}
             <span>{item.label}</span>
             {typeof item.badge === 'number' && item.badge > 0 && (
               <span
@@ -337,7 +340,7 @@ export type StatusPillTone = 'neutral' | 'warning' | 'alert' | 'alert-soft';
 
 export interface StatusPillProps {
   tone?: StatusPillTone;
-  icon?: string;
+  icon?: string | React.ReactNode;
   children: React.ReactNode;
   className?: string;
 }
@@ -359,7 +362,7 @@ export const StatusPill: React.FC<StatusPillProps> = ({
     <span
       className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap shrink-0 tabular-nums ${STATUS_PILL_TONE_CLASSES[tone]} ${className}`.trim()}
     >
-      {icon && <SigreIcon name={icon} size={14} />}
+      {icon && (typeof icon === 'string' ? <SigreIcon name={icon} size={14} /> : icon)}
       <span>{children}</span>
     </span>
   );
@@ -410,7 +413,7 @@ export interface ActionProgressButtonProps
   fingerprintParts?: ReadonlyArray<unknown>;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg';
-  icon?: string;
+  icon?: string | React.ReactNode;
   iconHoverEffect?: SigreIconHoverEffect;
   busy?: boolean;
   progress?: number; // 0..100 optional externally controlled progress
@@ -526,7 +529,12 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
         {isBusy ? (
           <SigreIcon name="progress_activity" size={16} spinning />
         ) : (
-          icon && <SigreIcon name={icon} size={17} hoverEffect={iconHoverEffect} />
+          icon &&
+          (typeof icon === 'string' ? (
+            <SigreIcon name={icon} size={17} hoverEffect={iconHoverEffect} />
+          ) : (
+            icon
+          ))
         )}
         <span>{isBusy ? busyLabel : children}</span>
       </span>

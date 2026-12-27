@@ -2991,7 +2991,17 @@ export function getAssignedDisciplinasForTeacherTurma(
     return [];
   }
 
-  const raw = (assignmentSubject || teacherFallbackDisciplinas || '').trim();
+  const rawSubjectStr = Array.isArray(assignmentSubject)
+    ? assignmentSubject.join(', ')
+    : typeof assignmentSubject === 'string'
+      ? assignmentSubject
+      : '';
+  const rawFallbackStr = Array.isArray(teacherFallbackDisciplinas)
+    ? teacherFallbackDisciplinas.join(', ')
+    : typeof teacherFallbackDisciplinas === 'string'
+      ? teacherFallbackDisciplinas
+      : '';
+  const raw = (rawSubjectStr || rawFallbackStr || '').trim();
   const normRaw = normalizeDisciplineToken(raw);
 
   if (isZeroDisciplinesMarker(raw)) {
