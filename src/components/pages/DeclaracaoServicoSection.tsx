@@ -242,8 +242,9 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
     };
   }, [formData, submittedRecord, todayISO]);
 
-  // Real-time duplicate check in Declaração de Serviço database
+  // Real-time duplicate check in Declaração de Serviço database (only for new registrations)
   const duplicateWarning = useMemo(() => {
+    if (formData.id) return null;
     if (!formData.bi && !formData.agente) return null;
     const dup = findDuplicateDeclaracaoServico(formData.bi, formData.agente, formData.id);
     return dup.isDuplicate ? dup : null;
@@ -1877,7 +1878,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
       {/* Delete Confirmation Modal */}
       {recordToDelete && (
         <ModalShell
-          open={Boolean(recordToDelete)}
+          isOpen={Boolean(recordToDelete)}
           onClose={() => setRecordToDelete(null)}
           title="Eliminar Registo de Declaração de Serviço?"
           maxWidthClass="max-w-md"

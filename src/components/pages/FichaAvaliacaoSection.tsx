@@ -317,6 +317,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
   );
 
   const duplicateWarning = useMemo(() => {
+    if (formData.id) return null;
     if (!formData.agente.trim()) return null;
     const dup = findDuplicateFichaAvaliacao(
       formData.agente,
@@ -2624,7 +2625,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       {/* Modal de Confirmação de Eliminação */}
       {recordToDelete && (
         <ModalShell
-          open={true}
+          isOpen={true}
           onClose={() => setRecordToDelete(null)}
           title="Eliminar Ficha de Avaliação?"
           size="sm"

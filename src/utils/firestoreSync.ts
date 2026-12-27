@@ -1303,7 +1303,7 @@ export function removeEntityTombstone(col: string, id: string): void {
       cachedTombstonesRaw = serialized;
       cachedTombstonesSet = set;
     }
-    if (isSupabaseConfigured()) {
+    if (removed && isSupabaseConfigured()) {
       const candidateDocIds = new Set(
         [sanitizeDocId(`${col}::${cleanId}`), sanitizeDocId(`${col}:${rawClean}`)].filter(Boolean)
       );

@@ -263,8 +263,10 @@ export function findDuplicateEfectividade(
     return { isDuplicate: false };
   }
 
+  const cleanExcludeId = (excludeId || '').trim().toLowerCase();
+
   for (const r of records) {
-    if (excludeId && r.id === excludeId) continue;
+    if (cleanExcludeId && (r.id || '').trim().toLowerCase() === cleanExcludeId) continue;
 
     const rBi = (r.bi || '').trim().toUpperCase().replace(/\s+/g, '');
     const rAgente = (r.agente || '').trim().replace(/\s+/g, '');
@@ -289,17 +291,19 @@ export async function saveEfectividadeRecordAsync(
   record: Omit<CadastramentoEfectividadeRecord, 'id' | 'cadastradoEm'> & { id?: string }
 ): Promise<{ success: boolean; record?: CadastramentoEfectividadeRecord; error?: string }> {
   const records = getStoredEfectividadeRecords();
-  const isEditing = Boolean(record.id);
+  const isEditing = Boolean(record.id && String(record.id).trim());
 
-  const dupCheck = findDuplicateEfectividade(record.bi, record.agente, record.id);
-  if (dupCheck.isDuplicate && dupCheck.duplicateRecord) {
-    const dup = dupCheck.duplicateRecord;
-    const mot = dupCheck.reason === 'bi' ? `com o B.I. "${dup.bi}"` : `com o Nº de Agente "${dup.agente}"`;
-    return {
-      success: false,
-      error: `Já existe um funcionário cadastrado no sistema ${mot}: ${dup.nome} (${dup.escola}). Para evitar duplicações, utilize a opção de edição na tabela de cadastrados.`,
-      record: dup,
-    };
+  if (!isEditing) {
+    const dupCheck = findDuplicateEfectividade(record.bi, record.agente, record.id);
+    if (dupCheck.isDuplicate && dupCheck.duplicateRecord) {
+      const dup = dupCheck.duplicateRecord;
+      const mot = dupCheck.reason === 'bi' ? `com o B.I. "${dup.bi}"` : `com o Nº de Agente "${dup.agente}"`;
+      return {
+        success: false,
+        error: `Já existe um funcionário cadastrado no sistema ${mot}: ${dup.nome} (${dup.escola}). Para evitar duplicações, utilize a opção de edição na tabela de cadastrados.`,
+        record: dup,
+      };
+    }
   }
 
   const nowStr = new Date().toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
@@ -395,18 +399,20 @@ export function saveEfectividadeRecord(
   record: Omit<CadastramentoEfectividadeRecord, 'id' | 'cadastradoEm'> & { id?: string }
 ): { success: boolean; record?: CadastramentoEfectividadeRecord; error?: string } {
   const records = getStoredEfectividadeRecords();
-  const isEditing = Boolean(record.id);
+  const isEditing = Boolean(record.id && String(record.id).trim());
 
-  // Duplication check
-  const dupCheck = findDuplicateEfectividade(record.bi, record.agente, record.id);
-  if (dupCheck.isDuplicate && dupCheck.duplicateRecord) {
-    const dup = dupCheck.duplicateRecord;
-    const mot = dupCheck.reason === 'bi' ? `com o B.I. "${dup.bi}"` : `com o Nº de Agente "${dup.agente}"`;
-    return {
-      success: false,
-      error: `Já existe um funcionário cadastrado no sistema ${mot}: ${dup.nome} (${dup.escola}). Para evitar duplicações, utilize a opção de edição na tabela de cadastrados.`,
-      record: dup,
-    };
+  // Duplication check (only on new registrations; never block editing an existing record)
+  if (!isEditing) {
+    const dupCheck = findDuplicateEfectividade(record.bi, record.agente, record.id);
+    if (dupCheck.isDuplicate && dupCheck.duplicateRecord) {
+      const dup = dupCheck.duplicateRecord;
+      const mot = dupCheck.reason === 'bi' ? `com o B.I. "${dup.bi}"` : `com o Nº de Agente "${dup.agente}"`;
+      return {
+        success: false,
+        error: `Já existe um funcionário cadastrado no sistema ${mot}: ${dup.nome} (${dup.escola}). Para evitar duplicações, utilize a opção de edição na tabela de cadastrados.`,
+        record: dup,
+      };
+    }
   }
 
   const nowStr = new Date().toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });

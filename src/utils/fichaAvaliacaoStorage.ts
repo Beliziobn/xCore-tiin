@@ -417,8 +417,10 @@ export function findDuplicateFichaAvaliacao(
   const cleanData = (dataAval || '').trim();
   if (!cleanAgente) return { isDuplicate: false };
 
+  const cleanExcludeId = (excludeId || '').trim().toLowerCase();
+
   for (const r of records) {
-    if (excludeId && r.id === excludeId) continue;
+    if (cleanExcludeId && (r.id || '').trim().toLowerCase() === cleanExcludeId) continue;
     if (
       r.agente.trim().toLowerCase() === cleanAgente &&
       (!cleanData || r.dataAval.trim() === cleanData)

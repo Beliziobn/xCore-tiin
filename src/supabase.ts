@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase';
 
 const envSupabaseUrl =
@@ -22,6 +23,31 @@ const envUseFirebaseJwtForSupabase =
 
 export const SUPABASE_URL = envSupabaseUrl;
 export const SUPABASE_ANON_KEY = envSupabaseAnonKey;
+
+export function isSupabaseFirebaseJwtEnabled(): boolean {
+  return envUseFirebaseJwtForSupabase;
+}
+
+/**
+ * Aguarda o Firebase Auth restaurar a sessão persistida no arranque (com limite seguro)
+ * para evitar pedidos enviados como role `anon` antes do `auth.currentUser` hidratar.
+ */
+export async function waitForFirebaseAuthReady(timeoutMs: number = 1500): Promise<void> {
+  if (!auth || typeof (auth as any).authStateReady !== 'function') return;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      (auth as any).authStateReady(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } catch {
+    // Segue sem bloquear se o Firebase Auth falhar temporariamente
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 /**
  * Returns true if valid Supabase URL + Anon Key are present.
@@ -74,16 +100,39 @@ function injectSupabasePreconnect(url: string): void {
 }
 
 let supabaseInstance: SupabaseClient | null = null;
+let authListenerAttached = false;
+
+function attachFirebaseAuthStateBridge(): void {
+  if (authListenerAttached || typeof window === 'undefined' || !auth) return;
+  authListenerAttached = true;
+  try {
+    onAuthStateChanged(auth, (user) => {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('sigre-firebase-auth-changed', {
+            detail: { uid: user?.uid || null, email: user?.email || null },
+          })
+        );
+      } catch {}
+    });
+  } catch {
+    // Ignora em ambientes sem suporte a auth listener
+  }
+}
 
 export function getSupabaseClient(): SupabaseClient | null {
   if (!hasSupabaseCredentials()) return null;
   if (!supabaseInstance) {
     injectSupabasePreconnect(SUPABASE_URL);
+    attachFirebaseAuthStateBridge();
     supabaseInstance = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       ...(envUseFirebaseJwtForSupabase
         ? {
             accessToken: async () => {
               try {
+                if (!auth?.currentUser) {
+                  await waitForFirebaseAuthReady(1500);
+                }
                 const user = auth?.currentUser;
                 if (user && typeof user.getIdToken === 'function') {
                   return await user.getIdToken(false);

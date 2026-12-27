@@ -1656,6 +1656,27 @@ if (typeof window !== 'undefined') {
         }
       });
     }
+    window.addEventListener('sigre-firebase-auth-changed', (evt: Event) => {
+      const uid = (evt as CustomEvent)?.detail?.uid;
+      if (!uid) return;
+      const items = readOutbox();
+      let reopened = 0;
+      const next = items.map((item) => {
+        const errText = String(item.lastError || '').toLowerCase();
+        if (item.failed && (errText.includes('42501') || errText.includes('permission denied') || errText.includes('anon'))) {
+          reopened++;
+          return { ...item, failed: false };
+        }
+        return item;
+      });
+      if (reopened > 0) {
+        writeOutbox(next);
+      }
+      if (!isBrowserOffline() && next.some((e) => !e.failed)) {
+        outboxRetryDelayMs = 3_000;
+        void flushSigrePendingOutbox();
+      }
+    });
     if (navigator.onLine !== false && readOutbox().length > 0) {
       setTimeout(() => {
         void flushSigrePendingOutbox();

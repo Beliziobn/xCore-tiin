@@ -471,8 +471,10 @@ export function findDuplicateGuiaColocacao(
   const cleanNum = (num || '').trim().toLowerCase();
   const cleanAno = (ano || '').trim().toLowerCase();
 
+  const cleanExcludeId = (excludeId || '').trim().toLowerCase();
+
   for (const r of records) {
-    if (excludeId && r.id === excludeId) continue;
+    if (cleanExcludeId && (r.id || '').trim().toLowerCase() === cleanExcludeId) continue;
     if (
       cleanNum &&
       cleanAno &&

@@ -288,8 +288,10 @@ export function findDuplicateDeclaracaoServico(
 
   if (!cleanBi && !cleanAgente) return { isDuplicate: false };
 
+  const cleanExcludeId = (excludeId || '').trim().toLowerCase();
+
   for (const r of records) {
-    if (excludeId && r.id === excludeId) continue;
+    if (cleanExcludeId && (r.id || '').trim().toLowerCase() === cleanExcludeId) continue;
     const rBi = (r.bi || '').trim().toUpperCase().replace(/\s+/g, '');
     const rAgente = (r.agente || '').trim().replace(/\s+/g, '');
 
@@ -311,16 +313,18 @@ export function saveDeclaracaoServicoRecord(
   }
 ): { success: boolean; record?: DeclaracaoServicoRecord; error?: string } {
   const records = getStoredDeclaracaoServicoRecords();
-  const isEditing = Boolean(input.id);
+  const isEditing = Boolean(input.id && String(input.id).trim());
 
-  const dup = findDuplicateDeclaracaoServico(input.bi, input.agente, input.id);
-  if (dup.isDuplicate && dup.duplicateRecord) {
-    const mot = dup.reason === 'bi' ? `com o BI n.º "${dup.duplicateRecord.bi}"` : `com o Agente n.º "${dup.duplicateRecord.agente}"`;
-    return {
-      success: false,
-      error: `Já existe um registo na Declaração de Serviço ${mot}: ${dup.duplicateRecord.nome} (${dup.duplicateRecord.escola}). Utilize a opção de edição na tabela de registos.`,
-      record: dup.duplicateRecord,
-    };
+  if (!isEditing) {
+    const dup = findDuplicateDeclaracaoServico(input.bi, input.agente, input.id);
+    if (dup.isDuplicate && dup.duplicateRecord) {
+      const mot = dup.reason === 'bi' ? `com o BI n.º "${dup.duplicateRecord.bi}"` : `com o Agente n.º "${dup.duplicateRecord.agente}"`;
+      return {
+        success: false,
+        error: `Já existe um registo na Declaração de Serviço ${mot}: ${dup.duplicateRecord.nome} (${dup.duplicateRecord.escola}). Utilize a opção de edição na tabela de registos.`,
+        record: dup.duplicateRecord,
+      };
+    }
   }
 
   const nowIso = new Date().toISOString();

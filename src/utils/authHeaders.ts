@@ -21,6 +21,17 @@ export async function buildSigreAuthHeaders(
   }
 
   try {
+    if (!auth?.currentUser && auth && typeof (auth as any).authStateReady === 'function') {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      await Promise.race([
+        (auth as any).authStateReady(),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 1500);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+    }
     const currentUser = auth?.currentUser;
     if (currentUser && typeof currentUser.getIdToken === 'function') {
       const idToken = await currentUser.getIdToken(false);

@@ -2727,7 +2727,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
       {/* Delete Confirmation Modal */}
       {recordToDelete && (
         <ModalShell
-          open={true}
+          isOpen={true}
           onClose={() => setRecordToDelete(null)}
           title="Eliminar Ficha de Registo Docente"
           subtitle={`Código ${recordToDelete.id}`}

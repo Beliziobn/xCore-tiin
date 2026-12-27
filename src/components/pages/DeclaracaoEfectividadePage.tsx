@@ -492,8 +492,9 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     return allAvailableSchools.some((s) => s.toLowerCase() === q);
   }, [formData.escola, allAvailableSchools]);
 
-  // Real-time duplicate check based on current typed BI and Agente
+  // Real-time duplicate check based on current typed BI and Agente (only for new registrations)
   const currentDuplicate = useMemo(() => {
+    if (formData.id) return null;
     if (!formData.bi && !formData.agente) return null;
     const res = findDuplicateEfectividade(formData.bi, formData.agente, formData.id);
     return res.isDuplicate ? res : null;
@@ -3241,7 +3242,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
       {/* Modal de Confirmação para Eliminar Registo Individual */}
       {recordToDelete && (
         <ModalShell
-          open={Boolean(recordToDelete)}
+          isOpen={Boolean(recordToDelete)}
           onClose={() => setRecordToDelete(null)}
           maxWidthClass="max-w-md"
           title="Eliminar Registo?"
@@ -3281,7 +3282,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
       {/* Modal de Confirmação para Esvaziar Toda a Base de Dados (Exclusivo Belízio) */}
       {showClearAllModal && (
         <ModalShell
-          open={showClearAllModal}
+          isOpen={showClearAllModal}
           onClose={() => {
             setShowClearAllModal(false);
             setClearAllConfirmationCode('');

@@ -242,8 +242,9 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
     };
   }, [formData, submittedRecord, todayISO]);
 
-  // Real-time duplicate check in Guia de Férias database
+  // Real-time duplicate check in Guia de Férias database (only for new registrations)
   const duplicateWarning = useMemo(() => {
+    if (formData.id) return null;
     if (!formData.agente.trim() && !formData.ng.trim()) return null;
     const dup = findDuplicateGuiaFerias(
       formData.agente,
@@ -1650,7 +1651,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
         isOpen={Boolean(recordToDelete)}
         onClose={() => setRecordToDelete(null)}
         title="Eliminar Registo de Guia de Férias?"
-        maxWidth="max-w-md"
+        maxWidthClass="max-w-md"
       >
         {recordToDelete && (
           <div className="space-y-4">

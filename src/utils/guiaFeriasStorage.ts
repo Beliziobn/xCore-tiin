@@ -235,10 +235,12 @@ export function saveGuiaFeriasRecord(record: Omit<GuiaFeriasRecord, 'id' | 'cria
     targetId = `guia-ferias-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
   }
 
+  const previousRecord = record.id ? existing.find((r) => r.id === record.id) : undefined;
   const finalRecord: GuiaFeriasRecord = {
+    ...(previousRecord || {}),
     ...record,
     id: targetId,
-    criadoEm: nowIso,
+    criadoEm: previousRecord?.criadoEm || nowIso,
   };
 
   const filtered = existing.filter((r) => r.id !== targetId);
@@ -298,8 +300,10 @@ export function findDuplicateGuiaFerias(
   const cleanNg = (ng || '').trim().toLowerCase();
   const cleanAng = (ang || '').trim().toLowerCase();
 
+  const cleanExcludeId = (excludeId || '').trim().toLowerCase();
+
   for (const r of records) {
-    if (excludeId && r.id === excludeId) continue;
+    if (cleanExcludeId && (r.id || '').trim().toLowerCase() === cleanExcludeId) continue;
     if (cleanNg && cleanAng && r.ng.trim().toLowerCase() === cleanNg && r.ang.trim().toLowerCase() === cleanAng) {
       return { isDuplicate: true, reason: 'guia', duplicateRecord: r };
     }

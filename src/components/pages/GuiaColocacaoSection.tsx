@@ -259,8 +259,9 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
     };
   }, [formData, submittedRecord, todayISO]);
 
-  // Real-time duplicate check in Guia de Colocação database
+  // Real-time duplicate check in Guia de Colocação database (only for new registrations)
   const duplicateWarning = useMemo(() => {
+    if (formData.id) return null;
     if (!formData.agente.trim() && !formData.num.trim()) return null;
     const dup = findDuplicateGuiaColocacao(
       formData.agente,
@@ -1546,7 +1547,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
         isOpen={Boolean(recordToDelete)}
         onClose={() => setRecordToDelete(null)}
         title="Eliminar Guia de Colocação?"
-        maxWidth="max-w-md"
+        maxWidthClass="max-w-md"
       >
         {recordToDelete && (
           <div className="space-y-4">
