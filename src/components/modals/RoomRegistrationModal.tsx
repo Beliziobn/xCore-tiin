@@ -43,9 +43,13 @@ import {
 } from '../ui/EducationLevelPicker';
 import {
   II_CICLO_COURSES,
+  getDisciplinasFor5And6ByRegime,
+  isFifthOrSixthClass,
   mapEducationLevelToModalidadeKey,
   normalizeLegacyEducationLevel,
+  normalizeRegimePedagogico,
   type EducationLevelId,
+  type RegimePedagogico,
 } from '../../data/educationStructure';
 
 const ROOM_TYPES: RealSchoolRoom['tipo'][] = [
@@ -161,6 +165,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
   const [modalidade, setModalidade] = useState<StudentModalidadeKey>('primario_regular');
   const [classe, setClasse] = useState<string>('');
   const [curso, setCurso] = useState<string>('');
+  const [regimePedagogico, setRegimePedagogico] = useState<RegimePedagogico>('REGIME_REGULAR');
   const [designacao, setDesignacao] = useState<string>('A');
   const [turno, setTurno] = useState<RealTurno>('Manhã');
   const [horarioOpcional, setHorarioOpcional] = useState<string>('');
@@ -206,6 +211,16 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
       setModalidade(turmMod);
       setClasse(normEdu.classe);
       setCurso(normEdu.curso);
+      setRegimePedagogico(
+        normalizeRegimePedagogico(
+          editingTurma.regimePedagogico ||
+            editingTurma.regime_pedagogico ||
+            (editingTurma.nivelEnsino === 'primario_monodocencia_assistida'
+              ? 'MONODOCENCIA_ASSISTIDA'
+              : undefined),
+          'REGIME_REGULAR'
+        )
+      );
       setDesignacao(normalizeDesignacao(editingTurma.designacao));
       setTurno(editingTurma.turno || 'Manhã');
       setHorarioOpcional(editingTurma.horarioOpcional || '');
@@ -240,6 +255,11 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
       setModalidade(prefillModalidade || normEdu.modalidadeKey);
       setClasse(normEdu.classe);
       setCurso(normEdu.curso);
+      setRegimePedagogico(
+        normEdu.levelId === 'primario_monodocencia_assistida'
+          ? 'MONODOCENCIA_ASSISTIDA'
+          : 'REGIME_REGULAR'
+      );
       const nextLogical = getNextLogicalTurmaDesignacao({
         schoolId,
         schoolName,
@@ -256,6 +276,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
       setModalidade('primario_regular');
       setClasse('');
       setCurso('');
+      setRegimePedagogico('REGIME_REGULAR');
       setDesignacao('A');
     }
     setTurno('Manhã');
@@ -307,6 +328,11 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
 
   const isSegundoCiclo =
     isSegundoCicloKey(modalidade) || /10|11|12|13/.test(classe);
+  const is5Or6Class = isFifthOrSixthClass(classe);
+  const previewDisciplinas = useMemo(
+    () => (is5Or6Class ? getDisciplinasFor5And6ByRegime(regimePedagogico) : []),
+    [is5Or6Class, regimePedagogico]
+  );
 
   // Live duplicate turma detection (NEVER blocks shared room!)
   const liveConflict = useMemo<TurmaConflictResult>(() => {
@@ -365,6 +391,16 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
     setModalidade(existing.modalidade || inferModalidadeFromClasse(existing.classe));
     setClasse(normalizeClassForDisplay(existing.classe));
     setCurso(existing.curso || '');
+    setRegimePedagogico(
+      normalizeRegimePedagogico(
+        existing.regimePedagogico ||
+          existing.regime_pedagogico ||
+          (existing.nivelEnsino === 'primario_monodocencia_assistida'
+            ? 'MONODOCENCIA_ASSISTIDA'
+            : undefined),
+        'REGIME_REGULAR'
+      )
+    );
     setDesignacao(normalizeDesignacao(existing.designacao));
     setTurno(existing.turno || 'Manhã');
     setHorarioOpcional(existing.horarioOpcional || '');
@@ -534,6 +570,15 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
           turno,
         });
 
+      const resolvedNivelEnsino: EducationLevelId | undefined = is5Or6Class
+        ? regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+          ? 'primario_monodocencia_assistida'
+          : 'primario_regular'
+        : (nivelSelection?.levelId as EducationLevelId | undefined);
+      const resolvedDisciplinas = is5Or6Class
+        ? getDisciplinasFor5And6ByRegime(regimePedagogico)
+        : undefined;
+
       const turmaRes = await saveRealTurmaConfirmed(
         {
           id: turmaId,
@@ -542,8 +587,15 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
           anoLectivo: DEFAULT_ANO_LECTIVO,
           salaId: resolvedRoom.id,
           salaNome: resolvedRoom.nome,
-          nivelEnsino: nivelSelection?.levelId as EducationLevelId | undefined,
+          nivelEnsino: resolvedNivelEnsino,
           opcaoNivel: nivelSelection?.optionId,
+          ...(is5Or6Class
+            ? {
+                regimePedagogico,
+                regime_pedagogico: regimePedagogico,
+                disciplinas: resolvedDisciplinas,
+              }
+            : {}),
           modalidade,
           classe: normCls,
           curso: resolvedCurso,
@@ -901,6 +953,13 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                   setModalidade(mappedMod);
                   setClasse(nextClasse);
                   setCurso(nextCurso);
+                  if (isFifthOrSixthClass(nextClasse)) {
+                    setRegimePedagogico(
+                      next.levelId === 'primario_monodocencia_assistida'
+                        ? 'MONODOCENCIA_ASSISTIDA'
+                        : 'REGIME_REGULAR'
+                    );
+                  }
                   if (!activeEditingTurma) {
                     const nextLogical = getNextLogicalTurmaDesignacao({
                       schoolId,
@@ -916,6 +975,105 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                 }}
               />
             </div>
+
+            {/* Regime Pedagógico obrigatório para 5.ª e 6.ª Classes */}
+            {is5Or6Class && (
+              <div className="rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[13px] font-semibold text-[#232529]">
+                    Regime Pedagógico ({classe}) <span className="text-[#f75142]">*</span>
+                  </label>
+                  <span className="text-[11px] font-semibold text-[#6E6E73] tabular-nums">
+                    {previewDisciplinas.length} disciplinas oficiais
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRegimePedagogico('REGIME_REGULAR');
+                      setNivelSelection((prev) =>
+                        prev ? { ...prev, levelId: 'primario_regular' } : prev
+                      );
+                    }}
+                    className={`p-3 rounded-[14px] text-left transition-all cursor-pointer border ${
+                      regimePedagogico === 'REGIME_REGULAR'
+                        ? 'bg-white border-[#f75142] ring-2 ring-[#f75142]/15 text-[#232529]'
+                        : 'bg-[#F2F2F7] border-transparent text-[#383B42] hover:bg-white hover:border-[#E8E8ED]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold">Regime Regular</span>
+                      <span
+                        className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          regimePedagogico === 'REGIME_REGULAR'
+                            ? 'border-[#f75142]'
+                            : 'border-[#C7C7CC]'
+                        }`}
+                      >
+                        {regimePedagogico === 'REGIME_REGULAR' && (
+                          <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+                        )}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#6E6E73] mt-0.5">
+                      9 disciplinas (Ensino Primário Regular)
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRegimePedagogico('MONODOCENCIA_ASSISTIDA');
+                      setNivelSelection((prev) =>
+                        prev ? { ...prev, levelId: 'primario_monodocencia_assistida' } : prev
+                      );
+                    }}
+                    className={`p-3 rounded-[14px] text-left transition-all cursor-pointer border ${
+                      regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+                        ? 'bg-white border-[#f75142] ring-2 ring-[#f75142]/15 text-[#232529]'
+                        : 'bg-[#F2F2F7] border-transparent text-[#383B42] hover:bg-white hover:border-[#E8E8ED]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold">Monodocência Assistida / Co-adjuvada</span>
+                      <span
+                        className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+                            ? 'border-[#f75142]'
+                            : 'border-[#C7C7CC]'
+                        }`}
+                      >
+                        {regimePedagogico === 'MONODOCENCIA_ASSISTIDA' && (
+                          <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+                        )}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#6E6E73] mt-0.5">
+                      7 disciplinas (com Língua Francesa e Língua de Angola)
+                    </p>
+                  </button>
+                </div>
+
+                <div className="pt-1">
+                  <span className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">
+                    Disciplinas que serão carregadas automaticamente:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(Array.isArray(previewDisciplinas) ? previewDisciplinas : []).map((disc, idx) => (
+                      <span
+                        key={disc}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] text-[11px] font-medium text-[#232529]"
+                      >
+                        <span className="text-[#6E6E73] tabular-nums">{idx + 1}.</span>
+                        {disc}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Turma identity */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -45,7 +45,13 @@ import type {
   StudentRegistrationData,
   UserAccount,
 } from '../types';
-import type { EducationLevelId } from '../data/educationStructure';
+import {
+  getDisciplinasFor5And6ByRegime,
+  isFifthOrSixthClass,
+  normalizeRegimePedagogico,
+  type EducationLevelId,
+  type RegimePedagogico,
+} from '../data/educationStructure';
 
 export const DEFAULT_TURMA_CAPACITY = 45;
 export const DEFAULT_ANO_LECTIVO = '2026/2027';
@@ -90,6 +96,11 @@ export interface RealSchoolTurma {
   nivelEnsino?: EducationLevelId;
   /** Opção seleccionada do nível (ex.: 1.ª Classe, Módulo 1, 1.ª Etapa, curso do II.º Ciclo) */
   opcaoNivel?: string;
+  /** Regime pedagógico obrigatório na 5.ª e 6.ª Classes ('REGIME_REGULAR' | 'MONODOCENCIA_ASSISTIDA') */
+  regimePedagogico?: RegimePedagogico;
+  regime_pedagogico?: RegimePedagogico;
+  /** Disciplinas oficiais vinculadas à turma conforme (classe, regimePedagogico) */
+  disciplinas?: string[];
   modalidade: StudentModalidadeKey;
   classe: string;
   curso: string; // Obrigatório apenas para II Ciclo (se aplicável)
@@ -596,6 +607,24 @@ function normalizeRemoteTurma(raw: any): RealSchoolTurma | null {
         ? [String(raw.teacherName || raw.teacher_name)]
         : [];
 
+  const is5Or6 = isFifthOrSixthClass(classe);
+  const rawRegime = raw.regimePedagogico || raw.regime_pedagogico;
+  const nivelEnsino = raw.nivelEnsino || raw.nivel_ensino || undefined;
+  const inferredRegime: RegimePedagogico | undefined = is5Or6
+    ? normalizeRegimePedagogico(
+        rawRegime ||
+          (nivelEnsino === 'primario_monodocencia_assistida'
+            ? 'MONODOCENCIA_ASSISTIDA'
+            : undefined),
+        'REGIME_REGULAR'
+      )
+    : undefined;
+  const normalizedDisciplinas: string[] | undefined = is5Or6 && inferredRegime
+    ? getDisciplinasFor5And6ByRegime(inferredRegime)
+    : Array.isArray(raw.disciplinas)
+      ? raw.disciplinas.filter(Boolean)
+      : undefined;
+
   return {
     id: String(raw.id),
     schoolId: raw.schoolId || raw.school_id,
@@ -603,8 +632,15 @@ function normalizeRemoteTurma(raw: any): RealSchoolTurma | null {
     anoLectivo: String(raw.anoLectivo || raw.ano_lectivo || DEFAULT_ANO_LECTIVO),
     salaId: String(raw.salaId || raw.sala_id || ''),
     salaNome: String(raw.salaNome || raw.sala || 'Sala por definir'),
-    nivelEnsino: raw.nivelEnsino || raw.nivel_ensino || undefined,
+    nivelEnsino,
     opcaoNivel: raw.opcaoNivel || raw.opcao_nivel || undefined,
+    ...(inferredRegime
+      ? {
+          regimePedagogico: inferredRegime,
+          regime_pedagogico: inferredRegime,
+        }
+      : {}),
+    ...(normalizedDisciplinas ? { disciplinas: normalizedDisciplinas } : {}),
     modalidade: (raw.modalidade || inferModalidadeFromClasse(classe)) as StudentModalidadeKey,
     classe,
     curso: String(raw.curso || ''),
@@ -625,6 +661,57 @@ function normalizeRemoteTurma(raw: any): RealSchoolTurma | null {
     updatedAt: raw.updatedAt || raw.updated_at || new Date().toISOString(),
     _updatedAt: Number(raw._updatedAt || raw.updated_at_ms || Date.now()),
   };
+}
+
+/**
+ * Resolve o regime pedagógico activo ('REGIME_REGULAR' | 'MONODOCENCIA_ASSISTIDA')
+ * para uma turma da 5.ª ou 6.ª Classe com base no cadastro real da escola.
+ */
+export function resolveTurmaRegimePedagogico(params: {
+  schoolId?: string;
+  schoolName?: string;
+  classe: string;
+  turma?: string;
+  anoLectivo?: string;
+  turmasPool?: RealSchoolTurma[];
+  fallback?: RegimePedagogico;
+}): RegimePedagogico | undefined {
+  if (!isFifthOrSixthClass(params.classe)) return undefined;
+  const fallback: RegimePedagogico = params.fallback || 'REGIME_REGULAR';
+  const pool =
+    params.turmasPool ??
+    getCachedRealTurmas(params.schoolId, params.schoolName, params.anoLectivo || DEFAULT_ANO_LECTIVO);
+  const targetClasse = normCompare(params.classe);
+  const targetDesig = params.turma ? normCompare(normalizeDesignacao(params.turma)) : '';
+
+  const exactMatch = pool.find((t) => {
+    if (!t || t.status === 'Inativa') return false;
+    if (normCompare(t.classe) !== targetClasse) return false;
+    if (targetDesig && normCompare(normalizeDesignacao(t.designacao || t.nome)) !== targetDesig) {
+      return false;
+    }
+    return true;
+  });
+
+  const matched =
+    exactMatch ||
+    pool.find((t) => t && t.status !== 'Inativa' && normCompare(t.classe) === targetClasse);
+
+  if (matched) {
+    if (matched.regimePedagogico || matched.regime_pedagogico) {
+      return normalizeRegimePedagogico(
+        matched.regimePedagogico || matched.regime_pedagogico,
+        fallback
+      );
+    }
+    if (matched.nivelEnsino === 'primario_monodocencia_assistida') {
+      return 'MONODOCENCIA_ASSISTIDA';
+    }
+    if (matched.nivelEnsino === 'primario_regular') {
+      return 'REGIME_REGULAR';
+    }
+  }
+  return fallback;
 }
 
 /**
@@ -1040,12 +1127,37 @@ export async function saveRealTurmaConfirmed(
     };
   }
 
+  const is5Or6 = isFifthOrSixthClass(classe);
+  const resolvedRegimePedagogico: RegimePedagogico | undefined = is5Or6
+    ? normalizeRegimePedagogico(
+        turmaInput.regimePedagogico ||
+          turmaInput.regime_pedagogico ||
+          (turmaInput.nivelEnsino === 'primario_monodocencia_assistida'
+            ? 'MONODOCENCIA_ASSISTIDA'
+            : undefined),
+        'REGIME_REGULAR'
+      )
+    : undefined;
+  const resolvedDisciplinas =
+    is5Or6 && resolvedRegimePedagogico
+      ? getDisciplinasFor5And6ByRegime(resolvedRegimePedagogico)
+      : Array.isArray(turmaInput.disciplinas)
+        ? turmaInput.disciplinas
+        : undefined;
+
   const nowIso = new Date().toISOString();
   const nowMs = Date.now();
   const record: RealSchoolTurma = {
     ...turmaInput,
     classe,
     modalidade,
+    ...(resolvedRegimePedagogico
+      ? {
+          regimePedagogico: resolvedRegimePedagogico,
+          regime_pedagogico: resolvedRegimePedagogico,
+        }
+      : {}),
+    ...(resolvedDisciplinas ? { disciplinas: resolvedDisciplinas } : {}),
     curso: turmaInput.curso || '',
     designacao,
     nome: formatTurmaDisplayName(designacao),
@@ -1063,6 +1175,7 @@ export async function saveRealTurmaConfirmed(
   if (isSupabaseConfigured()) {
     const res = await supabaseSetDocDetailed('turmas', record.id, {
       ...record,
+      ...(resolvedRegimePedagogico ? { regime_pedagogico: resolvedRegimePedagogico } : {}),
       periodo: record.turno,
       sala: record.salaNome,
       capacidade: record.capacidadeMaxima,

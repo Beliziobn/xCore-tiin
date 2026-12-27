@@ -32,11 +32,16 @@ import {
 } from '../../utils/miniPautaStorage';
 import {
   getEvaluationRule,
+  getRegimePedagogicoShortLabel,
+  isFifthOrSixthClass,
+  normalizeRegimePedagogico,
   QUALITATIVE_GRADES,
   suggestQualitativeFromScore,
   validateMiniPautaRows,
   type QualitativeGradeLabel,
+  type RegimePedagogico,
 } from '../../data/educationStructure';
+import { resolveTurmaRegimePedagogico } from '../../services/schoolStructureService';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { AuditLogger } from '../../services/auditLogger';
 import {
@@ -58,6 +63,7 @@ interface DirectorTurmaGradeLaunchModalProps {
   currentUser?: UserAccount | null;
   responsibleTeacherId?: string;
   responsibleTeacherName?: string;
+  regimePedagogico?: RegimePedagogico;
   onSaved?: (message: string) => void;
 }
 
@@ -88,10 +94,12 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
   currentUser,
   responsibleTeacherId,
   responsibleTeacherName,
+  regimePedagogico,
   onSaved,
 }) => {
   const normClasse = normalizeClasseName(classe || '4ª Classe');
   const normTurma = normalizeTurmaName(turma || 'Turma A');
+  const is5Or6 = isFifthOrSixthClass(normClasse);
 
   const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
   const [selectedDiscipline, setSelectedDiscipline] = useState<string>('');
@@ -102,8 +110,19 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [isLoadingData, setIsLoadingData] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const activeRegimePedagogico = useMemo<RegimePedagogico | undefined>(() => {
+    if (!is5Or6) return undefined;
+    if (regimePedagogico) return normalizeRegimePedagogico(regimePedagogico, 'REGIME_REGULAR');
+    return resolveTurmaRegimePedagogico({
+      schoolId: currentUser?.schoolId,
+      schoolName,
+      classe: normClasse,
+      turma: normTurma,
+      fallback: 'REGIME_REGULAR',
+    });
+  }, [is5Or6, regimePedagogico, currentUser?.schoolId, schoolName, normClasse, normTurma, isOpen, version]);
 
   const canLaunch = canDirectorOrSubdirectorLaunchGrades(currentUser);
   const gradingScale = useMemo(() => getGradingScaleForClass(normClasse), [normClasse]);
@@ -115,7 +134,14 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
   const { consolidated, rosterInfo, consolidationError } = useMemo(() => {
     if (!isOpen) return { consolidated: null, rosterInfo: null, consolidationError: null as string | null };
     try {
-      const c = consolidateTurmaPauta(normClasse, normTurma, schoolName);
+      const c = consolidateTurmaPauta(
+        normClasse,
+        normTurma,
+        schoolName,
+        undefined,
+        currentUser?.schoolId,
+        activeRegimePedagogico
+      );
       const r = getTurmaRosterAndTeacherInfo(schoolName, normClasse, normTurma);
       return { consolidated: c, rosterInfo: r, consolidationError: null as string | null };
     } catch (err: any) {
@@ -126,22 +152,23 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         consolidationError: err?.message || 'Erro ao carregar a lista de alunos e notas da turma.',
       };
     }
-  }, [isOpen, normClasse, normTurma, schoolName, version]);
+  }, [isOpen, normClasse, normTurma, schoolName, currentUser?.schoolId, activeRegimePedagogico, version]);
 
   useEffect(() => {
     setLoadError(consolidationError);
   }, [consolidationError]);
 
   const availableDisciplines = useMemo(() => {
-    const base = safeArray<string>(getAssignableDisciplinasForClass(normClasse));
+    const base = safeArray<string>(getAssignableDisciplinasForClass(normClasse, activeRegimePedagogico));
+    if (is5Or6 && activeRegimePedagogico) {
+      return Array.from(new Set(base.filter((d) => safeTrim(d).length > 0)));
+    }
     const fromPauta = safeArray<string>(consolidated?.disciplinas);
     return Array.from(new Set([...base, ...fromPauta].filter((d) => safeTrim(d).length > 0)));
-  }, [normClasse, consolidated]);
+  }, [normClasse, is5Or6, activeRegimePedagogico, consolidated]);
 
   useEffect(() => {
     if (!isOpen) return;
-    let active = true;
-    setIsLoadingData(true);
     setSearchQuery('');
     setSaveNotice(null);
     setSaveError(null);
@@ -154,14 +181,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     } else {
       setSelectedDiscipline('');
     }
-    const raf = requestAnimationFrame(() => {
-      if (active) setIsLoadingData(false);
-    });
-    return () => {
-      active = false;
-      cancelAnimationFrame(raf);
-    };
-  }, [isOpen, normClasse, normTurma]);
+  }, [isOpen, normClasse, normTurma, activeRegimePedagogico]);
 
   useEffect(() => {
     if (availableDisciplines.length > 0 && !availableDisciplines.includes(selectedDiscipline)) {
@@ -220,10 +240,8 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       (selectedTrimestre === 'I' || selectedTrimestre === 'II' || selectedTrimestre === 'III')
   );
 
-  // Estados explícitos e mutuamente exclusivos para o carregamento da grelha
-  const viewState: 'loading' | 'error' | 'incomplete_filters' | 'empty' | 'ready' = isLoadingData
-    ? 'loading'
-    : loadError
+  // Estados explícitos e mutuamente exclusivos para o carregamento da grelha (abertura instantânea)
+  const viewState: 'error' | 'incomplete_filters' | 'empty' | 'ready' = loadError
     ? 'error'
     : !hasMandatoryFilters
     ? 'incomplete_filters'
@@ -507,19 +525,23 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       return;
     }
 
-    const isCoadjuvada = ['5ª Classe', '6ª Classe'].includes(normClasse);
-    const isPluri = [
-      '7ª Classe',
-      '8ª Classe',
-      '9ª Classe',
-      '10ª Classe',
-      '11ª Classe',
-      '12ª Classe',
-      '13ª Classe',
-      'Módulo 1',
-      'Módulo 2',
-      'Módulo 3',
-    ].includes(normClasse);
+    const isCoadjuvada = is5Or6
+      ? activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+      : false;
+    const isPluri =
+      (is5Or6 && activeRegimePedagogico === 'REGIME_REGULAR') ||
+      [
+        '7ª Classe',
+        '8ª Classe',
+        '9ª Classe',
+        '10ª Classe',
+        '11ª Classe',
+        '12ª Classe',
+        '13ª Classe',
+        'Módulo 1',
+        'Módulo 2',
+        'Módulo 3',
+      ].includes(normClasse);
 
     const sanitizedPayload = sanitizeMiniPautaPayloadForSubmit(
       {
@@ -622,7 +644,14 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       icon={<ShieldCheck className="w-5 h-5" />}
       size="lg"
       headerRight={
-        <StatusPill tone="neutral">{leadershipRoleLabel}</StatusPill>
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {is5Or6 && activeRegimePedagogico && (
+            <StatusPill variant={activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA' ? 'coral' : 'neutral'}>
+              {normClasse} • {getRegimePedagogicoShortLabel(activeRegimePedagogico)}
+            </StatusPill>
+          )}
+          <StatusPill tone="neutral">{leadershipRoleLabel}</StatusPill>
+        </div>
       }
       footer={
         canLaunch ? (
@@ -771,14 +800,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
           )}
 
           {/* Estados explícitos e mutuamente exclusivos antes de renderizar a grelha */}
-          {viewState === 'loading' ? (
-            <div className="py-12 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-2">
-              <div className="w-6 h-6 border-2 border-[#f75142] border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-xs font-semibold text-[#6E6E73]">
-                A carregar alunos e pautas de {normClasse}, {normTurma}...
-              </p>
-            </div>
-          ) : viewState === 'error' ? (
+          {viewState === 'error' ? (
             <div className="py-10 px-6 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#f75142]/30 space-y-3">
               <p className="text-sm font-bold text-[#232529]">Não foi possível carregar a grelha de notas</p>
               <p className="text-xs text-[#6E6E73]">{loadError}</p>

@@ -183,6 +183,44 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       assert.deepEqual(resolvedAliases, expectedCoadjuvada56);
     });
 
+    test('5ª e 6ª Classe diferenciam rigorosamente REGIME_REGULAR (9 disciplinas) vs MONODOCENCIA_ASSISTIDA (7 disciplinas)', () => {
+      const expectedRegular56 = [
+        'Língua Portuguesa',
+        'Matemática',
+        'Ciências da Natureza',
+        'História',
+        'Geografia',
+        'Educação Moral e Cívica',
+        'Educação Manual e Plástica',
+        'Educação Musical',
+        'Educação Física',
+      ];
+      const expectedAssistida56 = [
+        'Língua Portuguesa',
+        'Ciências Integradas',
+        'Matemática',
+        'Cidadania e Desenvolvimento',
+        'Educação Física e Artística',
+        'Língua Francesa',
+        'Língua de Angola',
+      ];
+
+      for (const classe of ['5ª Classe', '6ª Classe']) {
+        assert.deepEqual(getDisciplinasForClass(classe, 'REGIME_REGULAR'), expectedRegular56);
+        assert.equal(getDisciplinasForClass(classe, 'REGIME_REGULAR').length, 9);
+        assert.deepEqual(
+          getCurricularSubjects(classe, 'REGIME_REGULAR').map((s) => s.nome),
+          expectedRegular56
+        );
+        assert.deepEqual(getDisciplinasForClass(classe, 'MONODOCENCIA_ASSISTIDA'), expectedAssistida56);
+        assert.equal(getDisciplinasForClass(classe, 'MONODOCENCIA_ASSISTIDA').length, 7);
+        assert.deepEqual(
+          getCurricularSubjects(classe, 'MONODOCENCIA_ASSISTIDA').map((s) => s.nome),
+          expectedAssistida56
+        );
+      }
+    });
+
     test('PRAEER Etapa 3 mantém a sua grelha oficial preservada', () => {
       const expectedPraeer3 = [
         'Língua Portuguesa',

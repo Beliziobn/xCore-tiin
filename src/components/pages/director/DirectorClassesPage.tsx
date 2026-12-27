@@ -36,9 +36,14 @@ import {
   inferModalidadeFromClasse,
   normalizeDesignacao,
   normalizeTurno,
+  resolveTurmaRegimePedagogico,
   saveRealRoomConfirmed,
   saveRealTurmaConfirmed,
 } from '../../../services/schoolStructureService';
+import {
+  getRegimePedagogicoShortLabel,
+  isFifthOrSixthClass,
+} from '../../../data/educationStructure';
 import {
   assignResponsibleTeacherToClassTurma,
   getOrInitializeSchoolClasses,
@@ -922,21 +927,42 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
               </div>
 
               {/* Disciplinas da Classe */}
-              <div className="mt-5">
-                <span className="text-xs font-semibold text-[#6E6E73] block mb-2.5">
-                  Disciplinas Curriculares ({getDisciplinasForClass(currentClass.name).length})
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {getDisciplinasForClass(currentClass.name).map((disc) => (
-                    <span
-                      key={disc}
-                      className="px-3 py-1 rounded-full bg-[#F2F2F7] text-xs font-medium text-[#232529]"
-                    >
-                      {disc}
-                    </span>
-                  ))}
-                </div>
-              </div>
+              {(() => {
+                const classRegime = isFifthOrSixthClass(currentClass.name)
+                  ? resolveTurmaRegimePedagogico({
+                      schoolId: currentUser?.schoolId,
+                      schoolName,
+                      classe: currentClass.name,
+                      fallback: 'REGIME_REGULAR',
+                    })
+                  : undefined;
+                const rawDiscs = getDisciplinasForClass(currentClass.name, classRegime);
+                const classDisciplinas = Array.isArray(rawDiscs) ? rawDiscs : [];
+                return (
+                  <div className="mt-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                      <span className="text-xs font-semibold text-[#6E6E73]">
+                        Disciplinas Curriculares ({classDisciplinas.length})
+                      </span>
+                      {classRegime && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[11px] font-semibold text-[#232529]">
+                          {currentClass.name} • {getRegimePedagogicoShortLabel(classRegime)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {classDisciplinas.map((disc) => (
+                        <span
+                          key={disc}
+                          className="px-3 py-1 rounded-full bg-[#F2F2F7] text-xs font-medium text-[#232529]"
+                        >
+                          {disc}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Quadro de Vagas e Docentes por Turma */}
               <div className="mt-7 pt-5 border-t border-[#E8E8ED]">

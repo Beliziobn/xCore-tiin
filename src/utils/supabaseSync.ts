@@ -236,6 +236,8 @@ const FIELD_TO_COLUMN_BY_TABLE: Record<string, Record<string, string>> = {
     sala: 'sala',
     teacherId: 'teacher_id',
     anoLectivo: 'ano_lectivo',
+    regimePedagogico: 'regime_pedagogico',
+    regime_pedagogico: 'regime_pedagogico',
     status: 'status',
     updatedAt: 'updated_at',
     _updatedAt: 'updated_at_ms',
@@ -361,8 +363,8 @@ const ALLOWED_COLUMNS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   teacher_attendance: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'teacher_id', 'date', 'status']),
   attendance_notes: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'author_id', 'date', 'status']),
   announcements: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'status']),
-  rooms: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'ano_lectivo', 'nome', 'numero', 'sala_pendente_confirmacao', 'estado', 'tipo', 'status', 'created_at']),
-  classes: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'teacher_id', 'classe', 'nivel', 'ciclo', 'regime', 'ano_lectivo', 'status']),
+  rooms: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'ano_lectivo', 'nome', 'numero', 'sala_pendente_confirmacao', 'estado', 'tipo', 'regime_pedagogico', 'status', 'created_at']),
+  classes: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'teacher_id', 'classe', 'nivel', 'ciclo', 'regime', 'regime_pedagogico', 'ano_lectivo', 'status']),
   periodos: new Set([...BASE_SYNC_COLS, 'school_id', 'school_name', 'nome', 'codigo', 'horario_inicio', 'horario_fim', 'status']),
   turmas: new Set([
     ...BASE_SYNC_COLS,
@@ -370,6 +372,7 @@ const ALLOWED_COLUMNS_BY_TABLE: Record<string, ReadonlySet<string>> = {
     'school_name',
     'classe_id',
     'classe',
+    'regime_pedagogico',
     'periodo_id',
     'periodo',
     'turno',
@@ -3336,11 +3339,11 @@ export function startSupabaseKeepAlive(intervalMs: number = 45_000): () => void 
     } catch {}
   };
 
-  attachHeartbeatChannel();
   void warmRestConnection(true);
   timer = setInterval(() => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     void warmRestConnection(false);
-  }, Math.max(25_000, intervalMs));
+  }, Math.max(60_000, intervalMs));
 
   const onWake = () => {
     if (!active) return;

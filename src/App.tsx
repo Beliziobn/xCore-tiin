@@ -1627,9 +1627,9 @@ export default function App() {
     }, 850);
     const keepAliveTimer = setTimeout(() => {
       if (!cancelled) {
-        stopKeepAlive = startSupabaseKeepAlive(45_000);
+        stopKeepAlive = startSupabaseKeepAlive(120_000);
       }
-    }, 4500);
+    }, 6000);
 
     // 2. Atualização cirúrgica direta em memória (INSERT, UPDATE, DELETE) — ZERO fetchAllRows em massa!
     const upsertById = <T extends { id: string }>(prev: T[], incoming: T): T[] => {

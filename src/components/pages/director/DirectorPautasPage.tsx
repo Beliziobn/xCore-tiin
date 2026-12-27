@@ -40,6 +40,12 @@ import {
   fetchPautasFinaisFromSupabase,
   savePautaFinalToSupabase,
 } from '../../../services/pedagogicalSupabaseService';
+import {
+  getRegimePedagogicoShortLabel,
+  isFifthOrSixthClass,
+  type RegimePedagogico,
+} from '../../../data/educationStructure';
+import { resolveTurmaRegimePedagogico } from '../../../services/schoolStructureService';
 import { canManageSchoolStructureAndPautas } from '../../../utils/roleCargoService';
 import {
   ModalShell,
@@ -256,10 +262,28 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
     return !isPlaceholderSchoolName(cleanProp) ? cleanProp : '';
   }, [schoolName, studentsSyncTick]);
 
+  const activeRegimePedagogico = useMemo<RegimePedagogico | undefined>(() => {
+    if (!isFifthOrSixthClass(selectedClasse)) return undefined;
+    return resolveTurmaRegimePedagogico({
+      schoolId: currentUser?.schoolId,
+      schoolName: effectiveSchoolName,
+      classe: selectedClasse,
+      turma: selectedTurma,
+      fallback: 'REGIME_REGULAR',
+    });
+  }, [selectedClasse, selectedTurma, effectiveSchoolName, currentUser?.schoolId, studentsSyncTick]);
+
   // Consolidate the selected (classe, turma) across all registered students and teachers who submitted mini-pautas
   const consolidated: ConsolidatedTurmaPauta = useMemo(() => {
-    return consolidateTurmaPauta(selectedClasse, selectedTurma, effectiveSchoolName);
-  }, [selectedClasse, selectedTurma, effectiveSchoolName, allMiniPautas, studentsSyncTick]);
+    return consolidateTurmaPauta(
+      selectedClasse,
+      selectedTurma,
+      effectiveSchoolName,
+      undefined,
+      currentUser?.schoolId,
+      activeRegimePedagogico
+    );
+  }, [selectedClasse, selectedTurma, effectiveSchoolName, currentUser?.schoolId, activeRegimePedagogico, allMiniPautas, studentsSyncTick]);
 
   const schoolLeadership = useMemo(() => {
     return resolveSchoolLeadership(null, consolidated.schoolName || effectiveSchoolName);
@@ -313,7 +337,24 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
       const normC = normalizeClasseName(mp.classe);
       const normT = normalizeTurmaName(mp.turma);
       const key = `${normC}::${normT}`;
-      const isCoadjuvadaClass = ['5ª Classe', '6ª Classe'].includes(normC);
+      const cardRegime56 = isFifthOrSixthClass(normC)
+        ? resolveTurmaRegimePedagogico({
+            schoolId: currentUser?.schoolId,
+            schoolName: targetSchool,
+            classe: normC,
+            turma: normT,
+            fallback:
+              mp.regimeClasse === 'monodocencia_coadjuvada'
+                ? 'MONODOCENCIA_ASSISTIDA'
+                : 'REGIME_REGULAR',
+          })
+        : undefined;
+      const resolvedCardRegimeClasse: 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente' =
+        cardRegime56 === 'MONODOCENCIA_ASSISTIDA'
+          ? 'monodocencia_coadjuvada'
+          : cardRegime56 === 'REGIME_REGULAR'
+            ? 'pluridocente'
+            : mp.regimeClasse;
       const existing = groups.get(key);
       if (existing) {
         if (!existing.teachers.includes(mp.teacherName)) {
@@ -322,8 +363,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
         if (!existing.disciplinas.includes(mp.disciplina)) {
           existing.disciplinas.push(mp.disciplina);
         }
-        if (isCoadjuvadaClass) {
-          existing.regimeClasse = 'monodocencia_coadjuvada';
+        if (cardRegime56) {
+          existing.regimeClasse = resolvedCardRegimeClasse;
         } else if (existing.teachers.length > 1) {
           existing.regimeClasse = 'pluridocente';
         }
@@ -334,7 +375,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
           turma: normT,
           sala: mp.sala,
           turno: mp.turno,
-          regimeClasse: isCoadjuvadaClass ? 'monodocencia_coadjuvada' : mp.regimeClasse,
+          regimeClasse: resolvedCardRegimeClasse,
           teachers: [mp.teacherName],
           disciplinas: [mp.disciplina],
           studentCount: safeArray(mp?.rows).length,
@@ -865,7 +906,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     <option value="PRAEER Etapa 1">PRAEER Etapa 1</option>
                     <option value="PRAEER Etapa 2">PRAEER Etapa 2</option>
                   </optgroup>
-                  <optgroup label="Monodocência Coadjuvada / Assistida (5ª e 6ª Classe) · Mista 1–10 (Anexo I)">
+                  <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (Regime por Turma)">
                     <option value="5ª Classe">5ª Classe</option>
                     <option value="6ª Classe">6ª Classe</option>
                   </optgroup>
@@ -930,9 +971,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   className="w-full bg-[#F2F2F7] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 outline-none cursor-pointer transition-colors"
                 >
                   <option value="TODAS">
-                    Todas as Disciplinas ({consolidated.disciplinas.length})
+                    Todas as Disciplinas ({safeConsolidatedDisciplinas.length})
                   </option>
-                  {consolidated.disciplinas.map((disc) => (
+                  {safeConsolidatedDisciplinas.map((disc) => (
                     <option key={disc} value={disc}>
                       {disc}
                     </option>
@@ -1087,17 +1128,26 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             </div>
           </div>
 
-          {/* Indicadores numéricos compactos da turma */}
-          <div className="flex flex-wrap items-center justify-end gap-3 text-xs text-[#6E6E73] tabular-nums">
-            <span>
-              Alunos: <strong className="text-[#232529]">{turmaMetrics.total}</strong>
-            </span> <span>
-              Positivas: <strong className="text-[#232529]">{turmaMetrics.aprovados}</strong> ({turmaMetrics.taxaAprovacao}%)
-            </span> <span>
-              Negativas: <strong className="text-[#383B42]">{turmaMetrics.reprovados}</strong>
-            </span> <span>
-              Média: <strong className="text-[#232529]">{turmaMetrics.mediaTurma}</strong>
-            </span>
+          {/* Indicadores numéricos compactos da turma + badge discreto de regime pedagógico */}
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#6E6E73] tabular-nums">
+            <div className="flex flex-wrap items-center gap-2">
+              {isFifthOrSixthClass(selectedClasse) && activeRegimePedagogico && (
+                <StatusPill variant={activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA' ? 'coral' : 'neutral'}>
+                  {selectedClasse} • {getRegimePedagogicoShortLabel(activeRegimePedagogico)} ({safeConsolidatedDisciplinas.length} disc.)
+                </StatusPill>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3 ml-auto">
+              <span>
+                Alunos: <strong className="text-[#232529]">{turmaMetrics.total}</strong>
+              </span> <span>
+                Positivas: <strong className="text-[#232529]">{turmaMetrics.aprovados}</strong> ({turmaMetrics.taxaAprovacao}%)
+              </span> <span>
+                Negativas: <strong className="text-[#383B42]">{turmaMetrics.reprovados}</strong>
+              </span> <span>
+                Média: <strong className="text-[#232529]">{turmaMetrics.mediaTurma}</strong>
+              </span>
+            </div>
           </div>
 
           {/* DOCUMENTO OFICIAL DO MINISTÉRIO DA EDUCAÇÃO (ESCALA MONOCROMÁTICA) */}
@@ -1904,6 +1954,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             schoolName={effectiveSchoolName || schoolName || 'Unidade Escolar Municipal de Quêssua'}
             currentUser={currentUser}
             responsibleTeacherName={activeResponsibleTeacher}
+            regimePedagogico={activeRegimePedagogico}
             onSaved={(msg) => {
               reloadMiniPautas();
               showQuickNotification(msg);

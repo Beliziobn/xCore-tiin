@@ -18,7 +18,10 @@ export interface CurricularSubject {
 /**
  * Retorna os componentes curriculares oficiais reconhecidos pelo Sistema de Educação de Angola (MED / INIDE)
  */
-export function getCurricularSubjects(classe: string = ''): CurricularSubject[] {
+export function getCurricularSubjects(
+  classe: string = '',
+  regimePedagogico?: 'REGIME_REGULAR' | 'MONODOCENCIA_ASSISTIDA' | string | null
+): CurricularSubject[] {
   const norm = classe
     .toLowerCase()
     .normalize('NFD')
@@ -120,8 +123,26 @@ export function getCurricularSubjects(classe: string = ''): CurricularSubject[] 
     ];
   }
 
-  // 5ª e 6ª Classe (Monodocência Assistida / Coadjuvada — 3.º Ciclo do Ensino Primário)
+  // 5ª e 6ª Classe: separa REGIME_REGULAR (9 disciplinas) vs MONODOCENCIA_ASSISTIDA (7 disciplinas)
   if (/(^|\s)(5|6)(ª|a|\b)/.test(norm)) {
+    const regNorm = String(regimePedagogico || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+    if (regNorm === 'regime_regular' || regNorm === 'primario_regular' || regNorm.includes('regular')) {
+      return [
+        { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Ciências da Natureza', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'História', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Geografia', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
+        { nome: 'Educação Manual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+        { nome: 'Educação Musical', cargaHoraria: '1 Tempo/Sem', tipo: 'Actividade' },
+        { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      ];
+    }
     return [
       { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Ciências Integradas', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },

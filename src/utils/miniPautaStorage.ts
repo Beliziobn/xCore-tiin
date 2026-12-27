@@ -30,12 +30,16 @@ import {
 } from './gradeDataSanitizer';
 import {
   getEvaluationRule,
+  getDisciplinasFor5And6ByRegime,
+  isFifthOrSixthClass,
+  normalizeRegimePedagogico,
   normalizeLegacyEducationLevel,
   suggestQualitativeFromScore,
   isValidQualitativeGrade,
   type EducationLevelId,
   type EvaluationScaleMode,
   type QualitativeGradeLabel,
+  type RegimePedagogico,
 } from '../data/educationStructure';
 import {
   roundOfficialUnit,
@@ -171,7 +175,10 @@ export const QUALITATIVE_SCALE_OPTIONS: {
  * - Módulo 3 (Educação de Jovens e Adultos — EJA / PAA):
  *   Língua Portuguesa, Matemática, Ciências da Natureza, História, Geografia, Educação Moral e Cívica
  */
-export function getDisciplinasForClass(classe: string = ''): string[] {
+export function getDisciplinasForClass(
+  classe: string = '',
+  regimePedagogico?: RegimePedagogico | string | null
+): string[] {
   const norm = String(classe ?? '')
     .toLowerCase()
     .normalize('NFD')
@@ -288,17 +295,9 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
     ];
   }
 
-  // 5ª e 6ª Classe (Monodocência Assistida / Coadjuvada)
+  // 5ª e 6ª Classe: separa rigorosamente REGIME_REGULAR (9) vs MONODOCENCIA_ASSISTIDA (7)
   if (norm.startsWith('5') || norm.startsWith('6')) {
-    return [
-      'Língua Portuguesa',
-      'Ciências Integradas',
-      'Matemática',
-      'Cidadania e Desenvolvimento',
-      'Educação Física e Artística',
-      'Língua Francesa',
-      'Língua de Angola',
-    ];
+    return getDisciplinasFor5And6ByRegime(regimePedagogico);
   }
 
   // 1ª, 2ª, 3ª, 4ª Classe (Ensino Primário — 1.º e 2.º Ciclos de Aprendizagem)
@@ -338,8 +337,14 @@ export function isZeroDisciplinesMarker(value?: string): boolean {
  * possam ter 0, 1, 2, 3, 4, 5, 6 ou 7+ disciplinas atribuídas (incluindo
  * disciplinas complementares do Ensino Primário como Educação Moral e Cívica).
  */
-export function getAssignableDisciplinasForClass(classe: string = ''): string[] {
-  const official = getDisciplinasForClass(classe);
+export function getAssignableDisciplinasForClass(
+  classe: string = '',
+  regimePedagogico?: RegimePedagogico | string | null
+): string[] {
+  const official = getDisciplinasForClass(classe, regimePedagogico);
+  if (isFifthOrSixthClass(classe) && regimePedagogico) {
+    return Array.isArray(official) ? official : [];
+  }
   const norm = classe
     .toLowerCase()
     .normalize('NFD')
@@ -735,6 +740,7 @@ export interface ConsolidatedTurmaPauta {
   anoLectivo: string;
   schoolName: string;
   regimeClasse: 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente';
+  regimePedagogico?: RegimePedagogico;
   gradingScale: ClassGradingScaleConfig;
   isAutomaticTransitionClass: boolean;
   isNationalExamClass: boolean;
@@ -1731,34 +1737,54 @@ export async function saveTeacherMiniPautasBatchAsync(
   return { ...res, records: mergedRecords };
 }
 
+let _cachedSchoolsRawForPauta: string | null = null;
+let _cachedSchoolsParsedForPauta: any[] = [];
+
+function getCachedSchoolsForPauta(): any[] {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return [];
+  const raw = localStorage.getItem('ucore_admin_schools');
+  if (raw === _cachedSchoolsRawForPauta) return _cachedSchoolsParsedForPauta;
+  try {
+    const parsed = raw ? JSON.parse(raw) : [];
+    _cachedSchoolsRawForPauta = raw;
+    _cachedSchoolsParsedForPauta = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    _cachedSchoolsRawForPauta = raw;
+    _cachedSchoolsParsedForPauta = [];
+  }
+  return _cachedSchoolsParsedForPauta;
+}
+
 export function consolidateTurmaPauta(
   classe: string,
   turma: string,
   schoolNameFallback = '',
   salaFilter?: string,
-  schoolIdFallback?: string
+  schoolIdFallback?: string,
+  regimePedagogicoOverride?: RegimePedagogico | string | null
 ): ConsolidatedTurmaPauta {
   const normClasse = normalizeClasseName(classe || '4ª Classe');
   const normTurma = normalizeTurmaName(turma || 'Turma A');
   const all = getStoredMiniPautas();
   const gradingScale = getGradingScaleForClass(normClasse);
-  const officialDisciplinas = getDisciplinasForClass(normClasse);
+  const resolvedRegimePedagogico: RegimePedagogico | undefined = isFifthOrSixthClass(normClasse)
+    ? normalizeRegimePedagogico(regimePedagogicoOverride, 'MONODOCENCIA_ASSISTIDA')
+    : undefined;
+  const officialDisciplinas = getDisciplinasForClass(normClasse, resolvedRegimePedagogico);
+  const strictOfficialSet = resolvedRegimePedagogico
+    ? new Set(officialDisciplinas.map((d) => normalizeDisciplineToken(d)))
+    : null;
 
   let targetSchool = (schoolNameFallback || '').trim();
   let targetSchoolId = (schoolIdFallback || '').trim();
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      const rawSchools = localStorage.getItem('ucore_admin_schools');
-      const parsedSchools = rawSchools ? JSON.parse(rawSchools) : [];
-      if (Array.isArray(parsedSchools) && parsedSchools.length > 0) {
-        const matched = resolveCanonicalSchool(parsedSchools, {
-          schoolId: targetSchoolId || undefined,
-          schoolName: !isPlaceholderSchoolName(targetSchool) ? targetSchool : undefined,
-        });
-        if (matched?.name) targetSchool = matched.name;
-        if (matched?.id) targetSchoolId = matched.id;
-      }
-    } catch {}
+  const parsedSchools = getCachedSchoolsForPauta();
+  if (parsedSchools.length > 0) {
+    const matched = resolveCanonicalSchool(parsedSchools, {
+      schoolId: targetSchoolId || undefined,
+      schoolName: !isPlaceholderSchoolName(targetSchool) ? targetSchool : undefined,
+    });
+    if (matched?.name) targetSchool = matched.name;
+    if (matched?.id) targetSchoolId = matched.id;
   }
 
   const hasRealSchoolFilter = Boolean(
@@ -1809,10 +1835,14 @@ export function consolidateTurmaPauta(
   >();
 
   finalRecords.forEach((rec) => {
-    if (!disciplinas.includes(rec.disciplina)) {
+    const recDiscToken = normalizeDisciplineToken(rec.disciplina);
+    const isAllowedForRegime = !strictOfficialSet || strictOfficialSet.has(recDiscToken);
+    if (isAllowedForRegime && !disciplinas.includes(rec.disciplina)) {
       disciplinas.push(rec.disciplina);
     }
-    teachersByDiscipline[rec.disciplina] = rec.teacherName;
+    if (isAllowedForRegime) {
+      teachersByDiscipline[rec.disciplina] = rec.teacherName;
+    }
 
     const tKey =
       normalizeStudentMatchKey(rec.teacherName || '') || rec.teacherId || rec.teacherName;
@@ -1909,9 +1939,12 @@ export function consolidateTurmaPauta(
       }
 
       coveredDiscs.forEach((disc) => {
+        const discToken = normalizeDisciplineToken(disc);
         const matchedOfficial =
-          disciplinas.find((od) => normalizeDisciplineToken(od) === normalizeDisciplineToken(disc)) ||
+          disciplinas.find((od) => normalizeDisciplineToken(od) === discToken) ||
           disc;
+        const isAllowedForRegime = !strictOfficialSet || strictOfficialSet.has(discToken);
+        if (!isAllowedForRegime) return;
         if (!resolvedLiveDiscs.has(matchedOfficial)) {
           teachersByDiscipline[matchedOfficial] = tFullName;
           resolvedLiveDiscs.add(matchedOfficial);
@@ -2207,14 +2240,21 @@ export function consolidateTurmaPauta(
     anoLectivo: first?.anoLectivo || '2026/2027',
     schoolName: canonicalSchoolName,
     regimeClasse: isMonodocenciaCoadjuvadaClass(normClasse)
-      ? 'monodocencia_coadjuvada'
+      ? resolvedRegimePedagogico === 'REGIME_REGULAR'
+        ? 'pluridocente'
+        : 'monodocencia_coadjuvada'
       : contributingTeachers.length > 1
       ? 'pluridocente'
       : first?.regimeClasse || 'monodocente',
+    regimePedagogico: resolvedRegimePedagogico,
     gradingScale,
     isAutomaticTransitionClass,
     isNationalExamClass: examClassFlag,
-    disciplinas,
+    disciplinas: isFifthOrSixthClass(normClasse) && regimePedagogicoOverride
+      ? [...officialDisciplinas]
+      : Array.isArray(disciplinas)
+      ? disciplinas
+      : [],
     teachersByDiscipline,
     contributingTeachers,
     students,

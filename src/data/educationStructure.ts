@@ -67,6 +67,22 @@ export const II_CICLO_CLASSES: readonly string[] = [
   '13.ª Classe',
 ] as const;
 
+export type RegimePedagogico = 'REGIME_REGULAR' | 'MONODOCENCIA_ASSISTIDA';
+
+/** Matriz oficial 5.ª e 6.ª Classes — Regime Regular (exatamente 9 disciplinas) */
+export const PRIMARIO_5_6_REGULAR_DISCIPLINAS: readonly string[] = [
+  'Língua Portuguesa',
+  'Matemática',
+  'Ciências da Natureza',
+  'História',
+  'Geografia',
+  'Educação Moral e Cívica',
+  'Educação Manual e Plástica',
+  'Educação Musical',
+  'Educação Física',
+] as const;
+
+/** Matriz oficial 5.ª e 6.ª Classes — Monodocência Assistida / Co-adjuvada (exatamente 7 disciplinas) */
 export const MONODOCENCIA_ASSISTIDA_DISCIPLINAS: readonly string[] = [
   'Língua Portuguesa',
   'Ciências Integradas',
@@ -76,6 +92,66 @@ export const MONODOCENCIA_ASSISTIDA_DISCIPLINAS: readonly string[] = [
   'Língua Francesa',
   'Língua de Angola',
 ] as const;
+
+export function isFifthOrSixthClass(classe?: string | null): boolean {
+  const norm = String(classe || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  if (!norm) return false;
+  if (norm.includes('praeer') || norm.includes('praaer') || norm.includes('etapa') || norm.includes('modulo')) {
+    return false;
+  }
+  return /^(5|6)(\.|\s|ª|a|$)/.test(norm);
+}
+
+export function normalizeRegimePedagogico(
+  raw?: string | null,
+  fallback: RegimePedagogico = 'REGIME_REGULAR'
+): RegimePedagogico {
+  const clean = String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  if (!clean) return fallback;
+  if (
+    clean === 'monodocencia_assistida' ||
+    clean === 'monodocencia_coadjuvada' ||
+    clean === 'primario_monodocencia_assistida' ||
+    clean.includes('monodoc') ||
+    clean.includes('coadjuv') ||
+    clean.includes('assistid')
+  ) {
+    return 'MONODOCENCIA_ASSISTIDA';
+  }
+  if (clean === 'regime_regular' || clean === 'primario_regular' || clean.includes('regular')) {
+    return 'REGIME_REGULAR';
+  }
+  return fallback;
+}
+
+export function getRegimePedagogicoLabel(regime: RegimePedagogico): string {
+  return regime === 'MONODOCENCIA_ASSISTIDA'
+    ? 'Monodocência Assistida / Co-adjuvada (7 disciplinas)'
+    : 'Regime Regular (9 disciplinas)';
+}
+
+export function getRegimePedagogicoShortLabel(regime: RegimePedagogico): string {
+  return regime === 'MONODOCENCIA_ASSISTIDA'
+    ? 'Monodocência Assistida'
+    : 'Regime Regular';
+}
+
+export function getDisciplinasFor5And6ByRegime(
+  regime?: RegimePedagogico | string | null
+): string[] {
+  const norm = normalizeRegimePedagogico(regime, 'MONODOCENCIA_ASSISTIDA');
+  return norm === 'REGIME_REGULAR'
+    ? [...PRIMARIO_5_6_REGULAR_DISCIPLINAS]
+    : [...MONODOCENCIA_ASSISTIDA_DISCIPLINAS];
+}
 
 export interface EducationLevelOption {
   id: string;
