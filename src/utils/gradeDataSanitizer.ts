@@ -88,8 +88,12 @@ export interface SelfHealingObjectResult<T> {
 
 function getSafeBrowserStorage(kind: 'local' | 'session'): Storage | null {
   try {
-    if (typeof window === 'undefined') return null;
-    return kind === 'local' ? window.localStorage : window.sessionStorage;
+    if (typeof window !== 'undefined') {
+      const winStorage = kind === 'local' ? window.localStorage : window.sessionStorage;
+      if (winStorage) return winStorage;
+    }
+    const g = globalThis as { localStorage?: Storage; sessionStorage?: Storage };
+    return (kind === 'local' ? g.localStorage : g.sessionStorage) ?? null;
   } catch {
     return null;
   }

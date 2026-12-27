@@ -95,7 +95,6 @@ import {
   loadAdminAuditLogsModal,
   loadExcelExportModal,
   loadGoogleSheetsModal,
-  loadRagIntelligenceModal,
   loadBackupManagerModal,
   loadDirectorStatisticsPage,
   loadDirectorTeachersPage,
@@ -225,7 +224,6 @@ const GoogleSheetsModal = lazyWithChunkRetry(loadGoogleSheetsModal);
 const SupportChatModal = lazyWithChunkRetry(() => import('./components/chat/SupportChatModal').then((m) => ({ default: m.SupportChatModal })));
 const DemoRequestModal = lazyWithChunkRetry(() => import('./components/modals/DemoRequestModal').then((m) => ({ default: m.DemoRequestModal })));
 const ZoomMeetingModal = lazyWithChunkRetry(() => import('./components/meetings/ZoomMeetingModal').then((m) => ({ default: m.ZoomMeetingModal })));
-const RagIntelligenceModal = lazyWithChunkRetry(loadRagIntelligenceModal);
 const BackupManagerModal = lazyWithChunkRetry(loadBackupManagerModal);
 
 // Route-specific fluid skeletons are provided by PageRouteSkeleton in ./components/common/ViewSkeletons
@@ -607,8 +605,6 @@ export default function App() {
   const [isExcelExportModalOpen, setIsExcelExportModalOpen] = useState(false);
   const [isGoogleSheetsModalOpen, setIsGoogleSheetsModalOpen] = useState(false);
   const [isAuditLogsModalOpen, setIsAuditLogsModalOpen] = useState(false);
-  const [isRagModalOpen, setIsRagModalOpen] = useState(false);
-  const [ragInitialQuery, setRagInitialQuery] = useState('');
   const [directorPautaTarget, setDirectorPautaTarget] = useState<{ classe: string; turma: string }>({
     classe: '4ª Classe',
     turma: 'Turma A',
@@ -3280,12 +3276,6 @@ export default function App() {
       return;
     }
 
-    if (pageId === 'rag' || pageId === 'rag-inteligente' || pageId === 'pareceres') {
-      setRagInitialQuery('');
-      setIsRagModalOpen(true);
-      return;
-    }
-
     // 1. Strict Authorization Guard: A user can never and must never enter or tamper with someone else's profile
     if (currentUser) {
       let targetView = pageId;
@@ -3518,10 +3508,6 @@ export default function App() {
   const stableOpenAboutModal = useCallback(() => setInfoModalType('about'), []);
   const stableOpenSupportModal = useCallback(() => setInfoModalType('support'), []);
   const stableOpenChat = useCallback(() => setIsChatOpen(true), []);
-  const stableOpenRag = useCallback(() => {
-    setRagInitialQuery('');
-    setIsRagModalOpen(true);
-  }, []);
   const stableOpenProfile = useCallback(() => {
     setProfileInitialTab('visao-geral');
     setProfileFocusZone(false);
@@ -3958,10 +3944,6 @@ export default function App() {
           onOpenGoogleSheets={() => setIsGoogleSheetsModalOpen(true)}
           onOpenBackupManager={() => setIsGlobalBackupModalOpen(true)}
           onOpenAuditLogs={() => setIsAuditLogsModalOpen(true)}
-          onOpenRag={() => {
-            setRagInitialQuery('');
-            setIsRagModalOpen(true);
-          }}
           onOpenRegisterModal={(type) => setAdminModalType(type)}
           sessionSettings={activeSession.settings}
           onSaveSessionSettings={handleSaveSettings}
@@ -5765,7 +5747,6 @@ export default function App() {
         onOpenProfile={stableOpenProfile}
         onOpenSupport={stableOpenSupportModal}
         onOpenChat={stableOpenChat}
-        onOpenRag={stableOpenRag}
         unreadChatCount={unreadChatCount}
         onSelectPage={handleSelectPage}
         currentUser={currentUser}
@@ -6112,18 +6093,6 @@ export default function App() {
             currentUser={currentUser}
             initialVideo={activeMeeting.initialVideo}
             initialAudio={activeMeeting.initialAudio}
-          />
-        </Suspense>
-      )}
-
-      {isRagModalOpen && (
-        <Suspense fallback={null}>
-          <RagIntelligenceModal
-            isOpen={isRagModalOpen}
-            onClose={() => setIsRagModalOpen(false)}
-            currentUser={currentUser}
-            activeRole={activeRole}
-            initialQuery={ragInitialQuery}
           />
         </Suspense>
       )}

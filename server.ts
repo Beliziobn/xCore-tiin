@@ -7,14 +7,6 @@ import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { setupSignalingServer, getRoomsList, createOrGetRoom, getRoomPresence, dispatchHttpSignal, getSocketIOServer } from "./server/signaling";
 import {
-  executeRagQuery,
-  retrieveRelevantChunks,
-  ingestCustomDocument,
-  getAllDocuments,
-  getKnowledgeBaseStats,
-  deleteCustomDocument,
-} from "./server/rag";
-import {
   validateAngolaBI,
   validateAngolaPhone,
   validateEmail,
@@ -177,6 +169,7 @@ async function startServer() {
     cadastroDocente?: any[];
     miniPautas?: any[];
     rooms?: any[];
+    turmas?: any[];
     classes?: any[];
     users?: any[];
     quickRequests: any[];
@@ -392,6 +385,7 @@ async function startServer() {
       cadastroDocente: sanitizeCollectionList("cadastro_docente", parsed?.cadastroDocente, tombstonesSet),
       miniPautas: sanitizeCollectionList("grades", parsed?.miniPautas, tombstonesSet),
       rooms: sanitizeCollectionList("rooms", parsed?.rooms, tombstonesSet),
+      turmas: sanitizeCollectionList("turmas", parsed?.turmas, tombstonesSet),
       classes: sanitizeCollectionList("classes", parsed?.classes, tombstonesSet),
       users: sanitizeCollectionList("users", parsed?.users, tombstonesSet),
       quickRequests: sanitizeCollectionList("quickRequests", parsed?.quickRequests, tombstonesSet),
@@ -2181,6 +2175,7 @@ async function startServer() {
     networkStore.cadastroDocente = cleaned.cadastroDocente;
     networkStore.miniPautas = cleaned.miniPautas;
     networkStore.rooms = cleaned.rooms;
+    networkStore.turmas = cleaned.turmas;
     networkStore.classes = cleaned.classes;
     networkStore.users = cleaned.users;
     networkStore.quickRequests = cleaned.quickRequests;
@@ -2450,6 +2445,7 @@ async function startServer() {
           guiasColocacao: networkStore.guiasColocacao || [],
           miniPautas: networkStore.miniPautas || [],
           rooms: networkStore.rooms || [],
+          turmas: networkStore.turmas || [],
           classes: networkStore.classes || [],
           quickRequests: networkStore.quickRequests || [],
           updatedAt: networkStore.updatedAt,
@@ -2915,6 +2911,155 @@ async function startServer() {
     res.json({
       success: true,
       schools: networkStore.schools,
+      data: networkStore.schools,
+      updatedAt: networkStore.updatedAt,
+    });
+  });
+
+  // Safe alias for legacy callers (prevents SPA HTML fallback from triggering static-only mode)
+  app.get("/api/schools", (req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.json({
+      success: true,
+      data: networkStore.schools,
+      schools: networkStore.schools,
+      updatedAt: networkStore.updatedAt,
+    });
+  });
+
+  // ============================================================================
+  // SCHOOL STRUCTURE API (REAL ROOMS & LOGICAL TURMAS — PERSISTED TO DISK)
+  // ============================================================================
+  app.get("/api/structure/rooms-turmas", (req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    const schoolIdFilter = String(req.query.schoolId || "").trim().toLowerCase();
+    const schoolNameFilter = normalizeAscii(req.query.schoolName || "");
+
+    const matchesSchool = (item: any) => {
+      if (!schoolIdFilter && !schoolNameFilter) return true;
+      const itemId = String(item?.schoolId || "").trim().toLowerCase();
+      if (schoolIdFilter && itemId && itemId === schoolIdFilter) return true;
+      const itemName = normalizeAscii(item?.schoolName || "");
+      if (schoolNameFilter && itemName && itemName === schoolNameFilter) return true;
+      return false;
+    };
+
+    const roomsList = (Array.isArray(networkStore.rooms) ? networkStore.rooms : []).filter(matchesSchool);
+    const turmasList = (Array.isArray(networkStore.turmas) ? networkStore.turmas : []).filter(matchesSchool);
+
+    res.json({
+      success: true,
+      rooms: roomsList,
+      turmas: turmasList,
+      updatedAt: networkStore.updatedAt,
+    });
+  });
+
+  app.post("/api/structure/rooms", (req, res) => {
+    const { room, rooms } = req.body || {};
+    const incoming: any[] = [];
+    if (room && typeof room === "object") incoming.push(room);
+    if (Array.isArray(rooms)) incoming.push(...rooms);
+
+    const validIncoming = incoming.filter(
+      (r) => r && typeof r === "object" && String(r.id || "").trim() && String(r.nome || r.name || r.numero || "").trim()
+    );
+    if (validIncoming.length === 0) {
+      return res.status(400).json({ success: false, error: "Dados de sala inválidos ou incompletos." });
+    }
+
+    if (!Array.isArray(networkStore.rooms)) {
+      networkStore.rooms = [];
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const byId = new Map<string, any>();
+    for (const existing of networkStore.rooms) {
+      const key = String(existing?.id || "").trim().toLowerCase();
+      if (key) byId.set(key, existing);
+    }
+
+    for (const item of validIncoming) {
+      const key = String(item.id).trim().toLowerCase();
+      const prev = byId.get(key);
+      const prevTs = Number(prev?._updatedAt || 0);
+      const incomingTs = Number(item._updatedAt || nowMs);
+      if (!prev || incomingTs >= prevTs) {
+        byId.set(key, {
+          ...(prev || {}),
+          ...item,
+          updatedAt: item.updatedAt || nowIso,
+          _updatedAt: incomingTs,
+        });
+      }
+    }
+
+    networkStore.rooms = Array.from(byId.values());
+    networkStore.updatedAt = nowIso;
+    persistNetworkStore();
+
+    res.json({
+      success: true,
+      room: room || validIncoming[0],
+      roomsCount: networkStore.rooms.length,
+      updatedAt: networkStore.updatedAt,
+    });
+  });
+
+  app.post("/api/structure/turmas", (req, res) => {
+    const { turma, turmas } = req.body || {};
+    const incoming: any[] = [];
+    if (turma && typeof turma === "object") incoming.push(turma);
+    if (Array.isArray(turmas)) incoming.push(...turmas);
+
+    const validIncoming = incoming.filter(
+      (t) =>
+        t &&
+        typeof t === "object" &&
+        String(t.id || "").trim() &&
+        String(t.classe || "").trim() &&
+        String(t.designacao || t.nome || "").trim()
+    );
+    if (validIncoming.length === 0) {
+      return res.status(400).json({ success: false, error: "Dados de turma inválidos ou incompletos." });
+    }
+
+    if (!Array.isArray(networkStore.turmas)) {
+      networkStore.turmas = [];
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const byId = new Map<string, any>();
+    for (const existing of networkStore.turmas) {
+      const key = String(existing?.id || "").trim().toLowerCase();
+      if (key) byId.set(key, existing);
+    }
+
+    for (const item of validIncoming) {
+      const key = String(item.id).trim().toLowerCase();
+      const prev = byId.get(key);
+      const prevTs = Number(prev?._updatedAt || 0);
+      const incomingTs = Number(item._updatedAt || nowMs);
+      if (!prev || incomingTs >= prevTs) {
+        byId.set(key, {
+          ...(prev || {}),
+          ...item,
+          updatedAt: item.updatedAt || nowIso,
+          _updatedAt: incomingTs,
+        });
+      }
+    }
+
+    networkStore.turmas = Array.from(byId.values());
+    networkStore.updatedAt = nowIso;
+    persistNetworkStore();
+
+    res.json({
+      success: true,
+      turma: turma || validIncoming[0],
+      turmasCount: networkStore.turmas.length,
       updatedAt: networkStore.updatedAt,
     });
   });
@@ -3594,6 +3739,7 @@ async function startServer() {
       grades: { storeKey: "miniPautas", tombstonePrefix: "grades" },
       miniPautas: { storeKey: "miniPautas", tombstonePrefix: "grades" },
       rooms: { storeKey: "rooms", tombstonePrefix: "rooms" },
+      turmas: { storeKey: "turmas", tombstonePrefix: "turmas" },
       classes: { storeKey: "classes", tombstonePrefix: "classes" },
       users: { storeKey: "users", tombstonePrefix: "users" },
       quickRequests: { storeKey: "quickRequests", tombstonePrefix: "quickRequests" },
@@ -3786,6 +3932,7 @@ async function startServer() {
       cadastroDocente,
       miniPautas,
       rooms,
+      turmas,
       classes,
       users,
       quickRequests,
@@ -4059,6 +4206,20 @@ async function startServer() {
           networkStore.rooms,
           valid,
           (r) => String(r.id || `${r.schoolName || ""}::${r.number || ""}`).trim().toLowerCase()
+        );
+        changed = true;
+      }
+    }
+    if (Array.isArray(turmas) && turmas.length > 0) {
+      const valid = sanitizeCollectionList("turmas", turmas, tombstonesSet);
+      if (valid.length > 0) {
+        if (!Array.isArray(networkStore.turmas)) {
+          networkStore.turmas = [];
+        }
+        networkStore.turmas = upsertByKey(
+          networkStore.turmas,
+          valid,
+          (t) => String(t.id || `${t.schoolName || ""}::${t.classe || ""}::${t.designacao || t.nome || ""}::${t.turno || ""}`).trim().toLowerCase()
         );
         changed = true;
       }
@@ -4811,6 +4972,7 @@ async function startServer() {
       networkStore.guiasColocacao = Array.isArray(backupData.store.guiasColocacao) ? backupData.store.guiasColocacao : [];
       networkStore.miniPautas = Array.isArray(backupData.store.miniPautas) ? backupData.store.miniPautas : [];
       networkStore.rooms = Array.isArray(backupData.store.rooms) ? backupData.store.rooms : [];
+      networkStore.turmas = Array.isArray(backupData.store.turmas) ? backupData.store.turmas : [];
       networkStore.classes = Array.isArray(backupData.store.classes) ? backupData.store.classes : [];
       networkStore.quickRequests = Array.isArray(backupData.store.quickRequests) ? backupData.store.quickRequests : [];
       networkStore.updatedAt = new Date().toISOString();
@@ -5292,122 +5454,6 @@ async function startServer() {
         participantCount: room.participants.size,
       },
     });
-  });
-
-  // ============================================================================
-  // RAG INTELIGENTE: ROTAS DE RECUPERAÇÃO E GERAÇÃO AUMENTADA (GEMINI + VETORES)
-  // ============================================================================
-  app.get("/api/rag/stats", (req, res) => {
-    res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
-    res.json({
-      success: true,
-      stats: getKnowledgeBaseStats(),
-    });
-  });
-
-  app.get("/api/rag/documents", (req, res) => {
-    res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
-    res.json({
-      success: true,
-      documents: getAllDocuments(),
-    });
-  });
-
-  app.post("/api/rag/search", (req, res) => {
-    const { query, category, maxChunks, threshold } = req.body;
-    if (!query || typeof query !== "string") {
-      return res.status(400).json({ error: "Termo de pesquisa 'query' obrigatório." });
-    }
-    const chunks = retrieveRelevantChunks(query, {
-      category,
-      maxChunks: maxChunks ? Number(maxChunks) : 5,
-      threshold: threshold ? Number(threshold) : 0.1,
-    });
-    res.json({
-      success: true,
-      query,
-      count: chunks.length,
-      chunks,
-    });
-  });
-
-  app.post("/api/rag/query", standardApiLimiter, async (req, res) => {
-    try {
-      const { query, category, userRole, userName, maxChunks } = req.body;
-      if (!query || typeof query !== "string" || !query.trim()) {
-        return res.status(400).json({ error: "A pergunta (query) não pode estar vazia." });
-      }
-
-      const result = await executeRagQuery({
-        query: query.trim(),
-        category,
-        userRole,
-        userName,
-        maxChunks: maxChunks ? Number(maxChunks) : 4,
-      });
-
-      res.json({
-        success: true,
-        ...result,
-      });
-    } catch (err: any) {
-      console.error("[RAG] Erro ao processar consulta:", err);
-      res.status(500).json({
-        error: "Falha interna no motor RAG",
-        message: err?.message || "Ocorreu um erro ao processar a consulta.",
-      });
-    }
-  });
-
-  app.post("/api/rag/ingest", sensitiveApiLimiter, (req, res) => {
-    try {
-      const { title, category, summary, author, legalReference, content } = req.body;
-      if (!title || !content || !author) {
-        return res.status(400).json({ error: "Título, autor e conteúdo textual são obrigatórios para ingestão RAG." });
-      }
-
-      const ingested = ingestCustomDocument({
-        title: String(title).substring(0, 150),
-        category: category || "institucional",
-        summary: summary ? String(summary).substring(0, 300) : undefined,
-        author: String(author).substring(0, 100),
-        legalReference: legalReference ? String(legalReference).substring(0, 120) : undefined,
-        content: String(content),
-      });
-
-      // Audit log registration
-      auditLogsStore.push({
-        id: `rag-ingest-${Date.now()}`,
-        action: "RAG_DOCUMENT_INGESTED",
-        severity: "INFO",
-        actorId: author,
-        actorRole: "administrador",
-        targetId: ingested.document.id,
-        targetType: "rag_document",
-        details: `[RAG INGESTÃO] Documento "${ingested.document.title}" indexado com ${ingested.newChunks.length} chunks vetoriais.`,
-        timestamp: new Date().toISOString(),
-        ipAddress: getClientIp(req),
-      });
-
-      res.status(201).json({
-        success: true,
-        message: "Documento indexado com sucesso na base vetorial RAG.",
-        document: ingested.document,
-        chunksCreated: ingested.newChunks.length,
-      });
-    } catch (err: any) {
-      console.error("[RAG] Erro na ingestão:", err);
-      res.status(500).json({ error: "Falha na ingestão do documento RAG." });
-    }
-  });
-
-  app.delete("/api/rag/documents/:id", sensitiveApiLimiter, (req, res) => {
-    const docId = req.params.id;
-    const deleted = deleteCustomDocument(docId);
-    if (!deleted) {
-      return res.status(404).json({ error: "Documento não encontrado ou não permitido para remoção." });
-    }
-    res.json({ success: true, message: "Documento removido da base vetorial RAG." });
   });
 
   // SEO files: robots.txt and sitemap.xml

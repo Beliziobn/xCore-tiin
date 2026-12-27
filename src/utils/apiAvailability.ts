@@ -29,8 +29,9 @@ let expressApiState: 'unknown' | 'available' | 'static-only' = (() => {
     if (isStaticCloudflareAssetsHost()) {
       return 'static-only';
     }
+    // Clear any stale static-only flag left in sessionStorage on live Express hosts (localhost / *.run.app)
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(SESSION_FLAG_KEY) === '1') {
-      return 'static-only';
+      sessionStorage.removeItem(SESSION_FLAG_KEY);
     }
   } catch {}
   return 'unknown';
@@ -43,6 +44,10 @@ export function isExpressApiAvailable(): boolean {
 }
 
 export function markExpressApiStaticOnly(): void {
+  // Never lock out the live Express server on localhost or Cloud Run / AI Studio hosts
+  if (!isStaticCloudflareAssetsHost()) {
+    return;
+  }
   expressApiState = 'static-only';
   try {
     if (typeof sessionStorage !== 'undefined') {
@@ -56,13 +61,19 @@ export function checkExpressApiResponse(res: Response | null | undefined): boole
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
   const isJson = contentType.includes('application/json');
 
-  if (
-    res.status === 404 ||
-    res.status === 405 ||
-    res.status === 503 ||
-    (res.ok && !isJson && contentType.includes('text/html'))
-  ) {
-    markExpressApiStaticOnly();
+  // If the server returned an HTML page (SPA fallback) on a static host, disable Express API calls
+  if (res.ok && !isJson && contentType.includes('text/html')) {
+    if (isStaticCloudflareAssetsHost()) {
+      markExpressApiStaticOnly();
+    }
+    return false;
+  }
+
+  // A 404/405/503 on a single sub-route should fail that request without killing all other /api/* routes on live Express hosts
+  if (res.status === 404 || res.status === 405 || res.status === 503) {
+    if (isStaticCloudflareAssetsHost()) {
+      markExpressApiStaticOnly();
+    }
     return false;
   }
 

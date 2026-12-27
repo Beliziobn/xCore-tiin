@@ -66,7 +66,6 @@ interface AdminProfilePageProps {
   onOpenGoogleSheets?: () => void;
   onOpenBackupManager?: () => void;
   onOpenAuditLogs?: () => void;
-  onOpenRag?: () => void;
   onOpenRegisterModal?: (type: AdminModalType) => void;
   sessionSettings?: SessionSettings;
   onSaveSessionSettings?: (updated: SessionSettings) => void;

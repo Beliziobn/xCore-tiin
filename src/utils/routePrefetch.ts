@@ -117,8 +117,6 @@ export const loadGoogleSheetsModal = () =>
   import('../components/modals/GoogleSheetsModal').then((m) => ({ default: m.GoogleSheetsModal }));
 export const loadAdminAuditLogsModal = () =>
   import('../components/pages/admin/AdminAuditLogsModal').then((m) => ({ default: m.AdminAuditLogsModal }));
-export const loadRagIntelligenceModal = () =>
-  import('../components/rag/RagIntelligenceModal').then((m) => ({ default: m.RagIntelligenceModal }));
 
 const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   // Auth
@@ -197,7 +195,6 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   'modal-backup': loadBackupManagerModal,
   'modal-sheets': loadGoogleSheetsModal,
   'modal-audit': loadAdminAuditLogsModal,
-  'modal-rag': loadRagIntelligenceModal,
 };
 
 const prefetchedRoutes = new Set<string>();

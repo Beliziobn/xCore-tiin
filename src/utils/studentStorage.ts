@@ -1355,7 +1355,10 @@ export function saveStudent(
     // 3–5. Defer heavy secondary mirrors & school counter recount off the immediate paint frame
     cachedStudentIdentSignature = '';
     const deferredAdminSnapshot = nextAdminStudents;
-    window.setTimeout(() => {
+    const scheduleDeferred = typeof window !== 'undefined' && typeof window.setTimeout === 'function'
+      ? window.setTimeout.bind(window)
+      : globalThis.setTimeout;
+    scheduleDeferred(() => {
       // 3. Sync with ucore_director_students
       try {
         const rawDirStudents = localStorage.getItem('ucore_director_students');

@@ -45,7 +45,6 @@ interface NavbarProps {
   onOpenProfile: () => void;
   onOpenSupport: () => void;
   onOpenChat?: () => void;
-  onOpenRag?: () => void;
   unreadChatCount?: number;
   onSelectPage: (page: string) => void;
   currentUser?: UserAccount | null;
@@ -76,7 +75,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   onOpenProfile,
   onOpenSupport,
   onOpenChat,
-  onOpenRag,
   unreadChatCount = 0,
   onSelectPage,
   currentUser,

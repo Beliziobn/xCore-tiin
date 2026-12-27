@@ -282,16 +282,21 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     if (isExpressApiAvailable()) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 7000);
-      fetch('/api/schools', {
+      fetch('/api/network/schools', {
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       })
         .then((res) => (checkExpressApiResponse(res) ? res.json() : null))
         .then((json) => {
-          if (json && Array.isArray(json.data) && json.data.length > 0) {
-            setSyncedSchools(json.data);
+          const list = Array.isArray(json?.schools)
+            ? json.schools
+            : Array.isArray(json?.data)
+            ? json.data
+            : [];
+          if (list.length > 0) {
+            setSyncedSchools(list);
             try {
-              localStorage.setItem('sigre_synced_schools_list', JSON.stringify(json.data));
+              localStorage.setItem('sigre_synced_schools_list', JSON.stringify(list));
             } catch {
               // ignore
             }

@@ -21,6 +21,7 @@ import {
 } from '../utils/supabaseSync';
 import { markScopeWriteConfirmed, idbUpsertRecord } from './idbCache';
 import { upsertSwrRecord } from '../utils/swrCache';
+import { isExpressApiAvailable, checkExpressApiResponse } from '../utils/apiAvailability';
 import { canManageSchoolStructureAndPautas } from '../utils/roleCargoService';
 import {
   areSameCanonicalSchool,
@@ -651,6 +652,36 @@ export async function fetchRealRoomsAndTurmas(
     };
   }
 
+  const mergeRemoteRoomsAndTurmas = (remoteRoomsRaw: any[], remoteTurmasRaw: any[]) => {
+    const curRooms = getCachedRealRooms();
+    const curTurmas = getCachedRealTurmas(undefined, undefined, '');
+
+    const mergedRooms = new Map<string, RealSchoolRoom>();
+    curRooms.forEach((r) => mergedRooms.set(r.id, r));
+    remoteRoomsRaw.forEach((raw) => {
+      const parsed = normalizeRemoteRoom(raw);
+      if (!parsed) return;
+      const prev = mergedRooms.get(parsed.id);
+      if (!prev || parsed._updatedAt >= prev._updatedAt) {
+        mergedRooms.set(parsed.id, parsed);
+      }
+    });
+    writeRoomsLocal(Array.from(mergedRooms.values()));
+
+    const mergedTurmas = new Map<string, RealSchoolTurma>();
+    curTurmas.forEach((t) => mergedTurmas.set(t.id, t));
+    remoteTurmasRaw.forEach((raw) => {
+      const parsed = normalizeRemoteTurma(raw);
+      if (!parsed) return;
+      const prev = mergedTurmas.get(parsed.id);
+      if (!prev || parsed._updatedAt >= prev._updatedAt) {
+        mergedTurmas.set(parsed.id, parsed);
+      }
+    });
+    writeTurmasLocal(Array.from(mergedTurmas.values()));
+    lastStructureFetchAt = Date.now();
+  };
+
   if (isSupabaseConfigured()) {
     try {
       if (!inFlightStructureFetch) {
@@ -659,34 +690,7 @@ export async function fetchRealRoomsAndTurmas(
             fetchAllRows<any>('rooms', { orderField: 'updatedAt', orderDirection: 'desc' }),
             fetchAllRows<any>('turmas', { orderField: 'updatedAt', orderDirection: 'desc' }),
           ]);
-
-          const curRooms = getCachedRealRooms();
-          const curTurmas = getCachedRealTurmas(undefined, undefined, '');
-
-          const mergedRooms = new Map<string, RealSchoolRoom>();
-          curRooms.forEach((r) => mergedRooms.set(r.id, r));
-          remoteRoomsRaw.forEach((raw) => {
-            const parsed = normalizeRemoteRoom(raw);
-            if (!parsed) return;
-            const prev = mergedRooms.get(parsed.id);
-            if (!prev || parsed._updatedAt >= prev._updatedAt) {
-              mergedRooms.set(parsed.id, parsed);
-            }
-          });
-          writeRoomsLocal(Array.from(mergedRooms.values()));
-
-          const mergedTurmas = new Map<string, RealSchoolTurma>();
-          curTurmas.forEach((t) => mergedTurmas.set(t.id, t));
-          remoteTurmasRaw.forEach((raw) => {
-            const parsed = normalizeRemoteTurma(raw);
-            if (!parsed) return;
-            const prev = mergedTurmas.get(parsed.id);
-            if (!prev || parsed._updatedAt >= prev._updatedAt) {
-              mergedTurmas.set(parsed.id, parsed);
-            }
-          });
-          writeTurmasLocal(Array.from(mergedTurmas.values()));
-          lastStructureFetchAt = Date.now();
+          mergeRemoteRoomsAndTurmas(remoteRoomsRaw, remoteTurmasRaw);
         })().finally(() => {
           inFlightStructureFetch = null;
         });
@@ -694,7 +698,60 @@ export async function fetchRealRoomsAndTurmas(
 
       await inFlightStructureFetch;
     } catch (err) {
-      console.warn('[SchoolStructure] Falha ao sincronizar salas/turmas do Supabase, a usar cache local:', err);
+      console.warn('[SchoolStructure] Falha ao sincronizar salas/turmas do Supabase, a usar servidor/cache local:', err);
+    }
+  } else if (isExpressApiAvailable() && typeof fetch === 'function') {
+    try {
+      if (!inFlightStructureFetch) {
+        inFlightStructureFetch = (async () => {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 6000);
+          try {
+            const res = await fetch('/api/structure/rooms-turmas', {
+              headers: { Accept: 'application/json' },
+              signal: controller.signal,
+            });
+            if (checkExpressApiResponse(res)) {
+              const json = await res.json();
+              const remoteRoomsRaw = Array.isArray(json?.rooms) ? json.rooms : [];
+              const remoteTurmasRaw = Array.isArray(json?.turmas) ? json.turmas : [];
+
+              // Push any locally cached rooms/turmas missing from the server so nothing created earlier is lost
+              const remoteRoomIds = new Set(remoteRoomsRaw.map((r: any) => String(r?.id || '').toLowerCase()));
+              const remoteTurmaIds = new Set(remoteTurmasRaw.map((t: any) => String(t?.id || '').toLowerCase()));
+              const localOnlyRooms = getCachedRealRooms().filter((r) => !remoteRoomIds.has(r.id.toLowerCase()));
+              const localOnlyTurmas = getCachedRealTurmas(undefined, undefined, '').filter(
+                (t) => !remoteTurmaIds.has(t.id.toLowerCase())
+              );
+
+              mergeRemoteRoomsAndTurmas(remoteRoomsRaw, remoteTurmasRaw);
+
+              if (localOnlyRooms.length > 0) {
+                void fetch('/api/structure/rooms', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ rooms: localOnlyRooms }),
+                }).catch(() => undefined);
+              }
+              if (localOnlyTurmas.length > 0) {
+                void fetch('/api/structure/turmas', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ turmas: localOnlyTurmas }),
+                }).catch(() => undefined);
+              }
+            }
+          } finally {
+            clearTimeout(timeoutId);
+          }
+        })().finally(() => {
+          inFlightStructureFetch = null;
+        });
+      }
+
+      await inFlightStructureFetch;
+    } catch (err) {
+      console.warn('[SchoolStructure] Falha ao sincronizar salas/turmas com o servidor local:', err);
     }
   }
 
@@ -741,6 +798,19 @@ export async function saveRealRoomConfirmed(
     markScopeWriteConfirmed('rooms');
     upsertSwrRecord('rooms', record);
     idbUpsertRecord('rooms', record);
+  }
+
+  if (isExpressApiAvailable() && typeof fetch === 'function') {
+    try {
+      const serverRes = await fetch('/api/structure/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ room: record }),
+      });
+      checkExpressApiResponse(serverRes);
+    } catch (err) {
+      console.warn('[SchoolStructure] Aviso ao persistir sala no servidor:', err);
+    }
   }
 
   const all = getCachedRealRooms();
@@ -997,6 +1067,19 @@ export async function saveRealTurmaConfirmed(
     markScopeWriteConfirmed('turmas');
     upsertSwrRecord('turmas', record);
     idbUpsertRecord('turmas', record);
+  }
+
+  if (isExpressApiAvailable() && typeof fetch === 'function') {
+    try {
+      const serverRes = await fetch('/api/structure/turmas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ turma: record }),
+      });
+      checkExpressApiResponse(serverRes);
+    } catch (err) {
+      console.warn('[SchoolStructure] Aviso ao persistir turma no servidor:', err);
+    }
   }
 
   const all = getCachedRealTurmas(undefined, undefined, '');
