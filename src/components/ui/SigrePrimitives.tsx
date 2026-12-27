@@ -1,6 +1,44 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { SigreIcon, type SigreIconHoverEffect } from './SigreIcon';
 import { beginGuardedAction, buildSubmitFingerprint } from '../../utils/submitGuard';
+
+let openModalScrollLockCount = 0;
+let savedBodyOverflow = '';
+
+function acquireModalBodyScrollLock(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  if (openModalScrollLockCount === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  openModalScrollLockCount += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    openModalScrollLockCount = Math.max(0, openModalScrollLockCount - 1);
+    if (openModalScrollLockCount === 0) {
+      document.body.style.overflow = savedBodyOverflow;
+    }
+  };
+}
+
+function resolveModalZIndex(zIndexClass: string): string {
+  switch (zIndexClass) {
+    case 'z-50':
+      return 'z-[100]';
+    case 'z-60':
+    case 'z-[60]':
+      return 'z-[110]';
+    case 'z-[70]':
+      return 'z-[120]';
+    case 'z-[80]':
+      return 'z-[130]';
+    default:
+      return zIndexClass || 'z-[100]';
+  }
+}
 
 /* ==========================================================================
    SIGRE SHARED UI PRIMITIVES (8-Token Closed Palette)
@@ -56,46 +94,54 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   headerRight,
   footer,
   children,
-  bodyClassName = 'p-6 sm:p-7 overflow-y-auto flex-1',
+  bodyClassName = 'p-5 sm:p-7 overflow-y-auto flex-1',
   zIndexClass = 'z-50',
   closeOnBackdrop = true,
 }) => {
   const resolvedWidth = maxWidthClass || MODAL_SIZE_MAP[size] || MODAL_SIZE_MAP.md;
+  const resolvedZIndex = resolveModalZIndex(zIndexClass);
+  const resolvedBodyClassName = `${bodyClassName} min-h-0 overscroll-contain`.trim();
 
   useEffect(() => {
     if (!isOpen) return;
+    const releaseLock = acquireModalBodyScrollLock();
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      releaseLock();
+      window.removeEventListener('keydown', handleKey);
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  return (
+  const modalNode = (
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#232529]/50 p-3 sm:p-5 overflow-y-auto`}
+      data-modal-shell="true"
+      data-no-sheet="true"
+      className={`fixed inset-0 ${resolvedZIndex} flex items-end sm:items-center justify-center bg-[#232529]/50 sm:p-5 overflow-hidden sigre-modal-backdrop-in`}
       role="dialog"
       aria-modal="true"
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`relative w-[95vw] ${resolvedWidth} max-h-[90vh] bg-white rounded-[28px] shadow-[0_24px_64px_rgba(35,37,41,0.16)] ring-1 ring-[#232529]/[0.06] flex flex-col overflow-hidden my-auto`}
+        className={`relative w-full sm:w-[94vw] ${resolvedWidth} max-h-[92dvh] sm:max-h-[90dvh] bg-white rounded-t-[24px] sm:rounded-[28px] shadow-[0_24px_64px_rgba(35,37,41,0.20)] ring-1 ring-[#232529]/[0.08] flex flex-col overflow-hidden sigre-modal-panel-in`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Clean Light Header */}
-        <div className="px-6 sm:px-7 py-5 bg-white border-b border-[#E8E8ED] flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+        {/* Clean Pinned Light Header */}
+        <div className="px-5 sm:px-7 py-4 sm:py-5 bg-white border-b border-[#E8E8ED] flex items-center justify-between gap-3 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
               {typeof icon === 'string' ? <SigreIcon name={icon} size={22} filled /> : icon}
             </div>
             <div className="min-w-0">
-              <h2 className="text-[17px] sm:text-[18px] font-bold text-[#232529] leading-snug tracking-tight truncate">
+              <h2 className="text-[16px] sm:text-[18px] font-bold text-[#232529] leading-snug tracking-tight truncate">
                 {title}
               </h2>
               {subtitle && (
-                <p className="text-[12.5px] text-[#6E6E73] leading-snug mt-0.5 truncate">
+                <p className="text-[12px] sm:text-[12.5px] text-[#6E6E73] leading-snug mt-0.5 truncate">
                   {subtitle}
                 </p>
               )}
@@ -115,18 +161,23 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           </div>
         </div>
 
-        {/* Body */}
-        <div className={bodyClassName}>{children}</div>
+        {/* Single Smooth Scrollable Body */}
+        <div className={resolvedBodyClassName}>{children}</div>
 
-        {/* Optional Clean Light Footer */}
+        {/* Optional Clean Pinned Light Footer */}
         {footer && (
-          <div className="px-6 sm:px-7 py-4 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="px-5 sm:px-7 py-3.5 sm:py-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0">
             {footer}
           </div>
         )}
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 };
 
 /* --------------------------------------------------------------------------
@@ -340,6 +391,7 @@ export type StatusPillTone = 'neutral' | 'warning' | 'alert' | 'alert-soft';
 
 export interface StatusPillProps {
   tone?: StatusPillTone;
+  variant?: StatusPillTone | 'coral';
   icon?: string | React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -353,14 +405,18 @@ const STATUS_PILL_TONE_CLASSES: Record<StatusPillTone, string> = {
 };
 
 export const StatusPill: React.FC<StatusPillProps> = ({
-  tone = 'neutral',
+  tone,
+  variant,
   icon,
   children,
   className = '',
 }) => {
+  const resolvedTone: StatusPillTone =
+    tone ?? (variant === 'coral' ? 'warning' : variant) ?? 'neutral';
+
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap shrink-0 tabular-nums ${STATUS_PILL_TONE_CLASSES[tone]} ${className}`.trim()}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap shrink-0 tabular-nums ${STATUS_PILL_TONE_CLASSES[resolvedTone]} ${className}`.trim()}
     >
       {icon && (typeof icon === 'string' ? <SigreIcon name={icon} size={14} /> : icon)}
       <span>{children}</span>
@@ -416,9 +472,12 @@ export interface ActionProgressButtonProps
   icon?: string | React.ReactNode;
   iconHoverEffect?: SigreIconHoverEffect;
   busy?: boolean;
+  isLoading?: boolean;
   progress?: number; // 0..100 optional externally controlled progress
   busyLabel?: string;
-  children: React.ReactNode;
+  loadingLabel?: string;
+  label?: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
@@ -430,8 +489,11 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
   icon,
   iconHoverEffect = 'nudge',
   busy: externalBusy = false,
+  isLoading: externalIsLoading = false,
   progress: externalProgress,
-  busyLabel = 'A processar...',
+  busyLabel,
+  loadingLabel,
+  label,
   disabled,
   className = '',
   children,
@@ -449,7 +511,9 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
     };
   }, []);
 
-  const isBusy = externalBusy || internalBusy;
+  const resolvedLabel = children ?? label;
+  const resolvedBusyLabel = busyLabel || loadingLabel || 'A processar...';
+  const isBusy = externalBusy || externalIsLoading || internalBusy;
   const pct =
     typeof externalProgress === 'number'
       ? Math.max(0, Math.min(100, externalProgress))
@@ -473,7 +537,7 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
   const handleClick = async (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!onClick || disabled || isBusy || lockRef.current) return;
 
-    const guardKey = actionKey || `btn::${typeof children === 'string' ? children : 'action'}`;
+    const guardKey = actionKey || `btn::${typeof resolvedLabel === 'string' ? resolvedLabel : 'action'}`;
     const fp = fingerprintParts ? buildSubmitFingerprint(guardKey, fingerprintParts) : undefined;
     const guard = beginGuardedAction(guardKey, fp, 1500);
     if (!guard.allowed) return;
@@ -536,7 +600,7 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
             icon
           ))
         )}
-        <span>{isBusy ? busyLabel : children}</span>
+        <span>{isBusy ? resolvedBusyLabel : resolvedLabel}</span>
       </span>
     </button>
   );
