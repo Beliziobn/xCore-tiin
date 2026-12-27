@@ -25,6 +25,14 @@ import {
 } from '../utils/miniPautaStorage';
 import { areSameCanonicalSchool } from '../utils/schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from '../utils/turmaStudentsService';
+import {
+  normalizeOperationalNotification,
+  normalizeWorkflowMeta,
+  readSelfHealingStorageArray,
+  readSelfHealingStorageObject,
+  safeArray,
+  safeWriteStorageJson,
+} from '../utils/gradeDataSanitizer';
 import type { UserAccount } from '../types';
 
 export type MiniPautaWorkflowStatus =
@@ -187,30 +195,29 @@ function getUserDisplayAndCargo(user?: UserAccount | null): { id: string; name: 
 // ---------------------------------------------------------------------------
 
 export function getAllMiniPautaWorkflows(): MiniPautaWorkflowMeta[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(WORKFLOW_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const { items } = readSelfHealingStorageArray<MiniPautaWorkflowMeta>(
+    'local',
+    WORKFLOW_STORAGE_KEY,
+    normalizeWorkflowMeta,
+    { healIfPartiallyCorrupted: true }
+  );
+  return items;
 }
 
 function writeAllWorkflowsLocal(items: MiniPautaWorkflowMeta[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(WORKFLOW_STORAGE_KEY, JSON.stringify(items));
-  } catch {}
+  const normalized = safeArray<MiniPautaWorkflowMeta>(items)
+    .map((item) => normalizeWorkflowMeta(item))
+    .filter((w): w is MiniPautaWorkflowMeta => w !== null);
+  safeWriteStorageJson('local', WORKFLOW_STORAGE_KEY, normalized);
 }
 
 export function getMiniPautaWorkflow(
   miniPautaId: string,
   trimestre: 'I' | 'II' | 'III'
 ): MiniPautaWorkflowMeta | null {
+  if (!miniPautaId) return null;
   const key = buildWorkflowKey({ miniPautaId, trimestre });
-  return getAllMiniPautaWorkflows().find((w) => w.id === key) || null;
+  return getAllMiniPautaWorkflows().find((w) => w?.id === key) || null;
 }
 
 export async function syncMiniPautaWorkflowsFromSupabase(
@@ -220,15 +227,20 @@ export async function syncMiniPautaWorkflowsFromSupabase(
   if (!isSupabaseConfigured()) return local;
 
   try {
-    const remoteRows = await fetchAllRows<any>('mini_pautas_trimestrais', {
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    const remoteRows = safeArray<any>(
+      await fetchAllRows<any>('mini_pautas_trimestrais', {
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      })
+    );
     const map = new Map<string, MiniPautaWorkflowMeta>();
-    local.forEach((w) => map.set(w.id, w));
+    local.forEach((w) => {
+      if (w?.id) map.set(w.id, w);
+    });
 
     remoteRows.forEach((row) => {
-      const wf: MiniPautaWorkflowMeta | undefined = row?.workflowMeta || (row?.estado && row?.miniPautaId ? row : undefined);
+      const rawWf = row?.workflowMeta || (row?.estado && row?.miniPautaId ? row : undefined);
+      const wf = normalizeWorkflowMeta(rawWf);
       if (!wf || !wf.id) return;
       const prev = map.get(wf.id);
       if (!prev || Number(wf._updatedAt || 0) >= Number(prev._updatedAt || 0)) {
@@ -251,15 +263,13 @@ export async function syncMiniPautaWorkflowsFromSupabase(
 // ---------------------------------------------------------------------------
 
 export function getOperationalNotifications(): OperationalNotificationRecord[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(OP_NOTIFS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const { items } = readSelfHealingStorageArray<OperationalNotificationRecord>(
+    'local',
+    OP_NOTIFS_STORAGE_KEY,
+    normalizeOperationalNotification,
+    { healIfPartiallyCorrupted: true }
+  );
+  return items;
 }
 
 function writeOperationalNotificationsLocal(items: OperationalNotificationRecord[]): void {
@@ -416,16 +426,35 @@ export function setPendingMiniPautaDeepLink(target: Omit<MiniPautaDeepLinkTarget
 
 export function consumePendingMiniPautaDeepLink(): MiniPautaDeepLinkTarget | null {
   if (typeof window === 'undefined') return null;
+  const { value } = readSelfHealingStorageObject<MiniPautaDeepLinkTarget | null>(
+    'session',
+    DEEP_LINK_STORAGE_KEY,
+    (raw) => {
+      if (!raw || typeof raw !== 'object') return null;
+      const obj = raw as Record<string, unknown>;
+      const classe = typeof obj.classe === 'string' ? obj.classe.trim() : '';
+      const turma = typeof obj.turma === 'string' ? obj.turma.trim() : '';
+      if (!classe || !turma) return null;
+      return {
+        miniPautaId: typeof obj.miniPautaId === 'string' ? obj.miniPautaId : undefined,
+        classe,
+        turma,
+        disciplina: typeof obj.disciplina === 'string' ? obj.disciplina : undefined,
+        trimestre:
+          obj.trimestre === 'I' || obj.trimestre === 'II' || obj.trimestre === 'III'
+            ? obj.trimestre
+            : undefined,
+        schoolName: typeof obj.schoolName === 'string' ? obj.schoolName : undefined,
+        createdAt: Number(obj.createdAt || 0),
+      };
+    },
+    null
+  );
   try {
-    const raw = sessionStorage.getItem(DEEP_LINK_STORAGE_KEY);
-    if (!raw) return null;
     sessionStorage.removeItem(DEEP_LINK_STORAGE_KEY);
-    const parsed = JSON.parse(raw) as MiniPautaDeepLinkTarget;
-    if (!parsed || Date.now() - Number(parsed.createdAt || 0) > 60_000) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
+  } catch {}
+  if (!value || Date.now() - Number(value.createdAt || 0) > 60_000) return null;
+  return value;
 }
 
 // ---------------------------------------------------------------------------

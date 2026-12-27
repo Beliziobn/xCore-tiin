@@ -597,10 +597,18 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       DEFAULT_ANO_LECTIVO
     ).then(() => setStructureRefreshTick((v) => v + 1));
 
-    const handleStructureSync = () => setStructureRefreshTick((v) => v + 1);
+    let debounceTimer: number | null = null;
+    const handleStructureSync = () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        setStructureRefreshTick((v) => v + 1);
+      }, 160);
+    };
     window.addEventListener('sigre-school-structure-updated', handleStructureSync);
     window.addEventListener('ucore-students-updated', handleStructureSync);
     return () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       window.removeEventListener('sigre-school-structure-updated', handleStructureSync);
       window.removeEventListener('ucore-students-updated', handleStructureSync);
     };
@@ -1040,9 +1048,17 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     }
   }, [selectedModalityConfig.agePresets, calculatedAgeData.suggestedFaixa, initialData, idadeEspecificaNivel]);
 
+  const hydratedEditSessionRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      hydratedEditSessionRef.current = null;
+      return;
+    }
     if (initialData) {
+      const editSessionKey = String(initialData.id || initialData.codigoMatricula || 'edit');
+      if (hydratedEditSessionRef.current === editSessionKey) return;
+      hydratedEditSessionRef.current = editSessionKey;
       setNomeCompleto(initialData.nomeCompleto || initialData.name || '');
       const hydratedDocType = normalizeStudentDocType(
         initialData.tipoDocumento || (initialData as any).documentType,
@@ -1178,10 +1194,23 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     }
   }, [isOpen, initialData, defaultTurma, defaultRoom, lockedSchoolObj, selectableSchools, schoolName, schoolId]);
 
+  const [debouncedDocNumber, setDebouncedDocNumber] = useState<string>(numeroDocumento);
+
+  useEffect(() => {
+    if (!isOpen || tipoDocumento === 'sem Documento') {
+      setDebouncedDocNumber('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedDocNumber(numeroDocumento);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, tipoDocumento, numeroDocumento]);
+
   const liveDocumentConflict = useMemo<DuplicateStudentIdentificationConflict | null>(() => {
     if (!isOpen || tipoDocumento === 'sem Documento') return null;
-    if (isNoDocumentPlaceholder(numeroDocumento)) return null;
-    const normDoc = normalizeStudentIdentificationNumber(numeroDocumento);
+    if (isNoDocumentPlaceholder(debouncedDocNumber)) return null;
+    const normDoc = normalizeStudentIdentificationNumber(debouncedDocNumber);
     if (!normDoc || normDoc.length < 4) return null;
     const result = checkDuplicateStudentByIdentification({
       numeroDocumento: normDoc,
@@ -1189,7 +1218,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       excludeId: initialData?.id,
     });
     return result.isDuplicate ? result : null;
-  }, [isOpen, tipoDocumento, numeroDocumento, initialData?.id]);
+  }, [isOpen, tipoDocumento, debouncedDocNumber, initialData?.id]);
 
   const clearErr = (key: StudentFormFieldKey) => {
     validation.setFieldError(key, undefined);
@@ -2552,6 +2581,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       </form>
 
       {/* Criação rápida de turma lógica (A -> B -> C...) perguntando apenas Sala e Período */}
+      {inlineCreateTurmaOpen && (
       <ModalShell
         isOpen={inlineCreateTurmaOpen}
         onClose={() => {
@@ -2718,8 +2748,10 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           )}
         </div>
       </ModalShell>
+      )}
 
       {/* Atalho inline: Aumentar limite de turma lotada (> 45) */}
+      {inlineCapacityOpen && (
       <ModalShell
         isOpen={inlineCapacityOpen}
         onClose={() => setInlineCapacityOpen(false)}
@@ -2831,6 +2863,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           </ValidatedField>
         </div>
       </ModalShell>
+      )}
     </ModalShell>
   );
 };

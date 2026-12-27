@@ -1,13 +1,25 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { Search, Plus, Users as UsersIcon, CheckCircle, AlertCircle, FileCheck, FileDown, Trash2, Pencil } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import type { AdminStudent, AdminSchool, StudentRegistrationData } from '../../../types';
-import { StudentAnalyticalMatrixModal } from '../../modals/StudentAnalyticalMatrixModal';
-import { StudentDetailModal } from '../../modals/StudentDetailModal';
-import { StudentRegistrationModal } from '../../modals/StudentRegistrationModal';
-import { BoletimMatriculaModal } from '../../modals/BoletimMatriculaModal';
-import { TurmaStudentListPdfModal } from '../../modals/TurmaStudentListPdfModal';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+
+const StudentAnalyticalMatrixModal = lazyWithChunkRetry(() =>
+  import('../../modals/StudentAnalyticalMatrixModal').then((m) => ({ default: m.StudentAnalyticalMatrixModal }))
+);
+const StudentDetailModal = lazyWithChunkRetry(() =>
+  import('../../modals/StudentDetailModal').then((m) => ({ default: m.StudentDetailModal }))
+);
+const StudentRegistrationModal = lazyWithChunkRetry(() =>
+  import('../../modals/StudentRegistrationModal').then((m) => ({ default: m.StudentRegistrationModal }))
+);
+const BoletimMatriculaModal = lazyWithChunkRetry(() =>
+  import('../../modals/BoletimMatriculaModal').then((m) => ({ default: m.BoletimMatriculaModal }))
+);
+const TurmaStudentListPdfModal = lazyWithChunkRetry(() =>
+  import('../../modals/TurmaStudentListPdfModal').then((m) => ({ default: m.TurmaStudentListPdfModal }))
+);
 import {
   getStoredStudents,
   deleteStudent,
@@ -758,6 +770,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
         confirmLabel="Sim, Apagar Todos"
       />
 
+      <Suspense fallback={null}>
       {/* Student Analytical Matrix Modal */}
       {isMatrixModalOpen && (
         <StudentAnalyticalMatrixModal
@@ -884,6 +897,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
           }}
         />
       )}
+      </Suspense>
     </div>
   );
 });

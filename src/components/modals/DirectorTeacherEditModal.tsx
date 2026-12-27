@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Check,
   Plus,
@@ -171,9 +171,19 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     void fetchRealRoomsAndTurmas(resolvedSchoolId, resolvedSchoolName, DEFAULT_ANO_LECTIVO).then(
       () => setRealTurmasTick((v) => v + 1)
     );
-    const onStructUpdated = () => setRealTurmasTick((v) => v + 1);
+    let debounceTimer: number | null = null;
+    const onStructUpdated = () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        setRealTurmasTick((v) => v + 1);
+      }, 160);
+    };
     window.addEventListener('sigre-school-structure-updated', onStructUpdated);
-    return () => window.removeEventListener('sigre-school-structure-updated', onStructUpdated);
+    return () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      window.removeEventListener('sigre-school-structure-updated', onStructUpdated);
+    };
   }, [isOpen, resolvedSchoolId, resolvedSchoolName]);
 
   const realSchoolTurmas = useMemo<RealSchoolTurma[]>(() => {
@@ -236,12 +246,21 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     return free || '';
   };
 
+  const lastHydratedKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (isOpen) {
-      setActiveTab(initialTab);
-      setErrorMsg(null);
-      setJustAddedNotice(null);
+    if (!isOpen) {
+      lastHydratedKeyRef.current = null;
+      return;
     }
+    const hydrationKey = `${teacher?.id || 'none'}::${initialTab}`;
+    if (lastHydratedKeyRef.current === hydrationKey) return;
+    lastHydratedKeyRef.current = hydrationKey;
+
+    setActiveTab(initialTab);
+    setErrorMsg(null);
+    setJustAddedNotice(null);
+
     if (teacher) {
       setName(teacher.name);
       setPhone(teacher.phone || '');

@@ -179,8 +179,9 @@ export function isNoRetentionClass(classe: string = ''): boolean {
 /**
  * Anexo III — Cálculo da Média das Avaliações Contínuas (MAC) a partir de n avaliações contínuas.
  */
-export function calcMACFromEvaluations(evaluations: number[]): number {
-  const valid = evaluations.filter((v) => Number.isFinite(v) && v >= 0);
+export function calcMACFromEvaluations(evaluations: number[] | null | undefined): number {
+  const safeList = Array.isArray(evaluations) ? evaluations : [];
+  const valid = safeList.filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
   if (valid.length === 0) return 0;
   const sum = valid.reduce((acc, v) => acc + v, 0);
   return roundOfficialUnit(sum / valid.length);
@@ -410,7 +411,10 @@ export function evaluateStudentDecretoOutcome(params: {
   }>;
   attendancePercent?: number;
 }): StudentOutcomeEvaluation {
-  const { classe, subjectScores, attendancePercent } = params;
+  const safeParams = params ?? ({ classe: '', subjectScores: [] } as typeof params);
+  const classe = String(safeParams.classe ?? '');
+  const subjectScores = Array.isArray(safeParams.subjectScores) ? safeParams.subjectScores : [];
+  const attendancePercent = safeParams.attendancePercent;
   const level = getDecretoCycleLevel(classe);
   const normC = normClassText(classe);
 
@@ -431,7 +435,7 @@ export function evaluateStudentDecretoOutcome(params: {
     };
   }
 
-  const evaluated = subjectScores.filter((s) => Number.isFinite(s.finalScore) && s.finalScore > 0);
+  const evaluated = subjectScores.filter((s) => s && Number.isFinite(s.finalScore) && s.finalScore > 0);
   if (evaluated.length === 0) {
     return {
       status: 'Em Avaliação',
@@ -707,13 +711,14 @@ export function getOfficialReportMetadata(classe: string = ''): OfficialReportMe
  * Art. 29.º — Modalidade de Educação Especial e Albinismo:
  * Gera automaticamente as adaptações de avaliação previstas no regulamento.
  */
-export function getSpecialEvaluationAccommodations(student: {
+export function getSpecialEvaluationAccommodations(student?: {
   albinismo?: boolean;
   temNecessidadesEspeciais?: boolean;
   isEnsinoEspecial?: boolean;
   tiposDeficiencia?: string[];
-}): string[] {
+} | null): string[] {
   const list: string[] = [];
+  if (!student || typeof student !== 'object') return list;
   if (student.albinismo) {
     list.push(
       'Enunciados de provas impressos em caracteres ampliados e negrito (mín. 16pt) sobre papel de baixo brilho/contraste adequado.'
@@ -723,7 +728,8 @@ export function getSpecialEvaluationAccommodations(student: {
     );
   }
   if (student.temNecessidadesEspeciais || student.isEnsinoEspecial) {
-    const tipos = (student.tiposDeficiencia || []).join(', ').toLowerCase();
+    const safeTipos = Array.isArray(student.tiposDeficiencia) ? student.tiposDeficiencia : [];
+    const tipos = safeTipos.map((t) => String(t ?? '')).join(', ').toLowerCase();
     if (tipos.includes('visual') || tipos.includes('ceg')) {
       list.push('Disponibilização de prova em Braille, caracteres ampliados ou leitura guiada por docente de apoio.');
     }

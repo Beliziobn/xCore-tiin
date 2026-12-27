@@ -1,10 +1,20 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { Search, ArrowLeft, Check, CheckCircle2, AlertCircle, Award, RefreshCw, FileText, CalendarCheck, Lock, LayoutList, LayoutGrid, ArrowUpDown, X, Users, AlertTriangle, ChevronRight, Megaphone, Save, FileDown, Trash2, Pencil } from 'lucide-react';
 import { StudentProfile } from '../../data/teacherData';
-import { StudentRegistrationModal } from '../modals/StudentRegistrationModal';
-import { TurmaStudentListPdfModal } from '../modals/TurmaStudentListPdfModal';
-import { PautaPdfExportModal } from '../modals/PautaPdfExportModal';
-import { TeacherBoletimNotasModal } from '../modals/TeacherBoletimNotasModal';
+import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
+
+const StudentRegistrationModal = lazyWithChunkRetry(() =>
+  import('../modals/StudentRegistrationModal').then((m) => ({ default: m.StudentRegistrationModal }))
+);
+const TurmaStudentListPdfModal = lazyWithChunkRetry(() =>
+  import('../modals/TurmaStudentListPdfModal').then((m) => ({ default: m.TurmaStudentListPdfModal }))
+);
+const PautaPdfExportModal = lazyWithChunkRetry(() =>
+  import('../modals/PautaPdfExportModal').then((m) => ({ default: m.PautaPdfExportModal }))
+);
+const TeacherBoletimNotasModal = lazyWithChunkRetry(() =>
+  import('../modals/TeacherBoletimNotasModal').then((m) => ({ default: m.TeacherBoletimNotasModal }))
+);
 import type {
   StudentRegistrationData,
   SchoolAnnouncement,
@@ -53,6 +63,11 @@ import {
   transitionMiniPautaWorkflow,
   type MiniPautaWorkflowStatus,
 } from '../../services/miniPautaWorkflowService';
+import {
+  safeArray,
+  safeTrim,
+  sanitizeMiniPautaPayloadForSubmit,
+} from '../../utils/gradeDataSanitizer';
 
 interface TeacherClassPageProps {
   onBackToStats: () => void;
@@ -71,7 +86,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   onSelectStudent,
   onAddStudent,
   onNavigateToAttendance,
-  students,
+  students = [],
   currentUser,
   schoolName = '',
   schoolId,
@@ -195,9 +210,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     return [];
   }, [currentUser, schoolName, teacherVersion]);
 
+  // Normalização estrita na entrada: garantir que a lista de alunos é sempre um array válido
+  const safePropStudents = useMemo(() => safeArray<StudentProfile>(students), [students]);
+
   // Detectar a classe, turma e sala inicial a partir da turma atribuída ao professor ou dos alunos da escola
-  const initialStudent = students[0];
-  const primaryAssigned = teacherAssignedTurmas[0];
+  const initialStudent = safePropStudents[0];
+  const primaryAssigned = safeArray<TeacherTurmaAssignment>(teacherAssignedTurmas)[0];
   const [selectedMiniPautaClasse, setSelectedMiniPautaClasse] = useState<string>(() =>
     primaryAssigned?.gradeClass
       ? normalizeClasseName(primaryAssigned.gradeClass)
@@ -422,24 +440,24 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       }
       return;
     }
-    if (students.length === 0) return;
-    const hasMatchInCurrent = students.some(
+    if (safePropStudents.length === 0) return;
+    const hasMatchInCurrent = safePropStudents.some(
       (s) =>
-        normalizeClasseName(s.classe || '4ª Classe') === normalizeClasseName(selectedMiniPautaClasse) &&
-        normalizeTurmaName(s.turma || 'Turma A') === normalizeTurmaName(selectedMiniPautaTurma)
+        normalizeClasseName(s?.classe || '4ª Classe') === normalizeClasseName(selectedMiniPautaClasse) &&
+        normalizeTurmaName(s?.turma || 'Turma A') === normalizeTurmaName(selectedMiniPautaTurma)
     );
-    if (!hasMatchInCurrent && students[0]) {
-      const nextC = normalizeClasseName(students[0].classe || '4ª Classe');
-      const nextT = normalizeTurmaName(students[0].turma || 'Turma A');
+    if (!hasMatchInCurrent && safePropStudents[0]) {
+      const nextC = normalizeClasseName(safePropStudents[0]?.classe || '4ª Classe');
+      const nextT = normalizeTurmaName(safePropStudents[0]?.turma || 'Turma A');
       setSelectedMiniPautaClasse(nextC);
       setSelectedMiniPautaTurma(nextT);
-      const nextDiscs = getDisciplinasForClass(nextC);
+      const nextDiscs = safeArray<string>(getDisciplinasForClass(nextC));
       if (!nextDiscs.includes(selectedDiscipline)) {
         setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
       }
     }
   }, [
-    students,
+    safePropStudents,
     teacherAssignedTurmas,
     isTeacherUser,
     selectedMiniPautaClasse,
@@ -447,83 +465,161 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     selectedDiscipline,
   ]);
 
-  const activeTurmaInfo = useMemo(() => {
-    return getTurmaRosterAndTeacherInfo(
-      effectiveSchoolName,
-      selectedMiniPautaClasse,
-      selectedMiniPautaTurma,
-      selectedMiniPautaSala,
-      effectiveSchoolId
-    );
+  const [isGradeGridLoading, setIsGradeGridLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setIsGradeGridLoading(true);
+    const raf = requestAnimationFrame(() => {
+      if (active) setIsGradeGridLoading(false);
+    });
+    return () => {
+      active = false;
+      cancelAnimationFrame(raf);
+    };
+  }, [selectedMiniPautaClasse, selectedMiniPautaTurma, selectedDiscipline, selectedTrimestre]);
+
+  const { activeTurmaInfo, activeConsolidatedPauta, gradeWorkspaceLoadError } = useMemo(() => {
+    try {
+      const info = getTurmaRosterAndTeacherInfo(
+        effectiveSchoolName,
+        selectedMiniPautaClasse,
+        selectedMiniPautaTurma,
+        selectedMiniPautaSala,
+        effectiveSchoolId
+      );
+      const pauta = consolidateTurmaPauta(
+        selectedMiniPautaClasse,
+        selectedMiniPautaTurma,
+        effectiveSchoolName,
+        selectedMiniPautaSala,
+        effectiveSchoolId
+      );
+      return {
+        activeTurmaInfo: info,
+        activeConsolidatedPauta: pauta,
+        gradeWorkspaceLoadError: null as string | null,
+      };
+    } catch (err: any) {
+      console.error('[TeacherClassPage] Erro ao consolidar turma/mini-pauta:', err);
+      const fallbackScale = getGradingScaleForClass(selectedMiniPautaClasse || '1ª Classe');
+      const fallbackTurmaInfo: ReturnType<typeof getTurmaRosterAndTeacherInfo> = {
+        classe: selectedMiniPautaClasse || '',
+        turma: selectedMiniPautaTurma || '',
+        sala: 'Sala 01',
+        availableSalas: ['Sala 01'],
+        turno: 'Manhã',
+        responsibleTeacherName: '',
+        responsibleTeacherId: '',
+        students: [],
+      };
+      const fallbackConsolidatedPauta: ReturnType<typeof consolidateTurmaPauta> = {
+        classe: selectedMiniPautaClasse || '',
+        turma: selectedMiniPautaTurma || '',
+        sala: 'Sala 01',
+        turno: 'Manhã',
+        anoLectivo: '2026/2027',
+        schoolName: effectiveSchoolName || '',
+        disciplinas: [],
+        contributingTeachers: [],
+        teachersByDiscipline: {},
+        responsibleTeacherName: '',
+        regimeClasse: 'monodocente',
+        gradingScale: fallbackScale,
+        isNationalExamClass: false,
+        isAutomaticTransitionClass: false,
+        students: [],
+      };
+      return {
+        activeTurmaInfo: fallbackTurmaInfo,
+        activeConsolidatedPauta: fallbackConsolidatedPauta,
+        gradeWorkspaceLoadError:
+          err?.message || 'Ocorreu uma falha ao carregar os dados de notas desta turma.',
+      };
+    }
   }, [
     effectiveSchoolName,
     effectiveSchoolId,
     selectedMiniPautaClasse,
     selectedMiniPautaTurma,
     selectedMiniPautaSala,
-    students,
+    safePropStudents,
     miniPautasVersion,
   ]);
 
-  const activeConsolidatedPauta = useMemo(() => {
-    return consolidateTurmaPauta(
-      selectedMiniPautaClasse,
-      selectedMiniPautaTurma,
-      effectiveSchoolName,
-      selectedMiniPautaSala,
-      effectiveSchoolId
-    );
-  }, [
-    selectedMiniPautaClasse,
-    selectedMiniPautaTurma,
-    effectiveSchoolName,
-    effectiveSchoolId,
-    selectedMiniPautaSala,
-    students,
-    miniPautasVersion,
-  ]);
+  const safeAvailableSalas = useMemo(
+    () => safeArray<string>(activeTurmaInfo?.availableSalas),
+    [activeTurmaInfo?.availableSalas]
+  );
+  const safeConsolidatedStudents = useMemo(
+    () => safeArray(activeConsolidatedPauta?.students),
+    [activeConsolidatedPauta?.students]
+  );
+
+  const hasMandatoryGradeFilters = Boolean(
+    safeTrim(selectedMiniPautaClasse) &&
+      safeTrim(selectedMiniPautaTurma) &&
+      safeTrim(selectedDiscipline) &&
+      (selectedTrimestre === 'I' || selectedTrimestre === 'II' || selectedTrimestre === 'III')
+  );
+
+  // Estados explícitos e mutuamente exclusivos para a grelha de lançamento de notas
+  const gradeGridViewState: 'loading' | 'error' | 'incomplete_filters' | 'empty' | 'ready' =
+    isGradeGridLoading
+      ? 'loading'
+      : gradeWorkspaceLoadError
+      ? 'error'
+      : !hasMandatoryGradeFilters
+      ? 'incomplete_filters'
+      : safeConsolidatedStudents.length === 0
+      ? 'empty'
+      : 'ready';
 
   // Alunos filtrados exclusivamente pela turma ativa (sincronizado 1:1 com os alunos matriculados da turma)
   const activeTurmaStudents = useMemo(() => {
-    if (isTeacherUser && teacherAssignedTurmas.length === 0) return [];
+    if (isTeacherUser && safeArray(teacherAssignedTurmas).length === 0) return [];
     const targetC = normalizeClasseName(selectedMiniPautaClasse);
     const targetT = normalizeTurmaName(selectedMiniPautaTurma);
     const propMatches = targetC
-      ? students.filter(
+      ? safePropStudents.filter(
           (s) =>
-            normalizeClasseName(s.classe || '4ª Classe') === targetC &&
-            normalizeTurmaName(s.turma || 'Turma A') === targetT
+            normalizeClasseName(s?.classe || '4ª Classe') === targetC &&
+            normalizeTurmaName(s?.turma || 'Turma A') === targetT
         )
-      : students;
+      : safePropStudents;
 
-    if (!targetC || activeTurmaInfo.students.length === 0) {
+    const rosterStudents = safeArray(activeTurmaInfo?.students);
+    if (!targetC || rosterStudents.length === 0) {
       return propMatches;
     }
 
     const mergedByKey = new Map<string, StudentProfile>();
     const idToKey = new Map<string, string>();
     propMatches.forEach((ps) => {
-      const k = normalizeStudentMatchKey(ps.name) || ps.id;
+      if (!ps) return;
+      const k = normalizeStudentMatchKey(ps.name || '') || ps.id;
+      if (!k) return;
       mergedByKey.set(k, ps);
       if (ps.id) idToKey.set(ps.id, k);
     });
 
-    activeTurmaInfo.students.forEach((rs, idx) => {
-      const k = (rs.id && idToKey.get(rs.id)) || normalizeStudentMatchKey(rs.nomeCompleto);
+    rosterStudents.forEach((rs, idx) => {
+      if (!rs) return;
+      const k = (rs.id && idToKey.get(rs.id)) || normalizeStudentMatchKey(rs.nomeCompleto || '');
       if (!k) return;
       if (!mergedByKey.has(k)) {
-        const consStu = activeConsolidatedPauta.students.find(
+        const consStu = safeConsolidatedStudents.find(
           (cs) =>
-            (cs.studentId && cs.studentId === rs.id) ||
-            normalizeStudentMatchKey(cs.nomeCompleto) === normalizeStudentMatchKey(rs.nomeCompleto)
+            (cs?.studentId && cs.studentId === rs.id) ||
+            normalizeStudentMatchKey(cs?.nomeCompleto || '') === normalizeStudentMatchKey(rs.nomeCompleto || '')
         );
         const grades = (Object.entries(consStu?.byDiscipline || {}) as Array<[string, any]>).map(([subj, val]) => ({
           subject: subj,
-          p1: val.t1?.mac ?? 0,
-          p2: val.t1?.npp ?? 0,
-          trabalho: val.t1?.npt ?? 0,
-          media: val.mfd ?? 0,
-          status: isPassingGradeForClass(val.mfd ?? 0, targetC) ? ('Aprovado' as const) : ('Recuperação' as const),
+          p1: val?.t1?.mac ?? 0,
+          p2: val?.t1?.npp ?? 0,
+          trabalho: val?.t1?.npt ?? 0,
+          media: val?.mfd ?? 0,
+          status: isPassingGradeForClass(val?.mfd ?? 0, targetC) ? ('Aprovado' as const) : ('Recuperação' as const),
         }));
         mergedByKey.set(k, {
           id: rs.id,
@@ -2060,12 +2156,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   className="text-xs font-bold text-[#232529] bg-[#FBFBFD] border border-[#E8E8ED] rounded-[14px] px-2.5 py-1.5 outline-none cursor-pointer"
                 >
                   <option value="Todas as Salas">
-                    {activeTurmaInfo.availableSalas.length === 1
-                      ? activeTurmaInfo.availableSalas[0]
+                    {safeAvailableSalas.length === 1
+                      ? safeAvailableSalas[0]
                       : `Todas`}
                   </option>
-                  {activeTurmaInfo.availableSalas.length > 1 &&
-                    activeTurmaInfo.availableSalas.map((s) => (
+                  {safeAvailableSalas.length > 1 &&
+                    safeAvailableSalas.map((s) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                 </select>
@@ -2194,7 +2290,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     )}
                   </div>
 
-                  {wf && wf.historico.length > 0 && (
+                  {Array.isArray(wf?.historico) && wf.historico.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setWorkflowHistoryOpen((v) => !v)}
@@ -2226,7 +2322,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                         <strong>Motivo:</strong> {wf.ultimoMotivoDevolucao}
                       </p>
                     )}
-                    {wf.ultimosAlunosComErro && wf.ultimosAlunosComErro.length > 0 && (
+                    {Array.isArray(wf.ultimosAlunosComErro) && wf.ultimosAlunosComErro.length > 0 && (
                       <p className="text-[11px] text-[#383B42]">
                         <strong>Alunos assinalados:</strong> {wf.ultimosAlunosComErro.join(', ')}
                       </p>
@@ -2234,14 +2330,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   </div>
                 )}
 
-                {wf && wf.historico.length > 0 && (
+                {Array.isArray(wf?.historico) && wf.historico.length > 0 && (
                   <SmoothCollapse isOpen={workflowHistoryOpen}>
                     <div className="px-5 py-3 bg-[#FBFBFD] border-b border-[#E8E8ED] space-y-1.5">
                       {wf.historico.map((h, i) => (
                         <div key={i} className="text-[11px] text-[#383B42] bg-white rounded-[10px] px-3 py-1.5 ring-1 ring-[#E8E8ED]">
-                          <span className="font-bold text-[#232529] capitalize">{h.accao}</span>{' '}
-                          por {h.autorNome} ({h.autorCargo}) em {formatWorkflowDateTime(h.timestamp)}
-                          {h.motivo ? ` — ${h.motivo}` : ''}
+                          <span className="font-bold text-[#232529] capitalize">{h?.accao || ''}</span>{' '}
+                          por {h?.autorNome || 'Utilizador'} ({h?.autorCargo || 'SIGRE'}) em {formatWorkflowDateTime(h?.timestamp)}
+                          {h?.motivo ? ` — ${h.motivo}` : ''}
                         </div>
                       ))}
                     </div>
@@ -2291,13 +2387,45 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             </div>
           )}
 
-          {/* Lista de Alunos Matriculados para Lançamento de Notas */}
+          {/* Lista de Alunos Matriculados para Lançamento de Notas (Estados Explícitos Mutuamente Exclusivos) */}
           <div className="p-4 sm:p-5 overflow-x-auto space-y-4">
-            {activeConsolidatedPauta.students.length === 0 ? (
+            {gradeGridViewState === 'loading' ? (
+              <div className="text-center py-12 px-4 bg-[#FBFBFD] rounded-[20px] border border-[#E8E8ED] space-y-2">
+                <div className="w-6 h-6 border-2 border-[#f75142] border-t-transparent rounded-full animate-spin mx-auto" />
+                <p className="text-xs font-semibold text-[#6E6E73]">
+                  A preparar a grelha de lançamento de notas...
+                </p>
+              </div>
+            ) : gradeGridViewState === 'error' ? (
+              <div className="text-center py-10 px-4 bg-[#FBFBFD] rounded-[20px] border border-[#f75142]/30 space-y-3">
+                <AlertCircle className="w-8 h-8 text-[#f75142] mx-auto" />
+                <h4 className="text-sm font-bold text-[#232529]">
+                  Não foi possível carregar a grelha de notas
+                </h4>
+                <p className="text-xs text-[#6E6E73]">{gradeWorkspaceLoadError}</p>
+                <button
+                  type="button"
+                  onClick={() => setMiniPautasVersion((v) => v + 1)}
+                  className="h-9 px-4 rounded-full bg-[#f75142] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Recarregar grelha
+                </button>
+              </div>
+            ) : gradeGridViewState === 'incomplete_filters' ? (
+              <div className="text-center py-10 px-4 bg-[#FBFBFD] rounded-[20px] border border-dashed border-[#E8E8ED] space-y-1.5">
+                <Users className="w-8 h-8 text-[#6E6E73] mx-auto mb-1" />
+                <h4 className="text-sm font-bold text-[#232529]">
+                  Seleccione Classe, Turma, Disciplina e Trimestre
+                </h4>
+                <p className="text-xs text-[#6E6E73]">
+                  A grelha de notas só é apresentada depois de todos os filtros obrigatórios estarem seleccionados.
+                </p>
+              </div>
+            ) : gradeGridViewState === 'empty' ? (
               <div className="text-center py-10 px-4 bg-[#FBFBFD] rounded-[20px] border border-dashed border-[#E8E8ED]">
                 <Users className="w-8 h-8 text-[#6E6E73] mx-auto mb-2" />
                 <h4 className="text-sm font-bold text-[#232529] mb-1">
-                  Nenhum aluno matriculado em {selectedMiniPautaClasse}, {selectedMiniPautaTurma}
+                  Nenhum aluno encontrado para {selectedMiniPautaClasse}, {selectedMiniPautaTurma} ({selectedDiscipline})
                 </h4>
               </div>
             ) : (() => {
@@ -2351,9 +2479,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E8E8ED]">
-                        {activeConsolidatedPauta.students.map((stu, idx) => {
+                        {safeConsolidatedStudents.map((stu, idx) => {
                           const trimKey = selectedTrimestre === 'I' ? 't1' : selectedTrimestre === 'II' ? 't2' : 't3';
-                          const existingDisc = stu.byDiscipline[selectedDiscipline];
+                          const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
                           const savedTrim = existingDisc?.[trimKey] || { mac: 0, nt: 0, npt: 0, mt: 0 };
 
                           const inputKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${selectedTrimestre}`;
@@ -2794,8 +2922,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#E8E8ED]">
-                            {activeConsolidatedPauta.students.map((stu, idx) => {
-                              const existingDisc = stu.byDiscipline[selectedDiscipline];
+                            {safeConsolidatedStudents.map((stu, idx) => {
+                              const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
                               const examKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
                               const currentExam = extraExamInputs[examKey] ?? {
                                 exameNacional: existingDisc?.exameNacional ?? null,
@@ -2941,9 +3069,21 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                disabled={isSavingGrades || !canEditCurrentMiniPauta || activeConsolidatedPauta.students.length === 0}
+                disabled={
+                  isSavingGrades ||
+                  !canEditCurrentMiniPauta ||
+                  !hasMandatoryGradeFilters ||
+                  safeConsolidatedStudents.length === 0
+                }
                 onClick={async () => {
-                  if (isSavingGrades || !canEditCurrentMiniPauta || activeConsolidatedPauta.students.length === 0) return;
+                  if (
+                    isSavingGrades ||
+                    !canEditCurrentMiniPauta ||
+                    !hasMandatoryGradeFilters ||
+                    safeConsolidatedStudents.length === 0
+                  ) {
+                    return;
+                  }
                   setIsSavingGrades(true);
                   setGradeSaveError(null);
                   setGradeSaveNotification(null);
@@ -2953,7 +3093,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   const examClassActive = isNationalExamClass(selectedMiniPautaClasse);
                   const resolvedSchoolName =
                     effectiveSchoolName ||
-                    activeConsolidatedPauta.schoolName ||
+                    activeConsolidatedPauta?.schoolName ||
                     '';
 
                   const validationInputs: Array<{
@@ -2963,8 +3103,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     hasAnyNumericScore?: boolean;
                   }> = [];
 
-                  const rows = activeConsolidatedPauta.students.map((stu, idx) => {
-                    const existingDisc = stu.byDiscipline[selectedDiscipline];
+                  const rows = safeConsolidatedStudents.map((stu, idx) => {
+                    const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
                     const prevT1 = existingDisc?.t1
                       ? {
                           mac: existingDisc.t1.mac,
@@ -3162,7 +3302,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   }
 
                   const targetPrefix = `::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
-                  const saveRes = await saveTeacherMiniPautaAsync(
+                  const sanitizedPayload = sanitizeMiniPautaPayloadForSubmit(
                     {
                       id: buildCanonicalMiniPautaId(
                         resolvedSchoolName,
@@ -3175,8 +3315,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                       schoolName: resolvedSchoolName,
                       classe: selectedMiniPautaClasse,
                       turma: selectedMiniPautaTurma,
-                      sala: activeTurmaInfo.sala,
-                      turno: activeTurmaInfo.turno,
+                      sala: activeTurmaInfo?.sala || 'Sala 01',
+                      turno: activeTurmaInfo?.turno || 'Manhã',
                       anoLectivo: '2026/2027',
                       regimeClasse: ['5ª Classe', '6ª Classe'].includes(selectedMiniPautaClasse)
                         ? 'monodocencia_coadjuvada'
@@ -3202,14 +3342,28 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                       _updatedAt: Date.now(),
                       rows,
                     },
+                    { maxNumeric: modalScale.maxNumeric, requireAtLeastOneRow: true }
+                  );
+
+                  if (!sanitizedPayload.ok || !sanitizedPayload.sanitizedRecord) {
+                    const errMsg =
+                      sanitizedPayload.errors.join(' · ') ||
+                      'Dados de notas inválidos antes da gravação.';
+                    setGradeSaveError(errMsg);
+                    showGlobalSaveToast('error', errMsg);
+                    return;
+                  }
+
+                  const saveRes = await saveTeacherMiniPautaAsync(
+                    sanitizedPayload.sanitizedRecord,
                     { activeTrimestre: selectedTrimestre }
                   );
 
                   if (!saveRes.ok) {
                     const codePrefix = saveRes.code ? `[${saveRes.code}] ` : '';
-                    setGradeSaveError(
-                      `${codePrefix}${saveRes.error || 'Falha ao confirmar gravação das notas no Supabase.'}`
-                    );
+                    const errMsg = `${codePrefix}${saveRes.error || 'Falha ao confirmar gravação das notas no Supabase. As notas digitadas foram preservadas.'}`;
+                    setGradeSaveError(errMsg);
+                    showGlobalSaveToast('error', errMsg);
                     return;
                   }
 
@@ -3235,12 +3389,19 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     return next;
                   });
                   setMiniPautasVersion((v) => v + 1);
-                  setGradeSaveNotification(
-                    `Notas do ${selectedTrimestre}º Trimestre de ${selectedDiscipline} (${selectedMiniPautaClasse}, ${selectedMiniPautaTurma}, ${modalScale.badgeText}) guardadas e sincronizadas!`
-                  );
+                  const okMsg = `Notas do ${selectedTrimestre}º Trimestre de ${selectedDiscipline} (${selectedMiniPautaClasse}, ${selectedMiniPautaTurma}, ${modalScale.badgeText}) guardadas e sincronizadas!`;
+                  setGradeSaveNotification(okMsg);
+                  showGlobalSaveToast('success', okMsg);
                   setTimeout(() => {
                     setGradeSaveNotification(null);
                   }, 4500);
+                  } catch (err: any) {
+                    console.error('[TeacherClassPage] Erro inesperado ao gravar notas:', err);
+                    const errMsg =
+                      err?.message ||
+                      'Erro inesperado de rede ao gravar as notas. Os valores digitados continuam preservados no ecrã.';
+                    setGradeSaveError(errMsg);
+                    showGlobalSaveToast('error', errMsg);
                   } finally {
                     setIsSavingGrades(false);
                   }
@@ -3341,6 +3502,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         </div>
       )}
 
+      <Suspense fallback={null}>
       {/* Modal de Matrícula / Edição de Aluno */}
       {isRegisterModalOpen && (
         <StudentRegistrationModal
@@ -3412,6 +3574,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           initialSala={selectedMiniPautaSala !== 'Todas as Salas' ? selectedMiniPautaSala : undefined}
         />
       )}
+      </Suspense>
     </div>
   );
 });

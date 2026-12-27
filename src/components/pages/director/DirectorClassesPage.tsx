@@ -1,10 +1,16 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { Suspense, useState, useMemo, useEffect } from 'react';
 import { Search, Plus, Filter, BookOpen, ChevronDown, CheckCircle2, Award, FileDown } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { directorTeachersData as initialTeachers } from '../../../data/directorData';
-import { DirectorRegistrationModal } from './DirectorRegistrationModal';
-import { TurmaStudentListPdfModal } from '../../modals/TurmaStudentListPdfModal';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import type { AdminTeacher, DirectorClass, DirectorTeacher, UserAccount } from '../../../types';
+
+const DirectorRegistrationModal = lazyWithChunkRetry(
+  () => import('./DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal })),
+);
+const TurmaStudentListPdfModal = lazyWithChunkRetry(
+  () => import('../../modals/TurmaStudentListPdfModal').then((m) => ({ default: m.TurmaStudentListPdfModal })),
+);
 import { StatCardItem } from '../../StatCardItem';
 import { MAX_TURMA_CAPACITY } from '../../../data/classesConfig';
 import {
@@ -906,29 +912,31 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
         </div>
       </div>
 
-      {/* Registration Modal */}
-      {isModalOpen && (
-        <DirectorRegistrationModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          entityType="classes"
-          schoolName={schoolName}
-          schoolId={currentUser?.schoolId}
-          currentUser={currentUser}
-          onSuccess={handleCreateSuccess}
-        />
-      )}
+      <Suspense fallback={null}>
+        {/* Registration Modal */}
+        {isModalOpen && (
+          <DirectorRegistrationModal
+            isOpen={isModalOpen}
+            onClose={() => setIsModalOpen(false)}
+            entityType="classes"
+            schoolName={schoolName}
+            schoolId={currentUser?.schoolId}
+            currentUser={currentUser}
+            onSuccess={handleCreateSuccess}
+          />
+        )}
 
-      {/* Turma Student List PDF Modal (A-Z) */}
-      {isPdfModalOpen && (
-        <TurmaStudentListPdfModal
-          isOpen={isPdfModalOpen}
-          onClose={() => setIsPdfModalOpen(false)}
-          initialClass={pdfModalClass}
-          initialTurma={pdfModalTurma}
-          schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
-        />
-      )}
+        {/* Turma Student List PDF Modal (A-Z) */}
+        {isPdfModalOpen && (
+          <TurmaStudentListPdfModal
+            isOpen={isPdfModalOpen}
+            onClose={() => setIsPdfModalOpen(false)}
+            initialClass={pdfModalClass}
+            initialTurma={pdfModalTurma}
+            schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
+          />
+        )}
+      </Suspense>
     </div>
   );
 });

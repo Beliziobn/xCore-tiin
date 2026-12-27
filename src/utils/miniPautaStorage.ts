@@ -22,6 +22,12 @@ import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } fro
 import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
 import { isMonodocenciaCoadjuvadaClass } from '../data/classesConfig';
 import {
+  normalizeMiniPautaRecord,
+  readSelfHealingStorageArray,
+  safeArray,
+  safeTrim,
+} from './gradeDataSanitizer';
+import {
   getEvaluationRule,
   normalizeLegacyEducationLevel,
   suggestQualitativeFromScore,
@@ -165,7 +171,7 @@ export const QUALITATIVE_SCALE_OPTIONS: {
  *   Língua Portuguesa, Matemática, Ciências da Natureza, História, Geografia, Educação Moral e Cívica
  */
 export function getDisciplinasForClass(classe: string = ''): string[] {
-  const norm = classe
+  const norm = String(classe ?? '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -817,18 +823,19 @@ export function getTurmaRosterAndTeacherInfo(
   let canonicalSchoolName = (schoolName || '').trim();
   let canonicalSchoolId = (schoolId || '').trim();
   if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      const rawSchools = localStorage.getItem('ucore_admin_schools');
-      const parsedSchools = rawSchools ? JSON.parse(rawSchools) : [];
-      if (Array.isArray(parsedSchools) && parsedSchools.length > 0) {
-        const matched = resolveCanonicalSchool(parsedSchools, {
-          schoolId: canonicalSchoolId || undefined,
-          schoolName: !isPlaceholderSchoolName(canonicalSchoolName) ? canonicalSchoolName : undefined,
-        });
-        if (matched?.name) canonicalSchoolName = matched.name;
-        if (matched?.id) canonicalSchoolId = matched.id;
-      }
-    } catch {}
+    const { items: parsedSchools } = readSelfHealingStorageArray<any>(
+      'local',
+      'ucore_admin_schools',
+      (s) => (s && typeof s === 'object' ? s : null)
+    );
+    if (parsedSchools.length > 0) {
+      const matched = resolveCanonicalSchool(parsedSchools, {
+        schoolId: canonicalSchoolId || undefined,
+        schoolName: !isPlaceholderSchoolName(canonicalSchoolName) ? canonicalSchoolName : undefined,
+      });
+      if (matched?.name) canonicalSchoolName = matched.name;
+      if (matched?.id) canonicalSchoolId = matched.id;
+    }
   }
 
   const rawResult = getStudentsForTurma({
@@ -1107,29 +1114,53 @@ export function getTurmaRosterAndTeacherInfo(
 // Inicializado em branco: nenhum professor enviou ou anexou notas ainda
 export const INITIAL_TEACHER_MINI_PAUTAS: TeacherMiniPautaRecord[] = [];
 
+let _legacyMiniPautaKeysCleaned = false;
+let _cachedMiniPautasRaw: string | null = null;
+let _cachedMiniPautasResult: TeacherMiniPautaRecord[] | null = null;
+
 export function getStoredMiniPautas(): TeacherMiniPautaRecord[] {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return INITIAL_TEACHER_MINI_PAUTAS;
   }
   try {
-    LEGACY_STORAGE_KEYS.forEach((k) => {
-      try {
-        localStorage.removeItem(k);
-      } catch {
-        // ignore
-      }
-    });
+    if (!_legacyMiniPautaKeysCleaned) {
+      _legacyMiniPautaKeysCleaned = true;
+      LEGACY_STORAGE_KEYS.forEach((k) => {
+        try {
+          localStorage.removeItem(k);
+        } catch {
+          // ignore
+        }
+      });
+    }
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_TEACHER_MINI_PAUTAS));
+      _cachedMiniPautasRaw = null;
+      _cachedMiniPautasResult = INITIAL_TEACHER_MINI_PAUTAS;
       return INITIAL_TEACHER_MINI_PAUTAS;
     }
-    const parsed: TeacherMiniPautaRecord[] = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      return INITIAL_TEACHER_MINI_PAUTAS;
+    if (raw === _cachedMiniPautasRaw && _cachedMiniPautasResult !== null) {
+      return _cachedMiniPautasResult;
     }
-    return parsed;
+    const { items, wasCorrupted } = readSelfHealingStorageArray<TeacherMiniPautaRecord>(
+      'local',
+      STORAGE_KEY,
+      normalizeMiniPautaRecord,
+      { healIfPartiallyCorrupted: true }
+    );
+    if (wasCorrupted) {
+      _cachedMiniPautasRaw = localStorage.getItem(STORAGE_KEY);
+    } else {
+      _cachedMiniPautasRaw = raw;
+    }
+    _cachedMiniPautasResult = items;
+    return items;
   } catch {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
+    _cachedMiniPautasRaw = null;
+    _cachedMiniPautasResult = INITIAL_TEACHER_MINI_PAUTAS;
     return INITIAL_TEACHER_MINI_PAUTAS;
   }
 }
@@ -1212,13 +1243,13 @@ export function buildMiniPautaCanonicalKey(record: any): string {
 }
 
 function isSameMiniPautaTarget(a: TeacherMiniPautaRecord, b: TeacherMiniPautaRecord): boolean {
-  const sameClasse = normalizeClasseName(a.classe) === normalizeClasseName(b.classe);
-  const sameTurma = normalizeTurmaName(a.turma) === normalizeTurmaName(b.turma);
-  const sameDisc = a.disciplina.trim().toLowerCase() === b.disciplina.trim().toLowerCase();
+  const sameClasse = normalizeClasseName(a?.classe) === normalizeClasseName(b?.classe);
+  const sameTurma = normalizeTurmaName(a?.turma) === normalizeTurmaName(b?.turma);
+  const sameDisc = safeTrim(a?.disciplina).toLowerCase() === safeTrim(b?.disciplina).toLowerCase();
   if (!sameClasse || !sameTurma || !sameDisc) return false;
 
-  const schoolA = (a.schoolName || '').trim();
-  const schoolB = (b.schoolName || '').trim();
+  const schoolA = safeTrim(a?.schoolName);
+  const schoolB = safeTrim(b?.schoolName);
   if (schoolA && schoolB && !isPlaceholderSchoolName(schoolA) && !isPlaceholderSchoolName(schoolB)) {
     return areSameCanonicalSchool({ name: schoolA }, { name: schoolB });
   }
@@ -1234,36 +1265,41 @@ export function saveTeacherMiniPauta(
   options?: SaveMiniPautaOptions
 ): TeacherMiniPautaRecord[] {
   const current = getStoredMiniPautas();
-  const normClasse = normalizeClasseName(record.classe || '4ª Classe');
-  const normTurma = normalizeTurmaName(record.turma || 'Turma A');
-  const normSala = normalizeSalaLabel(record.sala || 'Sala 01');
+  const baseNormalized = normalizeMiniPautaRecord(record);
+  if (!baseNormalized) return current;
+
+  const normClasse = normalizeClasseName(baseNormalized.classe || '4ª Classe');
+  const normTurma = normalizeTurmaName(baseNormalized.turma || 'Turma A');
+  const normSala = normalizeSalaLabel(baseNormalized.sala || 'Sala 01');
 
   const normalizedIncoming: TeacherMiniPautaRecord = {
-    ...record,
+    ...baseNormalized,
     classe: normClasse,
     turma: normTurma,
     sala: normSala,
+    rows: safeArray<StudentMiniPautaRow>(baseNormalized.rows),
+    trimestresSubmetidos: safeArray<'I' | 'II' | 'III'>(baseNormalized.trimestresSubmetidos),
   };
 
   // Procurar registo anterior para a mesma (Escola, Classe, Turma, Disciplina)
   const existingRecord = current.find(
-    (item) => item.id === normalizedIncoming.id || isSameMiniPautaTarget(item, normalizedIncoming)
+    (item) => item?.id === normalizedIncoming.id || isSameMiniPautaTarget(item, normalizedIncoming)
   );
 
+  const existingRows = safeArray<StudentMiniPautaRow>(existingRecord?.rows);
   const existingRowMapById = new Map<string, StudentMiniPautaRow>();
   const existingRowMapByName = new Map<string, StudentMiniPautaRow>();
-  if (existingRecord && Array.isArray(existingRecord.rows)) {
-    existingRecord.rows.forEach((er) => {
-      if (er.studentId) existingRowMapById.set(er.studentId, er);
-      const nk = normalizeStudentMatchKey(er.nomeCompleto);
-      if (nk) existingRowMapByName.set(nk, er);
-    });
-  }
+  existingRows.forEach((er) => {
+    if (!er) return;
+    if (er.studentId) existingRowMapById.set(er.studentId, er);
+    const nk = normalizeStudentMatchKey(er.nomeCompleto || '');
+    if (nk) existingRowMapByName.set(nk, er);
+  });
 
   const combinedTrimestres = Array.from(
     new Set<'I' | 'II' | 'III'>([
-      ...(existingRecord?.trimestresSubmetidos || []),
-      ...(normalizedIncoming.trimestresSubmetidos || []),
+      ...safeArray<'I' | 'II' | 'III'>(existingRecord?.trimestresSubmetidos),
+      ...safeArray<'I' | 'II' | 'III'>(normalizedIncoming.trimestresSubmetidos),
       ...(options?.activeTrimestre && options.activeTrimestre !== 'TODOS'
         ? [options.activeTrimestre]
         : []),
@@ -1279,34 +1315,34 @@ export function saveTeacherMiniPauta(
   const incomingRowMapById = new Map<string, StudentMiniPautaRow>();
   const incomingRowMapByName = new Map<string, StudentMiniPautaRow>();
   normalizedIncoming.rows.forEach((ir) => {
+    if (!ir) return;
     if (ir.studentId) incomingRowMapById.set(ir.studentId, ir);
-    const nk = normalizeStudentMatchKey(ir.nomeCompleto);
+    const nk = normalizeStudentMatchKey(ir.nomeCompleto || '');
     if (nk) incomingRowMapByName.set(nk, ir);
   });
 
   // Se havia alunos no existingRecord que não vieram no payload parcial, preservá-los também
   const mergedInputRows: StudentMiniPautaRow[] = [...normalizedIncoming.rows];
-  if (existingRecord && Array.isArray(existingRecord.rows)) {
-    existingRecord.rows.forEach((er) => {
-      const nk = normalizeStudentMatchKey(er.nomeCompleto);
-      const alreadyInIncoming =
-        (er.studentId && incomingRowMapById.has(er.studentId)) ||
-        (nk && incomingRowMapByName.has(nk));
-      if (!alreadyInIncoming) {
-        mergedInputRows.push(er);
-      }
-    });
-  }
+  existingRows.forEach((er) => {
+    if (!er) return;
+    const nk = normalizeStudentMatchKey(er.nomeCompleto || '');
+    const alreadyInIncoming =
+      (er.studentId && incomingRowMapById.has(er.studentId)) ||
+      (nk && incomingRowMapByName.has(nk));
+    if (!alreadyInIncoming) {
+      mergedInputRows.push(er);
+    }
+  });
 
   const hasNonZeroTrimestre = (t?: TrimestreGrades) =>
     Boolean(t && (Number(t.mac) > 0 || Number(t.nt ?? t.npt) > 0 || Number(t.mt) > 0));
 
   const reindexedRows = mergedInputRows
-    .sort((a, b) => a.nomeCompleto.localeCompare(b.nomeCompleto, 'pt'))
+    .sort((a, b) => safeTrim(a?.nomeCompleto).localeCompare(safeTrim(b?.nomeCompleto), 'pt'))
     .map((r, i) => {
       const prevRow =
         (r.studentId && existingRowMapById.get(r.studentId)) ||
-        existingRowMapByName.get(normalizeStudentMatchKey(r.nomeCompleto));
+        existingRowMapByName.get(normalizeStudentMatchKey(r.nomeCompleto || ''));
 
       // Decidir qual trimestre atualizar vs preservar do registo anterior
       const shouldUpdateT1 =
@@ -1922,28 +1958,29 @@ export function consolidateTurmaPauta(
   };
 
   // 2. Anexar todas as notas lançadas nas Mini-Pautas exclusivamente para os alunos matriculados nesta turma
-  finalRecords.forEach((rec) => {
-    rec.rows.forEach((row) => {
+  safeArray<TeacherMiniPautaRecord>(finalRecords).forEach((rec) => {
+    const recRows = safeArray<StudentMiniPautaRow>(rec?.rows);
+    recRows.forEach((row) => {
       if (!row || isBannedSchoolOrEntity(row)) return;
       if (
         (row.studentId && isEntityTombstoned('students', row.studentId)) ||
-        isEntityTombstoned('students', row.nomeCompleto)
+        isEntityTombstoned('students', row.nomeCompleto || '')
       ) {
         return;
       }
       const keyById = row.studentId ? studentIdToKey.get(row.studentId) : undefined;
-      const keyByName = normalizeStudentMatchKey(row.nomeCompleto);
+      const keyByName = normalizeStudentMatchKey(row.nomeCompleto || '');
       const key = keyById || keyByName;
       if (!key) return;
 
       let stu = studentMap.get(key);
       if (!stu) {
         // Nunca injetar alunos fantasma/transferidos/de outra turma quando há lista oficial ou filtro de escola ativo
-        if (rosterInfo.students.length > 0 || hasRealSchoolFilter) {
+        if (safeArray(rosterInfo?.students).length > 0 || hasRealSchoolFilter) {
           return;
         }
-        const rowSala = normalizeSalaLabel(row.sala || rec.sala || rosterInfo.sala);
-        if (cleanSalaFilter && rosterInfo.availableSalas.length > 1 && rowSala !== cleanSalaFilter) {
+        const rowSala = normalizeSalaLabel(row.sala || rec.sala || rosterInfo?.sala || 'Sala 01');
+        if (cleanSalaFilter && safeArray(rosterInfo?.availableSalas).length > 1 && rowSala !== cleanSalaFilter) {
           return;
         }
         stu = {
@@ -2070,26 +2107,26 @@ export function consolidateTurmaPauta(
   });
 
   const students = Array.from(studentMap.values())
-    .sort((a, b) => a.nomeCompleto.localeCompare(b.nomeCompleto, 'pt'))
+    .sort((a, b) => safeTrim(a?.nomeCompleto).localeCompare(safeTrim(b?.nomeCompleto), 'pt'))
     .map((stu, idx) => {
-      const discEntries = Object.entries(stu.byDiscipline);
-      const discValues = discEntries.map(([, v]) => v);
+      const discEntries = Object.entries(stu?.byDiscipline || {});
+      const discValues = discEntries.map(([, v]) => v).filter(Boolean);
       const count = discValues.length || 1;
 
-      const t1Mac = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t1.mac, 0) / count) : 0;
-      const t1Nt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + getTrimestreNT(d.t1), 0) / count) : 0;
-      const t1Mt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t1.mt, 0) / count) : 0;
+      const t1Mac = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + Number(d?.t1?.mac || 0), 0) / count) : 0;
+      const t1Nt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + getTrimestreNT(d?.t1), 0) / count) : 0;
+      const t1Mt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + Number(d?.t1?.mt || 0), 0) / count) : 0;
 
-      const t2Mac = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t2.mac, 0) / count) : 0;
-      const t2Nt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + getTrimestreNT(d.t2), 0) / count) : 0;
-      const t2Mt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t2.mt, 0) / count) : 0;
+      const t2Mac = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + Number(d?.t2?.mac || 0), 0) / count) : 0;
+      const t2Nt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + getTrimestreNT(d?.t2), 0) / count) : 0;
+      const t2Mt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + Number(d?.t2?.mt || 0), 0) / count) : 0;
 
-      const t3Mac = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t3.mac, 0) / count) : 0;
-      const t3Nt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + getTrimestreNT(d.t3), 0) / count) : 0;
-      const t3Mt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t3.mt, 0) / count) : 0;
+      const t3Mac = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + Number(d?.t3?.mac || 0), 0) / count) : 0;
+      const t3Nt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + getTrimestreNT(d?.t3), 0) / count) : 0;
+      const t3Mt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + Number(d?.t3?.mt || 0), 0) / count) : 0;
 
       const mediaFinalGeral =
-        discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.mfd, 0) / count) : 0;
+        discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + Number(d?.mfd || 0), 0) / count) : 0;
 
       const outcome = evaluateStudentDecretoOutcome({
         classe: normClasse,
@@ -2291,14 +2328,15 @@ export async function exportConsolidatedPautaToPDF(options: {
   pdf.setFontSize(8.2);
   pdf.text(docTitle, pageWidth / 2, headerY + 20.6, { align: 'center' });
 
+  const safeContributingTeachers = safeArray(consolidated?.contributingTeachers);
   const profLabel = isSingleDiscipline
-    ? consolidated.teachersByDiscipline[targetDisciplina] ||
-      consolidated.responsibleTeacherName ||
-      consolidated.contributingTeachers[0]?.teacherName ||
+    ? consolidated?.teachersByDiscipline?.[targetDisciplina] ||
+      consolidated?.responsibleTeacherName ||
+      safeContributingTeachers[0]?.teacherName ||
       'Sem docente atribuído'
-    : consolidated.contributingTeachers.length > 0
-    ? consolidated.contributingTeachers.map((t) => t.teacherName).join(' · ')
-    : consolidated.responsibleTeacherName || 'Sem docente atribuído';
+    : safeContributingTeachers.length > 0
+    ? safeContributingTeachers.map((t) => t?.teacherName || '').filter(Boolean).join(' · ')
+    : consolidated?.responsibleTeacherName || 'Sem docente atribuído';
 
   // Quadro Estruturado MED Angola (1 linha limpa x 6 células delimitadas, sem Escala e sem Professor)
   const metaBoxY = headerY + 23.5;

@@ -28,6 +28,7 @@ import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStuden
 import { resolveSchoolLeadership } from '../../utils/authApprovalStorage';
 import type { StudentProfile } from '../../data/teacherData';
 import type { TeacherTurmaAssignment } from '../../types';
+import { safeArray, safeTrim } from '../../utils/gradeDataSanitizer';
 
 interface TeacherBoletimNotasModalProps {
   isOpen: boolean;
@@ -122,7 +123,8 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
 
   const uniqueTurmaPairs = useMemo(() => {
     const map = new Map<string, { key: string; classe: string; turma: string; sala: string }>();
-    assignedTurmas.forEach((asg) => {
+    safeArray(assignedTurmas).forEach((asg) => {
+      if (!asg) return;
       const c = normalizeClasseName(asg.gradeClass);
       const t = normalizeTurmaName(asg.turma);
       const k = `${c}::${t}`;
@@ -227,24 +229,27 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
 
       // Map profile students for real attendance & special flags
       const profileMap = new Map<string, StudentProfile>();
-      allStudents.forEach((sp) => {
+      safeArray(allStudents).forEach((sp) => {
+        if (!sp) return;
         if (sp.id) profileMap.set(sp.id, sp);
-        const normName = normalizeStudentMatchKey(sp.name);
+        const normName = normalizeStudentMatchKey(sp.name || '');
         if (normName && !profileMap.has(normName)) profileMap.set(normName, sp);
       });
 
-      const mergedList = pauta.students.length > 0
-        ? pauta.students.map((cs, idx) => ({
-            studentId: cs.studentId || `stu-${pair.key}-${idx}`,
-            name: cs.nomeCompleto,
-            sala: cs.sala || resolvedPairSala,
-            numeroChamada: cs.numero || idx + 1,
+      const pautaStudents = safeArray(pauta?.students);
+      const rosterStudents = safeArray(roster?.students);
+      const mergedList = pautaStudents.length > 0
+        ? pautaStudents.map((cs, idx) => ({
+            studentId: cs?.studentId || `stu-${pair.key}-${idx}`,
+            name: safeTrim(cs?.nomeCompleto, `Aluno ${idx + 1}`),
+            sala: cs?.sala || resolvedPairSala,
+            numeroChamada: cs?.numero || idx + 1,
             consolidated: cs,
           }))
-        : roster.students.map((rs, idx) => ({
-            studentId: rs.id || `stu-${pair.key}-${idx}`,
-            name: rs.nomeCompleto,
-            sala: rs.sala || resolvedPairSala,
+        : rosterStudents.map((rs, idx) => ({
+            studentId: rs?.id || `stu-${pair.key}-${idx}`,
+            name: safeTrim(rs?.nomeCompleto, `Aluno ${idx + 1}`),
+            sala: rs?.sala || resolvedPairSala,
             numeroChamada: idx + 1,
             consolidated: null as any,
           }));

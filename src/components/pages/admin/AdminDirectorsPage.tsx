@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { Search, Plus, School, CheckCircle2, Clock, Eye, Edit3, RotateCcw, ChevronLeft, ChevronRight, Users, ShieldCheck, X, UserCheck } from 'lucide-react';
 import { Hero } from '../../Hero';
 import type { AdminDirector, AdminSchool, DirectorRegistrationData, PendingApplication } from '../../../types';
@@ -14,12 +14,20 @@ import {
   mapDirectorCargoToSchoolRole,
   SCHOOL_CARGO_PROFILES,
 } from '../../../utils/roleCargoService';
-import { DirectorDetailModal } from '../../modals/DirectorDetailModal';
-import { DirectorRegistrationModal } from '../../modals/DirectorRegistrationModal';
-import { DirectorApplicationModal } from '../../modals/DirectorApplicationModal';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import { countCanonicalDirectors } from '../../../utils/networkCounts';
 import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
 import { VerifiedBadge } from '../../ui/VerifiedBadge';
+
+const DirectorDetailModal = lazyWithChunkRetry(
+  () => import('../../modals/DirectorDetailModal').then((m) => ({ default: m.DirectorDetailModal })),
+);
+const DirectorRegistrationModal = lazyWithChunkRetry(
+  () => import('../../modals/DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal })),
+);
+const DirectorApplicationModal = lazyWithChunkRetry(
+  () => import('../../modals/DirectorApplicationModal').then((m) => ({ default: m.DirectorApplicationModal })),
+);
 
 interface AdminDirectorsPageProps {
   onOpenGetStarted: () => void;
@@ -904,58 +912,60 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
         )}
       </div>
 
-      {/* Modal: Validação de Candidatura Específica do Director */}
-      {selectedApplication && (
-        <DirectorApplicationModal
-          isOpen={selectedApplication !== null}
-          onClose={() => setSelectedApplication(null)}
-          application={selectedApplication}
-          onApprove={(appId) => {
-            handleApproveApplication(appId);
-            setSelectedApplication(null);
-          }}
-          onReject={(appId, reason) => {
-            handleRejectApplication(appId, reason);
-            setSelectedApplication(null);
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {/* Modal: Validação de Candidatura Específica do Director */}
+        {selectedApplication && (
+          <DirectorApplicationModal
+            isOpen={selectedApplication !== null}
+            onClose={() => setSelectedApplication(null)}
+            application={selectedApplication}
+            onApprove={(appId) => {
+              handleApproveApplication(appId);
+              setSelectedApplication(null);
+            }}
+            onReject={(appId, reason) => {
+              handleRejectApplication(appId, reason);
+              setSelectedApplication(null);
+            }}
+          />
+        )}
 
-      {/* Drawer / Painel Lateral: Ver Ficha Cadastral Completa / Histórico */}
-      {detailModalDirector && (
-        <DirectorDetailModal
-          isOpen={detailModalDirector !== null}
-          onClose={() => setDetailModalDirector(null)}
-          director={detailModalDirector}
-          onEdit={(dir) => {
-            setDetailModalDirector(null);
-            setEditingDirectorData(dir);
-          }}
-        />
-      )}
+        {/* Drawer / Painel Lateral: Ver Ficha Cadastral Completa / Histórico */}
+        {detailModalDirector && (
+          <DirectorDetailModal
+            isOpen={detailModalDirector !== null}
+            onClose={() => setDetailModalDirector(null)}
+            director={detailModalDirector}
+            onEdit={(dir) => {
+              setDetailModalDirector(null);
+              setEditingDirectorData(dir);
+            }}
+          />
+        )}
 
-      {/* Modal: Editar Director Existente */}
-      {editingDirectorData && (
-        <DirectorRegistrationModal
-          isOpen={editingDirectorData !== null}
-          onClose={() => setEditingDirectorData(null)}
-          schools={schools}
-          initialData={editingDirectorData}
-          authorName="Administrador Municipal"
-          onSuccess={handleDirectorSaved}
-        />
-      )}
+        {/* Modal: Editar Director Existente */}
+        {editingDirectorData && (
+          <DirectorRegistrationModal
+            isOpen={editingDirectorData !== null}
+            onClose={() => setEditingDirectorData(null)}
+            schools={schools}
+            initialData={editingDirectorData}
+            authorName="Administrador Municipal"
+            onSuccess={handleDirectorSaved}
+          />
+        )}
 
-      {/* Modal: Homologar Novo Director */}
-      {isRegisterModalOpen && (
-        <DirectorRegistrationModal
-          isOpen={isRegisterModalOpen}
-          onClose={() => setIsRegisterModalOpen(false)}
-          schools={schools}
-          authorName="Administrador Municipal"
-          onSuccess={handleDirectorSaved}
-        />
-      )}
+        {/* Modal: Homologar Novo Director */}
+        {isRegisterModalOpen && (
+          <DirectorRegistrationModal
+            isOpen={isRegisterModalOpen}
+            onClose={() => setIsRegisterModalOpen(false)}
+            schools={schools}
+            authorName="Administrador Municipal"
+            onSuccess={handleDirectorSaved}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

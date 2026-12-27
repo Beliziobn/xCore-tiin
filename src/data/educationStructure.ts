@@ -663,35 +663,40 @@ export interface MiniPautaValidationResult {
 
 export function validateMiniPautaRows(
   rule: EvaluationRule,
-  rows: MiniPautaRowValidationInput[],
+  rows: MiniPautaRowValidationInput[] | null | undefined,
   options?: { isSubmitting?: boolean }
 ): MiniPautaValidationResult {
   const errors: string[] = [];
   const isSubmitting = Boolean(options?.isSubmitting);
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const safeRule = rule ?? { min: 0, max: 20, showQualitative: false, requiresQualitativeOnSubmit: false };
 
-  for (const row of rows) {
+  for (const row of safeRows) {
+    if (!row || typeof row !== 'object') continue;
+    const studentLabel = String(row.studentName ?? 'Aluno');
+    const safeScores = Array.isArray(row.scores) ? row.scores : [];
     let rowHasScore = Boolean(row.hasAnyNumericScore);
-    for (const s of row.scores) {
-      if (s.value === null || s.value === undefined) continue;
+    for (const s of safeScores) {
+      if (!s || s.value === null || s.value === undefined) continue;
       if (!Number.isFinite(s.value)) {
-        errors.push(`${row.studentName}: valor inválido em ${s.label}.`);
+        errors.push(`${studentLabel}: valor inválido em ${s.label || 'nota'}.`);
         continue;
       }
-      if (s.value < rule.min) {
-        errors.push(`${row.studentName}: ${s.label} não pode ser negativa (${s.value}).`);
-      } else if (s.value > rule.max) {
+      if (s.value < safeRule.min) {
+        errors.push(`${studentLabel}: ${s.label || 'nota'} não pode ser negativa (${s.value}).`);
+      } else if (s.value > safeRule.max) {
         errors.push(
-          `${row.studentName}: ${s.label} (${s.value}) excede o máximo da escala (0–${rule.max}).`
+          `${studentLabel}: ${s.label || 'nota'} (${s.value}) excede o máximo da escala (0–${safeRule.max}).`
         );
       }
       if (s.value > 0) rowHasScore = true;
     }
 
-    if (rule.showQualitative && rule.requiresQualitativeOnSubmit) {
+    if (safeRule.showQualitative && safeRule.requiresQualitativeOnSubmit) {
       const hasValidQual = isValidQualitativeGrade(row.qualitativa);
       if ((isSubmitting && rowHasScore && !hasValidQual) || (row.qualitativa && !hasValidQual)) {
         errors.push(
-          `${row.studentName}: seleccione a classificação qualitativa (Excelente, Bom, Suficiente ou Insuficiente).`
+          `${studentLabel}: seleccione a classificação qualitativa (Excelente, Bom, Suficiente ou Insuficiente).`
         );
       }
     }

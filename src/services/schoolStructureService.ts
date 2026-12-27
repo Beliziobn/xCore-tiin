@@ -34,7 +34,7 @@ import {
   getStoredTeachers,
   isSubdirectorOrNonTeachingRole,
 } from '../utils/teacherStorage';
-import { getStoredStudents } from '../utils/studentStorage';
+import { getRegisteredSchoolsFromStorage, getStoredStudents } from '../utils/studentStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../utils/turmaStudentsService';
 import type {
   AdminSchool,
@@ -354,32 +354,68 @@ function emitStructureUpdated(detail?: any): void {
   } catch {}
 }
 
-export function getCachedRealRooms(schoolId?: string, schoolName?: string): RealSchoolRoom[] {
+let _cachedRoomsRaw: string | null = null;
+let _cachedLegacyRoomsRaw: string | null = null;
+let _cachedRoomsAll: RealSchoolRoom[] | null = null;
+
+let _cachedTurmasRaw: string | null = null;
+let _cachedTurmasAll: RealSchoolTurma[] | null = null;
+
+let _cachedActiveStudentsRawAdmin: string | null = null;
+let _cachedActiveStudentsStoredRef: StudentRegistrationData[] | null = null;
+let _cachedActiveStudentsList: any[] | null = null;
+
+function invalidateStructureReadCaches(): void {
+  _cachedRoomsRaw = null;
+  _cachedLegacyRoomsRaw = null;
+  _cachedRoomsAll = null;
+  _cachedTurmasRaw = null;
+  _cachedTurmasAll = null;
+}
+
+function getAllCachedRealRoomsInternal(fallbackSchoolName?: string): RealSchoolRoom[] {
   if (typeof window === 'undefined') return [];
-  let list: RealSchoolRoom[] = [];
+  const raw = localStorage.getItem(REAL_ROOMS_STORAGE_KEY);
+  const legacyRaw = localStorage.getItem('ucore_director_rooms');
+
+  if (
+    _cachedRoomsAll !== null &&
+    raw === _cachedRoomsRaw &&
+    legacyRaw === _cachedLegacyRoomsRaw
+  ) {
+    return _cachedRoomsAll;
+  }
+
+  const list: RealSchoolRoom[] = [];
+  const seenIds = new Set<string>();
   try {
-    const raw = localStorage.getItem(REAL_ROOMS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) list = parsed;
+      if (Array.isArray(parsed)) {
+        for (const r of parsed) {
+          if (r && r.id && !seenIds.has(r.id)) {
+            seenIds.add(r.id);
+            list.push(r);
+          }
+        }
+      }
     }
   } catch {}
 
   // Incluir também salas já gravadas no formato legado ucore_director_rooms que ainda não estejam no cache novo
   try {
-    const legacyRaw = localStorage.getItem('ucore_director_rooms');
     if (legacyRaw) {
       const legacyParsed = JSON.parse(legacyRaw);
       if (Array.isArray(legacyParsed)) {
-        legacyParsed.forEach((lr: any) => {
-          if (!lr || !lr.id) return;
-          if (list.some((r) => r.id === lr.id)) return;
+        for (const lr of legacyParsed) {
+          if (!lr || !lr.id || seenIds.has(lr.id)) continue;
           const rName = String(lr.roomNumber || lr.nome || lr.name || '').trim();
-          if (!rName) return;
+          if (!rName) continue;
+          seenIds.add(lr.id);
           list.push({
             id: lr.id,
             schoolId: lr.schoolId,
-            schoolName: lr.schoolName || schoolName || '',
+            schoolName: lr.schoolName || fallbackSchoolName || '',
             anoLectivo: lr.anoLectivo || DEFAULT_ANO_LECTIVO,
             nome: lr.nome || lr.roomNumber || lr.name || rName,
             numero: lr.numero || lr.roomNumber || rName,
@@ -390,11 +426,19 @@ export function getCachedRealRooms(schoolId?: string, schoolName?: string): Real
             updatedAt: lr.updatedAt || new Date().toISOString(),
             _updatedAt: Number(lr._updatedAt || Date.now()),
           });
-        });
+        }
       }
     }
   } catch {}
 
+  _cachedRoomsRaw = raw;
+  _cachedLegacyRoomsRaw = legacyRaw;
+  _cachedRoomsAll = list;
+  return list;
+}
+
+export function getCachedRealRooms(schoolId?: string, schoolName?: string): RealSchoolRoom[] {
+  const list = getAllCachedRealRoomsInternal(schoolName);
   if (!schoolId && !schoolName) return list;
   return list.filter((r) => matchesSchoolScope(r.schoolId, r.schoolName, schoolId, schoolName));
 }
@@ -405,14 +449,22 @@ export function getCachedRealTurmas(
   anoLectivo: string = DEFAULT_ANO_LECTIVO
 ): RealSchoolTurma[] {
   if (typeof window === 'undefined') return [];
-  let list: RealSchoolTurma[] = [];
-  try {
-    const raw = localStorage.getItem(REAL_TURMAS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) list = parsed;
-    }
-  } catch {}
+  const raw = localStorage.getItem(REAL_TURMAS_STORAGE_KEY);
+  let list: RealSchoolTurma[];
+
+  if (_cachedTurmasAll !== null && raw === _cachedTurmasRaw) {
+    list = _cachedTurmasAll;
+  } else {
+    list = [];
+    try {
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) list = parsed;
+      }
+    } catch {}
+    _cachedTurmasRaw = raw;
+    _cachedTurmasAll = list;
+  }
 
   return list.filter((t) => {
     if (!t || t.status === 'Inativa') return false;
@@ -447,40 +499,56 @@ function matchesSchoolScope(
 function writeRoomsLocal(allRooms: RealSchoolRoom[]): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(REAL_ROOMS_STORAGE_KEY, JSON.stringify(allRooms));
-    // Espelhar no formato DirectorRoom para compatibilidade com outros módulos
-    const legacy: DirectorRoom[] = allRooms.map((r) => ({
-      id: r.id,
-      roomNumber: r.numero || r.nome,
-      name: r.nome,
-      turmasCount: 0,
-      turmas: [],
-      period: 'Manhã / Tarde',
-      classes: [],
-      teachers: [],
-      capacity: DEFAULT_TURMA_CAPACITY,
-      currentStudents: 0,
-      status: r.estado === 'manutencao' ? 'Manutenção' : 'Ativa',
-      type:
-        r.tipo === 'Laboratório' ||
-        r.tipo === 'Biblioteca' ||
-        r.tipo === 'Recursos Multifuncionais (AEE)'
-          ? r.tipo
-          : 'Regular',
-      ...(r.schoolId ? { schoolId: r.schoolId } : {}),
-      ...(r.schoolName ? { schoolName: r.schoolName } : {}),
-      ...(r.salaPendenteConfirmacao ? { salaPendenteConfirmacao: true } : {}),
-    })) as any;
-    localStorage.setItem('ucore_director_rooms', JSON.stringify(legacy));
-    localStorage.setItem('sigre_director_rooms', JSON.stringify(legacy));
+    const serialized = JSON.stringify(allRooms);
+    localStorage.setItem(REAL_ROOMS_STORAGE_KEY, serialized);
+    _cachedRoomsRaw = serialized;
+    _cachedRoomsAll = null; // will rebuild cleanly on next read with legacy merge
+    // Defer legacy mirror writes so UI paint stays <16ms
+    window.setTimeout(() => {
+      try {
+        const legacy: DirectorRoom[] = allRooms.map((r) => ({
+          id: r.id,
+          roomNumber: r.numero || r.nome,
+          name: r.nome,
+          turmasCount: 0,
+          turmas: [],
+          period: 'Manhã / Tarde',
+          classes: [],
+          teachers: [],
+          capacity: DEFAULT_TURMA_CAPACITY,
+          currentStudents: 0,
+          status: r.estado === 'manutencao' ? 'Manutenção' : 'Ativa',
+          type:
+            r.tipo === 'Laboratório' ||
+            r.tipo === 'Biblioteca' ||
+            r.tipo === 'Recursos Multifuncionais (AEE)'
+              ? r.tipo
+              : 'Regular',
+          ...(r.schoolId ? { schoolId: r.schoolId } : {}),
+          ...(r.schoolName ? { schoolName: r.schoolName } : {}),
+          ...(r.salaPendenteConfirmacao ? { salaPendenteConfirmacao: true } : {}),
+        })) as any;
+        const legacyStr = JSON.stringify(legacy);
+        localStorage.setItem('ucore_director_rooms', legacyStr);
+        localStorage.setItem('sigre_director_rooms', legacyStr);
+        invalidateStructureReadCaches();
+      } catch {}
+    }, 0);
   } catch {}
 }
 
 function writeTurmasLocal(allTurmas: RealSchoolTurma[]): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(REAL_TURMAS_STORAGE_KEY, JSON.stringify(allTurmas));
-    localStorage.setItem('sigre_turmas_cache_v1', JSON.stringify(allTurmas));
+    const serialized = JSON.stringify(allTurmas);
+    localStorage.setItem(REAL_TURMAS_STORAGE_KEY, serialized);
+    _cachedTurmasRaw = serialized;
+    _cachedTurmasAll = allTurmas;
+    window.setTimeout(() => {
+      try {
+        localStorage.setItem('sigre_turmas_cache_v1', serialized);
+      } catch {}
+    }, 0);
   } catch {}
 }
 
@@ -1136,29 +1204,45 @@ export function isStudentEnrollmentActive(st: any): boolean {
 }
 
 function getAllActiveStudentsForOccupancy(allStudentsProp?: Array<AdminStudent | StudentRegistrationData>): any[] {
+  const storedStudents = getStoredStudents();
+  const rawAdmin = typeof window !== 'undefined' ? localStorage.getItem('ucore_admin_students') : null;
+
+  if (
+    !allStudentsProp &&
+    _cachedActiveStudentsList !== null &&
+    _cachedActiveStudentsStoredRef === storedStudents &&
+    _cachedActiveStudentsRawAdmin === rawAdmin
+  ) {
+    return _cachedActiveStudentsList;
+  }
+
   const byId = new Map<string, any>();
   if (Array.isArray(allStudentsProp)) {
-    allStudentsProp.forEach((s: any) => {
+    for (const s of allStudentsProp as any[]) {
       if (s?.id) byId.set(s.id, s);
-    });
+    }
   }
-  getStoredStudents().forEach((s) => {
+  for (const s of storedStudents) {
     if (s?.id && !byId.has(s.id)) byId.set(s.id, s);
-  });
-  if (typeof window !== 'undefined') {
+  }
+  if (rawAdmin) {
     try {
-      const raw = localStorage.getItem('ucore_admin_students');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((s: any) => {
-            if (s?.id && !byId.has(s.id)) byId.set(s.id, s);
-          });
+      const parsed = JSON.parse(rawAdmin);
+      if (Array.isArray(parsed)) {
+        for (const s of parsed) {
+          if (s?.id && !byId.has(s.id)) byId.set(s.id, s);
         }
       }
     } catch {}
   }
-  return Array.from(byId.values()).filter(isStudentEnrollmentActive);
+
+  const active = Array.from(byId.values()).filter(isStudentEnrollmentActive);
+  if (!allStudentsProp) {
+    _cachedActiveStudentsStoredRef = storedStudents;
+    _cachedActiveStudentsRawAdmin = rawAdmin;
+    _cachedActiveStudentsList = active;
+  }
+  return active;
 }
 
 export function getRealTurmasWithOccupancy(params: {
@@ -1192,17 +1276,15 @@ export function getRealTurmasWithOccupancy(params: {
     return true;
   });
 
-  const activeStudents = getAllActiveStudentsForOccupancy(params.allStudents);
-  let allSchools: AdminSchool[] = [];
-  if (typeof window !== 'undefined') {
-    try {
-      const rawSc = localStorage.getItem('ucore_admin_schools');
-      if (rawSc) {
-        const parsed = JSON.parse(rawSc);
-        if (Array.isArray(parsed)) allSchools = parsed;
-      }
-    } catch {}
+  if (filteredTurmas.length === 0) return [];
+
+  const roomById = new Map<string, RealSchoolRoom>();
+  for (const r of rooms) {
+    roomById.set(r.id, r);
   }
+
+  const activeStudents = getAllActiveStudentsForOccupancy(params.allStudents);
+  const allSchools = getRegisteredSchoolsFromStorage();
 
   const targetSchoolObj =
     params.schoolId || params.schoolName
@@ -1212,35 +1294,45 @@ export function getRealTurmasWithOccupancy(params: {
         }) || ({ id: params.schoolId || '', name: params.schoolName || '' } as AdminSchool)
       : null;
 
-  const schoolActiveStudents = activeStudents.filter((st) => {
-    if (params.excludeStudentId && st.id === params.excludeStudentId) return false;
-    if (!targetSchoolObj || !targetSchoolObj.name) return true;
-    return doesStudentBelongToSchool(st, targetSchoolObj, allSchools);
-  });
+  // Single O(S) pass to bucket counts by turmaId + legacy fallback keys
+  const countByTurmaId = new Map<string, number>();
+  const countByFallbackWithTurno = new Map<string, number>();
+  const countByFallbackNoTurno = new Map<string, number>();
+
+  for (const st of activeStudents) {
+    if (params.excludeStudentId && st.id === params.excludeStudentId) continue;
+    if (targetSchoolObj && targetSchoolObj.name && !doesStudentBelongToSchool(st, targetSchoolObj, allSchools)) {
+      continue;
+    }
+    const stTurmaId = st.turmaId || st.turma_id || st.registrationData?.turmaId;
+    if (stTurmaId) {
+      countByTurmaId.set(stTurmaId, (countByTurmaId.get(stTurmaId) || 0) + 1);
+      continue;
+    }
+    const stCls = normCompare(st.classeEtapaModulo || st.classe || st.gradeClass || '');
+    const stDesig = normCompare(normalizeDesignacao(st.turma || st.registrationData?.turma || ''));
+    if (!stCls || !stDesig) continue;
+    const baseKey = `${stCls}::${stDesig}`;
+    const stTurnoRaw = st.turno || st.periodo || st.registrationData?.turno || st.registrationData?.periodo;
+    if (stTurnoRaw) {
+      const tKey = `${baseKey}::${normalizeTurno(stTurnoRaw)}`;
+      countByFallbackWithTurno.set(tKey, (countByFallbackWithTurno.get(tKey) || 0) + 1);
+    } else {
+      countByFallbackNoTurno.set(baseKey, (countByFallbackNoTurno.get(baseKey) || 0) + 1);
+    }
+  }
 
   return filteredTurmas.map((turma) => {
-    const room = rooms.find((r) => r.id === turma.salaId) || null;
+    const room = roomById.get(turma.salaId) || null;
     const derivedTurma: RealSchoolTurma = room
       ? { ...turma, salaNome: room.nome }
       : turma;
 
-    const count = schoolActiveStudents.filter((st) => {
-      const stTurmaId = st.turmaId || st.turma_id || st.registrationData?.turmaId;
-      if (stTurmaId) {
-        return stTurmaId === turma.id;
-      }
-      // Fallback para matrículas antigas sem turmaId: casar por classe + designação (+ turno se presente)
-      const stCls = normCompare(st.classeEtapaModulo || st.classe || st.gradeClass || '');
-      const stDesig = normCompare(normalizeDesignacao(st.turma || st.registrationData?.turma || ''));
-      if (stCls !== normCompare(turma.classe) || stDesig !== normCompare(turma.designacao)) {
-        return false;
-      }
-      const stTurnoRaw = st.turno || st.periodo || st.registrationData?.turno || st.registrationData?.periodo;
-      if (stTurnoRaw) {
-        return normalizeTurno(stTurnoRaw) === turma.turno;
-      }
-      return true;
-    }).length;
+    const baseKey = `${normCompare(turma.classe)}::${normCompare(turma.designacao)}`;
+    const count =
+      (countByTurmaId.get(turma.id) || 0) +
+      (countByFallbackWithTurno.get(`${baseKey}::${turma.turno}`) || 0) +
+      (countByFallbackNoTurno.get(baseKey) || 0);
 
     const maxCapacity = Math.max(1, Number(turma.capacidadeMaxima) || DEFAULT_TURMA_CAPACITY);
     return {

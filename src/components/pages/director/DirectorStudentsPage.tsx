@@ -1,17 +1,29 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { Search, Plus, Filter, ChevronDown, FileDown, Trash2, School } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import { directorStudentsData as initialStudents } from '../../../data/directorData';
-import { DirectorRegistrationModal } from './DirectorRegistrationModal';
-import { TurmaStudentListPdfModal } from '../../modals/TurmaStudentListPdfModal';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 import type { DirectorStudent, AdminStudent, AdminSchool, StudentRegistrationData, UserAccount } from '../../../types';
 import { SchoolAnnouncementsBanner } from '../../announcements/SchoolAnnouncementsBanner';
 import { getDemandStatus } from '../../../utils/announcementStorage';
-import { StudentAnalyticalMatrixModal } from '../../modals/StudentAnalyticalMatrixModal';
-import { StudentDetailModal } from '../../modals/StudentDetailModal';
-import { StudentRegistrationModal } from '../../modals/StudentRegistrationModal';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+
+const DirectorRegistrationModal = lazyWithChunkRetry(() =>
+  import('./DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal }))
+);
+const TurmaStudentListPdfModal = lazyWithChunkRetry(() =>
+  import('../../modals/TurmaStudentListPdfModal').then((m) => ({ default: m.TurmaStudentListPdfModal }))
+);
+const StudentAnalyticalMatrixModal = lazyWithChunkRetry(() =>
+  import('../../modals/StudentAnalyticalMatrixModal').then((m) => ({ default: m.StudentAnalyticalMatrixModal }))
+);
+const StudentDetailModal = lazyWithChunkRetry(() =>
+  import('../../modals/StudentDetailModal').then((m) => ({ default: m.StudentDetailModal }))
+);
+const StudentRegistrationModal = lazyWithChunkRetry(() =>
+  import('../../modals/StudentRegistrationModal').then((m) => ({ default: m.StudentRegistrationModal }))
+);
 import {
   getStoredStudents,
   saveStudent,
@@ -904,6 +916,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
         </div>
       </div>
 
+      <Suspense fallback={null}>
       {/* Registration Modal */}
       {isModalOpen && (
         <DirectorRegistrationModal
@@ -997,6 +1010,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
           schoolName={directorSchoolQuota.schoolName || 'Unidade Escolar Municipal'}
         />
       )}
+      </Suspense>
     </div>
   );
 });

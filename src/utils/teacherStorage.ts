@@ -957,6 +957,77 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
   }
 
   const result: TeacherRegistrationData[] = [];
+  const idxById = new Map<string, number>();
+  const idxByBaseId = new Map<string, number>();
+  const idxByBi = new Map<string, number>();
+  const idxByEmail = new Map<string, number>();
+  const idxByName = new Map<string, number[]>();
+
+  const extractTeacherKeys = (t: any) => {
+    const id = String(t.id || '').trim().toLowerCase();
+    const baseId = stripTeacherIdPrefix(id);
+    const bi = String(t.biNif || t.bi || t.biNumber || t.registrationData?.biNif || '')
+      .trim()
+      .replace(/\s+/g, '')
+      .toUpperCase();
+    const validBi = bi.length >= 5 && bi !== '004928172ME041' ? bi : '';
+    const em = String(t.email || t.registrationData?.email || '').trim().toLowerCase();
+    const validEmail = !isGenericTeacherPlaceholderEmail(em) ? em : '';
+    const name = String(t.nomeCompleto || t.name || t.registrationData?.nomeCompleto || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase();
+    return { id, baseId: baseId.length >= 4 ? baseId : '', validBi, validEmail, name: name.length >= 4 ? name : '' };
+  };
+
+  const registerIndex = (t: TeacherRegistrationData, idx: number) => {
+    const keys = extractTeacherKeys(t);
+    if (keys.id) idxById.set(keys.id, idx);
+    if (keys.baseId) idxByBaseId.set(keys.baseId, idx);
+    if (keys.validBi) idxByBi.set(keys.validBi, idx);
+    if (keys.validEmail) idxByEmail.set(keys.validEmail, idx);
+    if (keys.name) {
+      const bucket = idxByName.get(keys.name);
+      if (bucket) {
+        if (!bucket.includes(idx)) bucket.push(idx);
+      } else {
+        idxByName.set(keys.name, [idx]);
+      }
+    }
+  };
+
+  const findExistingIndexFast = (normalized: TeacherRegistrationData): number => {
+    const keys = extractTeacherKeys(normalized);
+    if (keys.id) {
+      const hit = idxById.get(keys.id);
+      if (hit !== undefined) return hit;
+    }
+    if (keys.baseId) {
+      const hit = idxByBaseId.get(keys.baseId);
+      if (hit !== undefined) return hit;
+    }
+    if (keys.validBi) {
+      const hit = idxByBi.get(keys.validBi);
+      if (hit !== undefined) return hit;
+    }
+    if (keys.validEmail) {
+      const hit = idxByEmail.get(keys.validEmail);
+      if (hit !== undefined) return hit;
+    }
+    if (keys.name) {
+      const bucket = idxByName.get(keys.name);
+      if (bucket) {
+        for (const candidateIdx of bucket) {
+          if (isSameCanonicalTeacher(result[candidateIdx], normalized)) {
+            return candidateIdx;
+          }
+        }
+      }
+    }
+    return -1;
+  };
+
   const ingestCandidate = (rawItem: any) => {
     if (!rawItem || typeof rawItem !== 'object') return;
     const rawName = String(rawItem.nomeCompleto || rawItem.name || rawItem.registrationData?.nomeCompleto || '').trim();
@@ -965,9 +1036,11 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
       return;
     }
     const normalized = normalizeTeacherRegistrationRecord(rawItem);
-    const existingIdx = result.findIndex((existing) => isSameCanonicalTeacher(existing, normalized));
+    const existingIdx = findExistingIndexFast(normalized);
     if (existingIdx < 0) {
+      const nextIdx = result.length;
       result.push(normalized);
+      registerIndex(normalized, nextIdx);
     } else {
       const prev = result[existingIdx];
       const latestAssignments = resolveLatestAssignedTurmas(prev, normalized);
@@ -977,7 +1050,7 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
           : normalized.status === 'Inativo'
             ? 'Inativo'
             : 'Ativo';
-      result[existingIdx] = normalizeTeacherRegistrationRecord({
+      const mergedRecord = normalizeTeacherRegistrationRecord({
         ...prev,
         ...normalized,
         id: prev.id || normalized.id,
@@ -1010,6 +1083,8 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
             ? prev.historicoAlteracoes
             : normalized.historicoAlteracoes,
       });
+      result[existingIdx] = mergedRecord;
+      registerIndex(mergedRecord, existingIdx);
     }
   };
 
@@ -1448,106 +1523,7 @@ export function saveTeacher(
       localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(dirTeachers));
       localStorage.setItem('ucore_teachers_sync_ping', String(nowSyncTs));
 
-      // 2b) Sincronizar turmas atribuídas com ucore_registered_users, ucore_pending_applications e ucore_active_user
-      // para que a conta do Professor reflita a atribuição instantaneamente na mesma sessão ou noutro dispositivo
-      let syncedUsersPayload: any[] | undefined;
-      try {
-        const rawUsers = localStorage.getItem('ucore_registered_users');
-        if (rawUsers) {
-          const usersList: any[] = JSON.parse(rawUsers);
-          if (Array.isArray(usersList)) {
-            let usersChanged = false;
-            const updatedUsers = usersList.map((u) => {
-              if (!u || u.role !== 'professor') return u;
-              const uCand = {
-                id: u.id,
-                biNif: u.biNumber || u.biNif,
-                email: u.email,
-                name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.fullName || u.name,
-                schoolId: u.schoolId,
-                schoolName: u.schoolName,
-              };
-              if (!isSameCanonicalTeacher(uCand, savedRecord)) return u;
-              usersChanged = true;
-              const nextUser = {
-                ...u,
-                schoolId: savedRecord.escolaId || u.schoolId,
-                schoolName: savedRecord.nomeEscola || u.schoolName,
-                gradeClass: resolvedGradeClass,
-                turma: resolvedTurma,
-                room: resolvedRoom,
-                shift: resolvedShift,
-                subject: adminEntry.subject,
-                assignedTurmas,
-                _assignmentsUpdatedAt: assignUpdatedAt,
-                _clearAssignments: assignedTurmas.length === 0,
-                _updatedAt: nowSyncTs,
-              };
-              saveUserToFirestore(nextUser).catch(() => {});
-              return nextUser;
-            });
-            if (usersChanged) {
-              localStorage.setItem('ucore_registered_users', JSON.stringify(updatedUsers));
-              syncedUsersPayload = updatedUsers;
-            }
-          }
-        }
-      } catch {}
-
-      let syncedAppsPayload: any[] | undefined;
-      try {
-        const rawApps = localStorage.getItem('ucore_pending_applications');
-        if (rawApps) {
-          const appsList: any[] = JSON.parse(rawApps);
-          if (Array.isArray(appsList)) {
-            let appsChanged = false;
-            const updatedApps = appsList.map((a) => {
-              if (!a || a.type !== 'professor') return a;
-              const aCand = {
-                id: a.userId || a.id,
-                biNif: a.biNumber,
-                email: a.email,
-                name: a.fullName || `${a.firstName || ''} ${a.lastName || ''}`.trim(),
-                schoolId: a.schoolId,
-                schoolName: a.schoolName,
-              };
-              if (!isSameCanonicalTeacher(aCand, savedRecord)) return a;
-              appsChanged = true;
-              const nextApp = {
-                ...a,
-                schoolId: savedRecord.escolaId || a.schoolId,
-                schoolName: savedRecord.nomeEscola || a.schoolName,
-                gradeClass: resolvedGradeClass,
-                turma: resolvedTurma,
-                room: resolvedRoom,
-                subject: adminEntry.subject,
-                assignedTurmas,
-                _assignmentsUpdatedAt: assignUpdatedAt,
-                _clearAssignments: assignedTurmas.length === 0,
-                _updatedAt: nowSyncTs,
-              };
-              if (a.id) {
-                updateApplicationInFirestore(a.id, {
-                  gradeClass: resolvedGradeClass,
-                  turma: resolvedTurma,
-                  room: resolvedRoom,
-                  subject: adminEntry.subject,
-                  assignedTurmas,
-                  _assignmentsUpdatedAt: assignUpdatedAt,
-                  _clearAssignments: assignedTurmas.length === 0,
-                  _updatedAt: nowSyncTs,
-                } as any).catch(() => {});
-              }
-              return nextApp;
-            });
-            if (appsChanged) {
-              localStorage.setItem('ucore_pending_applications', JSON.stringify(updatedApps));
-              syncedAppsPayload = updatedApps;
-            }
-          }
-        }
-      } catch {}
-
+      // 2b) Atualizar ucore_active_user imediatamente (objeto único leve)
       try {
         const rawActiveUser = localStorage.getItem('ucore_active_user');
         if (rawActiveUser) {
@@ -1583,7 +1559,7 @@ export function saveTeacher(
         }
       } catch {}
 
-      // 3) Persist immediately to Firebase Firestore and backend network store + cross-tab BroadcastChannel
+      // 3) Persist immediately to Supabase/Firestore + defer secondary users/applications mirror scans off main paint frame
       (window as any).__SIGRE_LAST_TEACHER_ASSIGNMENT_TS = nowSyncTs;
       saveTeacherToFirestore({
         ...savedRecord,
@@ -1597,20 +1573,120 @@ export function saveTeacher(
         _updatedAt: nowSyncTs,
       }).catch(() => {});
 
-      if (isExpressApiAvailable()) {
-        fetch('/api/network/sync', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Sigre-Client-Request': 'sigre-quessua-2026',
-          },
-          body: JSON.stringify({
-            teachers: [adminEntry],
-            ...(syncedUsersPayload ? { users: syncedUsersPayload } : {}),
-            ...(syncedAppsPayload ? { applications: syncedAppsPayload } : {}),
-          }),
-        }).catch(() => {});
-      }
+      window.setTimeout(() => {
+        let syncedUsersPayload: any[] | undefined;
+        try {
+          const rawUsers = localStorage.getItem('ucore_registered_users');
+          if (rawUsers) {
+            const usersList: any[] = JSON.parse(rawUsers);
+            if (Array.isArray(usersList)) {
+              let usersChanged = false;
+              const updatedUsers = usersList.map((u) => {
+                if (!u || u.role !== 'professor') return u;
+                const uCand = {
+                  id: u.id,
+                  biNif: u.biNumber || u.biNif,
+                  email: u.email,
+                  name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.fullName || u.name,
+                  schoolId: u.schoolId,
+                  schoolName: u.schoolName,
+                };
+                if (!isSameCanonicalTeacher(uCand, savedRecord)) return u;
+                usersChanged = true;
+                const nextUser = {
+                  ...u,
+                  schoolId: savedRecord.escolaId || u.schoolId,
+                  schoolName: savedRecord.nomeEscola || u.schoolName,
+                  gradeClass: resolvedGradeClass,
+                  turma: resolvedTurma,
+                  room: resolvedRoom,
+                  shift: resolvedShift,
+                  subject: adminEntry.subject,
+                  assignedTurmas,
+                  _assignmentsUpdatedAt: assignUpdatedAt,
+                  _clearAssignments: assignedTurmas.length === 0,
+                  _updatedAt: nowSyncTs,
+                };
+                saveUserToFirestore(nextUser).catch(() => {});
+                return nextUser;
+              });
+              if (usersChanged) {
+                localStorage.setItem('ucore_registered_users', JSON.stringify(updatedUsers));
+                syncedUsersPayload = updatedUsers;
+              }
+            }
+          }
+        } catch {}
+
+        let syncedAppsPayload: any[] | undefined;
+        try {
+          const rawApps = localStorage.getItem('ucore_pending_applications');
+          if (rawApps) {
+            const appsList: any[] = JSON.parse(rawApps);
+            if (Array.isArray(appsList)) {
+              let appsChanged = false;
+              const updatedApps = appsList.map((a) => {
+                if (!a || a.type !== 'professor') return a;
+                const aCand = {
+                  id: a.userId || a.id,
+                  biNif: a.biNumber,
+                  email: a.email,
+                  name: a.fullName || `${a.firstName || ''} ${a.lastName || ''}`.trim(),
+                  schoolId: a.schoolId,
+                  schoolName: a.schoolName,
+                };
+                if (!isSameCanonicalTeacher(aCand, savedRecord)) return a;
+                appsChanged = true;
+                const nextApp = {
+                  ...a,
+                  schoolId: savedRecord.escolaId || a.schoolId,
+                  schoolName: savedRecord.nomeEscola || a.schoolName,
+                  gradeClass: resolvedGradeClass,
+                  turma: resolvedTurma,
+                  room: resolvedRoom,
+                  subject: adminEntry.subject,
+                  assignedTurmas,
+                  _assignmentsUpdatedAt: assignUpdatedAt,
+                  _clearAssignments: assignedTurmas.length === 0,
+                  _updatedAt: nowSyncTs,
+                };
+                if (a.id) {
+                  updateApplicationInFirestore(a.id, {
+                    gradeClass: resolvedGradeClass,
+                    turma: resolvedTurma,
+                    room: resolvedRoom,
+                    subject: adminEntry.subject,
+                    assignedTurmas,
+                    _assignmentsUpdatedAt: assignUpdatedAt,
+                    _clearAssignments: assignedTurmas.length === 0,
+                    _updatedAt: nowSyncTs,
+                  } as any).catch(() => {});
+                }
+                return nextApp;
+              });
+              if (appsChanged) {
+                localStorage.setItem('ucore_pending_applications', JSON.stringify(updatedApps));
+                syncedAppsPayload = updatedApps;
+              }
+            }
+          }
+        } catch {}
+
+        if (isExpressApiAvailable()) {
+          fetch('/api/network/sync', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Sigre-Client-Request': 'sigre-quessua-2026',
+            },
+            body: JSON.stringify({
+              teachers: [adminEntry],
+              ...(syncedUsersPayload ? { users: syncedUsersPayload } : {}),
+              ...(syncedAppsPayload ? { applications: syncedAppsPayload } : {}),
+            }),
+          }).catch(() => {});
+        }
+      }, 0);
 
       try {
         if (typeof BroadcastChannel !== 'undefined') {

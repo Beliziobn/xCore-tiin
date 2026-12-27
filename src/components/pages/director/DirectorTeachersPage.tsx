@@ -1,11 +1,8 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { Search, Plus, Filter, CheckCircle, CheckCircle2, Clock, ChevronDown, Users, RotateCcw, BookOpen, ShieldCheck, Edit3, LayoutGrid, List, GraduationCap, Eye, Trash2, UserCheck } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import { directorTeachersData as initialTeachers } from '../../../data/directorData';
-import { DirectorRegistrationModal } from './DirectorRegistrationModal';
-import { DirectorTeacherEditModal } from '../../modals/DirectorTeacherEditModal';
-import { TeacherRegistrationModal } from '../../modals/TeacherRegistrationModal';
 import type {
   AdminSchool,
   DirectorTeacher,
@@ -18,7 +15,20 @@ import type {
 import { getApplicationsForDirector, approveApplicationAsync, rejectApplicationAsync } from '../../../utils/authApprovalStorage';
 import { getStoredTeachers, getRegistrationDataFromDirectorTeacher, deleteTeacher, distributeTeacherTurmas, assignResponsibleTeacherToClassTurma, getOrInitializeSchoolClasses, isSameCanonicalTeacher, isSubdirectorOrNonTeachingRole, getSubdirectorRoleProfile, getEffectiveTeacherAssignments, getTeacherAssignmentTimestamp, resolveLatestAssignedTurmas } from '../../../utils/teacherStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
-import { TeacherApplicationModal } from '../../modals/TeacherApplicationModal';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+
+const DirectorRegistrationModal = lazyWithChunkRetry(() =>
+  import('./DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal }))
+);
+const DirectorTeacherEditModal = lazyWithChunkRetry(() =>
+  import('../../modals/DirectorTeacherEditModal').then((m) => ({ default: m.DirectorTeacherEditModal }))
+);
+const TeacherRegistrationModal = lazyWithChunkRetry(() =>
+  import('../../modals/TeacherRegistrationModal').then((m) => ({ default: m.TeacherRegistrationModal }))
+);
+const TeacherApplicationModal = lazyWithChunkRetry(() =>
+  import('../../modals/TeacherApplicationModal').then((m) => ({ default: m.TeacherApplicationModal }))
+);
 import { doesTeacherBelongToSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../../utils/schoolMatcher';
 import { getRegisteredSchoolsFromStorage } from '../../../utils/studentStorage';
 import { TeacherAccountStatusBadge } from '../../teacher/TeacherAccountStatusBadge';
@@ -2046,6 +2056,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
         )}
       </div>
 
+      <Suspense fallback={null}>
       {/* Modal: Validação de Candidatura Específica do Professor */}
       {selectedApplication && (
         <TeacherApplicationModal
@@ -2124,6 +2135,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
           directorName={directorName}
         />
       )}
+      </Suspense>
 
       {/* Modal de Confirmação de Exclusão de Professor */}
       <ConfirmDestructiveAction

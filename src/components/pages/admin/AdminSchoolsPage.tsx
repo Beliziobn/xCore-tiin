@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { Suspense, useState, useMemo, useEffect } from 'react';
 import { Search, Plus, RotateCcw, SlidersHorizontal, X, LayoutGrid, List } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { QuessuaMunicipalitiesMap } from './QuessuaMunicipalitiesMap';
@@ -8,10 +8,18 @@ import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
 import { SigreIcon } from '../../ui/SigreIcon';
 import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
 import { PaginationControls } from '../../PaginationControls';
-import { SchoolDetailModal } from '../../modals/SchoolDetailModal';
-import { SchoolRegistrationModal } from '../../modals/SchoolRegistrationModal';
-import { SchoolAdvancedFilterDrawer } from './SchoolAdvancedFilterDrawer';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import type { AdvancedSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
+
+const SchoolDetailModal = lazyWithChunkRetry(
+  () => import('../../modals/SchoolDetailModal').then((m) => ({ default: m.SchoolDetailModal })),
+);
+const SchoolRegistrationModal = lazyWithChunkRetry(
+  () => import('../../modals/SchoolRegistrationModal').then((m) => ({ default: m.SchoolRegistrationModal })),
+);
+const SchoolAdvancedFilterDrawer = lazyWithChunkRetry(
+  () => import('./SchoolAdvancedFilterDrawer').then((m) => ({ default: m.SchoolAdvancedFilterDrawer })),
+);
 import { defaultSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
 import { filterSchoolsWithCriteria } from '../../../utils/schoolFilterHelper';
 import { getSchoolRegistrationData, deleteSchoolAndRelatedData } from '../../../utils/schoolStorage';
@@ -975,44 +983,46 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
         confirmLabel="Confirmar Eliminação"
       />
 
-      {/* School Detail Modal (Ficha Institucional SIGE) */}
-      {detailSchool && (
-        <SchoolDetailModal
-          isOpen={!!detailSchool}
-          onClose={() => setDetailSchool(null)}
-          school={detailSchool}
-          onEdit={(sch) => {
-            setDetailSchool(null);
-            setEditingSchool(sch);
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {/* School Detail Modal (Ficha Institucional SIGE) */}
+        {detailSchool && (
+          <SchoolDetailModal
+            isOpen={!!detailSchool}
+            onClose={() => setDetailSchool(null)}
+            school={detailSchool}
+            onEdit={(sch) => {
+              setDetailSchool(null);
+              setEditingSchool(sch);
+            }}
+          />
+        )}
 
-      {/* School Registration & Edit Modal */}
-      {editingSchool && (
-        <SchoolRegistrationModal
-          isOpen={!!editingSchool}
-          onClose={() => setEditingSchool(null)}
-          existingSchool={editingSchool}
-          defaultMunicipality="Quêssua"
-          defaultProvince="Malanje"
-          onSuccess={(updated) => {
-            onUpdateSchool?.(updated);
-            setEditingSchool(null);
-          }}
-        />
-      )}
+        {/* School Registration & Edit Modal */}
+        {editingSchool && (
+          <SchoolRegistrationModal
+            isOpen={!!editingSchool}
+            onClose={() => setEditingSchool(null)}
+            existingSchool={editingSchool}
+            defaultMunicipality="Quêssua"
+            defaultProvince="Malanje"
+            onSuccess={(updated) => {
+              onUpdateSchool?.(updated);
+              setEditingSchool(null);
+            }}
+          />
+        )}
 
-      {/* Advanced Filter Drawer */}
-      {isFilterDrawerOpen && (
-        <SchoolAdvancedFilterDrawer
-          isOpen={isFilterDrawerOpen}
-          onClose={() => setIsFilterDrawerOpen(false)}
-          filters={advancedFilters}
-          onFilterChange={setAdvancedFilters}
-          schools={schools}
-        />
-      )}
+        {/* Advanced Filter Drawer */}
+        {isFilterDrawerOpen && (
+          <SchoolAdvancedFilterDrawer
+            isOpen={isFilterDrawerOpen}
+            onClose={() => setIsFilterDrawerOpen(false)}
+            filters={advancedFilters}
+            onFilterChange={setAdvancedFilters}
+            schools={schools}
+          />
+        )}
+      </Suspense>
     </div>
   );
 });

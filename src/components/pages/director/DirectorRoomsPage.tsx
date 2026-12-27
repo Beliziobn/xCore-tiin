@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Hero } from '../../Hero';
 import { SigreIcon } from '../../ui/SigreIcon';
 import {
@@ -12,7 +12,11 @@ import {
   hideGlobalSaveSpinner,
   showGlobalSaveToast,
 } from '../../ui/SaveFeedbackProvider';
-import { RoomRegistrationModal } from '../../modals/RoomRegistrationModal';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+
+const RoomRegistrationModal = lazyWithChunkRetry(
+  () => import('../../modals/RoomRegistrationModal').then((m) => ({ default: m.RoomRegistrationModal })),
+);
 import {
   DEFAULT_ANO_LECTIVO,
   DEFAULT_TURMA_CAPACITY,
@@ -698,25 +702,27 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
         )}
       </div>
 
-      {/* Create / Edit Room or Turma Modal */}
-      {modalOpen && (
-        <RoomRegistrationModal
-          isOpen={modalOpen}
-          onClose={() => setModalOpen(false)}
-          onSuccess={() => {
-            refreshFromCache();
-          }}
-          schoolName={schoolName}
-          schoolId={schoolId}
-          currentUser={currentUser}
-          initialMode={modalMode}
-          editingRoom={editingRoom}
-          editingTurma={editingTurma}
-          prefillRoomId={prefillRoomId}
-          existingRooms={rooms}
-          existingTurmas={turmas}
-        />
-      )}
+      <Suspense fallback={null}>
+        {/* Create / Edit Room or Turma Modal */}
+        {modalOpen && (
+          <RoomRegistrationModal
+            isOpen={modalOpen}
+            onClose={() => setModalOpen(false)}
+            onSuccess={() => {
+              refreshFromCache();
+            }}
+            schoolName={schoolName}
+            schoolId={schoolId}
+            currentUser={currentUser}
+            initialMode={modalMode}
+            editingRoom={editingRoom}
+            editingTurma={editingTurma}
+            prefillRoomId={prefillRoomId}
+            existingRooms={rooms}
+            existingTurmas={turmas}
+          />
+        )}
+      </Suspense>
 
       {/* Audited Capacity Adjustment Modal (45+ for Director / Subdirector / Admin) */}
       <ModalShell

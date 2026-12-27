@@ -37,6 +37,12 @@ import {
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
 import { exportStudentBoletimNotasToPDF } from '../../utils/boletimPdfExporter';
+import {
+  normalizeStudentGradeList,
+  safeArray,
+  sanitizeMiniPautaPayloadForSubmit,
+} from '../../utils/gradeDataSanitizer';
+import { showGlobalSaveToast } from '../ui/SaveFeedbackProvider';
 
 export type EducationalRegime = 'iniciacao' | 'primario_1_6' | 'secundario_7_9';
 
@@ -119,17 +125,21 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     })),
   };
 
-  const detectedRegime = useMemo(() => getRegimeForClass(currentStudent.classe), [currentStudent.classe]);
+  const detectedRegime = useMemo(() => getRegimeForClass(currentStudent?.classe), [currentStudent?.classe]);
   const [activeRegime, setActiveRegime] = useState<EducationalRegime>(detectedRegime);
   const [activeTab, setActiveTab] = useState<StudentProfileTab>('resumo');
-  const [grades, setGrades] = useState<StudentGrade[]>(currentStudent.grades);
-  const [encarregado, setEncarregado] = useState(currentStudent.encarregado);
-  const [telefone, setTelefone] = useState(currentStudent.telefone);
-  const [apreciacaoDescritiva, setApreciacaoDescritiva] = useState(
-    currentStudent.apreciacaoDescritiva || currentStudent.observacoes || ''
+  const [grades, setGrades] = useState<StudentGrade[]>(() =>
+    normalizeStudentGradeList(currentStudent?.grades)
   );
-  const [studentPhoto, setStudentPhoto] = useState<string | null>(currentStudent.foto || null);
-  const [selectedSubject, setSelectedSubject] = useState<string>(currentStudent.disciplinas[0] || 'Língua Portuguesa');
+  const [encarregado, setEncarregado] = useState(currentStudent?.encarregado || '');
+  const [telefone, setTelefone] = useState(currentStudent?.telefone || '');
+  const [apreciacaoDescritiva, setApreciacaoDescritiva] = useState(
+    currentStudent?.apreciacaoDescritiva || currentStudent?.observacoes || ''
+  );
+  const [studentPhoto, setStudentPhoto] = useState<string | null>(currentStudent?.foto || null);
+  const [selectedSubject, setSelectedSubject] = useState<string>(
+    safeArray<string>(currentStudent?.disciplinas)[0] || 'Língua Portuguesa'
+  );
   const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
   const [isSavedRecently, setIsSavedRecently] = useState(false);
   const [isSavingGrades, setIsSavingGrades] = useState(false);
@@ -582,15 +592,17 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   // Edição numérica de notas (fórmula oficial Decreto 424/25: MT = (MAC + NPT) / 2, arredondado às unidades)
   const handleNumericGradeChange = (index: number, field: 'p1' | 'trabalho', rawValue: number) => {
-    const targetSubject = grades[index]?.subject || '';
-    if (!canEditSubjectGrade(targetSubject)) return;
+    const safeGrades = safeArray<StudentGrade>(grades);
+    const targetSubject = safeGrades[index]?.subject || '';
+    if (!targetSubject || !canEditSubjectGrade(targetSubject)) return;
 
     const maxLimit = activeRegime === 'primario_1_6' ? 10 : 20;
     const passingThreshold = activeRegime === 'primario_1_6' ? 5 : 10;
     const clampedVal = roundOfficialUnit(Math.min(maxLimit, Math.max(0, isNaN(rawValue) ? 0 : rawValue)));
 
     setGrades((prev) => {
-      const copy = [...prev];
+      const copy = [...safeArray<StudentGrade>(prev)];
+      if (index < 0 || index >= copy.length || !copy[index]) return copy;
       const current = { ...copy[index], [field]: clampedVal, p2: 0 };
       const media = calculateTrimesterAverage(current.p1, current.trabalho);
       current.media = media;
@@ -602,13 +614,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   // Edição qualitativa para Pré-Escolar e 1ª a 4ª Classe (Anexo I Decreto 424/25: E, B, S, I na âncora 1–10)
   const handleQualitativeGradeChange = (index: number, field: 'p1' | 'trabalho', qualVal: QualitativeGrade) => {
-    const targetSubject = grades[index]?.subject || '';
-    if (!canEditSubjectGrade(targetSubject)) return;
+    const safeGrades = safeArray<StudentGrade>(grades);
+    const targetSubject = safeGrades[index]?.subject || '';
+    if (!targetSubject || !canEditSubjectGrade(targetSubject)) return;
 
     const numScore = qualitativeLabelToNumeric(qualVal, 10);
 
     setGrades((prev) => {
-      const copy = [...prev];
+      const copy = [...safeArray<StudentGrade>(prev)];
+      if (index < 0 || index >= copy.length || !copy[index]) return copy;
       const current = { ...copy[index], [field]: numScore, p2: 0 };
       const media = calculateTrimesterAverage(current.p1, current.trabalho);
       const calculatedRating = numericToQualitativeLabel(media, 10);
@@ -673,43 +687,49 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         const nowIso = new Date(nowTs).toISOString();
 
         const batchRecords: TeacherMiniPautaRecord[] = [];
-        updatedGrades.forEach((g) => {
-          if (!canEditSubjectGrade(g.subject)) return;
+        safeArray<StudentGrade>(updatedGrades).forEach((g) => {
+          if (!g?.subject || !canEditSubjectGrade(g.subject)) return;
           const mt = calculateTrimesterAverage(g.p1, g.trabalho);
           const zeroTrim = { mac: 0, nt: 0, npt: 0, mt: 0 };
           const activeTrimPayload = { mac: g.p1, nt: g.trabalho, npt: g.trabalho, mt };
-          batchRecords.push({
-            id: buildCanonicalMiniPautaId(resolvedSchool, normClasse, normTurma, g.subject),
-            teacherId,
-            teacherName: teacherFullName,
-            schoolName: resolvedSchool,
-            classe: normClasse,
-            turma: normTurma,
-            sala: currentStudent.sala || 'Sala 01',
-            turno: turnoVal,
-            anoLectivo: '2026/2027',
-            regimeClasse,
-            disciplina: g.subject,
-            trimestresSubmetidos: [selectedTrimestre],
-            status: 'submetida',
-            updatedAt: nowIso,
-            _updatedAt: nowTs,
-            rows: [
-              {
-                studentId: currentStudent.id,
-                numero: currentStudent.numeroChamada || 1,
-                codigo: currentStudent.id,
-                nomeCompleto: currentStudent.name,
-                genero: currentStudent.genero === 'F' ? 'F' : 'M',
-                sala: currentStudent.sala || 'Sala 01',
-                t1: selectedTrimestre === 'I' ? activeTrimPayload : zeroTrim,
-                t2: selectedTrimestre === 'II' ? activeTrimPayload : zeroTrim,
-                t3: selectedTrimestre === 'III' ? activeTrimPayload : zeroTrim,
-                mfd: mt,
-                observacao: mt >= scaleCfg.passingScore ? 'Positiva' : 'Negativa',
-              },
-            ],
-          });
+          const sanitized = sanitizeMiniPautaPayloadForSubmit(
+            {
+              id: buildCanonicalMiniPautaId(resolvedSchool, normClasse, normTurma, g.subject),
+              teacherId,
+              teacherName: teacherFullName,
+              schoolName: resolvedSchool,
+              classe: normClasse,
+              turma: normTurma,
+              sala: currentStudent.sala || 'Sala 01',
+              turno: turnoVal,
+              anoLectivo: '2026/2027',
+              regimeClasse,
+              disciplina: g.subject,
+              trimestresSubmetidos: [selectedTrimestre],
+              status: 'submetida',
+              updatedAt: nowIso,
+              _updatedAt: nowTs,
+              rows: [
+                {
+                  studentId: currentStudent.id,
+                  numero: currentStudent.numeroChamada || 1,
+                  codigo: currentStudent.id,
+                  nomeCompleto: currentStudent.name,
+                  genero: currentStudent.genero === 'F' ? 'F' : 'M',
+                  sala: currentStudent.sala || 'Sala 01',
+                  t1: selectedTrimestre === 'I' ? activeTrimPayload : zeroTrim,
+                  t2: selectedTrimestre === 'II' ? activeTrimPayload : zeroTrim,
+                  t3: selectedTrimestre === 'III' ? activeTrimPayload : zeroTrim,
+                  mfd: mt,
+                  observacao: mt >= scaleCfg.passingScore ? 'Positiva' : 'Negativa',
+                },
+              ],
+            },
+            { maxNumeric: scaleCfg.maxNumeric, requireAtLeastOneRow: true }
+          );
+          if (sanitized.ok && sanitized.sanitizedRecord) {
+            batchRecords.push(sanitized.sanitizedRecord);
+          }
         });
 
         if (batchRecords.length > 0) {
@@ -718,16 +738,24 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           });
           if (!saveRes.ok) {
             const codePrefix = saveRes.code ? `[${saveRes.code}] ` : '';
-            setGradeSaveError(
-              `${codePrefix}${saveRes.error || 'Falha ao gravar as notas no Supabase.'}`
-            );
+            const errMsg = `${codePrefix}${saveRes.error || 'Falha ao gravar as notas no Supabase. Os valores digitados foram preservados.'}`;
+            setGradeSaveError(errMsg);
+            showGlobalSaveToast('error', errMsg);
             return;
           }
         }
       }
 
       setIsSavedRecently(true);
+      showGlobalSaveToast('success', 'Ficha e notas do aluno guardadas com sucesso.');
       setTimeout(() => setIsSavedRecently(false), 3000);
+    } catch (err: any) {
+      console.error('[StudentProfilePage] Erro ao guardar ficha/notas:', err);
+      const errMsg =
+        err?.message ||
+        'Erro inesperado ao gravar as notas. Os valores digitados continuam preservados no ecrã.';
+      setGradeSaveError(errMsg);
+      showGlobalSaveToast('error', errMsg);
     } finally {
       setIsSavingGrades(false);
     }

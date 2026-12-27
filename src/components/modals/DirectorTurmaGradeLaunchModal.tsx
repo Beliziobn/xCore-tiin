@@ -39,6 +39,12 @@ import {
 } from '../../data/educationStructure';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { AuditLogger } from '../../services/auditLogger';
+import {
+  safeArray,
+  safeTrim,
+  sanitizeMiniPautaPayloadForSubmit,
+} from '../../utils/gradeDataSanitizer';
+import { showGlobalSaveToast } from '../ui/SaveFeedbackProvider';
 
 interface DirectorTurmaGradeLaunchModalProps {
   isOpen: boolean;
@@ -95,6 +101,8 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoadingData, setIsLoadingData] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const canLaunch = canDirectorOrSubdirectorLaunchGrades(currentUser);
   const gradingScale = useMemo(() => getGradingScaleForClass(normClasse), [normClasse]);
@@ -103,33 +111,55 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
   const showQualCol = gradingScale.showQualitative && !isExamThirdTrim;
   const isTwelfth = useMemo(() => isTwelfthGradeExamClass(normClasse), [normClasse]);
 
-  const consolidated = useMemo(() => {
-    if (!isOpen) return null;
-    return consolidateTurmaPauta(normClasse, normTurma, schoolName);
+  const { consolidated, rosterInfo, consolidationError } = useMemo(() => {
+    if (!isOpen) return { consolidated: null, rosterInfo: null, consolidationError: null as string | null };
+    try {
+      const c = consolidateTurmaPauta(normClasse, normTurma, schoolName);
+      const r = getTurmaRosterAndTeacherInfo(schoolName, normClasse, normTurma);
+      return { consolidated: c, rosterInfo: r, consolidationError: null as string | null };
+    } catch (err: any) {
+      console.error('[DirectorTurmaGradeLaunchModal] Erro ao consolidar dados da turma:', err);
+      return {
+        consolidated: null,
+        rosterInfo: null,
+        consolidationError: err?.message || 'Erro ao carregar a lista de alunos e notas da turma.',
+      };
+    }
   }, [isOpen, normClasse, normTurma, schoolName, version]);
 
-  const rosterInfo = useMemo(() => {
-    if (!isOpen) return null;
-    return getTurmaRosterAndTeacherInfo(schoolName, normClasse, normTurma);
-  }, [isOpen, schoolName, normClasse, normTurma, version]);
+  useEffect(() => {
+    setLoadError(consolidationError);
+  }, [consolidationError]);
 
   const availableDisciplines = useMemo(() => {
-    const base = getAssignableDisciplinasForClass(normClasse);
-    const fromPauta = consolidated?.disciplinas || [];
-    return Array.from(new Set([...base, ...fromPauta]));
+    const base = safeArray<string>(getAssignableDisciplinasForClass(normClasse));
+    const fromPauta = safeArray<string>(consolidated?.disciplinas);
+    return Array.from(new Set([...base, ...fromPauta].filter((d) => safeTrim(d).length > 0)));
   }, [normClasse, consolidated]);
 
   useEffect(() => {
     if (!isOpen) return;
+    let active = true;
+    setIsLoadingData(true);
     setSearchQuery('');
     setSaveNotice(null);
+    setSaveError(null);
     setDrafts({});
     setRawStrings({});
     if (availableDisciplines.length > 0) {
       setSelectedDiscipline((prev) =>
         prev && availableDisciplines.includes(prev) ? prev : availableDisciplines[0]
       );
+    } else {
+      setSelectedDiscipline('');
     }
+    const raf = requestAnimationFrame(() => {
+      if (active) setIsLoadingData(false);
+    });
+    return () => {
+      active = false;
+      cancelAnimationFrame(raf);
+    };
   }, [isOpen, normClasse, normTurma]);
 
   useEffect(() => {
@@ -146,28 +176,47 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
   const submittedDisciplinesMap = useMemo(() => {
     const map = new Map<string, ('I' | 'II' | 'III')[]>();
     if (!isOpen) return map;
-    const all = getStoredMiniPautas();
+    const all = safeArray(getStoredMiniPautas());
     for (const r of all) {
+      if (!r) continue;
       if (
         normalizeClasseName(r.classe) === normClasse &&
         normalizeTurmaName(r.turma) === normTurma
       ) {
-        map.set(r.disciplina, r.trimestresSubmetidos || []);
+        map.set(safeTrim(r.disciplina), safeArray<'I' | 'II' | 'III'>(r.trimestresSubmetidos));
       }
     }
     return map;
   }, [isOpen, normClasse, normTurma, version]);
 
-  const students = consolidated?.students || [];
+  const students = useMemo(() => safeArray(consolidated?.students), [consolidated?.students]);
   const filteredStudents = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = safeTrim(searchQuery).toLowerCase();
     if (!q) return students;
     return students.filter(
       (s) =>
-        s.nomeCompleto.toLowerCase().includes(q) ||
-        s.codigo.toLowerCase().includes(q)
+        safeTrim(s?.nomeCompleto).toLowerCase().includes(q) ||
+        safeTrim(s?.codigo).toLowerCase().includes(q)
     );
   }, [students, searchQuery]);
+
+  const hasMandatoryFilters = Boolean(
+    safeTrim(normClasse) &&
+      safeTrim(normTurma) &&
+      safeTrim(selectedDiscipline) &&
+      (selectedTrimestre === 'I' || selectedTrimestre === 'II' || selectedTrimestre === 'III')
+  );
+
+  // Estados explícitos e mutuamente exclusivos para o carregamento da grelha
+  const viewState: 'loading' | 'error' | 'incomplete_filters' | 'empty' | 'ready' = isLoadingData
+    ? 'loading'
+    : loadError
+    ? 'error'
+    : !hasMandatoryFilters
+    ? 'incomplete_filters'
+    : students.length === 0 || filteredStudents.length === 0
+    ? 'empty'
+    : 'ready';
 
   const draftKey = (studentId: string, trim: 'I' | 'II' | 'III') =>
     `${studentId}::${selectedDiscipline}::${trim}`;
@@ -178,8 +227,8 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
   ): TrimInputDraft => {
     const key = draftKey(studentId, trim);
     if (drafts[key]) return drafts[key];
-    const stu = students.find((s) => s.studentId === studentId);
-    const existingDisc = stu?.byDiscipline[selectedDiscipline];
+    const stu = students.find((s) => s?.studentId === studentId);
+    const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
     const tData =
       trim === 'I'
         ? existingDisc?.t1
@@ -312,7 +361,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     }> = [];
 
     const rows: StudentMiniPautaRow[] = students.map((stu, idx) => {
-      const existingDisc = stu.byDiscipline[selectedDiscipline];
+      const existingDisc = stu?.byDiscipline?.[selectedDiscipline];
       const t1In = getStudentTrimDraft(stu.studentId, 'I');
       const t2In = getStudentTrimDraft(stu.studentId, 'II');
       const t3In = getStudentTrimDraft(stu.studentId, 'III');
@@ -459,7 +508,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       'Módulo 3',
     ].includes(normClasse);
 
-    const saveRes = await saveTeacherMiniPautaAsync(
+    const sanitizedPayload = sanitizeMiniPautaPayloadForSubmit(
       {
         id: buildCanonicalMiniPautaId(schoolName, normClasse, normTurma, selectedDiscipline),
         teacherId: resolvedTeacherId,
@@ -482,12 +531,26 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         lastEditedByRole: leadershipRole,
         rows,
       },
+      { maxNumeric: gradingScale.maxNumeric, requireAtLeastOneRow: true }
+    );
+
+    if (!sanitizedPayload.ok || !sanitizedPayload.sanitizedRecord) {
+      const errMsg = sanitizedPayload.errors.join(' · ') || 'Dados de notas inválidos antes do envio.';
+      setSaveError(errMsg);
+      showGlobalSaveToast('error', errMsg);
+      return;
+    }
+
+    const saveRes = await saveTeacherMiniPautaAsync(
+      sanitizedPayload.sanitizedRecord,
       { activeTrimestre: selectedTrimestre }
     );
 
     if (!saveRes.ok) {
       const codePrefix = saveRes.code ? `[${saveRes.code}] ` : '';
-      setSaveError(`${codePrefix}${saveRes.error || 'Falha ao confirmar gravação das notas no Supabase.'}`);
+      const errMsg = `${codePrefix}${saveRes.error || 'Falha ao confirmar gravação das notas no Supabase. As notas digitadas foram mantidas no ecrã.'}`;
+      setSaveError(errMsg);
+      showGlobalSaveToast('error', errMsg);
       return;
     }
 
@@ -518,8 +581,16 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     setVersion((v) => v + 1);
     const msg = `Notas do ${selectedTrimestre}º Trimestre (${selectedDiscipline}, ${normClasse} ${normTurma}) guardadas pela Direcção.`;
     setSaveNotice(msg);
+    showGlobalSaveToast('success', msg);
     onSaved?.(msg);
     setTimeout(() => setSaveNotice(null), 4000);
+    } catch (err: any) {
+      console.error('[DirectorTurmaGradeLaunchModal] Erro inesperado ao gravar notas:', err);
+      const errMsg =
+        err?.message ||
+        'Erro inesperado de comunicação ao gravar as notas. As notas digitadas continuam seguras no ecrã.';
+      setSaveError(errMsg);
+      showGlobalSaveToast('error', errMsg);
     } finally {
       setIsSaving(false);
     }
@@ -686,12 +757,43 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
             </div>
           )}
 
-          {/* Students List */}
-          {filteredStudents.length === 0 ? (
+          {/* Estados explícitos e mutuamente exclusivos antes de renderizar a grelha */}
+          {viewState === 'loading' ? (
+            <div className="py-12 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-2">
+              <div className="w-6 h-6 border-2 border-[#f75142] border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs font-semibold text-[#6E6E73]">
+                A carregar alunos e pautas de {normClasse}, {normTurma}...
+              </p>
+            </div>
+          ) : viewState === 'error' ? (
+            <div className="py-10 px-6 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#f75142]/30 space-y-3">
+              <p className="text-sm font-bold text-[#232529]">Não foi possível carregar a grelha de notas</p>
+              <p className="text-xs text-[#6E6E73]">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoadError(null);
+                  setVersion((v) => v + 1);
+                }}
+                className="h-9 px-4 rounded-full bg-[#f75142] text-white text-xs font-semibold cursor-pointer"
+              >
+                Tentar novamente
+              </button>
+            </div>
+          ) : viewState === 'incomplete_filters' ? (
+            <div className="py-10 px-6 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-1.5">
+              <p className="text-sm font-bold text-[#232529]">Seleccione os filtros obrigatórios</p>
+              <p className="text-xs text-[#6E6E73]">
+                Confirme a Classe, Turma, Disciplina e Trimestre antes de lançar as notas.
+              </p>
+            </div>
+          ) : viewState === 'empty' ? (
             <div className="py-10 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED]">
               <Users className="w-8 h-8 text-[#6E6E73] mx-auto mb-2" />
               <p className="text-sm font-bold text-[#232529]">
-                Nenhum aluno matriculado em {normClasse}, {normTurma}
+                {students.length === 0
+                  ? `Nenhum aluno encontrado para ${normClasse}, ${normTurma} (${selectedDiscipline})`
+                  : `Nenhum aluno corresponde à pesquisa "${searchQuery}"`}
               </p>
             </div>
           ) : (

@@ -70,9 +70,10 @@ export interface TurmaStudentListResult {
  * Normalizes class strings so "4ª", "4ª Classe", "4.ª Classe", "Classe de Iniciação",
  * "10.ª Classe" .. "13.ª Classe", "Etapa 1", etc. match consistently.
  */
-export function normalizeClasseName(c: string): string {
-  if (!c || !c.trim()) return '';
-  const clean = c.trim();
+export function normalizeClasseName(c: unknown): string {
+  const str = typeof c === 'string' ? c : typeof c === 'number' && Number.isFinite(c) ? String(c) : '';
+  if (!str || !str.trim()) return '';
+  const clean = str.trim();
   const low = clean.toLowerCase();
 
   // If formatted like "4.ª Classe - Turma B", extract only the class portion
@@ -130,9 +131,10 @@ export function normalizeClasseName(c: string): string {
  * Normalizes turma strings so "Turma 1" or "1" or "A" -> "Turma A",
  * "Turma B" / "2" -> "Turma B", etc., without false positives on the 'a' inside "turma".
  */
-export function normalizeTurmaName(t: string): string {
-  if (!t || !t.trim()) return 'Turma A';
-  let clean = t.trim();
+export function normalizeTurmaName(t: unknown): string {
+  const str = typeof t === 'string' ? t : typeof t === 'number' && Number.isFinite(t) ? String(t) : '';
+  if (!str || !str.trim()) return 'Turma A';
+  let clean = str.trim();
 
   // Handle composite teacher format like "4.ª Classe - Turma B"
   const turmaSegmentMatch = clean.match(/turma\s+([a-f1-6])\b/i);
@@ -150,7 +152,7 @@ export function normalizeTurmaName(t: string): string {
   if (upper === '5' || upper === 'E') return 'Turma E';
   if (upper === '6' || upper === 'F') return 'Turma F';
 
-  if (/^turma\s+/i.test(t.trim())) return t.trim();
+  if (/^turma\s+/i.test(str.trim())) return str.trim();
   return `Turma ${clean}`;
 }
 
@@ -162,8 +164,15 @@ function safeReadLocalArray(key: string): any[] {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) {
+      localStorage.removeItem(key);
+      return [];
+    }
+    return parsed;
   } catch {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
     return [];
   }
 }

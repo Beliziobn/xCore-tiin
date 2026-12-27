@@ -7,6 +7,7 @@
 import { isSupabaseConfigured } from '../supabase';
 import { supabaseDocExists, supabaseFetchCollectionPaginated } from '../utils/supabaseSync';
 import { initialAdminSchools, ensureAdminDataSeedLoaded } from '../data/adminData';
+import { getRegisteredSchoolsFromStorage } from '../utils/studentStorage';
 import {
   validateAngolaBI,
   validateAngolaPhone,
@@ -51,18 +52,7 @@ async function verifySchoolExistsInCloud(schoolName?: string): Promise<boolean> 
   if (!target) return false;
 
   // Fast path: check cached/loaded municipal & custom school catalogs synchronously (0ms)
-  const localPools: any[] = [...initialAdminSchools];
-  if (typeof localStorage !== 'undefined') {
-    for (const key of ['ucore_admin_schools', 'ucore_registered_schools_v1']) {
-      try {
-        const raw = localStorage.getItem(key);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) localPools.push(...parsed);
-        }
-      } catch {}
-    }
-  }
+  const localPools: any[] = [...getRegisteredSchoolsFromStorage(), ...initialAdminSchools];
   const matchesSchool = (list: any[]) =>
     list.some(
       (s: any) =>
@@ -248,14 +238,14 @@ export class DualValidationService {
       normalizeBI(data.originalBiOuCedula) === cleanDocNumber;
     const shouldCheckDoc = !isNoDoc && Boolean(cleanDocNumber) && !unchangedDoc;
 
-    const withTimeout = <T,>(promise: Promise<T>, fallback: T, ms = 420): Promise<T> =>
+    const withTimeout = <T,>(promise: Promise<T>, fallback: T, ms = 280): Promise<T> =>
       Promise.race([
         promise,
         new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
       ]);
 
     const [schoolOk, dupBI] = await Promise.all([
-      withTimeout(verifySchoolExistsInCloud(data.nomeEscola), true, 350),
+      withTimeout(verifySchoolExistsInCloud(data.nomeEscola), true, 220),
       shouldCheckDoc
         ? withTimeout(
             checkDuplicateBIInFirestore('students', data.biOuCedula, {
@@ -265,7 +255,7 @@ export class DualValidationService {
               originalName: data.originalName,
             }),
             { isDuplicate: false },
-            420
+            280
           )
         : Promise.resolve<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }>({
             isDuplicate: false,

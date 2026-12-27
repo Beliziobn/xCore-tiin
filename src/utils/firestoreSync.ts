@@ -24,6 +24,7 @@ import type {
 } from '../types';
 import { defaultDisciplinasList } from '../data/teacherData';
 import { extractFlatRegistrationData, stripNestedRegistrationData } from './svgSanitizer';
+import { normalizeMiniPautaRecord } from './gradeDataSanitizer';
 import { isExpressApiAvailable } from './apiAvailability';
 import {
   areSameCanonicalSchool,
@@ -5068,9 +5069,12 @@ export function initViewScopedRealtimeSync(
           }
           return 0;
         };
+        const safeCloudPautas = Array.isArray(cloudPautas) ? cloudPautas : [];
         if (!isSupabaseConfigured()) {
-          localPautas.forEach((lp) => {
-            if (!lp || isBannedSchoolOrEntity(lp)) return;
+          (Array.isArray(localPautas) ? localPautas : []).forEach((rawLp) => {
+            if (!rawLp || isBannedSchoolOrEntity(rawLp)) return;
+            const lp = normalizeMiniPautaRecord(rawLp);
+            if (!lp) return;
             const k = getKey(lp);
             if (!k) return;
             const existing = map.get(k);
@@ -5079,8 +5083,10 @@ export function initViewScopedRealtimeSync(
             }
           });
         }
-        cloudPautas.forEach((cp) => {
-          if (!cp || isBannedSchoolOrEntity(cp)) return;
+        safeCloudPautas.forEach((rawCp) => {
+          if (!rawCp || isBannedSchoolOrEntity(rawCp)) return;
+          const cp = normalizeMiniPautaRecord(rawCp);
+          if (!cp) return;
           const k = getKey(cp);
           if (!k) return;
           const existing = map.get(k);
@@ -5089,7 +5095,9 @@ export function initViewScopedRealtimeSync(
           } else {
             const localTs = parseRecordTs(existing);
             const cloudTs = parseRecordTs(cp);
-            map.set(k, cloudTs >= localTs ? { ...existing, ...cp } : { ...cp, ...existing });
+            const mergedRaw = cloudTs >= localTs ? { ...existing, ...cp } : { ...cp, ...existing };
+            const normalizedMerged = normalizeMiniPautaRecord(mergedRaw) ?? cp;
+            map.set(k, normalizedMerged);
           }
         });
         if (safeWriteJsonIfChanged('sigre_teacher_mini_pautas_v5_blank', Array.from(map.values()))) {

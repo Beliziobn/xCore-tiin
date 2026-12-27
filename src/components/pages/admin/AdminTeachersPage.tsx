@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { Search, Plus, User as UserIcon, ShieldCheck, FileText, Edit3, CheckCircle2, Trash2 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
@@ -11,9 +11,17 @@ import {
   isSubdirectorOrNonTeachingRole
 } from '../../../utils/teacherStorage';
 import { initialAdminSchools } from '../../../data/adminData';
-import { TeacherRegistrationModal } from '../../modals/TeacherRegistrationModal';
-import { TeacherDetailModal } from '../../modals/TeacherDetailModal';
-import { TeacherAnalyticalMatrixModal } from '../../modals/TeacherAnalyticalMatrixModal';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+
+const TeacherRegistrationModal = lazyWithChunkRetry(() =>
+  import('../../modals/TeacherRegistrationModal').then((m) => ({ default: m.TeacherRegistrationModal }))
+);
+const TeacherDetailModal = lazyWithChunkRetry(() =>
+  import('../../modals/TeacherDetailModal').then((m) => ({ default: m.TeacherDetailModal }))
+);
+const TeacherAnalyticalMatrixModal = lazyWithChunkRetry(() =>
+  import('../../modals/TeacherAnalyticalMatrixModal').then((m) => ({ default: m.TeacherAnalyticalMatrixModal }))
+);
 import {
   areSameCanonicalSchool,
   deduplicateSchoolsCanonical,
@@ -729,6 +737,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         </div>
       </div>
 
+      <Suspense fallback={null}>
       {/* 1. Modal: Novo Cadastro ou Edição de Professor (Admin escolhe livremente qualquer escola) */}
       {isRegisterModalOpen && (
         <TeacherRegistrationModal
@@ -770,6 +779,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
           teachers={detailedTeachers}
         />
       )}
+      </Suspense>
 
       {/* 4. Modal: Confirmação de Eliminação de Professor */}
       <ConfirmDestructiveAction

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import {
   CheckCircle2,
   Edit3,
@@ -8,9 +8,13 @@ import {
 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
-import { DirectorTurmaGradeLaunchModal } from '../../modals/DirectorTurmaGradeLaunchModal';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import emblemAngolaImg from '../../../assets/images/Emblem_of_Angola.svg.webp';
 import type { UserAccount } from '../../../types';
+
+const DirectorTurmaGradeLaunchModal = lazyWithChunkRetry(
+  () => import('../../modals/DirectorTurmaGradeLaunchModal').then((m) => ({ default: m.DirectorTurmaGradeLaunchModal })),
+);
 import {
   canDirectorOrSubdirectorLaunchGrades,
   ConsolidatedTurmaPauta,
@@ -29,6 +33,7 @@ import {
 import { SCHOOL_TURMA_LETTERS } from '../../../data/classesConfig';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../../utils/schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
+import { safeArray, safeTrim } from '../../../utils/gradeDataSanitizer';
 import { resolveSchoolLeadership } from '../../../utils/authApprovalStorage';
 import {
   buildPautaFinalId,
@@ -332,7 +337,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
           regimeClasse: isCoadjuvadaClass ? 'monodocencia_coadjuvada' : mp.regimeClasse,
           teachers: [mp.teacherName],
           disciplinas: [mp.disciplina],
-          studentCount: mp.rows.length,
+          studentCount: safeArray(mp?.rows).length,
           updatedAt: mp.updatedAt,
         });
       }
@@ -344,15 +349,28 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
     });
   }, [allMiniPautas, filterRegime, effectiveSchoolName, schoolName]);
 
+  const safeConsolidatedStudents = useMemo(
+    () => safeArray(consolidated?.students),
+    [consolidated?.students]
+  );
+  const safeConsolidatedDisciplinas = useMemo(
+    () => safeArray<string>(consolidated?.disciplinas),
+    [consolidated?.disciplinas]
+  );
+  const safeContributingTeachers = useMemo(
+    () => safeArray(consolidated?.contributingTeachers),
+    [consolidated?.contributingTeachers]
+  );
+
   const filteredStudents = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return consolidated.students;
-    return consolidated.students.filter(
+    const q = safeTrim(searchQuery).toLowerCase();
+    if (!q) return safeConsolidatedStudents;
+    return safeConsolidatedStudents.filter(
       (s) =>
-        s.nomeCompleto.toLowerCase().includes(q) ||
-        s.codigo.toLowerCase().includes(q)
+        safeTrim(s?.nomeCompleto).toLowerCase().includes(q) ||
+        safeTrim(s?.codigo).toLowerCase().includes(q)
     );
-  }, [consolidated.students, searchQuery]);
+  }, [safeConsolidatedStudents, searchQuery]);
 
   const PAUTA_PAGE_SIZE = 40;
   const [pautaPage, setPautaPage] = useState(1);
@@ -370,32 +388,34 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
   // Summary metrics dynamically computed for the active Period (I, II, III, FINAL) AND active Discipline Filter ('TODAS' or single discipline)
   const turmaMetrics = useMemo(() => {
-    const total = consolidated.students.length;
+    const total = safeConsolidatedStudents.length;
     let evalCount = 0;
     let aprovados = 0;
     let reprovados = 0;
     let somaGeral = 0;
 
-    consolidated.students.forEach((stu) => {
+    safeConsolidatedStudents.forEach((stu) => {
+      if (!stu) return;
+      const byDisc = stu.byDiscipline || {};
       if (isSingleDisciplineSelected) {
-        const d = stu.byDiscipline[selectedDisciplinaFilter];
+        const d = byDisc[selectedDisciplinaFilter];
         if (!d) return;
         evalCount++;
-        let score = d.mfd;
-        if (selectedPeriodo === 'I') score = d.t1.mt;
-        else if (selectedPeriodo === 'II') score = d.t2.mt;
-        else if (selectedPeriodo === 'III') score = d.t3.mt;
+        let score = Number(d.mfd ?? 0);
+        if (selectedPeriodo === 'I') score = Number(d.t1?.mt ?? 0);
+        else if (selectedPeriodo === 'II') score = Number(d.t2?.mt ?? 0);
+        else if (selectedPeriodo === 'III') score = Number(d.t3?.mt ?? 0);
 
         somaGeral += score;
         if (isPassingGradeForClass(score, selectedClasse)) aprovados++;
         else reprovados++;
       } else {
-        if (Object.keys(stu.byDiscipline).length === 0) return;
+        if (Object.keys(byDisc).length === 0) return;
         evalCount++;
-        let score = stu.mediaFinalGeral;
-        if (selectedPeriodo === 'I') score = stu.mediaTrimestral.t1.mt;
-        else if (selectedPeriodo === 'II') score = stu.mediaTrimestral.t2.mt;
-        else if (selectedPeriodo === 'III') score = stu.mediaTrimestral.t3.mt;
+        let score = Number(stu.mediaFinalGeral ?? 0);
+        if (selectedPeriodo === 'I') score = Number(stu.mediaTrimestral?.t1?.mt ?? 0);
+        else if (selectedPeriodo === 'II') score = Number(stu.mediaTrimestral?.t2?.mt ?? 0);
+        else if (selectedPeriodo === 'III') score = Number(stu.mediaTrimestral?.t3?.mt ?? 0);
 
         somaGeral += score;
         if (isPassingGradeForClass(score, selectedClasse)) aprovados++;
@@ -418,15 +438,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
       reprovados,
       mediaTurma,
       taxaAprovacao,
-      totalDisciplinas: isSingleDisciplineSelected ? 1 : consolidated.disciplinas.length,
+      totalDisciplinas: isSingleDisciplineSelected ? 1 : safeConsolidatedDisciplinas.length,
       totalProfessores: isSingleDisciplineSelected
-        ? consolidated.teachersByDiscipline[selectedDisciplinaFilter]
+        ? consolidated?.teachersByDiscipline?.[selectedDisciplinaFilter]
           ? 1
           : 0
-        : consolidated.contributingTeachers.length,
+        : safeContributingTeachers.length,
     };
   }, [
     consolidated,
+    safeConsolidatedStudents,
+    safeConsolidatedDisciplinas,
+    safeContributingTeachers,
     selectedPeriodo,
     selectedDisciplinaFilter,
     isSingleDisciplineSelected,
@@ -443,27 +466,31 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
   const handleGeneratePdf = async (targetPeriodo: 'I' | 'II' | 'III' | 'FINAL') => {
     setSelectedPeriodo(targetPeriodo);
-    await exportConsolidatedPautaToPDF({
-      consolidated,
-      periodo: targetPeriodo,
-      disciplinaFilter: selectedDisciplinaFilter,
-      directorName: resolvedDirectorName,
-      subDirectorName: resolvedSubDirectorName,
-    });
+    try {
+      await exportConsolidatedPautaToPDF({
+        consolidated,
+        periodo: targetPeriodo,
+        disciplinaFilter: selectedDisciplinaFilter,
+        directorName: resolvedDirectorName,
+        subDirectorName: resolvedSubDirectorName,
+      });
 
-    const discLabel = isSingleDisciplineSelected
-      ? `Disciplina: ${selectedDisciplinaFilter}`
-      : 'Todas as Disciplinas';
-    const perLabel =
-      targetPeriodo === 'FINAL'
-        ? 'Pauta Final Anual'
-        : isSingleDisciplineSelected
-        ? `Mini-Pauta do ${targetPeriodo}º Trimestre`
-        : `Pauta Final do ${targetPeriodo}º Trimestre`;
+      const discLabel = isSingleDisciplineSelected
+        ? `Disciplina: ${selectedDisciplinaFilter}`
+        : 'Todas as Disciplinas';
+      const perLabel =
+        targetPeriodo === 'FINAL'
+          ? 'Pauta Final Anual'
+          : isSingleDisciplineSelected
+          ? `Mini-Pauta do ${targetPeriodo}º Trimestre`
+          : `Pauta Final do ${targetPeriodo}º Trimestre`;
 
-    showQuickNotification(
-      `${perLabel} (${discLabel}, ${consolidated.classe} - ${consolidated.turma}) gerada em PDF!`
-    );
+      showQuickNotification(
+        `${perLabel} (${discLabel}, ${consolidated?.classe || selectedClasse} - ${consolidated?.turma || selectedTurma}) gerada em PDF!`
+      );
+    } catch (err: any) {
+      showGlobalSaveToast('error', err?.message || 'Erro ao gerar PDF da pauta.');
+    }
   };
 
   const isCurrentTurmaHomologated = Boolean(
@@ -471,13 +498,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
   );
 
   const activeResponsibleTeacher = isSingleDisciplineSelected
-    ? consolidated.teachersByDiscipline[selectedDisciplinaFilter] ||
-      consolidated.responsibleTeacherName ||
-      consolidated.contributingTeachers[0]?.teacherName ||
+    ? consolidated?.teachersByDiscipline?.[selectedDisciplinaFilter] ||
+      consolidated?.responsibleTeacherName ||
+      safeContributingTeachers[0]?.teacherName ||
       'Sem docente atribuído'
-    : consolidated.contributingTeachers.length > 0
-    ? consolidated.contributingTeachers.map((t) => t.teacherName).join(', ')
-    : consolidated.responsibleTeacherName || 'Sem docente atribuído';
+    : safeContributingTeachers.length > 0
+    ? safeContributingTeachers.map((t) => t?.teacherName || '').filter(Boolean).join(', ')
+    : consolidated?.responsibleTeacherName || 'Sem docente atribuído';
 
   return (
     <div id="director-pautas-page" className="w-full min-h-screen bg-[#F2F2F7]">
@@ -518,17 +545,19 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             return areSameCanonicalSchool({ name: mpSchool }, { name: targetSchool });
           });
 
-          const reviewItems = schoolMiniPautas.map((mp) => {
-            const trim =
-              mp.trimestresSubmetidos?.includes(activeTrimForReview)
-                ? activeTrimForReview
-                : (mp.trimestresSubmetidos?.[mp.trimestresSubmetidos.length - 1] || 'I');
+          const reviewItems = safeArray(schoolMiniPautas).map((mp) => {
+            const trimsSubmetidos = safeArray<'I' | 'II' | 'III'>(mp?.trimestresSubmetidos);
+            const trim: 'I' | 'II' | 'III' = trimsSubmetidos.includes(activeTrimForReview)
+              ? activeTrimForReview
+              : trimsSubmetidos.length > 0
+              ? trimsSubmetidos[trimsSubmetidos.length - 1]
+              : 'I';
             const wf = getMiniPautaWorkflow(mp.id, trim);
             const estado: MiniPautaWorkflowStatus =
               wf?.estado || (mp.status === 'submetida' ? 'submetida' : 'rascunho');
             return {
               record: mp,
-              trimestre: trim as 'I' | 'II' | 'III',
+              trimestre: trim,
               workflow: wf,
               estado,
               versao: wf?.versao || 1,
@@ -777,7 +806,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                             )}
                           </div>
 
-                          {wf && wf.historico.length > 0 && (
+                          {Array.isArray(wf?.historico) && wf.historico.length > 0 && (
                             <button
                               type="button"
                               onClick={() => setExpandedHistoryId(histOpen ? null : itemKey)}
@@ -789,14 +818,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           )}
                         </div>
 
-                        {wf && wf.historico.length > 0 && (
+                        {Array.isArray(wf?.historico) && wf.historico.length > 0 && (
                           <SmoothCollapse isOpen={histOpen}>
                             <div className="pt-2 border-t border-[#E8E8ED] space-y-1.5">
                               {wf.historico.slice(0, 6).map((h, idx) => (
                                 <div key={idx} className="text-[11px] text-[#383B42] bg-white rounded-[10px] px-2.5 py-1.5">
-                                  <span className="font-bold text-[#232529] capitalize">{h.accao}</span>{' '}
-                                  por {h.autorNome} ({h.autorCargo}) em {formatWorkflowDateTime(h.timestamp)}
-                                  {h.motivo ? ` — ${h.motivo}` : ''}
+                                  <span className="font-bold text-[#232529] capitalize">{h?.accao || ''}</span>{' '}
+                                  por {h?.autorNome || 'Utilizador'} ({h?.autorCargo || 'SIGRE'}) em {formatWorkflowDateTime(h?.timestamp)}
+                                  {h?.motivo ? ` — ${h.motivo}` : ''}
                                 </div>
                               ))}
                             </div>
@@ -1531,7 +1560,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                       <th rowSpan={2} className="border border-neutral-300 px-1.5 py-2 text-center w-10">
                         Gén.
                       </th>
-                      {consolidated.disciplinas.map((disc) => (
+                      {safeConsolidatedDisciplinas.map((disc) => (
                         <th
                           key={disc}
                           colSpan={selectedPeriodo === 'FINAL' ? 4 : 3}
@@ -1560,7 +1589,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                       </th>
                     </tr>
                     <tr className="bg-neutral-50 text-neutral-700 font-bold text-[11px] uppercase">
-                      {consolidated.disciplinas.map((disc) => {
+                      {safeConsolidatedDisciplinas.map((disc) => {
                         const isExam = isNationalExamClass(selectedClasse);
                         const cols =
                           selectedPeriodo === 'FINAL'
@@ -1604,7 +1633,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           <td className="border border-neutral-300 px-1.5 py-1.5 text-center text-neutral-300">
                             —
                           </td>
-                          {consolidated.disciplinas.map((disc) => {
+                          {safeConsolidatedDisciplinas.map((disc) => {
                             const placeholders = selectedPeriodo === 'FINAL' ? [0, 1, 2, 3] : [0, 1, 2];
                             return placeholders.map((vIdx) => (
                               <td
@@ -1629,12 +1658,12 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                       paginatedStudents.map((stu, idx) => {
                         const overallVal =
                           selectedPeriodo === 'FINAL'
-                            ? stu.mediaFinalGeral
+                            ? Number(stu?.mediaFinalGeral ?? 0)
                             : selectedPeriodo === 'I'
-                            ? stu.mediaTrimestral.t1.mt
+                            ? Number(stu?.mediaTrimestral?.t1?.mt ?? 0)
                             : selectedPeriodo === 'II'
-                            ? stu.mediaTrimestral.t2.mt
-                            : stu.mediaTrimestral.t3.mt;
+                            ? Number(stu?.mediaTrimestral?.t2?.mt ?? 0)
+                            : Number(stu?.mediaTrimestral?.t3?.mt ?? 0);
 
                         const transita = isPassingGradeForClass(overallVal, selectedClasse);
 
@@ -1656,8 +1685,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                               {stu.genero}
                             </td>
 
-                            {consolidated.disciplinas.map((disc) => {
-                              const d = stu.byDiscipline[disc];
+                            {safeConsolidatedDisciplinas.map((disc) => {
+                              const d = stu?.byDiscipline?.[disc];
                               const placeholders = selectedPeriodo === 'FINAL' ? [0, 1, 2, 3] : [0, 1, 2];
                               if (!d) {
                                 return placeholders.map((vIdx) => (
@@ -1681,10 +1710,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
                               const vals =
                                 selectedPeriodo === 'FINAL'
-                                  ? [d.t1.mt, d.t2.mt, d.t3.mt, d.mfd]
+                                  ? [Number(d.t1?.mt ?? 0), Number(d.t2?.mt ?? 0), Number(d.t3?.mt ?? 0), Number(d.mfd ?? 0)]
                                   : isNationalExamClass(selectedClasse) && selectedPeriodo === 'III'
-                                  ? [tObj.mac, tObj.mt, d.exameNacional ?? 0]
-                                  : [tObj.mac, tObj.npt ?? tObj.nt ?? 0, tObj.mt];
+                                  ? [Number(tObj?.mac ?? 0), Number(tObj?.mt ?? 0), Number(d.exameNacional ?? 0)]
+                                  : [Number(tObj?.mac ?? 0), Number(tObj?.npt ?? tObj?.nt ?? 0), Number(tObj?.mt ?? 0)];
 
                               return vals.map((v, vIdx) => {
                                 const isNeg = v > 0 && !isPassingGradeForClass(v, selectedClasse);
@@ -1862,24 +1891,26 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
         </section>
       </div>
 
-      {/* Modal de Lançamento de Notas da Turma Selecionada (Directores & Subdirectores) */}
-      {isGradeLaunchOpen && canLaunchGrades && (
-        <DirectorTurmaGradeLaunchModal
-          isOpen={isGradeLaunchOpen}
-          onClose={() => setIsGradeLaunchOpen(false)}
-          classe={selectedClasse}
-          turma={selectedTurma}
-          sala={consolidated.sala || 'Sala 01'}
-          turno={consolidated.turno || 'Manhã'}
-          schoolName={effectiveSchoolName || schoolName || 'Unidade Escolar Municipal de Quêssua'}
-          currentUser={currentUser}
-          responsibleTeacherName={activeResponsibleTeacher}
-          onSaved={(msg) => {
-            reloadMiniPautas();
-            showQuickNotification(msg);
-          }}
-        />
-      )}
+      <Suspense fallback={null}>
+        {/* Modal de Lançamento de Notas da Turma Selecionada (Directores & Subdirectores) */}
+        {isGradeLaunchOpen && canLaunchGrades && (
+          <DirectorTurmaGradeLaunchModal
+            isOpen={isGradeLaunchOpen}
+            onClose={() => setIsGradeLaunchOpen(false)}
+            classe={selectedClasse}
+            turma={selectedTurma}
+            sala={consolidated.sala || 'Sala 01'}
+            turno={consolidated.turno || 'Manhã'}
+            schoolName={effectiveSchoolName || schoolName || 'Unidade Escolar Municipal de Quêssua'}
+            currentUser={currentUser}
+            responsibleTeacherName={activeResponsibleTeacher}
+            onSaved={(msg) => {
+              reloadMiniPautas();
+              showQuickNotification(msg);
+            }}
+          />
+        )}
+      </Suspense>
 
       {/* Modal de Devolução / Reabertura de Mini-Pauta (Director & Subdirector) */}
       <ModalShell
@@ -1982,17 +2013,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
               )}
             </div>
 
-            {actionModal.mode === 'devolver' && actionModal.record.rows.length > 0 && (
+            {actionModal.mode === 'devolver' && safeArray(actionModal.record?.rows).length > 0 && (
               <div className="space-y-2">
                 <span className="block text-xs font-semibold text-[#383B42]">
                   Alunos com notas por rever (opcional)
                 </span>
                 <div className="max-h-36 overflow-y-auto space-y-1 rounded-[14px] bg-[#FBFBFD] p-2.5 ring-1 ring-[#E8E8ED]">
-                  {actionModal.record.rows.map((row) => {
-                    const checked = actionFlaggedStudents.includes(row.nomeCompleto);
+                  {safeArray(actionModal.record?.rows).map((row) => {
+                    const rowName = safeTrim(row?.nomeCompleto, 'Aluno');
+                    const checked = actionFlaggedStudents.includes(rowName);
                     return (
                       <label
-                        key={row.studentId || row.nomeCompleto}
+                        key={row?.studentId || rowName}
                         className="flex items-center gap-2 text-xs text-[#232529] py-1 px-1.5 rounded-[8px] hover:bg-white cursor-pointer"
                       >
                         <input
@@ -2000,14 +2032,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           checked={checked}
                           onChange={() =>
                             setActionFlaggedStudents((prev) =>
-                              prev.includes(row.nomeCompleto)
-                                ? prev.filter((n) => n !== row.nomeCompleto)
-                                : [...prev, row.nomeCompleto]
+                              prev.includes(rowName)
+                                ? prev.filter((n) => n !== rowName)
+                                : [...prev, rowName]
                             )
                           }
                           className="accent-[#f75142]"
                         />
-                        <span className="truncate">{row.nomeCompleto}</span>
+                        <span className="truncate">{rowName}</span>
                       </label>
                     );
                   })}
