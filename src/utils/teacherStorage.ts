@@ -44,6 +44,35 @@ import {
   hasLinkedLoginAccount,
   mergeTeacherRecords,
 } from './teacherIdentity';
+import { allowsMultipleTeachersInTurma } from '../data/educationStructure';
+
+function splitCleanSubjectsList(raw?: string): string[] {
+  const s = String(raw || '').trim();
+  if (!s) return [];
+  const norm = s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  if (
+    norm === 'sem disciplinas atribuidas' ||
+    norm === 'sem disciplinas' ||
+    norm === 'sem disciplina' ||
+    norm === 'nenhuma' ||
+    norm === 'nenhuma disciplina' ||
+    norm === '0 disciplinas'
+  ) {
+    return [];
+  }
+  return Array.from(
+    new Set(
+      s
+        .split(/[,;|]+/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+    )
+  );
+}
 
 export const STORAGE_KEY_TEACHERS = 'ucore_registered_teachers_v2';
 
@@ -3071,6 +3100,9 @@ export function distributeTeacherTurmas(
   });
 
   const primaryAssignment = normalizedAssignments[0];
+  const allAssignmentsSubjectsLabel = Array.from(
+    new Set(normalizedAssignments.flatMap((a) => splitCleanSubjectsList(a.subject)))
+  ).join(', ');
   const {
     _clearAssignments: _ignoredFlag,
     _skipUniquenessSweep: skipSweep,
@@ -3108,7 +3140,10 @@ export function distributeTeacherTurmas(
           turma: primaryAssignment.turma,
           room: primaryAssignment.room,
           shift: primaryAssignment.shift,
-          subject: cleanUpdatedTeacher.subject || primaryAssignment.subject,
+          subject:
+            allAssignmentsSubjectsLabel ||
+            cleanUpdatedTeacher.subject ||
+            primaryAssignment.subject,
           assignedTurmas: normalizedAssignments,
           _assignmentsUpdatedAt: nowTs,
           _clearAssignments: false,
@@ -3118,34 +3153,62 @@ export function distributeTeacherTurmas(
   try {
     const teacherSchool = (finalTeacher.schoolName || finalTeacher.registrationData?.nomeEscola || '').trim();
 
-    // 0. Garantir exclusividade estrita: nenhum outro professor da mesma escola pode manter o mesmo par (Classe, Turma)
+    // 0. Garantir exclusividade estrita em monodocência (Iniciação–4.ª) e evitar sobreposição da mesma disciplina em classes multi-docente (5.ª–12.ª)
     if (!skipSweep && normalizedAssignments.length > 0 && teacherSchool && !isPlaceholderSchoolName(teacherSchool)) {
-      const assignedPairKeys = new Set(
-        normalizedAssignments.map(
-          (a) => `${normalizeClasseName(a.gradeClass).toLowerCase()}::${normalizeTurmaName(a.turma).toLowerCase()}`
-        )
-      );
+      const incomingByPair = new Map<string, TeacherTurmaAssignment>();
+      normalizedAssignments.forEach((a) => {
+        const k = `${normalizeClasseName(a.gradeClass).toLowerCase()}::${normalizeTurmaName(a.turma).toLowerCase()}`;
+        incomingByPair.set(k, a);
+      });
+
       const rawDirAll = localStorage.getItem('ucore_director_teachers_v1');
       const dirAll: DirectorTeacher[] = rawDirAll ? JSON.parse(rawDirAll) : [];
+
+      const hasTurmaOrSubjectConflict = (oa: TeacherTurmaAssignment): boolean => {
+        const pairKey = `${normalizeClasseName(oa.gradeClass).toLowerCase()}::${normalizeTurmaName(oa.turma).toLowerCase()}`;
+        const incomingAsg = incomingByPair.get(pairKey);
+        if (!incomingAsg) return false;
+        if (!allowsMultipleTeachersInTurma({ classe: oa.gradeClass })) {
+          return true;
+        }
+        const oaShift = String(oa.shift || 'Manhã').trim().toLowerCase();
+        const inShift = String(incomingAsg.shift || 'Manhã').trim().toLowerCase();
+        if (oaShift !== inShift) return false;
+        const inDiscs = new Set(splitCleanSubjectsList(incomingAsg.subject).map((d) => d.toLowerCase()));
+        if (inDiscs.size === 0) return false;
+        const oaDiscs = splitCleanSubjectsList(oa.subject).map((d) => d.toLowerCase());
+        return oaDiscs.some((d) => inDiscs.has(d));
+      };
+
       const conflictingOthers = dirAll.filter((other) => {
         if (!other || isSameCanonicalTeacher(other, finalTeacher) || isSubdirectorOrNonTeachingRole(other)) return false;
         const otherSchool = (other.schoolName || other.registrationData?.nomeEscola || '').trim();
         if (!otherSchool || !areSameCanonicalSchool({ name: otherSchool }, { name: teacherSchool })) return false;
         const otherAssigned = getEffectiveTeacherAssignments(other);
-        return otherAssigned.some((oa) =>
-          assignedPairKeys.has(
-            `${normalizeClasseName(oa.gradeClass).toLowerCase()}::${normalizeTurmaName(oa.turma).toLowerCase()}`
-          )
-        );
+        return otherAssigned.some((oa) => hasTurmaOrSubjectConflict(oa));
       });
 
       conflictingOthers.forEach((other) => {
-        const remaining = getEffectiveTeacherAssignments(other).filter(
-          (oa) =>
-            !assignedPairKeys.has(
-              `${normalizeClasseName(oa.gradeClass).toLowerCase()}::${normalizeTurmaName(oa.turma).toLowerCase()}`
-            )
-        );
+        const remaining: TeacherTurmaAssignment[] = [];
+        for (const oa of getEffectiveTeacherAssignments(other)) {
+          if (!hasTurmaOrSubjectConflict(oa)) {
+            remaining.push(oa);
+            continue;
+          }
+          if (allowsMultipleTeachersInTurma({ classe: oa.gradeClass })) {
+            const pairKey = `${normalizeClasseName(oa.gradeClass).toLowerCase()}::${normalizeTurmaName(oa.turma).toLowerCase()}`;
+            const incomingAsg = incomingByPair.get(pairKey);
+            const inDiscs = new Set(
+              splitCleanSubjectsList(incomingAsg?.subject).map((d) => d.toLowerCase())
+            );
+            const keptDiscs = splitCleanSubjectsList(oa.subject).filter(
+              (d) => !inDiscs.has(d.toLowerCase())
+            );
+            if (keptDiscs.length > 0) {
+              remaining.push({ ...oa, subject: keptDiscs.join(', ') });
+            }
+          }
+        }
         distributeTeacherTurmas(
           remaining.length > 0
             ? {
@@ -3179,12 +3242,13 @@ export function distributeTeacherTurmas(
     );
     const uniqueTurnos = Array.from(
       new Set(
-        normalizedAssignments.map((a) => (a.shift === 'Tarde' ? 'Tarde' : 'Manhã'))
+        normalizedAssignments.map((a) => {
+          const sh = String(a.shift || '').trim();
+          return sh === 'Tarde' ? 'Tarde' : sh === 'Noite' ? 'Noite' : 'Manhã';
+        })
       )
     ) as ('Manhã' | 'Tarde' | 'Noite')[];
-    const uniqueSubjects = Array.from(
-      new Set(normalizedAssignments.map((a) => a.subject).filter(Boolean))
-    ).join(', ');
+    const uniqueSubjects = allAssignmentsSubjectsLabel;
     const turmasSummary = normalizedAssignments
       .map(
         (a) =>
@@ -3449,7 +3513,8 @@ export function assignResponsibleTeacherToClassTurma(params: {
 
   const updatedById = new Map<string, DirectorTeacher>();
 
-  // 1. Primeiro remover esta turma de qualquer OUTRO professor que a detinha (mesmo se fosse a sua única turma!)
+  // 1. Em monodocência (Iniciação–4.ª), remover esta turma de qualquer OUTRO professor que a detinha
+  const isTargetMultiTeacher = allowsMultipleTeachersInTurma({ classe: normTargetClasse });
   for (const teacher of allSchoolTeachers) {
     if (targetTeacher && isSameCanonicalTeacher(teacher, targetTeacher)) continue;
 
@@ -3459,7 +3524,7 @@ export function assignResponsibleTeacherToClassTurma(params: {
     }
 
     const currentAssignments = getEffectiveTeacherAssignments(teacher);
-    const hadThisTurma = currentAssignments.some((a) => isSameTurma(a.gradeClass, a.turma));
+    const hadThisTurma = !isTargetMultiTeacher && currentAssignments.some((a) => isSameTurma(a.gradeClass, a.turma));
     if (hadThisTurma) {
       const filtered = currentAssignments.filter((a) => !isSameTurma(a.gradeClass, a.turma));
       const savedPrev = distributeTeacherTurmas(
@@ -3490,24 +3555,26 @@ export function assignResponsibleTeacherToClassTurma(params: {
     }
   }
 
-  // 2. Se foi escolhido um novo professor, atribuir-lhe esta Classe + Turma (garantindo unicidade total)
+  // 2. Se foi escolhido um novo professor, atribuir-lhe esta Classe + Turma (preservando disciplinas já atribuídas nessa turma)
   if (targetTeacher) {
     const targetCurrentAssignments = [...getEffectiveTeacherAssignments(targetTeacher)];
 
     const existingIdx = targetCurrentAssignments.findIndex((a) =>
       isSameTurma(a.gradeClass, a.turma)
     );
+    const existingEntry = existingIdx >= 0 ? targetCurrentAssignments[existingIdx] : undefined;
     const newAssignment: TeacherTurmaAssignment = {
-      id:
-        existingIdx >= 0
-          ? targetCurrentAssignments[existingIdx].id
-          : `asg-${targetTeacher.id}-${Date.now()}`,
+      id: existingEntry ? existingEntry.id : `asg-${targetTeacher.id}-${Date.now()}`,
       gradeClass: normTargetClasse,
       turma: normTargetTurma,
       room: room || (targetTeacher.room && !isUnassignedTurmaValue(targetTeacher.room) ? targetTeacher.room : 'Sala 01'),
       shift: shift || targetTeacher.shift || 'Manhã',
-      subject: subject || targetTeacher.subject || 'Regente (Todas as Disciplinas)',
-      isClassRegent: true,
+      subject:
+        existingEntry?.subject ||
+        subject ||
+        targetTeacher.subject ||
+        'Regente (Todas as Disciplinas)',
+      isClassRegent: existingEntry?.isClassRegent ?? true,
     };
 
     if (existingIdx >= 0) {

@@ -119,8 +119,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   const [teacherVersion, setTeacherVersion] = useState(0);
 
   // Resolver turmas oficialmente atribuídas ao professor autenticado pela Direção/Subdireção Pedagógica
-  const teacherAssignedTurmas: TeacherTurmaAssignment[] = useMemo(() => {
-    if (!currentUser || currentUser.role !== 'professor') return [];
+  const teacherAssignmentScope = useMemo<{
+    assignedTurmas: TeacherTurmaAssignment[];
+    fallbackDisciplinas: string;
+  }>(() => {
+    if (!currentUser || currentUser.role !== 'professor') {
+      return { assignedTurmas: [], fallbackDisciplinas: '' };
+    }
     const uEmail = (currentUser.email || '').trim().toLowerCase();
     const uName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim();
     const cleanSchool = (schoolName || currentUser.schoolName || '').trim();
@@ -169,7 +174,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         }
       });
 
-      if (candidates.length === 0) return [];
+      if (candidates.length === 0) {
+        return {
+          assignedTurmas: [],
+          fallbackDisciplinas: String((currentUser as any).subject || '').trim(),
+        };
+      }
       let bestRec = candidates[0];
       let bestTs = getTeacherAssignmentTimestamp(bestRec);
       for (let i = 1; i < candidates.length; i++) {
@@ -188,10 +198,49 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           }
         }
       }
-      return getEffectiveTeacherAssignments(bestRec);
+      return {
+        assignedTurmas: getEffectiveTeacherAssignments(bestRec),
+        fallbackDisciplinas: String(
+          bestRec.disciplinas || bestRec.registrationData?.disciplinas || bestRec.subject || ''
+        ).trim(),
+      };
     } catch {}
-    return [];
+    return { assignedTurmas: [], fallbackDisciplinas: '' };
   }, [currentUser, schoolName, teacherVersion]);
+
+  const teacherAssignedTurmas = teacherAssignmentScope.assignedTurmas;
+  const teacherFallbackDisciplinas = teacherAssignmentScope.fallbackDisciplinas;
+
+  const getDisciplinesForTurma = (classe: string, turma: string): string[] => {
+    const normC = normalizeClasseName(classe);
+    const normT = normalizeTurmaName(turma);
+    const matches = teacherAssignedTurmas.filter(
+      (a) => normalizeClasseName(a.gradeClass) === normC && normalizeTurmaName(a.turma) === normT
+    );
+    return Array.from(
+      new Set(
+        matches.flatMap((asg) =>
+          getAssignedDisciplinasForTeacherTurma(
+            asg.subject,
+            teacherFallbackDisciplinas,
+            normC
+          )
+        )
+      )
+    );
+  };
+
+  const uniqueAssignedTurmas = useMemo(() => {
+    const seen = new Set<string>();
+    const unique: TeacherTurmaAssignment[] = [];
+    for (const asg of teacherAssignedTurmas) {
+      const k = `${normalizeClasseName(asg.gradeClass)}::${normalizeTurmaName(asg.turma)}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      unique.push(asg);
+    }
+    return unique;
+  }, [teacherAssignedTurmas]);
 
   // Normalização estrita na entrada: garantir que a lista de alunos é sempre um array válido
   const safePropStudents = useMemo(() => safeArray<StudentProfile>(students), [students]);
@@ -408,9 +457,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         const nextT = normalizeTurmaName(firstAsg.turma || 'Turma A');
         setSelectedMiniPautaClasse(nextC);
         setSelectedMiniPautaTurma(nextT);
-        const nextDiscs = getAssignedDisciplinasForTeacherTurma(firstAsg.subject, undefined, nextC);
+        const nextDiscs = getDisciplinesForTurma(nextC, nextT);
         if (!nextDiscs.includes(selectedDiscipline)) {
-          setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
+          setSelectedDiscipline(nextDiscs[0] || '');
         }
       }
       return;
@@ -596,14 +645,28 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             (cs?.studentId && cs.studentId === rs.id) ||
             normalizeStudentMatchKey(cs?.nomeCompleto || '') === normalizeStudentMatchKey(rs.nomeCompleto || '')
         );
-        const grades = (Object.entries(consStu?.byDiscipline || {}) as Array<[string, any]>).map(([subj, val]) => ({
-          subject: subj,
-          p1: val?.t1?.mac ?? 0,
-          p2: val?.t1?.npp ?? 0,
-          trabalho: val?.t1?.npt ?? 0,
-          media: val?.mfd ?? 0,
-          status: isPassingGradeForClass(val?.mfd ?? 0, targetC) ? ('Aprovado' as const) : ('Recuperação' as const),
-        }));
+        const grades = (Object.entries(consStu?.byDiscipline || {}) as Array<[string, any]>).map(([subj, val]) => {
+          const activeTrimData =
+            val?.t3?.mt > 0
+              ? val.t3
+              : val?.t2?.mt > 0
+                ? val.t2
+                : val?.t1;
+          return {
+            subject: subj,
+            p1: activeTrimData?.mac ?? 0,
+            p2: activeTrimData?.npp ?? 0,
+            trabalho: activeTrimData?.npt ?? 0,
+            media: val?.mfd ?? activeTrimData?.mt ?? 0,
+            t1: val?.t1?.mt ?? 0,
+            t2: val?.t2?.mt ?? 0,
+            t3: val?.t3?.mt ?? 0,
+            mfd: val?.mfd ?? 0,
+            status: isPassingGradeForClass(val?.mfd ?? activeTrimData?.mt ?? 0, targetC)
+              ? ('Aprovado' as const)
+              : ('Recuperação' as const),
+          };
+        });
         mergedByKey.set(k, {
           id: rs.id,
           name: rs.nomeCompleto,
@@ -693,10 +756,93 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         normalizeTurmaName(a.turma) === normalizeTurmaName(selectedMiniPautaTurma)
     );
     const merged = matchingAssignments.flatMap((asg) =>
-      getAssignedDisciplinasForTeacherTurma(asg.subject, undefined, selectedMiniPautaClasse)
+      getAssignedDisciplinasForTeacherTurma(
+        asg.subject,
+        teacherFallbackDisciplinas,
+        selectedMiniPautaClasse
+      )
     );
     return Array.from(new Set(merged));
-  }, [activeAssignment, teacherAssignedTurmas, selectedMiniPautaClasse, selectedMiniPautaTurma]);
+  }, [
+    activeAssignment,
+    teacherAssignedTurmas,
+    teacherFallbackDisciplinas,
+    selectedMiniPautaClasse,
+    selectedMiniPautaTurma,
+  ]);
+
+  const disciplineStatusBySubject = useMemo(() => {
+    const map = new Map<
+      string,
+      { isSubmitted: boolean; isLocked: boolean; hasUnsaved: boolean }
+    >();
+    const gradeSuffix = `::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::`;
+    const trimSuffix = `::${selectedTrimestre}`;
+    const gradeKeys = Object.keys(gradeInputs);
+    const examKeys = Object.keys(extraExamInputs);
+
+    for (const disc of allowedModalDisciplines) {
+      const rec = getExistingMiniPautaRecord(
+        effectiveSchoolName,
+        selectedMiniPautaClasse,
+        selectedMiniPautaTurma,
+        disc
+      );
+      const recId =
+        rec?.id ||
+        buildCanonicalMiniPautaId(
+          effectiveSchoolName || schoolName || 'Unidade Escolar',
+          selectedMiniPautaClasse,
+          selectedMiniPautaTurma,
+          disc
+        );
+      const wf = getMiniPautaWorkflow(recId, selectedTrimestre);
+      const isSubmitted = Boolean(rec?.trimestresSubmetidos?.includes(selectedTrimestre));
+      const isLocked =
+        wf?.estado === 'submetida' ||
+        wf?.estado === 'reenviada' ||
+        wf?.estado === 'aprovada';
+      const targetGradePart = `${gradeSuffix}${disc}${trimSuffix}`;
+      const targetExamPart = `${gradeSuffix}${disc}`;
+      const hasUnsaved =
+        gradeKeys.some((k) => k.endsWith(targetGradePart)) ||
+        examKeys.some((k) => k.endsWith(targetExamPart));
+      map.set(disc, { isSubmitted, isLocked, hasUnsaved });
+    }
+    return map;
+  }, [
+    allowedModalDisciplines,
+    effectiveSchoolName,
+    schoolName,
+    selectedMiniPautaClasse,
+    selectedMiniPautaTurma,
+    selectedTrimestre,
+    gradeInputs,
+    extraExamInputs,
+    miniPautasVersion,
+    workflowVersion,
+  ]);
+
+  const totalUnsavedEdits = useMemo(
+    () => Object.keys(gradeInputs).length + Object.keys(extraExamInputs).length,
+    [gradeInputs, extraExamInputs]
+  );
+
+  const activeContextUnsavedCount = useMemo(() => {
+    if (!selectedMiniPautaClasse || !selectedMiniPautaTurma || !selectedDiscipline) return 0;
+    const gradeSuffix = `::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${selectedTrimestre}`;
+    const examSuffix = `::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
+    const gCount = Object.keys(gradeInputs).filter((k) => k.endsWith(gradeSuffix)).length;
+    const eCount = Object.keys(extraExamInputs).filter((k) => k.endsWith(examSuffix)).length;
+    return gCount + eCount;
+  }, [
+    gradeInputs,
+    extraExamInputs,
+    selectedMiniPautaClasse,
+    selectedMiniPautaTurma,
+    selectedDiscipline,
+    selectedTrimestre,
+  ]);
 
   useEffect(() => {
     if (allowedModalDisciplines.length === 0) {
@@ -1235,12 +1381,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
               </span>
             </div>
           )}
-          {teacherAssignedTurmas.length > 0 && (
+          {uniqueAssignedTurmas.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-medium text-[#6E6E73] mr-1">
-                Turmas ({teacherAssignedTurmas.length}):
+                Turmas ({uniqueAssignedTurmas.length}):
               </span>
-              {teacherAssignedTurmas.map((asg, idx) => {
+              {uniqueAssignedTurmas.map((asg, idx) => {
                 const isCurrent =
                   normalizeClasseName(asg.gradeClass) === normalizeClasseName(selectedMiniPautaClasse) &&
                   normalizeTurmaName(asg.turma) === normalizeTurmaName(selectedMiniPautaTurma);
@@ -1254,18 +1400,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                       setSelectedMiniPautaClasse(nextC);
                       setSelectedMiniPautaTurma(nextT);
                       setSelectedMiniPautaSala('Todas as Salas');
-                      const nextAsg = teacherAssignedTurmas.find(
-                        (a) =>
-                          normalizeClasseName(a.gradeClass) === nextC &&
-                          normalizeTurmaName(a.turma) === nextT
-                      );
-                      const nextDiscs = getAssignedDisciplinasForTeacherTurma(
-                        nextAsg?.subject,
-                        undefined,
-                        nextC
-                      );
+                      const nextDiscs = getDisciplinesForTurma(nextC, nextT);
                       if (!nextDiscs.includes(selectedDiscipline)) {
-                        setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
+                        setSelectedDiscipline(nextDiscs[0] || '');
                       }
                     }}
                     className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer border ${
@@ -1383,9 +1520,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           >
             <Award className="w-4 h-4 shrink-0" />
             <span>Lançar Notas</span>
-            {Object.keys(gradeInputs).length > 0 && (
-              <span className="ml-1 text-[11px] font-medium opacity-80">
-                (por guardar)
+            {totalUnsavedEdits > 0 && (
+              <span className="ml-1 text-[11px] font-medium opacity-85 tabular-nums">
+                ({activeContextUnsavedCount > 0 ? `${activeContextUnsavedCount} por guardar` : 'por guardar'})
               </span>
             )}
           </button>
@@ -2081,18 +2218,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                       .map((a) => normalizeTurmaName(a.turma));
                     const nextT = nextTurmas[0] || selectedMiniPautaTurma;
                     setSelectedMiniPautaTurma(nextT);
-                    const nextAsg = teacherAssignedTurmas.find(
-                      (a) =>
-                        normalizeClasseName(a.gradeClass) === nextC &&
-                        normalizeTurmaName(a.turma) === nextT
-                    );
-                    const nextDiscs = getAssignedDisciplinasForTeacherTurma(
-                      nextAsg?.subject,
-                      undefined,
-                      nextC
-                    );
+                    const nextDiscs = getDisciplinesForTurma(nextC, nextT);
                     if (!nextDiscs.includes(selectedDiscipline)) {
-                      setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
+                      setSelectedDiscipline(nextDiscs[0] || '');
                     }
                   }}
                   className="text-xs font-bold text-[#232529] bg-[#FBFBFD] border border-[#E8E8ED] rounded-[14px] px-2.5 py-1.5 outline-none cursor-pointer"
@@ -2110,18 +2238,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     const nextT = normalizeTurmaName(e.target.value);
                     setSelectedMiniPautaTurma(nextT);
                     setSelectedMiniPautaSala('Todas as Salas');
-                    const nextAsg = teacherAssignedTurmas.find(
-                      (a) =>
-                        normalizeClasseName(a.gradeClass) === normalizeClasseName(selectedMiniPautaClasse) &&
-                        normalizeTurmaName(a.turma) === nextT
-                    );
-                    const nextDiscs = getAssignedDisciplinasForTeacherTurma(
-                      nextAsg?.subject,
-                      undefined,
-                      selectedMiniPautaClasse
-                    );
+                    const nextDiscs = getDisciplinesForTurma(selectedMiniPautaClasse, nextT);
                     if (!nextDiscs.includes(selectedDiscipline)) {
-                      setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
+                      setSelectedDiscipline(nextDiscs[0] || '');
                     }
                   }}
                   className="text-xs font-bold text-[#232529] bg-[#FBFBFD] border border-[#E8E8ED] rounded-[14px] px-2.5 py-1.5 outline-none cursor-pointer"
@@ -2153,8 +2272,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
             {/* Passo 2 */}
             <div className="bg-white border border-[#E8E8ED] rounded-[20px] p-3.5 space-y-2">
-              <div className="text-[11px] font-bold text-[#232529]">
-                2. Escolher Disciplina
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold text-[#232529]">
+                  2. Escolher Disciplina
+                </div>
+                {allowedModalDisciplines.length > 1 && (
+                  <span className="text-[11px] font-semibold text-[#6E6E73] tabular-nums">
+                    {allowedModalDisciplines.length} disciplinas
+                  </span>
+                )}
               </div>
               <select
                 value={selectedDiscipline}
@@ -2165,11 +2291,63 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                 {allowedModalDisciplines.length === 0 ? (
                   <option value="">Sem disciplinas atribuídas (0)</option>
                 ) : (
-                  allowedModalDisciplines.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))
+                  allowedModalDisciplines.map((d) => {
+                    const st = disciplineStatusBySubject.get(d);
+                    const suffix = st?.hasUnsaved
+                      ? ' • (por guardar)'
+                      : st?.isLocked
+                        ? ' · Bloqueada'
+                        : st?.isSubmitted
+                          ? ' ✓'
+                          : '';
+                    return (
+                      <option key={d} value={d}>
+                        {d}{suffix}
+                      </option>
+                    );
+                  })
                 )}
               </select>
+              {allowedModalDisciplines.length > 1 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {allowedModalDisciplines.map((d) => {
+                    const isSelected = selectedDiscipline === d;
+                    const st = disciplineStatusBySubject.get(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setSelectedDiscipline(d)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1 border ${
+                          isSelected
+                            ? 'bg-[#f75142] text-white border-[#f75142]'
+                            : 'bg-[#FBFBFD] text-[#383B42] border-[#E8E8ED] hover:bg-[#F2F2F7]'
+                        }`}
+                      >
+                        <span className="truncate max-w-[160px]">{d}</span>
+                        {st?.hasUnsaved && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              isSelected ? 'bg-white' : 'bg-[#f75142]'
+                            }`}
+                            title="Notas alteradas por guardar"
+                          />
+                        )}
+                        {!st?.hasUnsaved && st?.isLocked && (
+                          <Lock className="w-3 h-3 shrink-0 opacity-80" />
+                        )}
+                        {!st?.hasUnsaved && !st?.isLocked && st?.isSubmitted && (
+                          <CheckCircle2
+                            className={`w-3 h-3 shrink-0 ${
+                              isSelected ? 'text-white' : 'text-[#232529]'
+                            }`}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Passo 3 */}
@@ -3529,9 +3707,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           onClose={() => setIsPautaPdfModalOpen(false)}
           students={activeTurmaStudents}
           teacherAssignedTurmas={isTeacherUser ? teacherAssignedTurmas : undefined}
+          teacherFallbackDisciplinas={isTeacherUser ? teacherAssignmentScope.fallbackDisciplinas : undefined}
           selectedDisciplineInitial={selectedDiscipline}
           metadata={{
             escola: effectiveSchoolName || 'Unidade Escolar',
+            schoolId: effectiveSchoolId || undefined,
             turma: selectedMiniPautaTurma,
             classe: selectedMiniPautaClasse,
             turno: activeTurmaInfo.turno,

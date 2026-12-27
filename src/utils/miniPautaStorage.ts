@@ -14,6 +14,7 @@ import {
 } from './turmaStudentsService';
 import {
   getStoredTeachers,
+  getEffectiveTeacherAssignments,
   isSubdirectorOrNonTeachingRole,
   stripTeacherIdPrefix,
   isSameCanonicalTeacher,
@@ -1813,13 +1814,25 @@ export function consolidateTurmaPauta(
     }
     teachersByDiscipline[rec.disciplina] = rec.teacherName;
 
-    const existingT = teacherMap.get(rec.teacherName);
+    const tKey =
+      normalizeStudentMatchKey(rec.teacherName || '') || rec.teacherId || rec.teacherName;
+    const existingT = teacherMap.get(tKey);
     if (existingT) {
       if (!existingT.disciplinas.includes(rec.disciplina)) {
         existingT.disciplinas.push(rec.disciplina);
       }
+      const existingTs = new Date(existingT.updatedAt || 0).getTime() || 0;
+      const recTs = new Date(rec.updatedAt || 0).getTime() || 0;
+      if (recTs > existingTs) {
+        existingT.updatedAt = rec.updatedAt;
+      }
+      const statusRank = (st: string) =>
+        st === 'homologada' ? 3 : st === 'submetida' ? 2 : 1;
+      if (statusRank(rec.status) > statusRank(existingT.status)) {
+        existingT.status = rec.status;
+      }
     } else {
-      teacherMap.set(rec.teacherName, {
+      teacherMap.set(tKey, {
         teacherId: rec.teacherId,
         teacherName: rec.teacherName,
         disciplinas: [rec.disciplina],
@@ -1859,10 +1872,13 @@ export function consolidateTurmaPauta(
         return tsB - tsA;
       });
 
+    const resolvedLiveDiscs = new Set<string>();
+
     liveTeachers.forEach((t) => {
       const tFullName = (t.nomeCompleto || (t as any).name || '').trim();
       if (!tFullName) return;
-      const matchingAsgs = (Array.isArray(t.assignedTurmas) ? t.assignedTurmas : []).filter(
+      const effectiveAssignments = getEffectiveTeacherAssignments(t);
+      const matchingAsgs = effectiveAssignments.filter(
         (a) =>
           normalizeClasseName(a.gradeClass) === normClasse &&
           normalizeTurmaName(a.turma) === normTurma
@@ -1880,7 +1896,7 @@ export function consolidateTurmaPauta(
             if (!coveredDiscs.includes(d)) coveredDiscs.push(d);
           });
         });
-      } else if (!(t as any)._clearAssignments) {
+      } else if (!(t as any)._clearAssignments && effectiveAssignments.length === 0) {
         const primaryClasse = normalizeClasseName(t.primaryGradeClass || (t as any).classe || '');
         const primaryTurma = normalizeTurmaName(t.primaryTurma || (t as any).turma || '');
         if (primaryClasse === normClasse && primaryTurma === normTurma) {
@@ -1896,7 +1912,10 @@ export function consolidateTurmaPauta(
         const matchedOfficial =
           disciplinas.find((od) => normalizeDisciplineToken(od) === normalizeDisciplineToken(disc)) ||
           disc;
-        teachersByDiscipline[matchedOfficial] = tFullName;
+        if (!resolvedLiveDiscs.has(matchedOfficial)) {
+          teachersByDiscipline[matchedOfficial] = tFullName;
+          resolvedLiveDiscs.add(matchedOfficial);
+        }
         if (!disciplinas.includes(matchedOfficial)) {
           disciplinas.push(matchedOfficial);
         }
@@ -3057,13 +3076,6 @@ export function getAssignedDisciplinasForTeacherTurma(
     return official;
   }
 
-  const tokens = raw
-    .split(/[,;&/|]+/)
-    .map((t) => normalizeDisciplineToken(t))
-    .filter(Boolean);
-
-  if (tokens.length === 0) return official;
-
   const aliases: Record<string, string[]> = {
     'comunicacao linguistica': ['comunicacao linguistica', 'literatura infantil', 'linguagem'],
     'representacao matematica': ['representacao matematica', 'matematica iniciacao'],
@@ -3073,16 +3085,16 @@ export function getAssignedDisciplinasForTeacherTurma(
     'expressao motora': ['expressao motora', 'psicomotricidade'],
     'lingua portuguesa': ['portugues', 'lingua portuguesa', 'lp'],
     'matematica': ['matematica', 'mat'],
-    'estudo do meio': ['estudo do meio', 'meio'],
-    'educacao manual e plastica': ['educacao manual', 'emp', 'manual e plastica'],
+    'estudo do meio': ['estudo do meio'],
+    'educacao manual e plastica': ['educacao manual e plastica', 'educacao manual', 'emp', 'manual e plastica'],
     'educacao musical': ['musica', 'educacao musical'],
     'educacao fisica': ['educacao fisica', 'ed fisica', 'ef'],
     'ciencias da natureza': ['ciencias', 'ciencias da natureza', 'ciencias naturais', 'cn'],
     'historia': ['historia', 'hist'],
     'geografia': ['geografia', 'geo'],
-    'educacao moral e civica': ['moral', 'civica', 'emc', 'educacao moral'],
-    'educacao visual e plastica (evp)': ['evp', 'visual e plastica', 'educacao visual'],
-    'lingua estrangeira (ingles)': ['ingles', 'lingua estrangeira', 'lingua inglesa', 'english'],
+    'educacao moral e civica': ['moral', 'civica', 'emc', 'educacao moral', 'educacao moral e civica'],
+    'educacao visual e plastica evp': ['evp', 'visual e plastica', 'educacao visual', 'educacao visual e plastica'],
+    'lingua estrangeira ingles': ['ingles', 'lingua estrangeira', 'lingua inglesa', 'english'],
     'biologia': ['biologia', 'bio'],
     'fisica': ['fisica', 'fis'],
     'quimica': ['quimica', 'quim'],
@@ -3091,22 +3103,111 @@ export function getAssignedDisciplinasForTeacherTurma(
     'filosofia': ['filosofia', 'fil'],
     'ciencias integradas': ['ciencias integradas', 'ciencia integrada', 'ciencias da natureza', 'ciencias naturais', 'cn'],
     'cidadania e desenvolvimento': ['cidadania e desenvolvimento', 'ciencia e desenvolvimento', 'cidadania', 'desenvolvimento'],
-    'educacao fisica e artistica': ['educacao fisica e artistica', 'ed fisica e artistica', 'educacao artistica', 'efa', 'educacao fisica'],
+    'educacao fisica e artistica': ['educacao fisica e artistica', 'ed fisica e artistica', 'educacao artistica', 'efa'],
     'lingua francesa': ['lingua francesa', 'frances', 'francais'],
     'lingua de angola': ['lingua de angola', 'linguas de angola', 'lingua nacional', 'lingua angolana', 'kimbundu'],
   };
 
   const catalogPool = Array.from(new Set([...official, ...assignable]));
 
-  const matched = catalogPool.filter((disc) => {
-    const normDisc = normalizeDisciplineToken(disc);
-    const discAliases = aliases[normDisc] || [];
-    return tokens.some((tok) => {
-      if (tok === normDisc || normDisc.includes(tok) || tok.includes(normDisc)) return true;
-      return discAliases.some((al) => tok === al || tok.includes(al) || al.includes(tok));
+  const hasExactOrAliasMatch = (normTok: string): boolean => {
+    if (!normTok) return false;
+    return catalogPool.some((disc) => {
+      const normDisc = normalizeDisciplineToken(disc);
+      if (normDisc === normTok) return true;
+      const discAliases = aliases[normDisc] || [];
+      return discAliases.includes(normTok);
     });
-  });
+  };
 
+  const rawSegments = raw
+    .split(/[,;&/|]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const tokens: string[] = [];
+  for (const seg of rawSegments) {
+    const normSeg = normalizeDisciplineToken(seg);
+    if (!normSeg) continue;
+    if (hasExactOrAliasMatch(normSeg)) {
+      tokens.push(normSeg);
+    } else if (/\s+e\s+/i.test(seg)) {
+      const subParts = seg
+        .split(/\s+e\s+/i)
+        .map((p) => normalizeDisciplineToken(p))
+        .filter(Boolean);
+      tokens.push(...subParts);
+    } else {
+      tokens.push(normSeg);
+    }
+  }
+
+  if (tokens.length === 0) return official;
+
+  const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matchedSet = new Set<string>();
+
+  for (const tok of tokens) {
+    // 1. Exact normalized match
+    const exactMatches = catalogPool.filter((disc) => normalizeDisciplineToken(disc) === tok);
+    if (exactMatches.length > 0) {
+      exactMatches.forEach((d) => matchedSet.add(d));
+      continue;
+    }
+
+    // 2. Exact alias match
+    const aliasMatches = catalogPool.filter((disc) => {
+      const normDisc = normalizeDisciplineToken(disc);
+      const discAliases = aliases[normDisc] || [];
+      return discAliases.includes(tok);
+    });
+    if (aliasMatches.length > 0) {
+      aliasMatches.forEach((d) => matchedSet.add(d));
+      continue;
+    }
+
+    // 3. Safe fallback (word-boundary / non-colliding containment for tokens >= 4 chars)
+    if (tok.length >= 4) {
+      const tokIsEducacao = tok.includes('educacao') || tok.startsWith('ed ');
+      const fallbackMatches = catalogPool.filter((disc) => {
+        const normDisc = normalizeDisciplineToken(disc);
+        const discAliases = aliases[normDisc] || [];
+        // Guard against 'fisica' falsely unlocking 'educacao fisica' or 'educacao fisica e artistica'
+        if (
+          (normDisc === 'educacao fisica' || normDisc === 'educacao fisica e artistica') &&
+          !tokIsEducacao &&
+          tok.includes('fisica')
+        ) {
+          return false;
+        }
+        // Guard against 'educacao fisica' falsely unlocking 'fisica'
+        if (normDisc === 'fisica' && tokIsEducacao) {
+          return false;
+        }
+        const tokWordRegex = new RegExp(`(?:^|\\s)${escapeRegex(tok)}(?:$|\\s)`);
+        if (tokWordRegex.test(normDisc)) return true;
+        if (normDisc.length >= 5) {
+          const discWordRegex = new RegExp(`(?:^|\\s)${escapeRegex(normDisc)}(?:$|\\s)`);
+          if (discWordRegex.test(tok)) return true;
+        }
+        return discAliases.some((al) => {
+          if (al.length < 4) return false;
+          if (
+            (normDisc === 'educacao fisica' || normDisc === 'educacao fisica e artistica') &&
+            !tokIsEducacao &&
+            tok.includes('fisica')
+          ) {
+            return false;
+          }
+          const alWordRegex = new RegExp(`(?:^|\\s)${escapeRegex(al)}(?:$|\\s)`);
+          return alWordRegex.test(tok) || tokWordRegex.test(al);
+        });
+      });
+      fallbackMatches.forEach((d) => matchedSet.add(d));
+    }
+  }
+
+  const matched = catalogPool.filter((disc) => matchedSet.has(disc));
   if (matched.length > 0) return matched;
   return [raw];
 }

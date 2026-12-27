@@ -21,11 +21,13 @@ import {
   calculateTrimesterAverage,
   getAssignedDisciplinasForTeacherTurma,
   getDisciplinasForClass,
+  getExistingMiniPautaRecord,
   getGradingScaleForClass,
   getOfficialQualitativeLabel,
   getOfficialReportMetadata,
   getSpecialEvaluationAccommodations,
   getStoredMiniPautas,
+  isTeacherOwnerOfMiniPautaRecord,
   normalizeGradeForClassScale,
   numericToQualitativeLabel,
   qualitativeLabelToNumeric,
@@ -34,6 +36,7 @@ import {
   saveTeacherMiniPautasBatchAsync,
   type TeacherMiniPautaRecord,
 } from '../../utils/miniPautaStorage';
+import { getMiniPautaWorkflow } from '../../services/miniPautaWorkflowService';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
 import { exportStudentBoletimNotasToPDF } from '../../utils/boletimPdfExporter';
@@ -245,6 +248,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   const [teacherVersion, setTeacherVersion] = useState(0);
   const [miniPautasVersion, setMiniPautasVersion] = useState(0);
+  const [dirtySubjects, setDirtySubjects] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     const onTeachersUpdated = () => setTeacherVersion((v) => v + 1);
@@ -414,11 +418,53 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const canEditAnyGrade =
     isProfessorUser && !isGradeEntryLocked && matchingAssignmentsForStudent.length > 0;
 
-  const canEditSubjectGrade = (subjectName: string) => {
-    if (!canEditAnyGrade) return false;
+  const getSubjectLockInfo = (
+    subjectName: string
+  ): { editable: boolean; reason: 'ok' | 'not_assigned' | 'owned_by_other' | 'workflow_locked' } => {
+    if (!canEditAnyGrade) return { editable: false, reason: 'not_assigned' };
     const normSubj = subjectName.trim().toLowerCase();
-    return allowedSubjectsForStudent.some((d) => d.trim().toLowerCase() === normSubj);
+    const isAssigned = allowedSubjectsForStudent.some(
+      (d) => d.trim().toLowerCase() === normSubj
+    );
+    if (!isAssigned) return { editable: false, reason: 'not_assigned' };
+
+    const stuSchool = String(
+      (currentStudent as any).escola ||
+        (currentStudent as any).schoolName ||
+        currentUser?.schoolName ||
+        ''
+    ).trim();
+    const normClasse = normalizeClasseName(currentStudent.classe || '');
+    const normTurma = normalizeTurmaName(currentStudent.turma || '');
+    const existing = getExistingMiniPautaRecord(stuSchool, normClasse, normTurma, subjectName);
+    const teacherName = `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim();
+
+    if (
+      !isTeacherOwnerOfMiniPautaRecord(existing, currentUser?.id || 'prof-titular', teacherName, {
+        email: currentUser?.email,
+        biNif: currentUser?.biNumber,
+        schoolName: stuSchool,
+      })
+    ) {
+      return { editable: false, reason: 'owned_by_other' };
+    }
+
+    const recId =
+      existing?.id ||
+      buildCanonicalMiniPautaId(stuSchool || 'Unidade Escolar', normClasse, normTurma, subjectName);
+    const wf = getMiniPautaWorkflow(recId, selectedTrimestre);
+    if (
+      wf?.estado === 'submetida' ||
+      wf?.estado === 'reenviada' ||
+      wf?.estado === 'aprovada'
+    ) {
+      return { editable: false, reason: 'workflow_locked' };
+    }
+
+    return { editable: true, reason: 'ok' };
   };
+
+  const canEditSubjectGrade = (subjectName: string) => getSubjectLockInfo(subjectName).editable;
 
   // Carregar comunicados pertinentes
   const allAnnouncements = useMemo(() => getStoredAnnouncements(), []);
@@ -500,14 +546,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       const rawP1 = hasStoredTrim ? (trimGrades?.mac ?? 0) : selectedTrimestre === 'I' ? (g.p1 ?? 0) : 0;
       const rawTrab = hasStoredTrim ? trimNt : selectedTrimestre === 'I' ? (g.trabalho ?? 0) : 0;
 
-      const p1 =
-        nextRegime === 'iniciacao'
-          ? Math.max(0, Math.min(10, roundOfficialUnit(Number(rawP1) || 5)))
-          : normalizeGradeForClassScale(rawP1, maxScale);
-      const trabalho =
-        nextRegime === 'iniciacao'
-          ? Math.max(0, Math.min(10, roundOfficialUnit(Number(rawTrab) || 5)))
-          : normalizeGradeForClassScale(rawTrab, maxScale);
+      const p1 = normalizeGradeForClassScale(rawP1, nextRegime === 'iniciacao' ? 10 : maxScale);
+      const trabalho = normalizeGradeForClassScale(rawTrab, nextRegime === 'iniciacao' ? 10 : maxScale);
       const media = calculateTrimesterAverage(p1, trabalho);
       return {
         ...g,
@@ -520,6 +560,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       };
     });
     setGrades(hydrated);
+    setDirtySubjects(new Set());
   }, [currentStudent.id, currentStudent.classe, currentStudent.turma, selectedTrimestre, miniPautasVersion]);
 
   // Média Geral calculada (arredondamento oficial às unidades — Art. 16.º, n.º 2)
@@ -583,6 +624,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     const passingThreshold = activeRegime === 'primario_1_6' ? 5 : 10;
     const clampedVal = roundOfficialUnit(Math.min(maxLimit, Math.max(0, isNaN(rawValue) ? 0 : rawValue)));
 
+    setDirtySubjects((prev) => new Set(prev).add(targetSubject));
+
     setGrades((prev) => {
       const copy = [...safeArray<StudentGrade>(prev)];
       if (index < 0 || index >= copy.length || !copy[index]) return copy;
@@ -602,6 +645,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     if (!targetSubject || !canEditSubjectGrade(targetSubject)) return;
 
     const numScore = qualitativeLabelToNumeric(qualVal, 10);
+    setDirtySubjects((prev) => new Set(prev).add(targetSubject));
 
     setGrades((prev) => {
       const copy = [...safeArray<StudentGrade>(prev)];
@@ -672,12 +716,31 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         const batchRecords: TeacherMiniPautaRecord[] = [];
         safeArray<StudentGrade>(updatedGrades).forEach((g) => {
           if (!g?.subject || !canEditSubjectGrade(g.subject)) return;
+          if (!dirtySubjects.has(g.subject)) return;
+
+          const existingRec = getExistingMiniPautaRecord(
+            resolvedSchool,
+            normClasse,
+            normTurma,
+            g.subject
+          );
+          const existingStuRow = existingRec?.rows?.find(
+            (r) =>
+              r.studentId === currentStudent.id ||
+              (r.nomeCompleto || '').trim().toLowerCase() ===
+                (currentStudent.name || '').trim().toLowerCase()
+          );
+
           const mt = calculateTrimesterAverage(g.p1, g.trabalho);
           const zeroTrim = { mac: 0, nt: 0, npt: 0, mt: 0 };
           const activeTrimPayload = { mac: g.p1, nt: g.trabalho, npt: g.trabalho, mt };
+          const t1 = selectedTrimestre === 'I' ? activeTrimPayload : existingStuRow?.t1 || zeroTrim;
+          const t2 = selectedTrimestre === 'II' ? activeTrimPayload : existingStuRow?.t2 || zeroTrim;
+          const t3 = selectedTrimestre === 'III' ? activeTrimPayload : existingStuRow?.t3 || zeroTrim;
+
           const sanitized = sanitizeMiniPautaPayloadForSubmit(
             {
-              id: buildCanonicalMiniPautaId(resolvedSchool, normClasse, normTurma, g.subject),
+              id: existingRec?.id || buildCanonicalMiniPautaId(resolvedSchool, normClasse, normTurma, g.subject),
               teacherId,
               teacherName: teacherFullName,
               schoolName: resolvedSchool,
@@ -688,8 +751,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               anoLectivo: '2026/2027',
               regimeClasse,
               disciplina: g.subject,
-              trimestresSubmetidos: [selectedTrimestre],
-              status: 'submetida',
+              trimestresSubmetidos: Array.from(
+                new Set<'I' | 'II' | 'III'>([
+                  ...(existingRec?.trimestresSubmetidos || []),
+                  selectedTrimestre,
+                ])
+              ),
+              status: existingRec?.status || 'rascunho',
               updatedAt: nowIso,
               _updatedAt: nowTs,
               rows: [
@@ -700,9 +768,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   nomeCompleto: currentStudent.name,
                   genero: currentStudent.genero === 'F' ? 'F' : 'M',
                   sala: currentStudent.sala || 'Sala 01',
-                  t1: selectedTrimestre === 'I' ? activeTrimPayload : zeroTrim,
-                  t2: selectedTrimestre === 'II' ? activeTrimPayload : zeroTrim,
-                  t3: selectedTrimestre === 'III' ? activeTrimPayload : zeroTrim,
+                  t1,
+                  t2,
+                  t3,
                   mfd: mt,
                   observacao: mt >= scaleCfg.passingScore ? 'Positiva' : 'Negativa',
                 },
@@ -726,6 +794,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             showGlobalSaveToast('error', errMsg);
             return;
           }
+          setDirtySubjects(new Set());
+          setMiniPautasVersion((v) => v + 1);
         }
       }
 
@@ -1253,12 +1323,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     const roundedMedia = roundOfficialUnit(grade.media);
                     const isApproved = roundedMedia >= passingThreshold;
 
-                    if (activeRegime === 'iniciacao') {
-                      const qP1 = numericToQualitativeLabel(grade.p1, 10);
-                      const qTrab = numericToQualitativeLabel(grade.trabalho, 10);
+                    const lockInfo = getSubjectLockInfo(grade.subject);
 
-                      const qFinal = numericToQualitativeLabel(roundedMedia, 10);
-                      const isQualApproved = qFinal === 'Excelente' || qFinal === 'Bom' || qFinal === 'Suficiente';
+                    if (activeRegime === 'iniciacao') {
+                      const hasAnyQualGrade = grade.p1 > 0 || grade.trabalho > 0;
+                      const qP1 = grade.p1 > 0 ? numericToQualitativeLabel(grade.p1, 10) : '';
+                      const qTrab = grade.trabalho > 0 ? numericToQualitativeLabel(grade.trabalho, 10) : '';
+
+                      const qFinal = hasAnyQualGrade ? numericToQualitativeLabel(roundedMedia, 10) : 'Em Avaliação';
+                      const isQualApproved = hasAnyQualGrade && (qFinal === 'Excelente' || qFinal === 'Bom' || qFinal === 'Suficiente');
                       const ratingConfig = QUALITATIVE_RATINGS.find((r) => r.label === qFinal);
 
                       return (
@@ -1275,17 +1348,23 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                                 {idx + 1}
                               </span>
                               <span className="text-xs text-[#232529] truncate">{grade.subject}</span>
+                              {lockInfo.reason === 'workflow_locked' && (
+                                <span title="Mini-pauta submetida ou homologada">
+                                  <Lock className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <select
                               value={qP1}
-                              disabled={!canEditSubjectGrade(grade.subject)}
+                              disabled={!lockInfo.editable}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'p1', e.target.value as QualitativeGrade)}
                               className={`text-xs font-bold py-1.5 px-2.5 rounded-[14px] border border-[#E8E8ED] bg-white focus:outline-none focus:ring-1 focus:ring-[#232529] disabled:bg-[#F2F2F7] disabled:text-[#6E6E73] disabled:cursor-not-allowed cursor-pointer ${
                                 qP1 === 'Insuficiente' ? 'text-[#f75142]' : 'text-[#232529]'
                               }`}
                             >
+                              <option value="" disabled>Avaliar…</option>
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
                               ))}
@@ -1294,12 +1373,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           <td className="py-2.5 px-3 text-center">
                             <select
                               value={qTrab}
-                              disabled={!canEditSubjectGrade(grade.subject)}
+                              disabled={!lockInfo.editable}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'trabalho', e.target.value as QualitativeGrade)}
                               className={`text-xs font-bold py-1.5 px-2.5 rounded-[14px] border border-[#E8E8ED] bg-white focus:outline-none focus:ring-1 focus:ring-[#232529] disabled:bg-[#F2F2F7] disabled:text-[#6E6E73] disabled:cursor-not-allowed cursor-pointer ${
                                 qTrab === 'Insuficiente' ? 'text-[#f75142]' : 'text-[#232529]'
                               }`}
                             >
+                              <option value="" disabled>Avaliar…</option>
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
                               ))}
@@ -1307,18 +1387,20 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                              ratingConfig?.badgeClass || 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]'
+                              ratingConfig?.badgeClass || 'bg-[#F2F2F7] text-[#6E6E73] border-[#E8E8ED]'
                             }`}>
-                              {qFinal}
+                              {hasAnyQualGrade ? qFinal : '—'}
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                              isQualApproved
-                                ? 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]'
-                                : 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25'
+                              !hasAnyQualGrade
+                                ? 'bg-[#F2F2F7] text-[#6E6E73] border-[#E8E8ED]'
+                                : isQualApproved
+                                  ? 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]'
+                                  : 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25'
                             }`}>
-                              {isQualApproved ? 'Positiva' : 'Negativa'}
+                              {!hasAnyQualGrade ? 'Em Avaliação' : isQualApproved ? 'Positiva' : 'Negativa'}
                             </span>
                           </td>
                         </tr>
@@ -1343,6 +1425,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                               {idx + 1}
                             </span>
                             <span className="text-xs text-[#232529] truncate">{grade.subject}</span>
+                            {lockInfo.reason === 'workflow_locked' && (
+                              <span title="Mini-pauta submetida ou homologada">
+                                <Lock className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-center">

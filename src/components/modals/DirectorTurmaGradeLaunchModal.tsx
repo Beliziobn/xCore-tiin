@@ -45,6 +45,7 @@ import {
   sanitizeMiniPautaPayloadForSubmit,
 } from '../../utils/gradeDataSanitizer';
 import { showGlobalSaveToast } from '../ui/SaveFeedbackProvider';
+import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
 
 interface DirectorTurmaGradeLaunchModalProps {
   isOpen: boolean;
@@ -177,8 +178,20 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     const map = new Map<string, ('I' | 'II' | 'III')[]>();
     if (!isOpen) return map;
     const all = safeArray(getStoredMiniPautas());
+    const cleanTargetSchool = safeTrim(schoolName);
+    const hasSchoolFilter = Boolean(cleanTargetSchool && !isPlaceholderSchoolName(cleanTargetSchool));
     for (const r of all) {
       if (!r) continue;
+      if (hasSchoolFilter) {
+        const recSchool = safeTrim(r.schoolName);
+        if (
+          recSchool &&
+          !isPlaceholderSchoolName(recSchool) &&
+          !areSameCanonicalSchool({ name: recSchool }, { name: cleanTargetSchool })
+        ) {
+          continue;
+        }
+      }
       if (
         normalizeClasseName(r.classe) === normClasse &&
         normalizeTurmaName(r.turma) === normTurma
@@ -187,7 +200,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       }
     }
     return map;
-  }, [isOpen, normClasse, normTurma, version]);
+  }, [isOpen, schoolName, normClasse, normTurma, version]);
 
   const students = useMemo(() => safeArray(consolidated?.students), [consolidated?.students]);
   const filteredStudents = useMemo(() => {

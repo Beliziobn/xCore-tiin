@@ -5,6 +5,7 @@ import { ProfilePhotoUploader } from '../ProfilePhotoUploader';
 import { ProfileOptionsSection, UserProfileData, ProfileModalType } from '../profile/ProfileOptionsSection';
 import { AccessDeniedGuard } from '../common/AccessDeniedGuard';
 import { syncUpdatedUserProfileAcrossSystem } from '../../utils/authApprovalStorage';
+import { isZeroDisciplinesMarker } from '../../utils/miniPautaStorage';
 import { TeacherCompleteProfileCard } from '../profile/TeacherCompleteProfileCard';
 import { VerifiedBadge, getVerificationStatus } from '../ui/VerifiedBadge';
 import type { UserAccount } from '../../types';
@@ -432,9 +433,11 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                   <article className="p-5 flex flex-col justify-between gap-1">
                     <span className="text-xs font-medium text-[#6E6E73]">Disciplinas</span>
                     <strong className="text-2xl sm:text-3xl font-bold text-[#f75142] tabular-nums tracking-tight">
-                      4
+                      {(teacher.disciplinas || []).filter((d) => !isZeroDisciplinesMarker(d)).length}
                     </strong>
-                    <small className="text-xs text-[#6E6E73]">Turma actual</small>
+                    <small className="text-xs text-[#6E6E73]">
+                      {teacher.classe === 'Sem turma atribuída' ? 'Sem turma' : 'Turmas atribuídas'}
+                    </small>
                   </article>
                 </section>
 

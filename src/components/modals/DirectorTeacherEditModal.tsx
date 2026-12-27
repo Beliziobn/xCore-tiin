@@ -162,6 +162,8 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [realTurmasTick, setRealTurmasTick] = useState(0);
   const [selectedRealTurmaId, setSelectedRealTurmaId] = useState<string>('');
+  const [hasTouchedPendingSubjects, setHasTouchedPendingSubjects] = useState(false);
+  const [hasTouchedPendingTurma, setHasTouchedPendingTurma] = useState(false);
 
   const resolvedSchoolName = (teacher?.schoolName || targetSchool || schoolName || '').trim();
   const resolvedSchoolId = teacher?.schoolId || '';
@@ -198,7 +200,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     [realSchoolTurmas, selectedRealTurmaId]
   );
 
-  // Auto-select first real turma when modal opens or list updates
+  // Auto-select first free real turma when modal opens or list updates (without wiping teacher/user disciplines)
   useEffect(() => {
     if (!isOpen) return;
     if (realSchoolTurmas.length === 0) {
@@ -207,18 +209,50 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     }
     const existingStillValid = realSchoolTurmas.some((t) => t.id === selectedRealTurmaId);
     if (!existingStillValid) {
-      const first = realSchoolTurmas[0];
-      setSelectedRealTurmaId(first.id);
-      setSelectedGrade(first.classe);
-      setSelectedTurma(first.nome);
-      setSelectedRoom(first.salaNome);
-      setSelectedShift(first.turno === 'Tarde' ? 'Tarde' : 'Manhã');
-      const assignable = getAssignableDisciplinasForClass(first.classe);
-      setSelectedSubjects(
-        isPrimaryGrade(first.classe) ? assignable : assignable.slice(0, 1)
+      const firstFreeReal =
+        realSchoolTurmas.find(
+          (rt) =>
+            !assignedTurmas.some(
+              (a) =>
+                normalizeClasseName(a.gradeClass) === normalizeClasseName(rt.classe) &&
+                normalizeTurmaName(a.turma) === normalizeTurmaName(rt.nome)
+            )
+        ) || realSchoolTurmas[0];
+      setSelectedRealTurmaId(firstFreeReal.id);
+      setSelectedGrade(firstFreeReal.classe);
+      setSelectedTurma(firstFreeReal.nome);
+      setSelectedRoom(firstFreeReal.salaNome);
+      setSelectedShift(
+        firstFreeReal.turno === 'Tarde'
+          ? 'Tarde'
+          : firstFreeReal.turno === 'Noite'
+            ? 'Integral'
+            : 'Manhã'
       );
+      if (!hasTouchedPendingSubjects) {
+        const assignable = getAssignableDisciplinasForClass(firstFreeReal.classe);
+        if (isZeroDisciplinesMarker(teacher?.subject)) {
+          setSelectedSubjects([]);
+        } else {
+          const matchedFromTeacher = getAssignedDisciplinasForTeacherTurma(
+            teacher?.subject,
+            teacher?.registrationData?.disciplinas,
+            firstFreeReal.classe
+          ).filter((d) => assignable.includes(d));
+          if (matchedFromTeacher.length > 0) {
+            setSelectedSubjects(matchedFromTeacher);
+          } else {
+            const isMulti = allowsMultipleTeachersInTurma({
+              classe: firstFreeReal.classe,
+              levelId: firstFreeReal.nivelEnsino,
+              modalidade: firstFreeReal.modalidade,
+            });
+            setSelectedSubjects(isMulti ? assignable.slice(0, 1) : assignable);
+          }
+        }
+      }
     }
-  }, [isOpen, realSchoolTurmas, selectedRealTurmaId]);
+  }, [isOpen, realSchoolTurmas, selectedRealTurmaId, assignedTurmas, hasTouchedPendingSubjects, teacher]);
 
   const findFirstFreeTurmaForGrade = (
     grade: string,
@@ -319,7 +353,10 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
           ? []
           : initialDiscs
       );
-      setEditingAssignedIdx(null);
+      setEditingAssignedIdx(initialAssignments.length > 0 ? 0 : null);
+      setHasTouchedPendingSubjects(false);
+      setHasTouchedPendingTurma(false);
+      setSelectedRealTurmaId('');
       setSelectedIsRegent(true);
     }
   }, [teacher, schoolName, isOpen, initialTab, allSchoolTeachers]);
@@ -454,6 +491,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
   };
 
   const handleTogglePendingSubject = (disc: string) => {
+    setHasTouchedPendingSubjects(true);
     setSelectedSubjects((prev) =>
       prev.includes(disc) ? prev.filter((d) => d !== disc) : [...prev, disc]
     );
@@ -497,7 +535,12 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     if (!selectedRealTurmaObj) return null;
     const g = selectedRealTurmaObj.classe;
     const tm = selectedRealTurmaObj.nome;
-    const sh = selectedRealTurmaObj.turno === 'Tarde' ? 'Tarde' : 'Manhã';
+    const sh: 'Manhã' | 'Tarde' | 'Noite' =
+      selectedRealTurmaObj.turno === 'Tarde'
+        ? 'Tarde'
+        : selectedRealTurmaObj.turno === 'Noite'
+          ? 'Noite'
+          : 'Manhã';
     if (hasInternalDuplicate(g, tm)) return null;
     if (getCycleSubjectConflict(g, tm, sh, selectedSubjects).hasConflict) return null;
     const orderedSubjects = getAssignableDisciplinasForClass(g).filter((d) =>
@@ -508,9 +551,15 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       gradeClass: g.trim(),
       turma: tm.trim(),
       room: selectedRealTurmaObj.salaNome || 'Sala por confirmar',
-      shift: sh,
+      shift: sh as any,
       subject: formatSubjectsLabel(orderedSubjects),
-      isClassRegent: selectedIsRegent,
+      isClassRegent: !allowsMultipleTeachersInTurma({
+        classe: g,
+        levelId: selectedRealTurmaObj.nivelEnsino,
+        modalidade: selectedRealTurmaObj.modalidade,
+      })
+        ? selectedIsRegent
+        : false,
       ...( { turmaId: selectedRealTurmaObj.id, salaId: selectedRealTurmaObj.salaId } as any ),
     };
   };
@@ -526,7 +575,12 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     }
     const g = selectedRealTurmaObj.classe;
     const tm = selectedRealTurmaObj.nome;
-    const sh = selectedRealTurmaObj.turno === 'Tarde' ? 'Tarde' : 'Manhã';
+    const sh: 'Manhã' | 'Tarde' | 'Noite' =
+      selectedRealTurmaObj.turno === 'Tarde'
+        ? 'Tarde'
+        : selectedRealTurmaObj.turno === 'Noite'
+          ? 'Noite'
+          : 'Manhã';
     if (hasInternalDuplicate(g, tm)) {
       setErrorMsg(`Este professor já tem ${g}, ${tm}.`);
       return;
@@ -547,6 +601,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     setErrorMsg(null);
     const nextList = [...assignedTurmas, newEntry];
     setAssignedTurmas(nextList);
+    setEditingAssignedIdx(nextList.length - 1);
+    setHasTouchedPendingSubjects(false);
+    setHasTouchedPendingTurma(false);
     setJustAddedNotice(
       `Turma ${newEntry.gradeClass}, ${newEntry.turma} (${newEntry.room}) adicionada.`
     );
@@ -628,14 +685,20 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     }
 
     // ANTI-ERROR GUARD:
-    // If a beginner picked a free Classe + Turma in the 3 steps while the teacher has 0 turmas
-    // and clicked "Guardar" directly without clicking "+ Adicionar esta Turma" first,
-    // automatically include their selection so their work is NEVER lost!
+    // If the user selected a free turma + subjects in Section B and clicked "Guardar"
+    // directly without clicking "+ Adicionar esta Turma" first, automatically include it!
     let workingList = [...assignedTurmas];
-    if (workingList.length === 0 && activeTab === 'alocacao') {
-      const pending = buildPendingEntry();
-      if (pending) {
-        workingList = [pending];
+    if (activeTab === 'alocacao') {
+      if (workingList.length === 0) {
+        const pending = buildPendingEntry();
+        if (pending) {
+          workingList = [pending];
+        }
+      } else if (hasTouchedPendingTurma || hasTouchedPendingSubjects) {
+        const pending = buildPendingEntry();
+        if (pending) {
+          workingList = [...workingList, pending];
+        }
       }
     }
 
@@ -675,6 +738,15 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     }));
 
     const primary = finalAssignments[0];
+    const uniqueSubjectsSummary = Array.from(
+      new Set(
+        finalAssignments.flatMap((a) =>
+          isZeroDisciplinesMarker(a.subject)
+            ? []
+            : getAssignedDisciplinasForTeacherTurma(a.subject, undefined, a.gradeClass)
+        )
+      )
+    ).join(', ');
 
     const updatedTeacher: DirectorTeacher = {
       ...teacher,
@@ -686,7 +758,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       room: primary ? primary.room : 'A definir',
       turma: primary ? primary.turma : '---',
       shift: primary ? primary.shift : shift,
-      subject: primary?.subject || String(subject || '').trim() || NO_DISCIPLINES_LABEL,
+      subject:
+        uniqueSubjectsSummary ||
+        (finalAssignments.length > 0 ? NO_DISCIPLINES_LABEL : String(subject || '').trim() || NO_DISCIPLINES_LABEL),
       location: String(location || '').trim(),
       presenceRate: Number(presenceRate) || 98,
       directorName: teacher.directorName || directorName,
@@ -1076,23 +1150,48 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                             onChange={(e) => {
                               const nextId = e.target.value;
                               setSelectedRealTurmaId(nextId);
+                              setHasTouchedPendingTurma(true);
                               setErrorMsg(null);
                               const found = realSchoolTurmas.find((t) => t.id === nextId);
                               if (found) {
                                 setSelectedGrade(found.classe);
                                 setSelectedTurma(found.nome);
                                 setSelectedRoom(found.salaNome);
-                                setSelectedShift(found.turno === 'Tarde' ? 'Tarde' : 'Manhã');
-                                const assignable = getAssignableDisciplinasForClass(found.classe);
-                                setSelectedSubjects(
-                                  allowsMultipleTeachersInTurma({
-                                    classe: found.classe,
-                                    levelId: found.nivelEnsino,
-                                    modalidade: found.modalidade,
-                                  })
-                                    ? assignable.slice(0, 1)
-                                    : assignable
+                                setSelectedShift(
+                                  found.turno === 'Tarde'
+                                    ? 'Tarde'
+                                    : found.turno === 'Noite'
+                                      ? 'Integral'
+                                      : 'Manhã'
                                 );
+                                const assignable = getAssignableDisciplinasForClass(found.classe);
+                                const preserved = selectedSubjects.filter((d) =>
+                                  assignable.includes(d)
+                                );
+                                if (hasTouchedPendingSubjects && preserved.length > 0) {
+                                  setSelectedSubjects(preserved);
+                                } else {
+                                  const matchedTeacherDiscs = isZeroDisciplinesMarker(teacher?.subject)
+                                    ? []
+                                    : getAssignedDisciplinasForTeacherTurma(
+                                        teacher?.subject,
+                                        teacher?.registrationData?.disciplinas,
+                                        found.classe
+                                      ).filter((d) => assignable.includes(d));
+                                  if (matchedTeacherDiscs.length > 0) {
+                                    setSelectedSubjects(matchedTeacherDiscs);
+                                  } else {
+                                    setSelectedSubjects(
+                                      allowsMultipleTeachersInTurma({
+                                        classe: found.classe,
+                                        levelId: found.nivelEnsino,
+                                        modalidade: found.modalidade,
+                                      })
+                                        ? assignable.slice(0, 1)
+                                        : assignable
+                                    );
+                                  }
+                                }
                               }
                             }}
                             className="w-full min-h-[42px] px-3.5 py-2 bg-[#F2F2F7] ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]"
@@ -1156,14 +1255,20 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setSelectedSubjects([...availableSubjectsForGrade])}
+                            onClick={() => {
+                              setHasTouchedPendingSubjects(true);
+                              setSelectedSubjects([...availableSubjectsForGrade]);
+                            }}
                             className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7] text-[11px] font-semibold text-[#232529] cursor-pointer"
                           >
                             Todas ({availableSubjectsForGrade.length})
                           </button>
                           <button
                             type="button"
-                            onClick={() => setSelectedSubjects([])}
+                            onClick={() => {
+                              setHasTouchedPendingSubjects(true);
+                              setSelectedSubjects([]);
+                            }}
                             className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7] text-[11px] font-semibold text-[#6E6E73] cursor-pointer"
                           >
                             Limpar (0)

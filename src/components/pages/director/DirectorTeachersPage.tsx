@@ -14,6 +14,7 @@ import type {
 } from '../../../types';
 import { getApplicationsForDirector, approveApplicationAsync, rejectApplicationAsync } from '../../../utils/authApprovalStorage';
 import { getStoredTeachers, getRegistrationDataFromDirectorTeacher, deleteTeacher, distributeTeacherTurmas, assignResponsibleTeacherToClassTurma, getOrInitializeSchoolClasses, isSameCanonicalTeacher, isSubdirectorOrNonTeachingRole, getSubdirectorRoleProfile, getEffectiveTeacherAssignments, getTeacherAssignmentTimestamp, resolveLatestAssignedTurmas } from '../../../utils/teacherStorage';
+import { getAssignedDisciplinasForTeacherTurma, isZeroDisciplinesMarker } from '../../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 
@@ -322,11 +323,29 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
         const prev = mergedList[idx];
         const latestAssignments = resolveLatestAssignedTurmas(prev, formattedCandidate);
         const primaryAsg = latestAssignments.assignedTurmas[0];
+        const mergedDisciplinesLabel = Array.from(
+          new Set(
+            latestAssignments.assignedTurmas.flatMap((a) =>
+              isZeroDisciplinesMarker(a.subject)
+                ? []
+                : getAssignedDisciplinasForTeacherTurma(a.subject, undefined, a.gradeClass)
+            )
+          )
+        ).join(', ');
+        const candNewerOrEqual =
+          getTeacherAssignmentTimestamp(formattedCandidate) >= getTeacherAssignmentTimestamp(prev);
+        const resolvedSubject = roleProf.isNonTeaching
+          ? roleProf.cargoLabel
+          : mergedDisciplinesLabel ||
+            (candNewerOrEqual
+              ? formattedCandidate.subject || prev.subject
+              : prev.subject || formattedCandidate.subject);
         const baseMergedReg =
           formattedCandidate.registrationData || prev.registrationData
             ? {
                 ...(prev.registrationData || {}),
                 ...(formattedCandidate.registrationData || {}),
+                ...(resolvedSubject ? { disciplinas: resolvedSubject } : {}),
                 assignedTurmas: roleProf.isNonTeaching ? [] : latestAssignments.assignedTurmas,
                 _clearAssignments: roleProf.isNonTeaching ? true : latestAssignments._clearAssignments,
                 _assignmentsUpdatedAt: latestAssignments._assignmentsUpdatedAt,
@@ -354,6 +373,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
               ? primaryAsg.turma
               : '---',
           shift: primaryAsg?.shift || formattedCandidate.shift || prev.shift || 'Manhã',
+          subject: resolvedSubject || 'Ensino Geral',
           assignedTurmas: roleProf.isNonTeaching ? [] : latestAssignments.assignedTurmas,
           _clearAssignments: roleProf.isNonTeaching ? true : latestAssignments._clearAssignments,
           _assignmentsUpdatedAt: latestAssignments._assignmentsUpdatedAt,
@@ -382,6 +402,15 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
           firstAssigned?.shift ||
           dt.primaryShift ||
           (dt.turnos?.[0] === 'Tarde' ? 'Tarde' : 'Manhã');
+        const allAsgSubjects = Array.from(
+          new Set(
+            effectiveAsg.flatMap((a) =>
+              isZeroDisciplinesMarker(a.subject)
+                ? []
+                : getAssignedDisciplinasForTeacherTurma(a.subject, undefined, a.gradeClass)
+            )
+          )
+        ).join(', ');
         upsertTeacherEntry({
           id: dt.id,
           name: dt.nomeCompleto,
@@ -396,7 +425,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
           location: dt.municipioEscola || 'Quêssua',
           subject: roleProf.isNonTeaching
             ? roleProf.cargoLabel
-            : firstAssigned?.subject || dt.disciplinas || 'Ensino Geral',
+            : allAsgSubjects || dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
           presenceRate: 99,
           shift: resolvedShift,
           status: dt.status || 'Ativo',

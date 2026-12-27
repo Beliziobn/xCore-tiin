@@ -140,6 +140,8 @@ import {
   calcMT,
   normalizeStudentMatchKey,
   isPassingGradeForClass,
+  isZeroDisciplinesMarker,
+  roundOfficialUnit,
 } from './utils/miniPautaStorage';
 import {
   countRealActiveTurmas,
@@ -2326,13 +2328,34 @@ export default function App() {
     const nextTurma = primaryAsg ? primaryAsg.turma : '---';
     const nextSala = primaryAsg ? primaryAsg.room : 'A definir';
     const nextPeriodo = primaryAsg?.shift || rec?.shift || rec?.primaryShift || 'Manhã';
-    const rawDisc = String(primaryAsg?.subject || rec?.subject || rec?.disciplinas || '').trim();
-    const nextDisciplinas: string[] = rawDisc
-      ? rawDisc
-          .split(/[,;/]+/)
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : teacherProfile.disciplinas;
+    const allDiscTokens = loggedInTeacherScope.assignments
+      .map((a) => String(a.subject || '').trim())
+      .filter((s) => s.length > 0 && !isZeroDisciplinesMarker(s));
+    const fallbackDisc = String(rec?.subject || rec?.disciplinas || '').trim();
+    const rawSources =
+      allDiscTokens.length > 0
+        ? allDiscTokens
+        : fallbackDisc && !isZeroDisciplinesMarker(fallbackDisc)
+          ? [fallbackDisc]
+          : [];
+    const mergedDisciplinas = Array.from(
+      new Set(
+        rawSources.flatMap((src) =>
+          src
+            .split(/[,;|/]+/)
+            .map((s) => s.trim())
+            .filter((s) => s.length > 0 && !isZeroDisciplinesMarker(s))
+        )
+      )
+    );
+    const hasExplicitZero =
+      loggedInTeacherScope.assignments.some((a) => isZeroDisciplinesMarker(a.subject)) ||
+      (loggedInTeacherScope.assignments.length === 0 && isZeroDisciplinesMarker(fallbackDisc));
+    const nextDisciplinas: string[] = hasExplicitZero && mergedDisciplinas.length === 0
+      ? []
+      : mergedDisciplinas.length > 0
+        ? mergedDisciplinas
+        : teacherProfile.disciplinas;
 
     setTeacherProfile((prev) => {
       const sameDisciplinas =
@@ -2866,15 +2889,26 @@ export default function App() {
     if (activeRole === 'professor') {
       const matchedTeacher = loggedInTeacherScope.record;
       const assignedTurmasList = loggedInTeacherScope.assignments;
-      const primaryAsg = assignedTurmasList[0];
+      const uniqueTurmasMap = new Map<string, (typeof assignedTurmasList)[number]>();
+      assignedTurmasList.forEach((a) => {
+        const key = `${normalizeClasseName(a.gradeClass)}::${normalizeTurmaName(a.turma)}`;
+        if (!uniqueTurmasMap.has(key)) {
+          uniqueTurmasMap.set(key, a);
+        }
+      });
+      const uniqueTurmasList = Array.from(uniqueTurmasMap.values());
+      const primaryAsg = uniqueTurmasList[0] || assignedTurmasList[0];
       const activeTurmaName = primaryAsg?.turma || '---';
       const activeClasseName = primaryAsg?.gradeClass || '';
-      const activeTurmaCount = assignedTurmasList.length;
+      const activeTurmaCount = uniqueTurmasList.length;
 
       const reinforcingCount = scopedTeacherStudents.filter((s) => {
-        if (!s.grades || s.grades.length === 0) return false;
-        const avg = s.grades.reduce((acc, g) => acc + g.media, 0) / s.grades.length;
-        return avg < 10;
+        const validGrades = (s.grades || []).filter((g) => (g?.media || 0) > 0);
+        if (validGrades.length === 0) return false;
+        const avg = roundOfficialUnit(
+          validGrades.reduce((acc, g) => acc + g.media, 0) / validGrades.length
+        );
+        return !isPassingGradeForClass(avg, s.classe || activeClasseName);
       }).length;
 
       const approvalPct =
@@ -2896,11 +2930,11 @@ export default function App() {
           }
           if (c.id === 'prof-minha-turma') {
             const label =
-              assignedTurmasList.length === 0
+              uniqueTurmasList.length === 0
                 ? 'Sem turma'
-                : assignedTurmasList.length === 1
+                : uniqueTurmasList.length === 1
                   ? `${activeClasseName}, ${activeTurmaName}`
-                  : `${activeClasseName}, ${activeTurmaName} (+${assignedTurmasList.length - 1})`;
+                  : `${activeClasseName}, ${activeTurmaName} (+${uniqueTurmasList.length - 1})`;
             return {
               ...c,
               value: label,

@@ -9,6 +9,7 @@ import { AttendanceAreaChart } from '../charts/AttendanceAreaChart';
 import { DocumentStatusChart } from '../charts/DocumentStatusChart';
 import { ChartDrillDownModal, DrillDownFilter } from '../charts/ChartDrillDownModal';
 import { SchoolAnnouncementsBanner } from '../announcements/SchoolAnnouncementsBanner';
+import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 
 interface TeacherStatisticsPageProps {
   onNavigateToClass: () => void;
@@ -38,16 +39,38 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
     setIsDrillDownOpen(true);
   };
 
-  const hasAssignedTurmas = Array.isArray(assignedTurmas) && assignedTurmas.length > 0;
+  const uniqueAssignedTurmas = React.useMemo(() => {
+    if (!Array.isArray(assignedTurmas) || assignedTurmas.length === 0) return [];
+    const map = new Map<string, TeacherTurmaAssignment & { subjectsMerged: string[] }>();
+    for (const a of assignedTurmas) {
+      const key = `${normalizeClasseName(a.gradeClass)}::${normalizeTurmaName(a.turma)}`;
+      const existing = map.get(key);
+      const subj = String(a.subject || '').trim();
+      if (!existing) {
+        map.set(key, {
+          ...a,
+          subjectsMerged: subj ? [subj] : [],
+        });
+      } else if (subj && !existing.subjectsMerged.includes(subj)) {
+        existing.subjectsMerged.push(subj);
+      }
+    }
+    return Array.from(map.values());
+  }, [assignedTurmas]);
+
+  const hasAssignedTurmas = uniqueAssignedTurmas.length > 0;
   const uniqueClassesLabel = hasAssignedTurmas
-    ? Array.from(new Set(assignedTurmas.map((a) => a.gradeClass).filter(Boolean))).join(', ')
+    ? Array.from(new Set(uniqueAssignedTurmas.map((a) => a.gradeClass).filter(Boolean))).join(', ')
     : 'Sem classe';
   const turmasListLabel = hasAssignedTurmas
-    ? assignedTurmas.map((a) => a.turma).filter(Boolean).join(', ')
+    ? uniqueAssignedTurmas.map((a) => a.turma).filter(Boolean).join(', ')
     : 'Sem turma';
   const headerAssignmentLabel = hasAssignedTurmas
-    ? assignedTurmas
-        .map((a) => `${a.gradeClass}, ${a.turma} (${a.room || 'Sala 01'}, ${a.shift || 'Manhã'})`)
+    ? uniqueAssignedTurmas
+        .map((a) => {
+          const discSuffix = a.subjectsMerged.length > 0 ? ` — ${a.subjectsMerged.join(', ')}` : '';
+          return `${a.gradeClass}, ${a.turma} (${a.room || 'Sala 01'}, ${a.shift || 'Manhã'})${discSuffix}`;
+        })
         .join(' | ')
     : 'Sem turma atribuída';
 
@@ -126,7 +149,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
           card={{
             id: 'turmas',
             title: 'N.º Turmas',
-            value: String(assignedTurmas.length),
+            value: String(uniqueAssignedTurmas.length),
             icon: 'home',
             isClickable: true,
             actionText: 'Ver',

@@ -27,6 +27,7 @@ export interface PautaPdfExportModalProps {
   students: StudentProfile[];
   metadata?: PautaMetadata;
   teacherAssignedTurmas?: TeacherTurmaAssignment[];
+  teacherFallbackDisciplinas?: string;
   selectedDisciplineInitial?: string;
 }
 
@@ -36,6 +37,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   students,
   metadata,
   teacherAssignedTurmas,
+  teacherFallbackDisciplinas,
   selectedDisciplineInitial,
 }) => {
   const safeMetadata: PautaMetadata = metadata || {};
@@ -82,10 +84,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     );
     if (matches.length === 0) return fullClassDisciplinas;
     const merged = matches.flatMap((m) =>
-      getAssignedDisciplinasForTeacherTurma(m.subject, undefined, selectedClasse)
+      getAssignedDisciplinasForTeacherTurma(m.subject, teacherFallbackDisciplinas, selectedClasse)
     );
     return merged.length > 0 ? Array.from(new Set(merged)) : fullClassDisciplinas;
-  }, [hasTeacherScope, teacherAssignedTurmas, selectedClasse, selectedTurma, fullClassDisciplinas]);
+  }, [hasTeacherScope, teacherAssignedTurmas, teacherFallbackDisciplinas, selectedClasse, selectedTurma, fullClassDisciplinas]);
 
   const allowAllDisciplinesOption = !hasTeacherScope || classDisciplinas.length >= fullClassDisciplinas.length;
 
@@ -164,8 +166,12 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       students[0]?.escola ||
       (students[0] as any)?.schoolName ||
       '';
-    return consolidateTurmaPauta(selectedClasse, turma, escola, safeMetadata.sala);
-  }, [selectedClasse, selectedTurma, safeMetadata.turma, safeMetadata.escola, safeMetadata.sala, students, isOpen, miniPautasTick]);
+    const resolvedSchoolId =
+      safeMetadata.schoolId ||
+      (students[0] as any)?.schoolId ||
+      undefined;
+    return consolidateTurmaPauta(selectedClasse, turma, escola, safeMetadata.sala, resolvedSchoolId);
+  }, [selectedClasse, selectedTurma, safeMetadata.turma, safeMetadata.escola, safeMetadata.schoolId, safeMetadata.sala, students, isOpen, miniPautasTick]);
 
   const modalScopedStudents = useMemo(() => {
     const targetC = normalizeClasseName(selectedClasse);

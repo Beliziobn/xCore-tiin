@@ -29,6 +29,7 @@ async function getJsPDFConstructor(): Promise<any> {
 
 export interface PautaMetadata {
   escola?: string;
+  schoolId?: string;
   turma?: string;
   classe?: string;
   turno?: string;
