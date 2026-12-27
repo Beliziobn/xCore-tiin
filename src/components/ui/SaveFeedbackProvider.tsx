@@ -123,8 +123,8 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (next === 0) {
         clearLoaderTimers();
         const elapsed = performance.now() - shownAtRef.current;
-        // Brisk minimum visibility (540ms) so fast local/cloud writes feel fluid and intentional without dragging
-        const remaining = Math.max(0, 540 - elapsed);
+        // Minimal 120ms anti-flicker floor so real saves close immediately with zero artificial drag
+        const remaining = Math.max(0, 120 - elapsed);
         hideDelayTimerRef.current = window.setTimeout(() => {
           hideDelayTimerRef.current = null;
           setLoaderClosing(true);
@@ -132,7 +132,7 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
             unmountTimerRef.current = null;
             setLoaderMounted(false);
             setLoaderClosing(false);
-          }, 155);
+          }, 95);
         }, remaining);
       }
       return next;
@@ -224,10 +224,6 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [clearLoaderTimers]);
 
   const isSaving = savingCount > 0;
-  const showSubtitle =
-    Boolean(savingLabel) &&
-    savingLabel.trim().toLowerCase() !== 'a guardar...' &&
-    savingLabel.trim().toLowerCase() !== 'a guardar dados...';
 
   return (
     <SaveFeedbackContext.Provider
@@ -244,87 +240,36 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
     >
       {children}
 
-      {/* Global centered kinetic save loader (closed 8-token SIGRE palette, uncluttered) */}
+      {/* Minimal frameless centered single-line spinner (zero white card, zero inner pulse) */}
       {loaderMounted && (
         <div
           role="status"
           aria-live="polite"
           aria-busy="true"
+          aria-label={savingLabel || 'A guardar'}
           data-no-sheet="true"
-          className={`fixed inset-0 z-[1200] flex items-center justify-center p-6 bg-[#232529]/25 backdrop-blur-[5px] ${
+          className={`fixed inset-0 z-[1200] flex items-center justify-center bg-transparent ${
             loaderClosing ? 'sigre-save-overlay-exit pointer-events-none' : 'sigre-save-overlay-enter'
           }`}
         >
-          <div
-            className={`flex flex-col items-center justify-center text-center bg-[#FFFFFF]/96 rounded-[28px] px-9 py-8 min-w-[236px] max-w-[310px] shadow-[0_24px_60px_-14px_rgba(35,37,41,0.18),0_4px_16px_-4px_rgba(35,37,41,0.06)] ring-1 ring-[#232529]/[0.06] ${
-              loaderClosing ? 'sigre-save-card-exit' : 'sigre-save-card-enter'
-            }`}
+          <svg
+            viewBox="0 0 64 64"
+            width="60"
+            height="60"
+            aria-hidden="true"
+            className="w-[60px] h-[60px] sigre-orbit-cw overflow-visible"
           >
-            <div className="relative w-24 h-24 flex items-center justify-center" aria-hidden="true">
-              <svg
-                viewBox="0 0 96 96"
-                width="96"
-                height="96"
-                className="w-24 h-24 overflow-visible"
-              >
-                {/* Quiet architectural outer track */}
-                <circle
-                  cx="48"
-                  cy="48"
-                  r="40"
-                  fill="none"
-                  stroke="#E8E8ED"
-                  strokeWidth="4.5"
-                />
-                {/* Primary coral kinetic orbital arc */}
-                <g className="sigre-orbit-cw">
-                  <circle
-                    cx="48"
-                    cy="48"
-                    r="40"
-                    fill="none"
-                    stroke="#f75142"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeDasharray="110 142"
-                    className="sigre-dash-sweep"
-                  />
-                </g>
-                {/* Inner counter-rotating charcoal precision arc */}
-                <g className="sigre-orbit-ccw">
-                  <circle
-                    cx="48"
-                    cy="48"
-                    r="26"
-                    fill="none"
-                    stroke="#232529"
-                    strokeOpacity="0.82"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    strokeDasharray="46 118"
-                  />
-                </g>
-                {/* Subtle breathing coral halo + crisp center core */}
-                <circle
-                  cx="48"
-                  cy="48"
-                  r="11"
-                  fill="#f75142"
-                  className="sigre-core-breathe"
-                />
-                <circle cx="48" cy="48" r="4.5" fill="#f75142" />
-              </svg>
-            </div>
-
-            <p className="mt-5 text-[15px] font-semibold tracking-[-0.015em] text-[#232529] leading-snug">
-              {savingLabel}
-            </p>
-            {showSubtitle && (
-              <p className="mt-1 text-[12px] font-normal text-[#6E6E73]">
-                A guardar os dados
-              </p>
-            )}
-          </div>
+            <circle
+              cx="32"
+              cy="32"
+              r="26"
+              fill="none"
+              stroke="#f75142"
+              strokeWidth="4.2"
+              strokeLinecap="round"
+              strokeDasharray="112 220"
+            />
+          </svg>
         </div>
       )}
 

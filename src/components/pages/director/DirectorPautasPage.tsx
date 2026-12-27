@@ -1669,12 +1669,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                               return vals.map((v, vIdx) => {
                                 const isNeg = v > 0 && !isPassingGradeForClass(v, selectedClasse);
                                 const isLastCol = vIdx === vals.length - 1;
+                                const explicitQual =
+                                  isQualScale && selectedPeriodo !== 'FINAL' ? tObj.qualitativa : '';
+                                const resolvedQual =
+                                  isQualScale && v > 0
+                                    ? explicitQual || numericToQualitativeLabel(v)
+                                    : '';
                                 return (
                                   <td
                                     key={`${stu.studentId}-${disc}-${vIdx}`}
                                     title={
-                                      isQualScale
-                                        ? `${numericToQualitativeLabel(v)}`
+                                      isQualScale && v > 0
+                                        ? `${formatNumericScoreClean(v)} · ${resolvedQual}`
                                         : `${formatNumericScoreClean(v)}`
                                     }
                                     className={`border border-neutral-300 px-1.5 py-1.5 text-center ${
@@ -1687,10 +1693,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                                   >
                                     {v <= 0
                                       ? '—'
-                                      : isQualScale
-                                      ? isLastCol
-                                        ? numericToQualitativeLabel(v)
-                                        : numericToQualitativeSigla(v)
+                                      : isQualScale && isLastCol
+                                      ? `${formatNumericScoreClean(v)} (${resolvedQual})`
                                       : formatNumericScoreClean(v)}
                                   </td>
                                 );
@@ -1707,7 +1711,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                               {overallVal <= 0
                                 ? '—'
                                 : isQualScale
-                                ? numericToQualitativeLabel(overallVal)
+                                ? `${formatNumericScoreClean(overallVal)} · ${numericToQualitativeLabel(overallVal)}`
                                 : formatNumericScoreClean(overallVal)}
                             </td>
                             <td className="border border-neutral-300 px-2.5 py-1.5 text-center">

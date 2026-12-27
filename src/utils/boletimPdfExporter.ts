@@ -166,6 +166,7 @@ export interface StudentBoletimNotasOptions {
     npp?: number;
     npt?: number;
     media: number;
+    qualitativa?: string;
     status?: string;
   }>;
   scaleLabel?: string;
@@ -178,7 +179,7 @@ export interface StudentBoletimNotasOptions {
   albinismo?: boolean;
   temNecessidadesEspeciais?: boolean;
   tiposDeficiencia?: string[];
-  attendancePercent?: number;
+  attendancePercent?: number | null;
 }
 
 /**
@@ -297,14 +298,14 @@ export async function exportStudentBoletimNotasToPDF(
   pdf.setFont('helvetica', 'normal');
   pdf.text(options.sala || '---', marginX + 141, y + 12.8);
 
-  // Cabeçalho da tabela de notas (MAC, NPT, MT, Menção, Situação)
+  // Cabeçalho da tabela de notas (Iniciação & 1.ª Classe: Numérica 0–10 + Qualitativa; Restantes: Numérica apenas)
   y = y + 21;
   const colWidths = options.isQualitative
-    ? [72, 26, 26, 32, 26]
-    : [66, 22, 22, 22, 28, 22];
+    ? [64, 20, 20, 20, 32, 26]
+    : [76, 26, 26, 26, 28];
   const headers = options.isQualitative
-    ? ['Disciplina', 'MAC', 'NPT', 'Menção (MT)', 'Situação']
-    : ['Disciplina', 'MAC', 'NPT', 'MT', 'Menção', 'Situação'];
+    ? ['Disciplina', 'MAC', 'NPT', 'MT', 'Qualitativa', 'Situação']
+    : ['Disciplina', 'MAC', 'NPT', 'MT', 'Situação'];
 
   pdf.setFillColor(238, 238, 238);
   pdf.setDrawColor(140, 140, 140);
@@ -356,14 +357,17 @@ export async function exportStudentBoletimNotasToPDF(
       subjectScoresForOutcome.push({ subject: row.subject, finalScore: mediaRound });
     }
 
-    const mentionLabel = hasValue ? getOfficialQualitativeLabel(mediaRound, options.classe) : '—';
+    const mentionLabel = hasValue
+      ? row.qualitativa || getOfficialQualitativeLabel(mediaRound, options.classe)
+      : '—';
     const statusText = !hasValue ? 'Pendente' : isPass ? 'Positiva' : 'Negativa';
 
     const cells = options.isQualitative
       ? [
           row.subject,
-          macRound > 0 ? getOfficialQualitativeLabel(macRound, options.classe) : '—',
-          nptRound > 0 ? getOfficialQualitativeLabel(nptRound, options.classe) : '—',
+          fmtUnit(macRound),
+          fmtUnit(nptRound),
+          fmtUnit(mediaRound),
           mentionLabel,
           statusText,
         ]
@@ -372,7 +376,6 @@ export async function exportStudentBoletimNotasToPDF(
           fmtUnit(macRound),
           fmtUnit(nptRound),
           fmtUnit(mediaRound),
-          mentionLabel,
           statusText,
         ];
 
@@ -381,11 +384,10 @@ export async function exportStudentBoletimNotasToPDF(
       const isNegativeCell =
         hasValue &&
         !isPass &&
-        (cIdx >= (options.isQualitative ? 3 : 3) || isArt35NegativeMention(val));
+        (cIdx >= 3 || isArt35NegativeMention(val));
       const isNegativeSubScore =
-        !options.isQualitative &&
-        ((cIdx === 1 && macRound > 0 && macRound < passing) ||
-          (cIdx === 2 && nptRound > 0 && nptRound < passing));
+        (cIdx === 1 && macRound > 0 && macRound < passing) ||
+        (cIdx === 2 && nptRound > 0 && nptRound < passing);
 
       if (isNegativeCell || isNegativeSubScore) {
         pdf.setTextColor(...COLOR_DANGER);
@@ -398,7 +400,7 @@ export async function exportStudentBoletimNotasToPDF(
       pdf.setFontSize(8);
       const align = cIdx === 0 ? 'left' : 'center';
       const tx = cIdx === 0 ? cx + 3 : cx + colWidths[cIdx] / 2;
-      const maxLen = options.isQualitative ? 34 : 30;
+      const maxLen = options.isQualitative ? 30 : 36;
       const truncated = cIdx === 0 && val.length > maxLen ? `${val.slice(0, maxLen - 2)}...` : val;
       pdf.text(truncated, tx, y + 4.8, { align });
       cx += colWidths[cIdx];
@@ -412,7 +414,8 @@ export async function exportStudentBoletimNotasToPDF(
   const outcome = evaluateStudentDecretoOutcome({
     classe: options.classe || '',
     subjectScores: subjectScoresForOutcome,
-    attendancePercent: options.attendancePercent,
+    attendancePercent:
+      typeof options.attendancePercent === 'number' ? options.attendancePercent : undefined,
   });
   const outcomeIsNeg = outcome.isNegativeHighlight || isArt35NegativeMention(outcome.status);
 
@@ -427,8 +430,8 @@ export async function exportStudentBoletimNotasToPDF(
     evaluatedCount === 0
       ? 'Média Geral: Sem classificações lançadas'
       : options.isQualitative
-      ? `Aproveitamento Global: ${getOfficialQualitativeLabel(overallAvg, options.classe)}`
-      : `Média Geral: ${overallAvg} / ${maxScale} (${getOfficialQualitativeLabel(overallAvg, options.classe)})`;
+      ? `Média Geral: ${overallAvg} / ${maxScale} (${getOfficialQualitativeLabel(overallAvg, options.classe)})`
+      : `Média Geral: ${overallAvg} / ${maxScale}`;
   pdf.text(avgSummaryText, marginX + 4, y + 7.5);
 
   if (outcomeIsNeg) {

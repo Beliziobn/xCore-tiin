@@ -6,6 +6,16 @@ import { SmoothCollapse } from '../ui/SmoothCollapse';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import {
+  EducationLevelPicker,
+  type SingleLevelSelection,
+} from '../ui/EducationLevelPicker';
+import {
+  getSuggestedEducationForAge,
+  II_CICLO_COURSES,
+  mapEducationLevelToModalidadeKey,
+  normalizeLegacyEducationLevel,
+} from '../../data/educationStructure';
 import { showGlobalSaveSpinner, hideGlobalSaveSpinner, showGlobalSaveToast } from '../ui/SaveFeedbackProvider';
 import {
   getMunicipalityOptionsForProvince,
@@ -353,13 +363,30 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     [tipoEscolaModalidade, selectedModalityConfig.etapasOuClasses]
   );
 
+  const [nivelSelection, setNivelSelection] = useState<SingleLevelSelection | null>(() => {
+    if (initialData) {
+      const norm = normalizeLegacyEducationLevel({
+        levelId: (initialData as any).nivelEnsino,
+        modalidade: initialData.tipoEscolaModalidade,
+        classe: initialData.classeEtapaModulo || initialData.classe,
+        optionId: (initialData as any).opcaoNivel || initialData.cursosCiclo2?.[0] || initialData.classeEtapaModulo || initialData.classe,
+        curso: initialData.cursosCiclo2?.[0],
+      });
+      return {
+        levelId: norm.levelId,
+        optionId: norm.optionId,
+        classe: norm.classe,
+        curso: norm.curso,
+      };
+    }
+    return null;
+  });
+
   const [classeEtapaModulo, setClasseEtapaModulo] = useState<string>(() => {
-    return (
-      initialData?.classeEtapaModulo ||
-      defaultGradeClass ||
-      availableClassOptions[0] ||
-      '1.ª Classe'
-    );
+    if (initialData) {
+      return initialData.classeEtapaModulo || initialData.classe || defaultGradeClass || '1.ª Classe';
+    }
+    return '';
   });
   const [idadeEspecificaNivel, setIdadeEspecificaNivel] = useState<string>(() => {
     return initialData?.idadeEspecificaNivel || calculatedAgeData.suggestedFaixa || selectedModalityConfig.agePresets[0] || '';
@@ -611,6 +638,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         setTemNecessidadesEspeciais(false);
         setSelectedDisabilities([]);
         setCursosCiclo2([]);
+        setNivelSelection(null);
+        setClasseEtapaModulo('');
         setAlunoRepetente(false);
         setTransferido(false);
         setEscolaOrigem('');
@@ -659,18 +688,6 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   };
 
   useEffect(() => {
-    if (!availableClassOptions.includes(classeEtapaModulo)) {
-      const normalizedCurrent = matchAvailableClassOption(classeEtapaModulo, availableClassOptions);
-      if (normalizedCurrent) {
-        setClasseEtapaModulo(normalizedCurrent);
-      } else {
-        const preferred =
-          calculatedAgeData.suggestedClass && availableClassOptions.includes(calculatedAgeData.suggestedClass)
-            ? calculatedAgeData.suggestedClass
-            : availableClassOptions[0] || '';
-        setClasseEtapaModulo(preferred);
-      }
-    }
     if (
       (!initialData || !idadeEspecificaNivel) &&
       calculatedAgeData.suggestedFaixa &&
@@ -678,7 +695,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     ) {
       setIdadeEspecificaNivel(calculatedAgeData.suggestedFaixa);
     }
-  }, [tipoEscolaModalidade, availableClassOptions, selectedModalityConfig.agePresets, calculatedAgeData.suggestedFaixa, calculatedAgeData.suggestedClass, classeEtapaModulo, initialData, idadeEspecificaNivel]);
+  }, [selectedModalityConfig.agePresets, calculatedAgeData.suggestedFaixa, initialData, idadeEspecificaNivel]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -717,16 +734,29 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       if (initialData.tipoEscolaModalidade) setTipoEscolaModalidade(initialData.tipoEscolaModalidade);
       if (initialData.naturezaEscola) setNaturezaEscola(initialData.naturezaEscola);
       const rawInitClass = initialData.classeEtapaModulo || initialData.classe;
-      if (rawInitClass) {
-        const modalityCfg = STUDENT_MODALITIES_CATALOG.find((m) => m.key === nextModality);
-        const modalityOptions = modalityCfg
-          ? getDynamicEtapasForModality(nextModality, modalityCfg.etapasOuClasses)
-          : availableClassOptions;
-        setClasseEtapaModulo(matchAvailableClassOption(rawInitClass, modalityOptions) || rawInitClass);
-      }
+      const normInit = normalizeLegacyEducationLevel({
+        levelId: (initialData as any).nivelEnsino,
+        modalidade: nextModality,
+        classe: rawInitClass,
+        optionId: (initialData as any).opcaoNivel || initialData.cursosCiclo2?.[0] || rawInitClass,
+        curso: initialData.cursosCiclo2?.[0],
+      });
+      setNivelSelection({
+        levelId: normInit.levelId,
+        optionId: normInit.optionId,
+        classe: normInit.classe,
+        curso: normInit.curso,
+      });
+      setClasseEtapaModulo(normInit.classe);
       if (initialData.idadeEspecificaNivel) setIdadeEspecificaNivel(initialData.idadeEspecificaNivel);
       setSelectedDisabilities(initialData.tiposDeficiencia || initialData.deficienciasInclusivas || []);
-      setCursosCiclo2(initialData.cursosCiclo2 || []);
+      setCursosCiclo2(
+        normInit.levelId === 'secundario_ii_ciclo'
+          ? initialData.cursosCiclo2 && initialData.cursosCiclo2.length > 0
+            ? initialData.cursosCiclo2
+            : [normInit.curso || II_CICLO_COURSES[0]]
+          : []
+      );
       setAlunoRepetente(initialData.alunoRepetente || initialData.condicaoMatricula === 'repetente' || false);
       setTemNecessidadesEspeciais(initialData.temNecessidadesEspeciais || false);
       setTurma(initialData.turma || defaultTurma);
@@ -803,50 +833,25 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     validation.setFieldError(key, undefined);
   };
 
-  // Mecânica inteligente: idade escolar (MED Angola) → sugestão de classe disponível na escola/modalidade
+  // Mecânica inteligente: idade escolar (MED Angola) → par exacto (levelId, optionId, classe)
   const ageSuggestion = useMemo(() => {
     if (!dataNascimento) return null;
     const birthCheck = validateBirthDate(dataNascimento);
     if (!birthCheck.isValid) return null;
     const age = calculatedAgeData.age;
     if (age <= 0 || age > 100) return null;
-
-    const options = selectedModalityConfig.etapasOuClasses;
-    const matchOption = (candidates: string[]): string | null => {
-      for (const c of candidates) {
-        const hit = options.find((o) => o.toLowerCase() === c.toLowerCase() || o.toLowerCase().includes(c.toLowerCase()));
-        if (hit) return hit;
-      }
-      return null;
+    const mapped = getSuggestedEducationForAge(age);
+    if (!mapped) return null;
+    return {
+      age,
+      levelId: mapped.levelId,
+      optionId: mapped.optionId,
+      classe: mapped.classe,
+      curso: mapped.curso || '',
+      suggestedClass: mapped.displayLabel,
+      preferredModality: mapped.modalidadeKey,
     };
-
-    let desiredClass = calculatedAgeData.suggestedClass;
-    let preferredModality: StudentModalidadeKey | null = null;
-    let label = desiredClass;
-
-    if (age < 6) {
-      label = matchOption(['Classe de Iniciação', 'Iniciação', 'Jardim', 'Creche']) || 'Iniciação / Pré-escola';
-      if (!matchOption(['Iniciação', 'Jardim', 'Creche'])) preferredModality = 'iniciacao';
-    } else if (age <= 11) {
-      const target = `${age - 5}.ª Classe`;
-      label = matchOption([target]) || target;
-      if (!matchOption([target])) preferredModality = 'primario_regular';
-    } else if (age <= 14) {
-      const target = `${age - 5}.ª Classe`;
-      label = matchOption([target]) || target;
-      if (!matchOption([target])) preferredModality = 'ciclo1_geral';
-    } else if (age <= 17) {
-      const target = `${age - 5}.ª Classe`;
-      label = matchOption([target]) || target;
-      if (!matchOption([target])) preferredModality = 'ciclo2_geral';
-    } else {
-      const ejaHit = matchOption(['Módulo', '1.º Ano', '2.º Ano', '12.ª Classe']);
-      label = ejaHit || '12.ª Classe';
-      if (!ejaHit) preferredModality = 'primario_adultos';
-    }
-
-    return { age, suggestedClass: label, preferredModality };
-  }, [dataNascimento, calculatedAgeData.age, calculatedAgeData.suggestedClass, selectedModalityConfig.etapasOuClasses]);
+  }, [dataNascimento, calculatedAgeData.age]);
 
   const validateSingleField = (key: 'nomeCompleto' | 'dataNascimento' | 'escola' | 'classeEtapaModulo' | 'encarregado' | 'telefone' | 'numeroDocumento', overrideValue?: string): string | undefined => {
     switch (key) {
@@ -1110,6 +1115,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           initialData?.codigoMatricula ||
           `MAT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
         ...( {
+          nivelEnsino: nivelSelection?.levelId,
+          opcaoNivel: nivelSelection?.optionId,
           turmaId: selectedRealTurma.turma.id,
           salaId: selectedRealTurma.turma.salaId,
           estadoMatricula: 'activa',
@@ -1140,7 +1147,10 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         return;
       }
 
-      const saved = saveStudent({ ...payload, searchTokens } as StudentRegistrationData);
+      const saved = saveStudent(
+        { ...payload, searchTokens } as StudentRegistrationData,
+        { skipRemoteSync: true }
+      );
 
       const turmaChanged =
         !isEditing ||
@@ -1322,123 +1332,57 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             />
           </ValidatedField>
 
-          <ValidatedField
-            label="Modalidade de ensino"
-            required
-            isSelect
-          >
-            <select
-              data-student-field="modalidade"
-              value={tipoEscolaModalidade}
-              onChange={(e) => {
-                const nextMod = e.target.value as StudentModalidadeKey;
-                setTipoEscolaModalidade(nextMod);
-                const nextCfg = STUDENT_MODALITIES_CATALOG.find((m) => m.key === nextMod);
-                const nextOpts = getDynamicEtapasForModality(nextMod, nextCfg?.etapasOuClasses || []);
-                if (nextOpts.length > 0 && !nextOpts.includes(classeEtapaModulo)) {
-                  setClasseEtapaModulo(nextOpts[0]);
-                }
-                if (!isCiclo2Modality(nextMod)) {
-                  setCursosCiclo2([]);
-                }
-                setAppliedSuggestionLabel('');
-                clearErr('classeEtapaModulo');
-              }}
-              className={validatedSelectClass()}
-            >
-              {STUDENT_MODALITIES_CATALOG.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.categoryName || m.label.replace(/^[A-O]\.\s*/, '')}
-                </option>
-              ))}
-            </select>
-          </ValidatedField>
-
-          <ValidatedField
-            label="Classe / Etapa / Módulo"
-            required
-            isSelect
-            error={fieldErrors.classeEtapaModulo}
-          >
-            <select
-              ref={classeSelectRef}
-              data-student-field="classeEtapaModulo"
-              value={classeEtapaModulo}
-              onChange={(e) => {
-                setClasseEtapaModulo(e.target.value);
-                setAppliedSuggestionLabel('');
-                setHighlightClasse(false);
-                clearErr('classeEtapaModulo');
-              }}
-              className={validatedSelectClass(
-                fieldErrors.classeEtapaModulo ? 'invalid' : 'idle',
-                highlightClasse ? 'ring-2 ring-[#f75142]/60 bg-white' : ''
-              )}
-            >
-              {tipoEscolaModalidade === 'primario_regular' ? (
-                <>
-                  <optgroup label="Monodocência (1.ª à 4.ª Classe)">
-                    {availableClassOptions
-                      .filter((cl) => !/^(5|6)/.test(cl.trim()))
-                      .map((cl) => (
-                        <option key={cl} value={cl}>
-                          {cl}
-                        </option>
-                      ))}
-                  </optgroup>
-                  <optgroup label="Monodocência Coadjuvada / Assistida (5.ª e 6.ª Classe)">
-                    {availableClassOptions
-                      .filter((cl) => /^(5|6)/.test(cl.trim()))
-                      .map((cl) => (
-                        <option key={cl} value={cl}>
-                          {cl}
-                        </option>
-                      ))}
-                  </optgroup>
-                </>
-              ) : (
-                availableClassOptions.map((cl) => (
-                  <option key={cl} value={cl}>
-                    {cl}
-                  </option>
-                ))
-              )}
-            </select>
-          </ValidatedField>
-
-          {isCiclo2Modality(tipoEscolaModalidade) && (
-            <div className="md:col-span-2 lg:col-span-3">
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <label className="block text-[13px] font-medium text-[#383B42]">Cursos do II Ciclo</label>
-                <span className="text-[12px] text-[#6E6E73] tabular-nums">
-                  {cursosCiclo2.length > 0 ? `${cursosCiclo2.length} seleccionado${cursosCiclo2.length > 1 ? 's' : ''}` : 'Opcional'}
+          {/* 8 Níveis de Ensino com Revelação Progressiva (opções ocultas até clique) */}
+          <div className="md:col-span-2 lg:col-span-3 space-y-2" data-student-field="classeEtapaModulo">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-[13px] font-medium text-[#383B42]">
+                Nível de ensino e classe / módulo / etapa / curso{' '}
+                <span aria-hidden="true" className="text-[#f75142] text-xs font-semibold">*</span>
+              </label>
+              {nivelSelection && (
+                <span className="text-[12px] font-semibold text-[#f75142]">
+                  {nivelSelection.levelId === 'secundario_ii_ciclo'
+                    ? `${nivelSelection.curso} · ${nivelSelection.classe}`
+                    : nivelSelection.optionId}
                 </span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {CICLO2_COURSES.map((curso) => {
-                  const active = cursosCiclo2.includes(curso);
-                  return (
-                    <button
-                      key={curso}
-                      type="button"
-                      onClick={() =>
-                        setCursosCiclo2((prev) =>
-                          prev.includes(curso) ? prev.filter((c) => c !== curso) : [...prev, curso]
-                        )
-                      }
-                      className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-medium transition cursor-pointer ${
-                        active
-                          ? 'bg-[#f75142] text-white'
-                          : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
-                      }`}
-                    >
-                      {curso}
-                    </button>
-                  );
-                })}
-              </div>
+              )}
             </div>
-          )}
+
+            <div className={highlightClasse ? 'rounded-[22px] ring-2 ring-[#f75142]/45 p-1' : ''}>
+              <EducationLevelPicker
+                mode="single"
+                compact
+                requireCiclo2Class
+                allowClear
+                value={nivelSelection}
+                onChange={(next) => {
+                  setNivelSelection(next);
+                  setAppliedSuggestionLabel('');
+                  setHighlightClasse(false);
+                  clearErr('classeEtapaModulo');
+                  if (!next) {
+                    setClasseEtapaModulo('');
+                    setCursosCiclo2([]);
+                    return;
+                  }
+                  const mappedMod = mapEducationLevelToModalidadeKey(next.levelId);
+                  setTipoEscolaModalidade(mappedMod);
+                  setClasseEtapaModulo(next.classe || next.optionId);
+                  setCursosCiclo2(
+                    next.levelId === 'secundario_ii_ciclo'
+                      ? [next.curso || next.optionId || II_CICLO_COURSES[0]]
+                      : []
+                  );
+                }}
+              />
+            </div>
+
+            {fieldErrors.classeEtapaModulo && (
+              <p role="alert" className="text-[12px] text-[#f75142] font-medium">
+                {fieldErrors.classeEtapaModulo}
+              </p>
+            )}
+          </div>
 
           {/* Turma real (em cascata estrita) + Sala derivada só-leitura */}
           <div className="md:col-span-2 lg:col-span-3 space-y-2.5">
@@ -1594,25 +1538,21 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   <button
                     type="button"
                     onClick={() => {
-                      const targetModality = ageSuggestion.preferredModality || tipoEscolaModalidade;
-                      if (ageSuggestion.preferredModality) {
-                        setTipoEscolaModalidade(ageSuggestion.preferredModality);
-                        if (!isCiclo2Modality(ageSuggestion.preferredModality)) {
-                          setCursosCiclo2([]);
-                        }
-                      }
-                      const targetCfg = STUDENT_MODALITIES_CATALOG.find((m) => m.key === targetModality);
-                      const targetOptions = getDynamicEtapasForModality(
-                        targetModality,
-                        targetCfg?.etapasOuClasses || selectedModalityConfig.etapasOuClasses
+                      const nextSel: SingleLevelSelection = {
+                        levelId: ageSuggestion.levelId,
+                        optionId: ageSuggestion.optionId,
+                        classe: ageSuggestion.classe,
+                        curso: ageSuggestion.curso || '',
+                      };
+                      setNivelSelection(nextSel);
+                      setTipoEscolaModalidade(ageSuggestion.preferredModality);
+                      setClasseEtapaModulo(ageSuggestion.classe);
+                      setCursosCiclo2(
+                        ageSuggestion.levelId === 'secundario_ii_ciclo' && ageSuggestion.curso
+                          ? [ageSuggestion.curso]
+                          : []
                       );
-                      const targetOpt = targetOptions.find(
-                        (o) =>
-                          o.toLowerCase() === ageSuggestion.suggestedClass.toLowerCase() ||
-                          o.toLowerCase().includes(ageSuggestion.suggestedClass.toLowerCase())
-                      );
-                      setClasseEtapaModulo(targetOpt || targetOptions[0] || ageSuggestion.suggestedClass);
-                      setAppliedSuggestionLabel(targetOpt || ageSuggestion.suggestedClass);
+                      setAppliedSuggestionLabel(ageSuggestion.suggestedClass);
                       setHighlightClasse(false);
                       clearErr('classeEtapaModulo');
                     }}

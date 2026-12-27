@@ -41,6 +41,7 @@ import {
   saveRealTurmaConfirmed,
   type RealSchoolTurma,
 } from '../../services/schoolStructureService';
+import { allowsMultipleTeachersInTurma } from '../../data/educationStructure';
 
 interface DirectorTeacherEditModalProps {
   isOpen: boolean;
@@ -316,9 +317,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
   const isNonTeaching = isSubdirectorOrNonTeachingRole(teacher);
   const roleProf = getSubdirectorRoleProfile(teacher);
 
-  const isSecondaryCycleGrade = (grade: string): boolean => {
-    const norm = normalizeClasseName(grade);
-    return /^(7|8|9|10|11|12|13)/.test(norm) || norm.includes('eja');
+  const isMultiTeacherGrade = (grade: string): boolean => {
+    if (gradeGroup === 'coadjuvada') return true;
+    return allowsMultipleTeachersInTurma({ classe: grade });
   };
 
   const getCycleSubjectConflict = (
@@ -327,8 +328,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     turnoStr: string,
     subjectsList: string[]
   ): { hasConflict: boolean; ownerName?: string; conflictSubject?: string } => {
-    // Pré-escolar & Primário (monodocência): apenas 1 titular por turma
-    if (!isSecondaryCycleGrade(g)) {
+    // Pré-escolar & Primário Regular (Iniciação e 1.ª–4.ª): apenas 1 titular por turma.
+    // Monodocência Assistida ou Coadjuvada (5.ª e 6.ª Classe) e Secundário permitem >1 docente na mesma turma.
+    if (!isMultiTeacherGrade(g)) {
       const mono = findTurmaAssignmentConflict({
         gradeClass: g,
         turma: tm,
@@ -341,7 +343,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       return { hasConflict: mono.hasConflict, ownerName: mono.ownerName };
     }
 
-    // I & II Ciclo: impedir duplicação de (turma + disciplina + turno)
+    // Monodocência Assistida/Coadjuvada (5.ª–6.ª) e I/II Ciclo: impedir apenas duplicação de (turma + disciplina + turno)
     const clsKey = normalizeClasseName(g);
     const turmaKey = normalizeTurmaName(tm);
     const shiftKey = String(turnoStr || 'Manhã').toLowerCase();
@@ -1064,7 +1066,11 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                 setSelectedShift(found.turno === 'Tarde' ? 'Tarde' : 'Manhã');
                                 const assignable = getAssignableDisciplinasForClass(found.classe);
                                 setSelectedSubjects(
-                                  isSecondaryCycleGrade(found.classe)
+                                  allowsMultipleTeachersInTurma({
+                                    classe: found.classe,
+                                    levelId: found.nivelEnsino,
+                                    modalidade: found.modalidade,
+                                  })
                                     ? assignable.slice(0, 1)
                                     : assignable
                                 );
@@ -1074,7 +1080,11 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                           >
                             {realSchoolTurmas.map((rt) => {
                               const alreadyMine = hasInternalDuplicate(rt.classe, rt.nome);
-                              const monoConflict = !isSecondaryCycleGrade(rt.classe)
+                              const monoConflict = !allowsMultipleTeachersInTurma({
+                                classe: rt.classe,
+                                levelId: rt.nivelEnsino,
+                                modalidade: rt.modalidade,
+                              })
                                 ? getCycleSubjectConflict(rt.classe, rt.nome, rt.turno, [])
                                 : { hasConflict: false, ownerName: '' };
                               const statusText = alreadyMine

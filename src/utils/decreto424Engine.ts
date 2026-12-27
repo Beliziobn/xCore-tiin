@@ -13,6 +13,11 @@
  * - Arts. 20.º, 23.º e 26.º: Instrumentos oficiais RDEC, RDEA e Relatório de Avaliação do Aluno
  */
 
+import {
+  getEvaluationRule,
+  normalizeLegacyEducationLevel,
+} from '../data/educationStructure';
+
 export type DecretoCycleLevel =
   | 'pre_escolar'
   | 'primario_ciclo_1_2' // 1.ª–4.ª classes (exclusivamente qualitativa)
@@ -92,39 +97,32 @@ function normClassText(classe: string = ''): string {
 }
 
 /**
- * Identifica o nível/ciclo oficial conforme o Decreto Executivo n.º 424/25.
+ * Identifica o nível/ciclo oficial conforme a estrutura canónica dos 8 níveis e Decreto 424/25.
+ * - Módulos 1–3 (Ensino Primário de Adultos) e PRAEER (1.ª–3.ª Etapa) -> escala 0–10 (primario_ciclo_3)
+ * - I.º e II.º Ano do EJA e 7.ª–9.ª -> secundario_i_ciclo (0–20)
+ * - 10.ª–13.ª / Cursos do II.º Ciclo -> secundario_ii_ciclo (0–20)
  */
 export function getDecretoCycleLevel(classe: string = ''): DecretoCycleLevel {
-  const norm = normClassText(classe);
-
-  if (
-    norm.includes('iniciacao') ||
-    norm.includes('pre-escolar') ||
-    norm.includes('pre escolar') ||
-    norm === 'pre'
-  ) {
-    return 'pre_escolar';
+  const normalized = normalizeLegacyEducationLevel({ classe });
+  switch (normalized.levelId) {
+    case 'pre_escolar':
+      return 'pre_escolar';
+    case 'primario_regular':
+      return normalized.optionId === '1.ª Classe'
+        ? 'primario_ciclo_1_2'
+        : 'primario_ciclo_3';
+    case 'primario_monodocencia_assistida':
+    case 'primario_adultos':
+    case 'praeer':
+      return 'primario_ciclo_3';
+    case 'secundario_i_ciclo':
+    case 'secundario_adultos_i_ciclo':
+      return 'secundario_i_ciclo';
+    case 'secundario_ii_ciclo':
+      return 'secundario_ii_ciclo';
+    default:
+      return 'primario_ciclo_3';
   }
-
-  if (
-    /(^|\s)(10|11|12|13)(ª|a|\b)/.test(norm) ||
-    norm.includes('ii ciclo') ||
-    norm.includes('2º ciclo') ||
-    norm.includes('2o ciclo') ||
-    norm.includes('modulo')
-  ) {
-    return 'secundario_ii_ciclo';
-  }
-
-  if (/(^|\s)(7|8|9)(ª|a|\b)/.test(norm) || norm.includes('i ciclo') || norm.includes('secundario')) {
-    return 'secundario_i_ciclo';
-  }
-
-  if (/(^|\s)(5|6)(ª|a|\b)/.test(norm) || (norm.includes('praeer') && norm.includes('3')) || (norm.includes('etapa') && norm.includes('3'))) {
-    return 'primario_ciclo_3';
-  }
-
-  return 'primario_ciclo_1_2';
 }
 
 /**
@@ -163,13 +161,12 @@ export function isSecondGradeClass(classe: string = ''): boolean {
 }
 
 /**
- * Verifica se a classe é exclusivamente qualitativa (Pré-Escolar, 1.ª, 3.ª e 4.ª classes e PRAEER Etapas 1–2).
- * A 2.ª Classe utiliza classificação quantitativa de 0 a 10 valores.
+ * Verifica se a classe utiliza classificação qualitativa (Iniciação e 1.ª Classe — Qualitativa + 0–10).
+ * Todas as restantes classes utilizam exclusivamente escala quantitativa (0–10 ou 0–20).
  */
 export function isExclusivelyQualitativeClass(classe: string = ''): boolean {
-  if (isSecondGradeClass(classe)) return false;
-  const level = getDecretoCycleLevel(classe);
-  return level === 'pre_escolar' || level === 'primario_ciclo_1_2';
+  const rule = getEvaluationRule({ classe });
+  return rule.showQualitative;
 }
 
 /**

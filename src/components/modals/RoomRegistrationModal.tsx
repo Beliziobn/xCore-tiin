@@ -36,12 +36,16 @@ import {
   type TurmaConflictResult,
 } from '../../services/schoolStructureService';
 import type { StudentModalidadeKey, UserAccount } from '../../types';
-
-const II_CICLO_CURSOS = [
-  'Ciências Físicas e Biológicas',
-  'Ciências Económicas e Jurídicas',
-  'Ciências Humanas',
-];
+import {
+  EducationLevelPicker,
+  type SingleLevelSelection,
+} from '../ui/EducationLevelPicker';
+import {
+  II_CICLO_COURSES,
+  mapEducationLevelToModalidadeKey,
+  normalizeLegacyEducationLevel,
+  type EducationLevelId,
+} from '../../data/educationStructure';
 
 const ROOM_TYPES: RealSchoolRoom['tipo'][] = [
   'Regular',
@@ -151,9 +155,10 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
   const [newRoomLabel, setNewRoomLabel] = useState<string>('');
   const [roomType, setRoomType] = useState<RealSchoolRoom['tipo']>('Regular');
 
-  // Turma fields
+  // Turma fields (8 níveis de ensino com revelação progressiva)
+  const [nivelSelection, setNivelSelection] = useState<SingleLevelSelection | null>(null);
   const [modalidade, setModalidade] = useState<StudentModalidadeKey>('primario_regular');
-  const [classe, setClasse] = useState<string>('1.ª Classe');
+  const [classe, setClasse] = useState<string>('');
   const [curso, setCurso] = useState<string>('');
   const [designacao, setDesignacao] = useState<string>('A');
   const [turno, setTurno] = useState<RealTurno>('Manhã');
@@ -184,9 +189,22 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
     if (editingTurma) {
       setActiveMode('turma_only');
       const turmMod = editingTurma.modalidade || inferModalidadeFromClasse(editingTurma.classe);
+      const normEdu = normalizeLegacyEducationLevel({
+        levelId: editingTurma.nivelEnsino,
+        modalidade: turmMod,
+        classe: editingTurma.classe,
+        optionId: editingTurma.opcaoNivel || editingTurma.curso || editingTurma.classe,
+        curso: editingTurma.curso,
+      });
+      setNivelSelection({
+        levelId: normEdu.levelId,
+        optionId: normEdu.optionId,
+        classe: normEdu.classe,
+        curso: normEdu.curso,
+      });
       setModalidade(turmMod);
-      setClasse(normalizeClassForDisplay(editingTurma.classe));
-      setCurso(editingTurma.curso || '');
+      setClasse(normEdu.classe);
+      setCurso(normEdu.curso);
       setDesignacao(normalizeDesignacao(editingTurma.designacao));
       setTurno(editingTurma.turno || 'Manhã');
       setHorarioOpcional(editingTurma.horarioOpcional || '');
@@ -206,19 +224,28 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
     }
 
     setActiveMode(initialMode);
-    const resolvedMod =
-      prefillModalidade ||
-      (prefillClasse ? inferModalidadeFromClasse(prefillClasse) : 'primario_regular');
-    const modClasses = getClassesForModalidade(resolvedMod);
-    const resolvedClasse = prefillClasse
-      ? normalizeClassForDisplay(prefillClasse)
-      : modClasses[0] || '1.ª Classe';
-
-    setModalidade(resolvedMod);
-    setClasse(resolvedClasse);
-    setCurso(
-      prefillCurso || (isSegundoCicloKey(resolvedMod) ? II_CICLO_CURSOS[0] : '')
-    );
+    if (prefillClasse || prefillModalidade || prefillCurso) {
+      const normEdu = normalizeLegacyEducationLevel({
+        modalidade: prefillModalidade,
+        classe: prefillClasse,
+        curso: prefillCurso,
+      });
+      setNivelSelection({
+        levelId: normEdu.levelId,
+        optionId: normEdu.optionId,
+        classe: normEdu.classe,
+        curso: normEdu.curso,
+      });
+      setModalidade(prefillModalidade || normEdu.modalidadeKey);
+      setClasse(normEdu.classe);
+      setCurso(normEdu.curso);
+    } else {
+      // Estado inicial fechado: nenhuma opção pré-aberta até o utilizador clicar num nível
+      setNivelSelection(null);
+      setModalidade('primario_regular');
+      setClasse('');
+      setCurso('');
+    }
     setDesignacao('A');
     setTurno('Manhã');
     setHorarioOpcional('');
@@ -420,6 +447,11 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
     }
 
     // Mode: creating or editing a real Turma (with existing or new physical room)
+    if (!nivelSelection || !classe.trim()) {
+      setSubmitError('Seleccione o nível de ensino e a respectiva classe, módulo, etapa ou curso.');
+      return;
+    }
+
     if (activeConflict?.hasConflict) {
       setExplicitConflict(activeConflict);
       return;
@@ -499,6 +531,8 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
           anoLectivo: DEFAULT_ANO_LECTIVO,
           salaId: resolvedRoom.id,
           salaNome: resolvedRoom.nome,
+          nivelEnsino: nivelSelection?.levelId as EducationLevelId | undefined,
+          opcaoNivel: nivelSelection?.optionId,
           modalidade,
           classe: normCls,
           curso: resolvedCurso,
@@ -819,66 +853,48 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
               )}
             </div>
 
+            {/* Nível de Ensino (8 níveis com revelação progressiva) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[13px] font-semibold text-[#232529]">
+                  Nível de Ensino e Classe / Módulo / Etapa / Curso <span className="text-[#f75142]">*</span>
+                </label>
+                {nivelSelection && (
+                  <span className="text-[11.5px] font-semibold text-[#f75142]">
+                    {nivelSelection.levelId === 'secundario_ii_ciclo'
+                      ? `${nivelSelection.curso} · ${nivelSelection.classe}`
+                      : nivelSelection.optionId}
+                  </span>
+                )}
+              </div>
+              <EducationLevelPicker
+                mode="single"
+                compact
+                requireCiclo2Class
+                allowClear
+                value={nivelSelection}
+                onChange={(next) => {
+                  setNivelSelection(next);
+                  setSubmitError(null);
+                  if (!next) {
+                    setClasse('');
+                    setCurso('');
+                    return;
+                  }
+                  const mappedMod = mapEducationLevelToModalidadeKey(next.levelId);
+                  setModalidade(mappedMod);
+                  setClasse(next.classe || next.optionId);
+                  setCurso(
+                    next.levelId === 'secundario_ii_ciclo'
+                      ? next.curso || next.optionId || II_CICLO_COURSES[0]
+                      : ''
+                  );
+                }}
+              />
+            </div>
+
             {/* Turma identity */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <ValidatedField label="Modalidade / Subsistema" htmlFor="rm-turma-mod" isSelect required>
-                <select
-                  id="rm-turma-mod"
-                  value={modalidade}
-                  onChange={(e) => {
-                    const nextMod = e.target.value as StudentModalidadeKey;
-                    setModalidade(nextMod);
-                    const nextClasses = getClassesForModalidade(nextMod);
-                    setClasse(nextClasses[0] || '1.ª Classe');
-                    if (isSegundoCicloKey(nextMod) && !curso) {
-                      setCurso(II_CICLO_CURSOS[0]);
-                    } else if (!isSegundoCicloKey(nextMod)) {
-                      setCurso('');
-                    }
-                  }}
-                  className={validatedSelectClass()}
-                >
-                  {STUDENT_MODALITIES_CATALOG.map((m) => (
-                    <option key={m.key} value={m.key}>
-                      {m.categoryName}
-                    </option>
-                  ))}
-                </select>
-              </ValidatedField>
-
-              <ValidatedField label="Classe / Etapa / Módulo" htmlFor="rm-turma-cls" isSelect required>
-                <select
-                  id="rm-turma-cls"
-                  value={classe}
-                  onChange={(e) => setClasse(e.target.value)}
-                  className={validatedSelectClass()}
-                >
-                  {classOptions.map((cls) => (
-                    <option key={cls} value={cls}>
-                      {cls}
-                    </option>
-                  ))}
-                </select>
-              </ValidatedField>
-
-              {isSegundoCiclo && (
-                <div className="sm:col-span-2">
-                  <ValidatedField label="Curso (II Ciclo)" htmlFor="rm-turma-curso" isSelect required>
-                    <select
-                      id="rm-turma-curso"
-                      value={curso || II_CICLO_CURSOS[0]}
-                      onChange={(e) => setCurso(e.target.value)}
-                      className={validatedSelectClass()}
-                    >
-                      {II_CICLO_CURSOS.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </ValidatedField>
-                </div>
-              )}
 
               <ValidatedField label="Designação da Turma" htmlFor="rm-turma-desig" isSelect required>
                 <select

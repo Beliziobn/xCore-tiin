@@ -22,6 +22,15 @@ import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } fro
 import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
 import { isMonodocenciaCoadjuvadaClass } from '../data/classesConfig';
 import {
+  getEvaluationRule,
+  normalizeLegacyEducationLevel,
+  suggestQualitativeFromScore,
+  isValidQualitativeGrade,
+  type EducationLevelId,
+  type EvaluationScaleMode,
+  type QualitativeGradeLabel,
+} from '../data/educationStructure';
+import {
   roundOfficialUnit,
   getDecretoCycleLevel,
   isNationalExamClass,
@@ -99,6 +108,12 @@ export type QualitativeRatingLabel =
 export interface ClassGradingScaleConfig {
   type: ClassGradingScaleType;
   scaleType: ClassGradingScaleType;
+  evaluationMode: EvaluationScaleMode;
+  escalaCodigo: 'qualitativa_0_10' | '0_10' | '0_20';
+  levelId: EducationLevelId;
+  optionId: string;
+  showQualitative: boolean;
+  requiresQualitativeOnSubmit: boolean;
   min: number;
   max: number;
   maxNumeric: number;
@@ -243,8 +258,13 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
     ];
   }
 
-  // 7ª, 8ª, 9ª Classe (I.º Ciclo do Ensino Secundário Geral)
-  if (norm.startsWith('7') || norm.startsWith('8') || norm.startsWith('9')) {
+  // 7ª, 8ª, 9ª Classe e I.º/II.º Ano do EJA (I.º Ciclo do Ensino Secundário / Adultos)
+  if (
+    norm.startsWith('7') ||
+    norm.startsWith('8') ||
+    norm.startsWith('9') ||
+    norm.includes('eja')
+  ) {
     return [
       'Língua Portuguesa',
       'Língua Estrangeira (Inglês)',
@@ -369,83 +389,84 @@ export function canDirectorOrSubdirectorLaunchGrades(
 }
 
 /**
- * Regras oficiais de avaliação por classe — Art. 16.º e Anexos I–II do Decreto Executivo n.º 424/25:
- * - Pré-Escolar (Iniciação), 1.ª, 3.ª e 4.ª Classe (e PRAEER Etapas 1–2) -> Exclusivamente Qualitativa (Anexo I: Excelente, Bom, Suficiente, Insuficiente)
- * - 2.ª Classe -> Quantitativa de 0 a 10 valores (Positiva ≥ 5)
- * - 5.ª e 6.ª Classe (e PRAEER Etapa 3) -> Mista Qualitativa + Quantitativa de 1 a 10 (Positiva ≥ 5)
- * - 7.ª a 13.ª Classe e Módulos 1, 2, 3 -> Quantitativa de 0 a 20 + Qualitativa Anexo II (Positiva ≥ 10)
+ * Regras oficiais de avaliação por nível/classe (fonte única: src/data/educationStructure.ts):
+ * - Iniciação (Pré-escolar) e 1.ª Classe -> Qualitativa (Excelente, Bom, Suficiente, Insuficiente) + Quantitativa (0–10)
+ * - Primário Regular (2.ª–6.ª), Monodocência Assistida/Coadjuvada (5.ª–6.ª), Primário de Adultos (Módulos 1–3), PRAEER (1.ª–3.ª Etapa) -> Quantitativa 0–10 apenas
+ * - I.º Ciclo (7.ª–9.ª), Adultos I.º Ciclo (I.º e II.º Ano do EJA), II.º Ciclo (3 cursos / 10.ª–13.ª) -> Quantitativa 0–20 apenas
  */
-export function getGradingScaleForClass(classe: string = ''): ClassGradingScaleConfig {
-  const level = getDecretoCycleLevel(classe);
+export function getGradingScaleForClass(
+  classe: string = '',
+  levelId?: EducationLevelId | string | null
+): ClassGradingScaleConfig {
+  const rule = levelId
+    ? getEvaluationRule({ levelId, classe, optionId: classe })
+    : getEvaluationRule({ classe });
 
-  // 1. 7ª à 13ª Classe (I e II Ciclo do Ensino Secundário) e Módulos 1, 2, 3 -> 0 a 20 valores (Anexo II)
-  if (level === 'secundario_i_ciclo' || level === 'secundario_ii_ciclo') {
+  if (rule.mode === 'quantitativa_0_20') {
     return {
       type: 'escala_0_20',
       scaleType: 'escala_0_20',
+      evaluationMode: 'quantitativa_0_20',
+      escalaCodigo: '0_20',
+      levelId: rule.levelId,
+      optionId: rule.optionId,
+      showQualitative: false,
+      requiresQualitativeOnSubmit: false,
       min: 0,
       max: 20,
       maxNumeric: 20,
       passingScore: 10,
       minPassNumeric: 10,
       honorScore: 17,
-      badgeLabel: 'Escala de 0 a 20 Valores (Positiva ≥ 10 · Anexo II)',
+      badgeLabel: 'Escala Quantitativa de 0 a 20 Valores (Positiva ≥ 10)',
       badgeText: '0 a 20 valores',
-      shortScaleLabel: '0 a 20 valores',
-      description: '7ª a 12ª Classe e Módulos 1–3 · Positiva ≥ 10',
+      shortScaleLabel: '0–20 valores',
+      description: `${rule.optionId || classe || 'Secundário'} · Quantitativa 0–20 (Positiva ≥ 10)`,
     };
   }
 
-  // 2. 2ª Classe -> Quantitativa de 0 a 10 valores (Positiva ≥ 5)
-  if (isSecondGradeClass(classe)) {
-    return {
-      type: 'escala_0_10',
-      scaleType: 'escala_0_10',
-      min: 0,
-      max: 10,
-      maxNumeric: 10,
-      passingScore: 5,
-      minPassNumeric: 5,
-      honorScore: 9,
-      badgeLabel: 'Escala Quantitativa de 0 a 10 Valores (Positiva ≥ 5)',
-      badgeText: '0 a 10 valores',
-      shortScaleLabel: '0 a 10 valores',
-      description: '2ª Classe · Quantitativa de 0 a 10 (Positiva ≥ 5)',
-    };
-  }
-
-  // 3. Iniciação (Pré-Escolar), 1ª, 3ª e 4ª Classe (PRAEER Etapas 1–2) -> Exclusivamente Qualitativa (Anexo I)
-  if (level === 'pre_escolar' || level === 'primario_ciclo_1_2') {
+  if (rule.mode === 'qualitativa_e_0_10') {
     return {
       type: 'qualitativo',
       scaleType: 'qualitativo',
+      evaluationMode: 'qualitativa_e_0_10',
+      escalaCodigo: 'qualitativa_0_10',
+      levelId: rule.levelId,
+      optionId: rule.optionId,
+      showQualitative: true,
+      requiresQualitativeOnSubmit: true,
       min: 0,
       max: 10,
       maxNumeric: 10,
       passingScore: 5,
       minPassNumeric: 5,
       honorScore: 9,
-      badgeLabel: 'Avaliação Qualitativa — Anexo I (Excelente, Bom, Suficiente, Insuficiente)',
-      badgeText: 'Excelente a Insuficiente',
-      shortScaleLabel: 'Qualitativa (Anexo I)',
-      description: 'Iniciação, 1ª, 3ª e 4ª Classe · Qualitativa (4 níveis)',
+      badgeLabel: 'Qualitativa (Excelente, Bom, Suficiente, Insuficiente) + Quantitativa (0–10)',
+      badgeText: 'Qualitativa + 0–10',
+      shortScaleLabel: 'Qualitativa + 0–10',
+      description: `${rule.optionId || classe} · Qualitativa + Quantitativa 0–10`,
     };
   }
 
-  // 4. 5ª e 6ª Classe e PRAEER Etapa 3 -> Mista Qualitativa + Quantitativa de 1 a 10 valores (Anexo I)
   return {
     type: 'escala_0_10',
     scaleType: 'escala_0_10',
+    evaluationMode: 'quantitativa_0_10',
+    escalaCodigo: '0_10',
+    levelId: rule.levelId,
+    optionId: rule.optionId,
+    showQualitative: false,
+    requiresQualitativeOnSubmit: false,
     min: 0,
     max: 10,
     maxNumeric: 10,
     passingScore: 5,
     minPassNumeric: 5,
     honorScore: 9,
-    badgeLabel: 'Escala Mista 1 a 10 Valores + Qualitativa (Positiva ≥ 5 · Anexo I)',
-    badgeText: '1 a 10 valores',
-    shortScaleLabel: '1 a 10 valores',
-    description: '5ª e 6ª Classe e PRAEER Etapa 3 · Positiva ≥ 5',
+    badgeLabel: 'Escala Quantitativa de 0 a 10 Valores (Positiva ≥ 5)',
+    badgeText: '0 a 10 valores',
+    shortScaleLabel: '0–10 valores',
+    description: `${rule.optionId || classe || 'Ensino Primário'} · Quantitativa 0–10 (Positiva ≥ 5)`,
   };
 }
 
@@ -547,14 +568,33 @@ export function formatNumericScoreClean(score: number): string {
 export function formatGradeForClass(
   score: number,
   classe: string,
-  mode: 'full' | 'compact' = 'full'
+  mode: 'full' | 'compact' = 'full',
+  explicitQualitativa?: QualitativeGradeLabel | '' | null,
+  levelId?: EducationLevelId | string | null
 ): string {
-  const scale = getGradingScaleForClass(classe);
-  if (scale.type === 'qualitativo') {
-    if (Number(score) <= 0) return '—';
-    return mode === 'compact'
-      ? getOfficialQualitativeSigla(score, classe)
-      : getOfficialQualitativeLabel(score, classe);
+  const scale = getGradingScaleForClass(classe, levelId);
+  if (scale.showQualitative) {
+    const hasScore = Number.isFinite(Number(score)) && Number(score) > 0;
+    const qual = isValidQualitativeGrade(explicitQualitativa)
+      ? explicitQualitativa
+      : hasScore
+      ? suggestQualitativeFromScore(score, 10)
+      : '';
+    if (!hasScore && !qual) return '—';
+    const numStr = hasScore ? formatNumericScoreClean(score) : '';
+    if (mode === 'compact') {
+      const sigla = qual
+        ? qual === 'Excelente'
+          ? 'E'
+          : qual === 'Bom'
+          ? 'B'
+          : qual === 'Suficiente'
+          ? 'S'
+          : 'I'
+        : '';
+      return numStr && sigla ? `${numStr} (${sigla})` : numStr || sigla || '—';
+    }
+    return numStr && qual ? `${numStr} · ${qual}` : qual || numStr || '—';
   }
   return formatNumericScoreClean(score);
 }
@@ -573,6 +613,10 @@ export interface TrimestreGrades {
   npt: number;
   npp?: number;
   mt: number;
+  /** Avaliação qualitativa explícita para Iniciação e 1.ª Classe */
+  qualitativa?: QualitativeGradeLabel | '';
+  /** Verdadeiro quando o docente escolheu/editou manualmente a menção qualitativa */
+  qualitativaManual?: boolean;
   continuousEvals?: number[];
   faltasInjustificadas?: number;
 }
@@ -610,6 +654,12 @@ export interface TeacherMiniPautaRecord {
   teacherId: string;
   teacherName: string;
   schoolName: string;
+  /** Identificador canónico dos 8 níveis de ensino (retro-compatível por inferência) */
+  nivelEnsino?: EducationLevelId;
+  /** Opção seleccionada do nível (ex.: 1.ª Classe, Módulo 1, 1.ª Etapa, curso do II.º Ciclo) */
+  opcaoNivel?: string;
+  /** Escala oficial gravada com a mini-pauta */
+  escalaAvaliacao?: 'qualitativa_0_10' | '0_10' | '0_20';
   classe: string;
   turma: string;
   sala: string;
@@ -1922,9 +1972,17 @@ export function consolidateTurmaPauta(
       if (typeof row.t1?.faltasInjustificadas === 'number') {
         normT1.faltasInjustificadas = row.t1.faltasInjustificadas;
       }
+      if (row.t1?.qualitativa) {
+        normT1.qualitativa = row.t1.qualitativa;
+        normT1.qualitativaManual = Boolean(row.t1.qualitativaManual);
+      }
       const normT2 = normalizeRowTrim(row.t2);
       if (typeof row.t2?.faltasInjustificadas === 'number') {
         normT2.faltasInjustificadas = row.t2.faltasInjustificadas;
+      }
+      if (row.t2?.qualitativa) {
+        normT2.qualitativa = row.t2.qualitativa;
+        normT2.qualitativaManual = Boolean(row.t2.qualitativaManual);
       }
       const examClass = isNationalExamClass(normClasse);
       const rawMac3 = Number(row.t3?.mac || 0);
@@ -1942,6 +2000,12 @@ export function consolidateTurmaPauta(
         nt: rawNt3,
         npt: rawNt3,
         mt: computedMt3,
+        ...(row.t3?.qualitativa
+          ? {
+              qualitativa: row.t3.qualitativa,
+              qualitativaManual: Boolean(row.t3.qualitativaManual),
+            }
+          : {}),
         ...(typeof row.t3?.faltasInjustificadas === 'number'
           ? { faltasInjustificadas: row.t3.faltasInjustificadas }
           : {}),
@@ -2271,6 +2335,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     // =========================================================================
     const isExamThirdTrim = isExamTurma && resolvedPeriodo === 'III';
     const mtLabel = `MT${resolvedPeriodo === 'I' ? '1' : resolvedPeriodo === 'II' ? '2' : '3'}`;
+    const showQualCol = consolidated.gradingScale.showQualitative && !isExamThirdTrim;
     const cols = isExamThirdTrim
       ? [
           { label: 'Nº', w: 12 },
@@ -2282,6 +2347,18 @@ export async function exportConsolidatedPautaToPDF(options: {
           { label: 'EN', w: 22 },
           { label: 'MFED', w: 24 },
           { label: 'OBSERVAÇÃO', w: 38 },
+        ]
+      : showQualCol
+      ? [
+          { label: 'Nº', w: 12 },
+          { label: 'CÓDIGO', w: 20 },
+          { label: 'NOME COMPLETO DO ALUNO', w: 99 },
+          { label: 'GÉN.', w: 14 },
+          { label: 'MAC', w: 22 },
+          { label: 'NPT', w: 22 },
+          { label: mtLabel, w: 22 },
+          { label: 'QUALITATIVA', w: 36 },
+          { label: 'OBSERVAÇÃO', w: 34 },
         ]
       : [
           { label: 'Nº', w: 14 },
@@ -2354,6 +2431,11 @@ export async function exportConsolidatedPautaToPDF(options: {
           ? [tObj.mac, tObj.mt, d.exameNacional ?? 0, d.mfed ?? d.mfd ?? 0]
           : [tObj.mac, getTrimestreNT(tObj), tObj.mt];
 
+        const resolvedQualText = showQualCol
+          ? tObj.qualitativa ||
+            (tObj.mt > 0 ? suggestQualitativeFromScore(tObj.mt, 10) : '—')
+          : '';
+
         const vals = isExamThirdTrim
           ? [
               String(stu.numero),
@@ -2364,6 +2446,18 @@ export async function exportConsolidatedPautaToPDF(options: {
               formatPdfCell(tObj.mt, true),
               d.exameNacional ? formatPdfCell(d.exameNacional, true) : '—',
               formatPdfCell(d.mfed ?? d.mfd ?? 0, false),
+              obsLabel,
+            ]
+          : showQualCol
+          ? [
+              String(stu.numero),
+              stu.codigo,
+              stu.nomeCompleto,
+              stu.genero,
+              tObj.mac > 0 ? formatNumericScoreClean(tObj.mac) : '—',
+              getTrimestreNT(tObj) > 0 ? formatNumericScoreClean(getTrimestreNT(tObj)) : '—',
+              tObj.mt > 0 ? formatNumericScoreClean(tObj.mt) : '—',
+              resolvedQualText,
               obsLabel,
             ]
           : [
@@ -2389,7 +2483,10 @@ export async function exportConsolidatedPautaToPDF(options: {
             pdf.rect(cx, y, w, rowH, 'S');
           }
           const isRedNeg =
-            (idx >= 4 && idx < vals.length - 1 && isNegativeGrade(numericCheck[idx - 4])) ||
+            (idx >= 4 &&
+              idx < 4 + numericCheck.length &&
+              isNegativeGrade(numericCheck[idx - 4])) ||
+            (showQualCol && idx === 7 && v === 'Insuficiente') ||
             (idx === vals.length - 1 && isArt35NegativeMention(v));
           pdf.setFont('helvetica', isSummary || isRedNeg ? 'bold' : 'normal');
           if (isRedNeg) {

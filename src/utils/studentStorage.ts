@@ -1146,7 +1146,10 @@ export function checkDuplicateStudentByIdentification(params: {
   return { isDuplicate: false };
 }
 
-export function saveStudent(studentData: StudentRegistrationData): StudentRegistrationData {
+export function saveStudent(
+  studentData: StudentRegistrationData,
+  options?: { skipRemoteSync?: boolean }
+): StudentRegistrationData {
   const currentList = getStoredStudents();
   const registeredSchools = getRegisteredSchoolsFromStorage();
   let rawInputSchoolName = (studentData.escola || (studentData as any).nomeEscola || '').trim();
@@ -1433,10 +1436,12 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
       console.warn('[studentStorage] Erro ao atualizar contadores em ucore_admin_schools:', err);
     }
 
-    // 6. Gravação directa e enxuta no Supabase (deduplicada em memória se o chamador também aguardar saveStudentToFirestore)
-    saveStudentToFirestore(ensuredData).catch((err) =>
-      console.error('[studentStorage] Erro ao gravar estudante no Supabase:', err)
-    );
+    // 6. Gravação directa e enxuta no Supabase (omitida quando o chamador já gravou e confirmou no servidor)
+    if (!options?.skipRemoteSync) {
+      saveStudentToFirestore(ensuredData).catch((err) =>
+        console.error('[studentStorage] Erro ao gravar estudante no Supabase:', err)
+      );
+    }
 
     window.dispatchEvent(new CustomEvent('ucore-students-updated'));
   }

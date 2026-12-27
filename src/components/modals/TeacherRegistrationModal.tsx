@@ -6,6 +6,13 @@ import { SmoothCollapse } from '../ui/SmoothCollapse';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import { EducationLevelPicker } from '../ui/EducationLevelPicker';
+import {
+  MONODOCENCIA_ASSISTIDA_DISCIPLINAS,
+  multiSelectionToTeacherLevels,
+  teacherLevelsToMultiSelection,
+  type MultiLevelSelection,
+} from '../../data/educationStructure';
 import { showGlobalSaveSpinner, hideGlobalSaveSpinner } from '../ui/SaveFeedbackProvider';
 import {
   getMunicipalityOptionsForProvince,
@@ -141,9 +148,8 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
   const [tipoInstituicao, setTipoInstituicao] = useState<TeacherTipoInstituicao>('Escola com classe de Iniciação');
   const [tipoInstituicaoOutro, setTipoInstituicaoOutro] = useState('');
 
-  const [selectedLevels, setSelectedLevels] = useState<Record<string, { selected: boolean; detalhe?: string }>>({
-    primario: { selected: true, detalhe: '1ª Classe' },
-  });
+  const [multiLevelSelection, setMultiLevelSelection] = useState<MultiLevelSelection>({});
+  const [selectedLevels, setSelectedLevels] = useState<Record<string, { selected: boolean; detalhe?: string }>>({});
   const [outroNivelTexto, setOutroNivelTexto] = useState('');
 
   const [funcaoCategoria, setFuncaoCategoria] = useState<TeacherFuncaoCategoria>('Docente / Professor');
@@ -337,24 +343,8 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       setTipoInstituicao(initialData.tipoInstituicao);
       setTipoInstituicaoOutro(initialData.tipoInstituicaoOutro || '');
 
-      const levelsMap: Record<string, { selected: boolean; detalhe?: string }> = {};
-      (initialData.niveisLecciona || []).forEach((nl) => {
-        if (!nl?.id) return;
-        if (nl.id === 'primario' && nl.detalhe) {
-          const parts = String(nl.detalhe).split(',').map((s) => s.trim()).filter(Boolean);
-          const p14 = parts.filter((p) => /^(1|2|3|4)/.test(p));
-          const p56 = parts.filter((p) => /^(5|6)/.test(p));
-          if (p56.length > 0) {
-            levelsMap['monodocencia_coadjuvada'] = { selected: true, detalhe: p56.join(', ') };
-            if (p14.length > 0) {
-              levelsMap['primario'] = { selected: true, detalhe: p14.join(', ') };
-            }
-            return;
-          }
-        }
-        levelsMap[nl.id] = { selected: true, detalhe: nl.detalhe };
-      });
-      setSelectedLevels(Object.keys(levelsMap).length > 0 ? levelsMap : { primario: { selected: true, detalhe: '1ª Classe' } });
+      setMultiLevelSelection(teacherLevelsToMultiSelection(initialData.niveisLecciona));
+      setSelectedLevels({});
 
       setFuncaoCategoria(initialData.funcaoCategoria || 'Docente / Professor');
       setFuncaoCategoriaOutro(initialData.funcaoCategoriaOutro || '');
@@ -397,7 +387,11 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
               const matched = resolveCanonicalSchool(selectableSchools, { schoolId: d.escolaId, schoolName: d.nomeEscola });
               if (matched) applySchoolSelection(matched);
             }
-            if (d.selectedLevels) setSelectedLevels(d.selectedLevels);
+            if (d.multiLevelSelection && typeof d.multiLevelSelection === 'object') {
+              setMultiLevelSelection(d.multiLevelSelection);
+            } else if (d.selectedLevels) {
+              setSelectedLevels(d.selectedLevels);
+            }
             if (d.funcaoCategoria) setFuncaoCategoria(d.funcaoCategoria);
             if (d.nivelAcademico) setNivelAcademico(d.nivelAcademico);
             if (d.regimeTrabalho) setRegimeTrabalho(d.regimeTrabalho);
@@ -452,44 +446,24 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
   const availableDisciplinas = useMemo(() => {
     const discSet = new Set<string>();
-    (Object.entries(selectedLevels) as Array<[string, { selected?: boolean; detalhe?: string }]>).forEach(([id, data]) => {
-      if (!data?.selected) return;
-      const detailItems = String(data.detalhe || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const classKeys: string[] = [];
-      if (id === 'pre_escola') {
-        classKeys.push('Iniciação');
-      } else if (id === 'primario') {
-        classKeys.push(...(detailItems.length > 0 ? detailItems : ['1ª Classe']));
-      } else if (id === 'monodocencia_coadjuvada') {
-        classKeys.push(...(detailItems.length > 0 ? detailItems : ['5ª Classe', '6ª Classe']));
-      } else if (id === 'praeer') {
-        classKeys.push(
-          ...(detailItems.length > 0
-            ? detailItems.map((d) => (d.toLowerCase().includes('praeer') ? d : `PRAEER ${d}`))
-            : ['PRAEER Etapa 1'])
-        );
-      } else if (id === 'alfabetizacao' || id === 'eja') {
-        classKeys.push(...(detailItems.length > 0 ? detailItems : ['Módulo 1']));
-      } else if (id === 'i_ciclo_geral' || id === 'i_ciclo_tecnico') {
-        classKeys.push(...(detailItems.length > 0 ? detailItems : ['7ª Classe']));
-      } else if (
-        id === 'ii_ciclo_geral' ||
-        id === 'ii_ciclo_tecnico' ||
-        id === 'ii_ciclo_formacao_prof'
-      ) {
-        classKeys.push('10ª Classe');
-      } else {
-        classKeys.push('1ª Classe');
+    (Object.entries(multiLevelSelection) as Array<[string, string[] | undefined]>).forEach(
+      ([levelId, opts]) => {
+        if (!opts || opts.length === 0) return;
+        if (levelId === 'primario_monodocencia_assistida') {
+          MONODOCENCIA_ASSISTIDA_DISCIPLINAS.forEach((d) => discSet.add(d));
+          return;
+        }
+        if (levelId === 'secundario_ii_ciclo') {
+          getAssignableDisciplinasForClass('10.ª Classe').forEach((d) => discSet.add(d));
+          return;
+        }
+        opts.forEach((opt) => {
+          getAssignableDisciplinasForClass(opt).forEach((d) => discSet.add(d));
+        });
       }
-      classKeys.forEach((ck) => {
-        getAssignableDisciplinasForClass(ck).forEach((d) => discSet.add(d));
-      });
-    });
+    );
     return Array.from(discSet);
-  }, [selectedLevels]);
+  }, [multiLevelSelection]);
 
   const selectedDisciplinasList = useMemo(() => {
     if (isZeroDisciplinesMarker(disciplinas) || !disciplinas.trim()) return [];
@@ -687,19 +661,8 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     const effectiveSchoolId = canonicalSubmitSchool?.id || lockedSchoolObj?.id || currentMatchedSchool?.id || escolaId;
     if (!effectiveSchoolName) nextErrors.escola = 'Campo obrigatório';
 
-    const levelsToSave: TeacherTeachingLevel[] = [];
-    (Object.entries(selectedLevels) as Array<[string, { selected?: boolean; detalhe?: string }]>).forEach(([id, data]) => {
-      if (!data?.selected) return;
-      const catalogItem = TEACHING_LEVELS_CATALOG.find((c) => c.id === id);
-      if (catalogItem) {
-        levelsToSave.push({
-          id,
-          nome: catalogItem.nome,
-          detalhe: id === 'outro' ? outroNivelTexto : data.detalhe,
-        });
-      }
-    });
-    if (levelsToSave.length === 0) nextErrors.niveis = 'Seleccione pelo menos um nível';
+    const levelsToSave: TeacherTeachingLevel[] = multiSelectionToTeacherLevels(multiLevelSelection);
+    if (levelsToSave.length === 0) nextErrors.niveis = 'Seleccione pelo menos um nível e respectiva classe/opção';
 
     const result = validation.validateAll(nextErrors);
     if (!result.valid) {
@@ -1029,71 +992,22 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
             </ValidatedField>
           )}
 
-          <div className="md:col-span-2 lg:col-span-3">
+          <div className="md:col-span-2 lg:col-span-3" data-teacher-field="niveis">
             <label className={LABEL_CLASS}>
-              Níveis<span aria-hidden="true" className="text-[#f75142] text-xs font-semibold ml-0.5">*</span>
+              Níveis de ensino<span aria-hidden="true" className="text-[#f75142] text-xs font-semibold ml-0.5">*</span>
             </label>
-            <div className="flex flex-wrap gap-2">
-              {TEACHING_LEVELS_CATALOG.filter((c) => c.id !== 'outro').map((item) => {
-                const active = Boolean(selectedLevels[item.id]?.selected);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleToggleLevel(item.id, item.opcoesDetalhe?.[0])}
-                    className={`px-3 py-1.5 rounded-full text-[12.5px] font-medium transition cursor-pointer whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-[#f75142] text-white'
-                        : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
-                    }`}
-                  >
-                    {item.nome}
-                  </button>
-                );
-              })}
-            </div>
-            {TEACHING_LEVELS_CATALOG.some(
-              (item) => selectedLevels[item.id]?.selected && item.opcoesDetalhe && item.opcoesDetalhe.length > 0
-            ) && (
-              <div className="mt-2.5 bg-[#FBFBFD] rounded-[16px] px-3.5 py-3 space-y-2.5">
-                {TEACHING_LEVELS_CATALOG.filter(
-                  (item) => selectedLevels[item.id]?.selected && item.opcoesDetalhe && item.opcoesDetalhe.length > 0
-                ).map((item) => {
-                  const activeDetails = String(selectedLevels[item.id]?.detalhe || '')
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean);
-                  return (
-                    <div key={`${item.id}-details`} className="space-y-1.5">
-                      <span className="block text-[12px] font-medium text-[#6E6E73]">
-                        Classes em {item.nome}
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {item.opcoesDetalhe!.map((opt) => {
-                          const isOptActive = activeDetails.includes(opt);
-                          return (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() => handleToggleLevelDetail(item.id, opt)}
-                              className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition cursor-pointer whitespace-nowrap shrink-0 ${
-                                isOptActive
-                                  ? 'bg-[#232529] text-white'
-                                  : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]'
-                              }`}
-                            >
-                              {opt}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <EducationLevelPicker
+              mode="multi"
+              compact
+              value={multiLevelSelection}
+              onChange={(nextSel) => {
+                setMultiLevelSelection(nextSel);
+                clearErr('niveis');
+              }}
+              showEvaluationHint
+            />
             {fieldErrors.niveis && (
-              <p role="alert" className="mt-1 text-[12px] text-[#f75142] font-medium">{fieldErrors.niveis}</p>
+              <p role="alert" className="mt-1.5 text-[12px] text-[#f75142] font-medium">{fieldErrors.niveis}</p>
             )}
           </div>
 

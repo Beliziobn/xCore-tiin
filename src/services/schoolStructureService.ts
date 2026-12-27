@@ -43,6 +43,7 @@ import type {
   StudentRegistrationData,
   UserAccount,
 } from '../types';
+import type { EducationLevelId } from '../data/educationStructure';
 
 export const DEFAULT_TURMA_CAPACITY = 45;
 export const DEFAULT_ANO_LECTIVO = '2026/2027';
@@ -83,6 +84,10 @@ export interface RealSchoolTurma {
   anoLectivo: string;
   salaId: string;
   salaNome: string;
+  /** Identificador canónico dos 8 níveis de ensino (retro-compatível por inferência) */
+  nivelEnsino?: EducationLevelId;
+  /** Opção seleccionada do nível (ex.: 1.ª Classe, Módulo 1, 1.ª Etapa, curso do II.º Ciclo) */
+  opcaoNivel?: string;
   modalidade: StudentModalidadeKey;
   classe: string;
   curso: string; // Obrigatório apenas para II Ciclo (se aplicável)
@@ -1518,7 +1523,7 @@ export async function enrollStudentWithCapacityGuard(params: {
   }
 
   // 1. Tentar RPC transaccional anti-race condition no Supabase (matricular_aluno_com_limite)
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && !(globalThis as any).__sigreMatricularRpcMissing) {
     const client = getSupabaseClient();
     if (client) {
       try {
@@ -1554,13 +1559,15 @@ export async function enrollStudentWithCapacityGuard(params: {
               code: 'TURMA_LOTADA',
             };
           }
-          // Se a RPC ainda não existe no Supabase (migração SQL ainda não aplicada), fazer fallback controlado com revalidação viva
+          // Se a RPC ainda não existe no Supabase (migração SQL ainda não aplicada), memorizar na sessão e usar escrita directa
           const isMissingRpc =
             error.code === '42883' ||
             error.code === 'PGRST202' ||
             msg.toLowerCase().includes('could not find the function') ||
             msg.toLowerCase().includes('does not exist');
-          if (!isMissingRpc) {
+          if (isMissingRpc) {
+            (globalThis as any).__sigreMatricularRpcMissing = true;
+          } else {
             return {
               ok: false,
               error: `Erro ao confirmar matrícula no Supabase: ${msg}`,

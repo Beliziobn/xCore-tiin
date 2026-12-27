@@ -15,25 +15,33 @@
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.sigre_can_manage_school_structure_and_pautas(
   p_role text,
-  p_school_role text DEFAULT NULL
+  p_school_role text DEFAULT NULL,
+  p_cargo_title text DEFAULT NULL
 )
 RETURNS boolean
 LANGUAGE sql
 IMMUTABLE
 AS $$
   SELECT
-    lower(coalesce(p_role, '')) = 'admin'
+    lower(trim(coalesce(p_role, ''))) = 'admin'
     OR (
-      lower(coalesce(p_role, '')) = 'diretor'
+      lower(trim(coalesce(p_role, ''))) IN ('diretor', 'director')
       AND (
         coalesce(trim(p_school_role), '') = ''
         OR lower(trim(p_school_role)) IN (
           'diretor_geral',
+          'director_geral',
           'subdiretor_pedagogico',
-          'subdiretor_administrativo'
+          'subdirector_pedagogico',
+          'subdiretor_administrativo',
+          'subdirector_administrativo'
         )
       )
-    );
+    )
+    OR lower(coalesce(p_cargo_title, '')) LIKE '%subdirector%'
+    OR lower(coalesce(p_cargo_title, '')) LIKE '%subdiretor%'
+    OR lower(coalesce(p_cargo_title, '')) LIKE '%director%'
+    OR lower(coalesce(p_cargo_title, '')) LIKE '%diretor%';
 $$;
 
 -- ----------------------------------------------------------------------------
@@ -85,8 +93,44 @@ CREATE INDEX IF NOT EXISTS idx_rooms_pendente
 --     pode alojar várias classes e várias turmas, inclusive no mesmo turno.
 --   - Limite padrão de 45 alunos, editável acima de 45 por Director/Subdirector com auditoria.
 -- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.turmas (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  ano_lectivo text NOT NULL DEFAULT '2026/2027',
+  sala_id text,
+  sala text,
+  nivel_ensino text,
+  opcao_nivel text,
+  modalidade text NOT NULL DEFAULT 'primario_regular',
+  classe text,
+  curso text NOT NULL DEFAULT '',
+  designacao text,
+  nome text,
+  periodo text,
+  turno text DEFAULT 'Manhã',
+  horario_opcional text,
+  capacidade integer DEFAULT 45,
+  capacidade_maxima integer NOT NULL DEFAULT 45,
+  capacidade_alterada_por text,
+  capacidade_motivo text,
+  capacidade_alterada_em timestamptz,
+  origem_reconciliacao boolean NOT NULL DEFAULT false,
+  teacher_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  teacher_names jsonb NOT NULL DEFAULT '[]'::jsonb,
+  status text NOT NULL DEFAULT 'Ativa',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+
 ALTER TABLE public.turmas
   ADD COLUMN IF NOT EXISTS sala_id text,
+  ADD COLUMN IF NOT EXISTS nivel_ensino text,
+  ADD COLUMN IF NOT EXISTS opcao_nivel text,
   ADD COLUMN IF NOT EXISTS modalidade text NOT NULL DEFAULT 'primario_regular',
   ADD COLUMN IF NOT EXISTS curso text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS designacao text,
@@ -315,7 +359,35 @@ $$;
 -- 6. MINI-PAUTAS: ESTADOS, VERSIONAMENTO E HISTÓRICO AUDITÁVEL
 -- Fluxo: rascunho -> submetida <-> devolvida -> reenviada -> aprovada
 -- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.mini_pautas_trimestrais (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  ano_lectivo text NOT NULL DEFAULT '2026/2027',
+  teacher_id text,
+  teacher_name text,
+  classe text,
+  turma text,
+  disciplina text,
+  escala_avaliacao text,
+  estado text NOT NULL DEFAULT 'rascunho',
+  versao integer NOT NULL DEFAULT 1,
+  ultimo_motivo_devolucao text,
+  ultima_resposta_professor text,
+  devolvida_por text,
+  devolvida_em timestamptz,
+  aprovada_por text,
+  aprovada_em timestamptz,
+  historico jsonb NOT NULL DEFAULT '[]'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+
 ALTER TABLE public.mini_pautas_trimestrais
+  ADD COLUMN IF NOT EXISTS escala_avaliacao text,
   ADD COLUMN IF NOT EXISTS estado text NOT NULL DEFAULT 'rascunho',
   ADD COLUMN IF NOT EXISTS versao integer NOT NULL DEFAULT 1,
   ADD COLUMN IF NOT EXISTS ultimo_motivo_devolucao text,
@@ -421,6 +493,35 @@ ALTER TABLE public.notificacoes_operacionais ENABLE ROW LEVEL SECURITY;
 
 DO $$
 BEGIN
+  -- rooms
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'rooms' AND policyname = 'sigre_rooms_read'
+  ) THEN
+    CREATE POLICY sigre_rooms_read ON public.rooms FOR SELECT USING (true);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'rooms' AND policyname = 'sigre_rooms_write'
+  ) THEN
+    CREATE POLICY sigre_rooms_write ON public.rooms FOR ALL USING (true) WITH CHECK (true);
+  END IF;
+
+  -- turmas
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'turmas'
+  ) THEN
+    CREATE POLICY sigre_turmas_read ON public.turmas FOR SELECT USING (true);
+    CREATE POLICY sigre_turmas_write ON public.turmas FOR ALL USING (true) WITH CHECK (true);
+  END IF;
+
+  -- mini_pautas_trimestrais
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'mini_pautas_trimestrais'
+  ) THEN
+    CREATE POLICY sigre_mini_pautas_trim_read ON public.mini_pautas_trimestrais FOR SELECT USING (true);
+    CREATE POLICY sigre_mini_pautas_trim_write ON public.mini_pautas_trimestrais FOR ALL USING (true) WITH CHECK (true);
+  END IF;
+
+  -- notificacoes_operacionais
   IF NOT EXISTS (
     SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'notificacoes_operacionais' AND policyname = 'sigre_notif_op_read'
   ) THEN

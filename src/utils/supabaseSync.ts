@@ -918,7 +918,7 @@ export interface SupabaseWriteResult<T = any> {
 }
 
 export const OFFLINE_OUTBOX_STORAGE_KEY = 'sigre_pending_outbox';
-const RETRY_BACKOFF_MS = [800, 1800] as const;
+const RETRY_BACKOFF_MS = [250, 600] as const;
 const AUXILIARY_TELEMETRY_TABLES = new Set(['stats', 'audit_logs', 'system_health', 'backups']);
 const TRIGGER_SCHEMA_MISMATCH_TABLES = new Set<string>();
 

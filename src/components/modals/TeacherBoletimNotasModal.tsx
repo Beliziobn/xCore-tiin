@@ -11,10 +11,19 @@ import {
   consolidateTurmaPauta,
   formatGradeForClass,
   getGradingScaleForClass,
+  getStoredMiniPautas,
   getTurmaRosterAndTeacherInfo,
   isPassingGradeForClass,
   normalizeStudentMatchKey,
 } from '../../utils/miniPautaStorage';
+import { getStoredStudentAttendance } from '../../utils/attendanceStorage';
+import {
+  getAllMiniPautaWorkflows,
+  getWorkflowStatusMeta,
+  type MiniPautaWorkflowStatus,
+} from '../../services/miniPautaWorkflowService';
+import { getCachedRealTurmas } from '../../services/schoolStructureService';
+import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { resolveSchoolLeadership } from '../../utils/authApprovalStorage';
 import type { StudentProfile } from '../../data/teacherData';
@@ -41,7 +50,8 @@ interface BoletimCandidateRow {
   turma: string;
   sala: string;
   numeroChamada: number;
-  attendancePercent: number;
+  attendancePercent: number | null;
+  miniPautaStatus: MiniPautaWorkflowStatus;
   mediaNum: number;
   mediaFormatted: string;
   grades: Array<{
@@ -50,12 +60,22 @@ interface BoletimCandidateRow {
     nt?: number;
     npt?: number;
     media: number;
+    qualitativa?: string;
     status?: string;
   }>;
   albinismo?: boolean;
   temNecessidadesEspeciais?: boolean;
   tiposDeficiencia?: string[];
   apreciacaoDescritiva?: string;
+}
+
+function resolveAggregateWorkflowStatus(statuses: MiniPautaWorkflowStatus[]): MiniPautaWorkflowStatus {
+  if (statuses.length === 0) return 'rascunho';
+  if (statuses.includes('devolvida')) return 'devolvida';
+  if (statuses.every((s) => s === 'aprovada')) return 'aprovada';
+  if (statuses.includes('reenviada')) return 'reenviada';
+  if (statuses.includes('submetida')) return 'submetida';
+  return 'rascunho';
 }
 
 export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> = ({
@@ -81,6 +101,25 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
   const [selectedStudentKeys, setSelectedStudentKeys] = useState<string[]>([]);
   const [isExporting, setIsExporting] = useState(false);
 
+  const realTurmasSalaMap = useMemo(() => {
+    const map = new Map<string, string>();
+    const cached = getCachedRealTurmas();
+    cached.forEach((rt) => {
+      if (
+        schoolName &&
+        rt.schoolName &&
+        !areSameCanonicalSchool({ name: rt.schoolName }, { name: schoolName })
+      ) {
+        return;
+      }
+      const key = `${normalizeClasseName(rt.classe)}::${normalizeTurmaName(rt.nome)}`;
+      if (rt.salaNome && !map.has(key)) {
+        map.set(key, rt.salaNome);
+      }
+    });
+    return map;
+  }, [isOpen, schoolName]);
+
   const uniqueTurmaPairs = useMemo(() => {
     const map = new Map<string, { key: string; classe: string; turma: string; sala: string }>();
     assignedTurmas.forEach((asg) => {
@@ -88,33 +127,105 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
       const t = normalizeTurmaName(asg.turma);
       const k = `${c}::${t}`;
       if (!map.has(k)) {
-        map.set(k, { key: k, classe: c, turma: t, sala: asg.room || 'Sala 01' });
+        const realSala = asg.room || realTurmasSalaMap.get(k) || 'Sala por confirmar';
+        map.set(k, { key: k, classe: c, turma: t, sala: realSala });
       }
     });
     if (map.size === 0 && initialClasse && initialTurma) {
       const c = normalizeClasseName(initialClasse);
       const t = normalizeTurmaName(initialTurma);
-      map.set(`${c}::${t}`, {
-        key: `${c}::${t}`,
+      const k = `${c}::${t}`;
+      map.set(k, {
+        key: k,
         classe: c,
         turma: t,
-        sala: initialSala || 'Sala 01',
+        sala: initialSala || realTurmasSalaMap.get(k) || 'Sala por confirmar',
       });
     }
     return Array.from(map.values());
-  }, [assignedTurmas, initialClasse, initialTurma, initialSala]);
+  }, [assignedTurmas, initialClasse, initialTurma, initialSala, realTurmasSalaMap]);
 
-  // Build candidate rows across all assigned turmas & salas with live consolidated grades + attendance %
+  // Build candidate rows across all assigned turmas & salas with live consolidated grades, real attendance & workflow status
   const allCandidates = useMemo<BoletimCandidateRow[]>(() => {
     if (!isOpen) return [];
     const results: BoletimCandidateRow[] = [];
     const seen = new Set<string>();
 
+    // Index real attendance records from attendanceStorage by studentId and normalized studentName
+    const attendanceStatsByKey = new Map<string, { present: number; total: number }>();
+    getStoredStudentAttendance().forEach((rec) => {
+      const keys = [
+        rec.studentId,
+        normalizeStudentMatchKey(rec.studentName || ''),
+      ].filter(Boolean);
+      keys.forEach((k) => {
+        const prev = attendanceStatsByKey.get(k) || { present: 0, total: 0 };
+        prev.total += 1;
+        if (rec.status === 'presente') prev.present += 1;
+        attendanceStatsByKey.set(k, prev);
+      });
+    });
+
+    const storedMiniPautas = getStoredMiniPautas();
+    const allWorkflows = getAllMiniPautaWorkflows();
+    const workflowByKey = new Map(allWorkflows.map((w) => [w.id, w]));
+
+    const resolveTurmaMiniPautaStatus = (
+      classe: string,
+      turma: string
+    ): MiniPautaWorkflowStatus => {
+      const matchingPautas = storedMiniPautas.filter(
+        (mp) =>
+          normalizeClasseName(mp.classe) === classe &&
+          normalizeTurmaName(mp.turma) === turma &&
+          (!schoolName ||
+            !mp.schoolName ||
+            areSameCanonicalSchool({ name: mp.schoolName }, { name: schoolName }))
+      );
+      const targetTrims: Array<'I' | 'II' | 'III'> =
+        selectedPeriodo === 'FINAL' ? ['I', 'II', 'III'] : [selectedPeriodo];
+
+      const statuses: MiniPautaWorkflowStatus[] = [];
+      matchingPautas.forEach((mp) => {
+        targetTrims.forEach((trim) => {
+          const wf = workflowByKey.get(`${mp.id}::T${trim}`);
+          if (wf?.estado) {
+            statuses.push(wf.estado);
+          } else if (mp.trimestresSubmetidos?.includes(trim)) {
+            statuses.push(mp.status === 'submetida' ? 'submetida' : 'rascunho');
+          }
+        });
+      });
+
+      if (statuses.length === 0) {
+        // Also check workflows that may exist directly by classe/turma
+        allWorkflows.forEach((wf) => {
+          if (
+            normalizeClasseName(wf.classe) === classe &&
+            normalizeTurmaName(wf.turma) === turma &&
+            targetTrims.includes(wf.trimestre) &&
+            (!schoolName ||
+              !wf.schoolName ||
+              areSameCanonicalSchool({ name: wf.schoolName }, { name: schoolName }))
+          ) {
+            statuses.push(wf.estado);
+          }
+        });
+      }
+
+      return resolveAggregateWorkflowStatus(statuses);
+    };
+
     uniqueTurmaPairs.forEach((pair) => {
       const pauta = consolidateTurmaPauta(pair.classe, pair.turma, schoolName, undefined, schoolId);
       const roster = getTurmaRosterAndTeacherInfo(schoolName, pair.classe, pair.turma, undefined, schoolId);
+      const turmaWorkflowStatus = resolveTurmaMiniPautaStatus(pair.classe, pair.turma);
+      const resolvedPairSala =
+        pair.sala && pair.sala !== 'Sala por confirmar'
+          ? pair.sala
+          : roster.sala || realTurmasSalaMap.get(pair.key) || 'Sala por confirmar';
 
-      // Map profile students for attendance & special flags
+      // Map profile students for real attendance & special flags
       const profileMap = new Map<string, StudentProfile>();
       allStudents.forEach((sp) => {
         if (sp.id) profileMap.set(sp.id, sp);
@@ -126,14 +237,14 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
         ? pauta.students.map((cs, idx) => ({
             studentId: cs.studentId || `stu-${pair.key}-${idx}`,
             name: cs.nomeCompleto,
-            sala: cs.sala || pair.sala,
+            sala: cs.sala || resolvedPairSala,
             numeroChamada: cs.numero || idx + 1,
             consolidated: cs,
           }))
         : roster.students.map((rs, idx) => ({
             studentId: rs.id || `stu-${pair.key}-${idx}`,
             name: rs.nomeCompleto,
-            sala: rs.sala || pair.sala,
+            sala: rs.sala || resolvedPairSala,
             numeroChamada: idx + 1,
             consolidated: null as any,
           }));
@@ -161,12 +272,14 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
             const mac = trimData ? Number(trimData.mac || 0) : Number(d.t1?.mac || d.t2?.mac || d.t3?.mac || 0);
             const npt = trimData ? Number(trimData.nt || trimData.npt || 0) : Number(d.t1?.nt || d.t2?.nt || d.t3?.nt || 0);
             const media = trimData ? Number(trimData.mt || 0) : Number(d.mfd || 0);
+            const qualitativa = trimData?.qualitativa || d.t3?.qualitativa || d.t2?.qualitativa || d.t1?.qualitativa || undefined;
             grades.push({
               subject: disc,
               mac,
               nt: npt,
               npt,
               media,
+              qualitativa,
               status: media > 0 ? (isPassingGradeForClass(media, pair.classe) ? 'Aprovado' : 'Reprovado') : 'Em Avaliação',
             });
           });
@@ -190,10 +303,16 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
               )
             : 0;
 
-        const attendancePercent =
-          typeof prof?.presencaPercent === 'number'
-            ? Math.round(prof.presencaPercent)
-            : 100;
+        // Honest attendance: real attendanceStorage records first, then real profile metric; never fabricate 100%
+        const realAttStats =
+          attendanceStatsByKey.get(entry.studentId) ||
+          attendanceStatsByKey.get(normalizeStudentMatchKey(entry.name));
+        const attendancePercent: number | null =
+          realAttStats && realAttStats.total > 0
+            ? Math.round((realAttStats.present / realAttStats.total) * 100)
+            : typeof prof?.presencaPercent === 'number' && Number.isFinite(prof.presencaPercent)
+              ? Math.round(prof.presencaPercent)
+              : null;
 
         results.push({
           key: dedupKey,
@@ -201,9 +320,10 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
           name: entry.name,
           classe: pair.classe,
           turma: pair.turma,
-          sala: entry.sala || pair.sala || 'Sala 01',
+          sala: entry.sala || resolvedPairSala || 'Sala por confirmar',
           numeroChamada: entry.numeroChamada,
           attendancePercent,
+          miniPautaStatus: turmaWorkflowStatus,
           mediaNum,
           mediaFormatted: mediaNum > 0 ? formatGradeForClass(mediaNum, pair.classe) : 'Sem notas',
           grades,
@@ -215,7 +335,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
     });
 
     return results.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
-  }, [isOpen, uniqueTurmaPairs, schoolName, schoolId, allStudents, selectedPeriodo]);
+  }, [isOpen, uniqueTurmaPairs, schoolName, schoolId, allStudents, selectedPeriodo, realTurmasSalaMap]);
 
   const availableSalas = useMemo(() => {
     const set = new Set<string>();
@@ -273,7 +393,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
           anoLectivo: '2026/2027',
           grades: stu.grades,
           scaleLabel: scale.badgeText,
-          isQualitative: scale.scaleType === 'qualitativo',
+          isQualitative: scale.showQualitative,
           passingThreshold: scale.minPassNumeric ?? scale.passingScore,
           maxScale: scale.maxNumeric,
           directorName: leadership.directorName,
@@ -463,6 +583,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
           <div className="max-h-[380px] overflow-y-auto divide-y divide-[#E8E8ED] rounded-[20px] ring-1 ring-[#E8E8ED] bg-white">
             {filteredCandidates.map((stu) => {
               const checked = selectedStudentKeys.includes(stu.key);
+              const wfMeta = getWorkflowStatusMeta(stu.miniPautaStatus);
               return (
                 <div
                   key={stu.key}
@@ -487,7 +608,9 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
                         </span>
                         <span>{stu.sala}</span>
                         <span className="tabular-nums font-semibold text-[#383B42]">
-                          Presença: {stu.attendancePercent}%
+                          {stu.attendancePercent !== null
+                            ? `Presença: ${stu.attendancePercent}%`
+                            : 'Presença: Sem registo'}
                         </span>
                         <span className="tabular-nums">
                           {stu.grades.length}{' '}
@@ -497,7 +620,13 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
                     </div>
                   </label>
 
-                  <div className="flex items-center gap-2 shrink-0 justify-end">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 justify-end">
+                    <StatusPill
+                      tone={wfMeta.tone}
+                      title={`Estado da mini-pauta (${selectedPeriodo === 'FINAL' ? 'Consolidado' : `${selectedPeriodo}º Trimestre`}): ${wfMeta.label}`}
+                    >
+                      {wfMeta.label}
+                    </StatusPill>
                     <StatusPill variant={stu.mediaNum > 0 ? 'neutral' : 'coral'}>
                       {stu.mediaFormatted}
                     </StatusPill>

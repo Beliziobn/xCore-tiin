@@ -17,6 +17,10 @@ import {
 } from '../ui/SigrePrimitives';
 import { SigreIcon } from '../ui/SigreIcon';
 import { formatAngolaPhoneDisplay, formatDateTimeNoSeconds } from '../ui/ValidatedField';
+import {
+  EDUCATION_LEVELS,
+  schoolOfertaToMultiSelection,
+} from '../../data/educationStructure';
 
 interface SchoolDetailModalProps {
   isOpen: boolean;
@@ -378,65 +382,101 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
             </SoftCard>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {data.oferta?.preEscolar?.activo && (
-                <SoftCard padding="md">
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-[13.5px] font-semibold text-[#232529]">Educação Pré-Escolar</h4>
-                    <StatusPill tone="neutral">Activo</StatusPill>
-                  </div>
-                  {preEscolarItems.length > 0 && (
-                    <ul className="space-y-1.5 text-[13.5px] text-[#383B42]">
-                      {preEscolarItems.map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
-                  )}
-                </SoftCard>
-              )}
+              {(() => {
+                const structuredSel = schoolOfertaToMultiSelection(data.oferta);
+                const activeLevels = EDUCATION_LEVELS.filter(
+                  (lvl) => (structuredSel[lvl.id] || []).length > 0
+                );
+                if (activeLevels.length > 0) {
+                  return activeLevels.map((lvl) => {
+                    const opts = structuredSel[lvl.id] || [];
+                    return (
+                      <SoftCard key={lvl.id} padding="md">
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <h4 className="text-[13.5px] font-semibold text-[#232529]">
+                            {lvl.label}
+                          </h4>
+                          <StatusPill tone="neutral">Activo</StatusPill>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {opts.map((opt) => (
+                            <span
+                              key={opt}
+                              className="px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-[12px] font-medium"
+                            >
+                              {opt}
+                            </span>
+                          ))}
+                        </div>
+                      </SoftCard>
+                    );
+                  });
+                }
 
-              {data.oferta?.primario?.activo && (
-                <SoftCard padding="md">
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-[13.5px] font-semibold text-[#232529]">Ensino Primário</h4>
-                    <StatusPill tone="neutral">Activo</StatusPill>
-                  </div>
-                  {primarioItems.length > 0 && (
-                    <ul className="space-y-1.5 text-[13.5px] text-[#383B42]">
-                      {primarioItems.map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
-                  )}
-                </SoftCard>
-              )}
+                return (
+                  <>
+                    {data.oferta?.preEscolar?.activo && (
+                      <SoftCard padding="md">
+                        <div className="flex items-center justify-between mb-3">
+                          <h4 className="text-[13.5px] font-semibold text-[#232529]">Pré-escolar</h4>
+                          <StatusPill tone="neutral">Activo</StatusPill>
+                        </div>
+                        {preEscolarItems.length > 0 && (
+                          <ul className="space-y-1.5 text-[13.5px] text-[#383B42]">
+                            {preEscolarItems.map((item) => (
+                              <li key={item}>{item}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </SoftCard>
+                    )}
 
-              {data.oferta?.secundario?.activo && ciclo1Items.length > 0 && (
-                <SoftCard padding="md">
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-[13.5px] font-semibold text-[#232529]">I Ciclo do Ensino Secundário</h4>
-                    <StatusPill tone="neutral">Activo</StatusPill>
-                  </div>
-                  <ul className="space-y-1.5 text-[13.5px] text-[#383B42]">
-                    {ciclo1Items.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </SoftCard>
-              )}
+                    {data.oferta?.primario?.activo && (
+                      <SoftCard padding="md">
+                        <div className="flex items-center justify-between mb-3">
+                          <h4 className="text-[13.5px] font-semibold text-[#232529]">Ensino Primário</h4>
+                          <StatusPill tone="neutral">Activo</StatusPill>
+                        </div>
+                        {primarioItems.length > 0 && (
+                          <ul className="space-y-1.5 text-[13.5px] text-[#383B42]">
+                            {primarioItems.map((item) => (
+                              <li key={item}>{item}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </SoftCard>
+                    )}
 
-              {data.oferta?.secundario?.activo && ciclo2Items.length > 0 && (
-                <SoftCard padding="md">
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="text-[13.5px] font-semibold text-[#232529]">II Ciclo do Ensino Secundário</h4>
-                    <StatusPill tone="neutral">Activo</StatusPill>
-                  </div>
-                  <ul className="space-y-1.5 text-[13.5px] text-[#383B42]">
-                    {ciclo2Items.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </SoftCard>
-              )}
+                    {data.oferta?.secundario?.activo && ciclo1Items.length > 0 && (
+                      <SoftCard padding="md">
+                        <div className="flex items-center justify-between mb-3">
+                          <h4 className="text-[13.5px] font-semibold text-[#232529]">Ensino Secundário (I.º Ciclo)</h4>
+                          <StatusPill tone="neutral">Activo</StatusPill>
+                        </div>
+                        <ul className="space-y-1.5 text-[13.5px] text-[#383B42]">
+                          {ciclo1Items.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </SoftCard>
+                    )}
+
+                    {data.oferta?.secundario?.activo && ciclo2Items.length > 0 && (
+                      <SoftCard padding="md">
+                        <div className="flex items-center justify-between mb-3">
+                          <h4 className="text-[13.5px] font-semibold text-[#232529]">Ensino Secundário (II.º Ciclo)</h4>
+                          <StatusPill tone="neutral">Activo</StatusPill>
+                        </div>
+                        <ul className="space-y-1.5 text-[13.5px] text-[#383B42]">
+                          {ciclo2Items.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </SoftCard>
+                    )}
+                  </>
+                );
+              })()}
 
               {data.oferta?.ensinoEspecial?.activo && (
                 <SoftCard padding="md" className="md:col-span-2">

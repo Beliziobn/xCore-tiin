@@ -18,7 +18,7 @@ import {
   canDirectorOrSubdirectorLaunchGrades,
   clampScoreForClass,
   consolidateTurmaPauta,
-  formatGradeForClass,
+  formatNumericScoreClean,
   getAssignableDisciplinasForClass,
   getExistingMiniPautaRecord,
   getGradingScaleForClass,
@@ -27,10 +27,16 @@ import {
   isNationalExamClass,
   isPassingGradeForClass,
   isTwelfthGradeExamClass,
-  QUALITATIVE_SCALE_OPTIONS,
   saveTeacherMiniPautaAsync,
   type StudentMiniPautaRow,
 } from '../../utils/miniPautaStorage';
+import {
+  getEvaluationRule,
+  QUALITATIVE_GRADES,
+  suggestQualitativeFromScore,
+  validateMiniPautaRows,
+  type QualitativeGradeLabel,
+} from '../../data/educationStructure';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { AuditLogger } from '../../services/auditLogger';
 
@@ -53,6 +59,8 @@ interface TrimInputDraft {
   nt: number;
   faltasInjustificadas: number;
   en?: number;
+  qualitativa?: QualitativeGradeLabel | '';
+  qualitativaManual?: boolean;
 }
 
 function resolveLeadershipRoleLabel(user?: UserAccount | null): string {
@@ -90,9 +98,9 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
 
   const canLaunch = canDirectorOrSubdirectorLaunchGrades(currentUser);
   const gradingScale = useMemo(() => getGradingScaleForClass(normClasse), [normClasse]);
-  const isQualScale = gradingScale.type === 'qualitativo';
   const examClassActive = useMemo(() => isNationalExamClass(normClasse), [normClasse]);
   const isExamThirdTrim = examClassActive && selectedTrimestre === 'III';
+  const showQualCol = gradingScale.showQualitative && !isExamThirdTrim;
   const isTwelfth = useMemo(() => isTwelfthGradeExamClass(normClasse), [normClasse]);
 
   const consolidated = useMemo(() => {
@@ -178,11 +186,18 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         : trim === 'II'
         ? existingDisc?.t2
         : existingDisc?.t3;
+    const savedMt = tData?.mt ?? 0;
     return {
       mac: tData?.mac ?? 0,
       nt: tData?.npt ?? tData?.nt ?? 0,
       faltasInjustificadas: tData?.faltasInjustificadas ?? 0,
       en: existingDisc?.exameNacional ?? 0,
+      qualitativa:
+        tData?.qualitativa ||
+        (gradingScale.showQualitative && savedMt > 0
+          ? suggestQualitativeFromScore(savedMt, 10)
+          : ''),
+      qualitativaManual: Boolean(tData?.qualitativaManual),
     };
   };
 
@@ -197,11 +212,30 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       field === 'faltasInjustificadas'
         ? Math.max(0, Math.min(99, Math.round(value || 0)))
         : clampScoreForClass(value || 0, normClasse);
+    const nextMac = field === 'mac' ? clamped : current.mac;
+    const nextNt = field === 'nt' ? clamped : current.nt;
+    const nextMt = calcMT(nextMac, nextNt);
     setDrafts((prev) => ({
       ...prev,
       [key]: {
         ...current,
         [field]: clamped,
+        ...(showQualCol && (field === 'mac' || field === 'nt') && !current.qualitativaManual
+          ? { qualitativa: nextMt > 0 ? suggestQualitativeFromScore(nextMt, 10) : '' }
+          : {}),
+      },
+    }));
+  };
+
+  const updateDraftQualitativa = (studentId: string, val: QualitativeGradeLabel | '') => {
+    const key = draftKey(studentId, selectedTrimestre);
+    const current = getStudentTrimDraft(studentId, selectedTrimestre);
+    setDrafts((prev) => ({
+      ...prev,
+      [key]: {
+        ...current,
+        qualitativa: val,
+        qualitativaManual: Boolean(val),
       },
     }));
   };
@@ -266,8 +300,16 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       rosterInfo?.responsibleTeacherName ||
       leadershipName;
 
-    const effectiveSala = sala || rosterInfo?.sala || consolidated?.sala || 'Sala 01';
+    const effectiveSala = sala || rosterInfo?.sala || consolidated?.sala || 'Sala por confirmar';
     const effectiveTurno = turno || rosterInfo?.turno || consolidated?.turno || 'Manhã';
+
+    const evalRule = getEvaluationRule({ classe: normClasse });
+    const validationRows: Array<{
+      studentName: string;
+      scores: Array<{ label: string; value: number | null | undefined }>;
+      qualitativa?: string | null;
+      hasAnyNumericScore?: boolean;
+    }> = [];
 
     const rows: StudentMiniPautaRow[] = students.map((stu, idx) => {
       const existingDisc = stu.byDiscipline[selectedDiscipline];
@@ -281,6 +323,61 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         examClassActive && t3In.nt <= 0
           ? calcOfficialMT3ExamClass(mt1, mt2, t3In.mac)
           : calcMT(t3In.mac, t3In.nt);
+
+      const resolveTrimQual = (
+        inp: TrimInputDraft,
+        mtVal: number
+      ): { qualitativa?: QualitativeGradeLabel | ''; qualitativaManual?: boolean } => {
+        if (!gradingScale.showQualitative) return {};
+        if (inp.qualitativaManual) {
+          return { qualitativa: inp.qualitativa || '', qualitativaManual: true };
+        }
+        const resolved = inp.qualitativa || (mtVal > 0 ? suggestQualitativeFromScore(mtVal, 10) : '');
+        return resolved ? { qualitativa: resolved, qualitativaManual: false } : {};
+      };
+
+      const q1 = resolveTrimQual(t1In, mt1);
+      const q2 = resolveTrimQual(t2In, mt2);
+      const q3 = resolveTrimQual(t3In, mt3);
+
+      const activeIn =
+        selectedTrimestre === 'I' ? t1In : selectedTrimestre === 'II' ? t2In : t3In;
+      const activeQual =
+        selectedTrimestre === 'I' ? q1.qualitativa : selectedTrimestre === 'II' ? q2.qualitativa : q3.qualitativa;
+      const baseKey = draftKey(stu.studentId, selectedTrimestre);
+      const rawMacStr = rawStrings[`${baseKey}::mac`];
+      const rawNtStr = rawStrings[`${baseKey}::nt`];
+      const rawEnStr = rawStrings[`${baseKey}::en`];
+
+      validationRows.push({
+        studentName: stu.nomeCompleto,
+        scores: [
+          {
+            label: 'MAC',
+            value:
+              rawMacStr !== undefined && rawMacStr.trim() !== ''
+                ? parseFloat(rawMacStr)
+                : activeIn.mac,
+          },
+          isExamThirdTrim
+            ? {
+                label: 'EN',
+                value:
+                  rawEnStr !== undefined && rawEnStr.trim() !== ''
+                    ? parseFloat(rawEnStr)
+                    : activeIn.en ?? 0,
+              }
+            : {
+                label: 'NPT',
+                value:
+                  rawNtStr !== undefined && rawNtStr.trim() !== ''
+                    ? parseFloat(rawNtStr)
+                    : activeIn.nt,
+              },
+        ],
+        qualitativa: activeQual || '',
+        hasAnyNumericScore: activeIn.mac > 0 || activeIn.nt > 0,
+      });
 
       const submittedSet = Array.from(
         new Set<'I' | 'II' | 'III'>([
@@ -317,6 +414,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
           npt: t1In.nt,
           mt: mt1,
           faltasInjustificadas: t1In.faltasInjustificadas,
+          ...q1,
         },
         t2: {
           mac: t2In.mac,
@@ -324,6 +422,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
           npt: t2In.nt,
           mt: mt2,
           faltasInjustificadas: t2In.faltasInjustificadas,
+          ...q2,
         },
         t3: {
           mac: t3In.mac,
@@ -331,6 +430,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
           npt: t3In.nt,
           mt: mt3,
           faltasInjustificadas: t3In.faltasInjustificadas,
+          ...q3,
         },
         exameNacional: enVal,
         mfed: mfedVal,
@@ -338,6 +438,12 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         observacao: mfd <= 0 ? 'Em Avaliação' : passed ? 'Transita' : 'Não Transita',
       };
     });
+
+    const validationRes = validateMiniPautaRows(evalRule, validationRows, { isSubmitting: true });
+    if (!validationRes.valid) {
+      setSaveError(validationRes.errors.slice(0, 3).join(' · '));
+      return;
+    }
 
     const isCoadjuvada = ['5ª Classe', '6ª Classe'].includes(normClasse);
     const isPluri = [
@@ -366,6 +472,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         anoLectivo: '2026/2027',
         regimeClasse: isCoadjuvada ? 'monodocencia_coadjuvada' : isPluri ? 'pluridocente' : 'monodocente',
         disciplina: selectedDiscipline,
+        escalaAvaliacao: gradingScale.escalaCodigo,
         trimestresSubmetidos: [selectedTrimestre],
         status: 'submetida',
         updatedAt: new Date().toISOString(),
@@ -427,7 +534,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       isOpen={isOpen}
       onClose={onClose}
       title={`Lançar Notas — ${normClasse} (${normTurma})`}
-      subtitle={`${sala || rosterInfo?.sala || 'Sala 01'} · ${turno || rosterInfo?.turno || 'Manhã'} · Prof.: ${displayTeacherName}`}
+      subtitle={`${sala || rosterInfo?.sala || 'Sala por confirmar'} · ${turno || rosterInfo?.turno || 'Manhã'} · Prof.: ${displayTeacherName}`}
       icon={<ShieldCheck className="w-5 h-5" />}
       size="lg"
       headerRight={
@@ -597,14 +704,19 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                       <th className="px-3 py-3 text-center w-12">N.º</th>
                       <th className="px-3 py-3 text-left">Aluno</th>
                       <th className="px-2 py-3 text-center w-12">Gén.</th>
-                      <th className="px-3 py-3 text-center w-36">MAC</th>
-                      <th className="px-3 py-3 text-center w-36">
+                      <th className="px-3 py-3 text-center w-28">MAC</th>
+                      <th className="px-3 py-3 text-center w-28">
                         {isExamThirdTrim ? 'EN (Exame)' : 'NPT'}
                       </th>
                       <th className="px-2 py-3 text-center w-20">Faltas</th>
-                      <th className="px-3 py-3 text-center w-28 bg-[#F2F2F7]">
+                      <th className="px-3 py-3 text-center w-24 bg-[#F2F2F7]">
                         {isExamThirdTrim ? 'MFED' : `MT${selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}`}
                       </th>
+                      {showQualCol && (
+                        <th className="px-3 py-3 text-center w-36 bg-[#FBFBFD]">
+                          Qualitativa
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E8E8ED]">
@@ -622,6 +734,11 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                           : calcOfficialMT3ExamClass(calcMT(t1.mac, t1.nt), calcMT(t2.mac, t2.nt), d.mac)
                         : calcMT(d.mac, d.nt);
                       const isPass = mt <= 0 || isPassingGradeForClass(mt, normClasse);
+                      const effectiveQual: QualitativeGradeLabel | '' = showQualCol
+                        ? d.qualitativaManual
+                          ? (d.qualitativa || '')
+                          : d.qualitativa || (mt > 0 ? suggestQualitativeFromScore(mt, 10) : '')
+                        : '';
 
                       return (
                         <tr
@@ -638,53 +755,21 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                             {stu.genero}
                           </td>
                           <td className="px-3 py-2 text-center">
-                            {isQualScale ? (
-                              <select
-                                value={d.mac > 0 ? String(d.mac) : ''}
-                                onChange={(e) =>
-                                  updateDraftField(stu.studentId, 'mac', Number(e.target.value) || 0)
-                                }
-                                className="w-full h-8 px-2 rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-semibold text-[#232529]"
-                              >
-                                <option value="">—</option>
-                                {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                                  <option key={opt.sigla} value={opt.score}>
-                                    {opt.label} ({opt.sigla})
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <input
-                                type="number"
-                                min={gradingScale.min}
-                                max={gradingScale.max}
-                                step="0.5"
-                                value={getNumericDisplayValue(stu.studentId, 'mac', d.mac)}
-                                onChange={(e) =>
-                                  handleNumericInputChange(stu.studentId, 'mac', e.target.value)
-                                }
-                                placeholder="0"
-                                className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono font-bold text-[#232529]"
-                              />
-                            )}
+                            <input
+                              type="number"
+                              min={gradingScale.min}
+                              max={gradingScale.max}
+                              step="0.5"
+                              value={getNumericDisplayValue(stu.studentId, 'mac', d.mac)}
+                              onChange={(e) =>
+                                handleNumericInputChange(stu.studentId, 'mac', e.target.value)
+                              }
+                              placeholder="0"
+                              className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono font-bold text-[#232529]"
+                            />
                           </td>
                           <td className="px-3 py-2 text-center">
-                            {isQualScale ? (
-                              <select
-                                value={d.nt > 0 ? String(d.nt) : ''}
-                                onChange={(e) =>
-                                  updateDraftField(stu.studentId, 'nt', Number(e.target.value) || 0)
-                                }
-                                className="w-full h-8 px-2 rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-semibold text-[#232529]"
-                              >
-                                <option value="">—</option>
-                                {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                                  <option key={opt.sigla} value={opt.score}>
-                                    {opt.label} ({opt.sigla})
-                                  </option>
-                                ))}
-                              </select>
-                            ) : isExamThirdTrim ? (
+                            {isExamThirdTrim ? (
                               <input
                                 type="number"
                                 min={gradingScale.min}
@@ -739,9 +824,34 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                   : 'text-[#f75142]'
                               }
                             >
-                              {mt <= 0 ? '—' : formatGradeForClass(mt, normClasse, 'compact')}
+                              {mt <= 0 ? '—' : formatNumericScoreClean(mt)}
                             </span>
                           </td>
+                          {showQualCol && (
+                            <td className="px-3 py-2 text-center bg-[#FBFBFD]">
+                              <select
+                                value={effectiveQual}
+                                onChange={(e) =>
+                                  updateDraftQualitativa(
+                                    stu.studentId,
+                                    e.target.value as QualitativeGradeLabel | ''
+                                  )
+                                }
+                                className={`w-full h-8 px-2 rounded-[10px] ring-1 bg-white text-xs font-semibold ${
+                                  effectiveQual === 'Insuficiente'
+                                    ? 'ring-[#f75142]/40 text-[#f75142]'
+                                    : 'ring-[#E8E8ED] text-[#232529]'
+                                }`}
+                              >
+                                <option value="">Selecionar…</option>
+                                {QUALITATIVE_GRADES.map((g) => (
+                                  <option key={g} value={g}>
+                                    {g}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -765,6 +875,11 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                       : calcOfficialMT3ExamClass(calcMT(t1.mac, t1.nt), calcMT(t2.mac, t2.nt), d.mac)
                     : calcMT(d.mac, d.nt);
                   const isPass = mt <= 0 || isPassingGradeForClass(mt, normClasse);
+                  const effectiveQual: QualitativeGradeLabel | '' = showQualCol
+                    ? d.qualitativaManual
+                      ? (d.qualitativa || '')
+                      : d.qualitativa || (mt > 0 ? suggestQualitativeFromScore(mt, 10) : '')
+                    : '';
 
                   return (
                     <div
@@ -789,7 +904,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                               : 'bg-[#f75142]/12 text-[#f75142]'
                           }`}
                         >
-                          {mt <= 0 ? '—' : formatGradeForClass(mt, normClasse, 'compact')}
+                          {mt <= 0 ? '—' : formatNumericScoreClean(mt)}
                         </span>
                       </div>
 
@@ -798,57 +913,25 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                           <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
                             MAC
                           </label>
-                          {isQualScale ? (
-                            <select
-                              value={d.mac > 0 ? String(d.mac) : ''}
-                              onChange={(e) =>
-                                updateDraftField(stu.studentId, 'mac', Number(e.target.value) || 0)
-                              }
-                              className="w-full h-9 px-2 rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-semibold text-[#232529]"
-                            >
-                              <option value="">—</option>
-                              {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                                <option key={opt.sigla} value={opt.score}>
-                                  {opt.sigla}, {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <input
-                              type="number"
-                              min={gradingScale.min}
-                              max={gradingScale.max}
-                              step="0.5"
-                              value={getNumericDisplayValue(stu.studentId, 'mac', d.mac)}
-                              onChange={(e) =>
-                                handleNumericInputChange(stu.studentId, 'mac', e.target.value)
-                              }
-                              placeholder="0"
-                              className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono font-bold text-[#232529]"
-                            />
-                          )}
+                          <input
+                            type="number"
+                            min={gradingScale.min}
+                            max={gradingScale.max}
+                            step="0.5"
+                            value={getNumericDisplayValue(stu.studentId, 'mac', d.mac)}
+                            onChange={(e) =>
+                              handleNumericInputChange(stu.studentId, 'mac', e.target.value)
+                            }
+                            placeholder="0"
+                            className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono font-bold text-[#232529]"
+                          />
                         </div>
 
                         <div>
                           <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
                             {isExamThirdTrim ? 'EN' : 'NPT'}
                           </label>
-                          {isQualScale ? (
-                            <select
-                              value={d.nt > 0 ? String(d.nt) : ''}
-                              onChange={(e) =>
-                                updateDraftField(stu.studentId, 'nt', Number(e.target.value) || 0)
-                              }
-                              className="w-full h-9 px-2 rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-semibold text-[#232529]"
-                            >
-                              <option value="">—</option>
-                              {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                                <option key={opt.sigla} value={opt.score}>
-                                  {opt.sigla}, {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          ) : isExamThirdTrim ? (
+                          {isExamThirdTrim ? (
                             <input
                               type="number"
                               min={gradingScale.min}
@@ -898,6 +981,35 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                           />
                         </div>
                       </div>
+
+                      {showQualCol && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                            Avaliação Qualitativa
+                          </label>
+                          <select
+                            value={effectiveQual}
+                            onChange={(e) =>
+                              updateDraftQualitativa(
+                                stu.studentId,
+                                e.target.value as QualitativeGradeLabel | ''
+                              )
+                            }
+                            className={`w-full h-9 px-2.5 rounded-[10px] ring-1 bg-white text-xs font-semibold ${
+                              effectiveQual === 'Insuficiente'
+                                ? 'ring-[#f75142]/40 text-[#f75142]'
+                                : 'ring-[#E8E8ED] text-[#232529]'
+                            }`}
+                          >
+                            <option value="">Selecionar…</option>
+                            {QUALITATIVE_GRADES.map((g) => (
+                              <option key={g} value={g}>
+                                {g}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

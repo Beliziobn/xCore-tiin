@@ -108,8 +108,10 @@ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='turmas' AND column_name='school_id') THEN
     CREATE INDEX IF NOT EXISTS idx_turmas_school_id ON public.turmas (school_id);
   END IF;
-  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='audit_logs' AND column_name='created_at') THEN
-    CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at_desc ON public.audit_logs (created_at DESC);
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='audit_logs' AND column_name='timestamp') THEN
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_timestamp_desc ON public.audit_logs ("timestamp" DESC);
+  ELSIF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='audit_logs' AND column_name='updated_at') THEN
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_updated_at_desc ON public.audit_logs (updated_at DESC);
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='announcements' AND column_name='updated_at') THEN
     CREATE INDEX IF NOT EXISTS idx_announcements_updated_at_desc ON public.announcements (updated_at DESC);

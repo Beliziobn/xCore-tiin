@@ -21,6 +21,12 @@ import { SigreIcon } from '../ui/SigreIcon';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
+import { EducationLevelPicker } from '../ui/EducationLevelPicker';
+import {
+  applyMultiSelectionToSchoolOferta,
+  II_CICLO_COURSES,
+  schoolOfertaToMultiSelection,
+} from '../../data/educationStructure';
 import { showGlobalSaveSpinner, hideGlobalSaveSpinner } from '../ui/SaveFeedbackProvider';
 import {
   getMunicipalityOptionsForProvince,
@@ -410,26 +416,29 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
   const applyEducationalPreset = (preset: 'primario' | 'complexo' | 'secundario' | 'especial') => {
     if (preset === 'primario') {
       setOferta((prev) => ({
-        ...prev,
-        preEscolar: { ...prev.preEscolar, activo: true, iniciacao: true },
-        primario: { ...prev.primario, activo: true, regular1a6: true },
-        secundario: { ...prev.secundario, activo: false },
+        ...applyMultiSelectionToSchoolOferta(prev, {
+          pre_escolar: ['Iniciação'],
+          primario_regular: ['1.ª Classe', '2.ª Classe', '3.ª Classe', '4.ª Classe', '5.ª Classe', '6.ª Classe'],
+        }),
         ensinoEspecial: { ...prev.ensinoEspecial, activo: false },
       }));
     } else if (preset === 'complexo') {
       setOferta((prev) => ({
-        ...prev,
-        preEscolar: { ...prev.preEscolar, activo: true, iniciacao: true },
-        primario: { ...prev.primario, activo: true, regular1a6: true },
-        secundario: { ...prev.secundario, activo: true, ciclo1Geral: true },
+        ...applyMultiSelectionToSchoolOferta(prev, {
+          pre_escolar: ['Iniciação'],
+          primario_regular: ['1.ª Classe', '2.ª Classe', '3.ª Classe', '4.ª Classe', '5.ª Classe', '6.ª Classe'],
+          secundario_i_ciclo: ['7.ª Classe', '8.ª Classe', '9.ª Classe'],
+        }),
         ensinoEspecial: { ...prev.ensinoEspecial, activo: false },
       }));
       setRegimeComplexoEscolar(true);
     } else if (preset === 'secundario') {
-      setOferta((prev) => ({
-        ...prev,
-        secundario: { ...prev.secundario, activo: true, ciclo1Geral: true, ciclo2Geral: true },
-      }));
+      setOferta((prev) =>
+        applyMultiSelectionToSchoolOferta(prev, {
+          secundario_i_ciclo: ['7.ª Classe', '8.ª Classe', '9.ª Classe'],
+          secundario_ii_ciclo: [...II_CICLO_COURSES],
+        })
+      );
     } else if (preset === 'especial') {
       handleToggleSpecialEducation(true);
     }
@@ -1164,138 +1173,14 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               ))}
             </div>
 
-            {/* Pré-Escolar */}
-            <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h4 className="text-[14px] font-semibold text-[#232529]">Educação Pré-Escolar</h4>
-                  <p className="text-[12px] text-[#6E6E73]">Creche, jardim e classe de iniciação</p>
-                </div>
-                <SigreCheckbox
-                  variant="inline"
-                  checked={oferta.preEscolar.activo}
-                  onChange={(checked) =>
-                    setOferta((prev) => ({
-                      ...prev,
-                      preEscolar: {
-                        ...prev.preEscolar,
-                        activo: checked,
-                        iniciacao: checked ? true : prev.preEscolar.iniciacao,
-                      },
-                    }))
-                  }
-                  label="Activo"
-                />
-              </div>
-              {oferta.preEscolar.activo && (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-[#E8E8ED]">
-                  {[
-                    { key: 'creche', label: 'Creche' },
-                    { key: 'jardim1', label: 'Jardim 1' },
-                    { key: 'jardim2', label: 'Jardim 2' },
-                    { key: 'iniciacao', label: 'Iniciação' },
-                  ].map((opt) => (
-                    <SigreCheckbox
-                      key={opt.key}
-                      checked={(oferta.preEscolar as any)[opt.key]}
-                      onChange={(checked) =>
-                        setOferta((prev) => ({
-                          ...prev,
-                          preEscolar: { ...prev.preEscolar, [opt.key]: checked },
-                        }))
-                      }
-                      label={opt.label}
-                      containerClassName="bg-white py-2.5 px-3"
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Primário */}
-            <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h4 className="text-[14px] font-semibold text-[#232529]">Ensino Primário</h4>
-                  <p className="text-[12px] text-[#6E6E73]">1.ª à 6.ª Classe</p>
-                </div>
-                <SigreCheckbox
-                  variant="inline"
-                  checked={oferta.primario.activo}
-                  onChange={(checked) =>
-                    setOferta((prev) => ({
-                      ...prev,
-                      primario: {
-                        ...prev.primario,
-                        activo: checked,
-                        regular1a6: checked,
-                      },
-                    }))
-                  }
-                  label="Activo"
-                />
-              </div>
-              {oferta.primario.activo && (
-                <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#E8E8ED]">
-                  {['1.ª', '2.ª', '3.ª', '4.ª', '5.ª', '6.ª'].map((c) => (
-                    <span
-                      key={c}
-                      className="px-3 py-1 rounded-full bg-white text-[#232529] text-[12px] font-semibold"
-                    >
-                      {c} Classe
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Secundário */}
-            <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h4 className="text-[14px] font-semibold text-[#232529]">Ensino Secundário</h4>
-                  <p className="text-[12px] text-[#6E6E73]">I Ciclo (7.ª–9.ª) e II Ciclo (10.ª–12.ª/13.ª)</p>
-                </div>
-                <SigreCheckbox
-                  variant="inline"
-                  checked={oferta.secundario.activo}
-                  onChange={(checked) =>
-                    setOferta((prev) => ({
-                      ...prev,
-                      secundario: {
-                        ...prev.secundario,
-                        activo: checked,
-                        ciclo1Geral: checked ? true : prev.secundario.ciclo1Geral,
-                      },
-                    }))
-                  }
-                  label="Activo"
-                />
-              </div>
-              {oferta.secundario.activo && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2 border-t border-[#E8E8ED]">
-                  {[
-                    { key: 'ciclo1Geral', label: 'I Ciclo Geral (7.ª, 8.ª e 9.ª)' },
-                    { key: 'ciclo2Geral', label: 'II Ciclo Geral / PUNIV (10.ª–12.ª)' },
-                    { key: 'ciclo2TecnicoProfissional', label: 'Ensino Técnico-Profissional' },
-                    { key: 'ciclo2FormacaoProfessores', label: 'Magistério / Formação Docente' },
-                  ].map((opt) => (
-                    <SigreCheckbox
-                      key={opt.key}
-                      checked={(oferta.secundario as any)[opt.key]}
-                      onChange={(checked) =>
-                        setOferta((prev) => ({
-                          ...prev,
-                          secundario: { ...prev.secundario, [opt.key]: checked },
-                        }))
-                      }
-                      label={opt.label}
-                      containerClassName="bg-white py-2.5 px-3"
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
+            <EducationLevelPicker
+              mode="multi"
+              value={schoolOfertaToMultiSelection(oferta)}
+              onChange={(nextSel) =>
+                setOferta((prev) => applyMultiSelectionToSchoolOferta(prev, nextSel))
+              }
+              showEvaluationHint
+            />
 
             {/* Ensino Especial */}
             <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-3">
