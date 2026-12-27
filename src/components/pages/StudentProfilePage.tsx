@@ -1,11 +1,15 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { User, ArrowLeft, CheckCircle, Save, Award, BookOpen, ChevronLeft, ChevronRight, FileText, Calendar, FileCheck, MapPin, Lock, ChevronDown, ChevronUp, Megaphone, LayoutDashboard, GraduationCap, Download, Pencil } from 'lucide-react';
 import { StudentProfile, StudentGrade, defaultDisciplinasList } from '../../data/teacherData';
 import { getDemandStatus, getStoredAnnouncements } from '../../utils/announcementStorage';
 import { ProfilePhotoUploader } from '../ProfilePhotoUploader';
 import { AnnouncementDetailModal } from '../announcements/AnnouncementDetailModal';
-import { StudentRegistrationModal } from '../modals/StudentRegistrationModal';
+import { ModalLoadingSkeleton } from '../common/ViewSkeletons';
+import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
+import { getPrefetchHandlers, loadStudentRegistrationModal } from '../../utils/routePrefetch';
 import { StudentGradeHistoryChart } from '../charts/StudentGradeHistoryChart';
+
+const StudentRegistrationModal = lazyWithChunkRetry(loadStudentRegistrationModal);
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
 import { SchoolAnnouncement, StudentRegistrationData, TeacherTurmaAssignment, UserAccount } from '../../types';
 import { getStoredStudents, getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
@@ -1000,6 +1004,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 {currentStudent.id !== 'student-empty' && (
                   <button
                     type="button"
+                    {...getPrefetchHandlers('modal-student-registration')}
                     onClick={() => setIsEditMatriculaOpen(true)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold transition-colors cursor-pointer"
                     title="Actualizar dados da matrícula do aluno"
@@ -1934,70 +1939,72 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
       {/* Modal de Edição Completa da Matrícula do Aluno */}
       {isEditMatriculaOpen && (
-        <StudentRegistrationModal
-          isOpen={isEditMatriculaOpen}
-          onClose={() => setIsEditMatriculaOpen(false)}
-          initialData={enrollmentInitialData}
-          schools={getRegisteredSchoolsFromStorage()}
-          schoolName={enrollmentInitialData?.escola || currentUser?.schoolName || ''}
-          schoolId={enrollmentInitialData?.schoolId || currentUser?.schoolId}
-          lockSchool={currentUser?.role !== 'admin'}
-          onSuccess={async (savedReg) => {
-            const hasDocs = savedReg.tipoDocumento !== 'sem Documento';
-            const nextClasse = savedReg.classeEtapaModulo || savedReg.classe || currentStudent.classe;
-            const nextDisciplinas =
-              nextClasse && nextClasse !== currentStudent.classe
-                ? getDisciplinasForClass(nextClasse)
-                : currentStudent.disciplinas;
-            const updatedProfile: StudentProfile & {
-              escola?: string;
-              schoolName?: string;
-              schoolId?: string;
-              registrationData?: StudentRegistrationData;
-            } = {
-              ...currentStudent,
-              name: savedReg.nomeCompleto || savedReg.name || currentStudent.name,
-              genero: savedReg.genero === 'M' ? 'M' : 'F',
-              idade: savedReg.idade ?? currentStudent.idade,
-              dataNascimento: savedReg.dataNascimento || currentStudent.dataNascimento,
-              albinismo: Boolean(savedReg.albinismo),
-              temNecessidadesEspeciais: Boolean(savedReg.temNecessidadesEspeciais),
-              tiposDeficiencia: savedReg.tiposDeficiencia || currentStudent.tiposDeficiencia,
-              tipoDocumento: (savedReg.tipoDocumento as StudentProfile['tipoDocumento']) || currentStudent.tipoDocumento,
-              numeroDocumento: savedReg.numeroDocumento || currentStudent.numeroDocumento,
-              anexoDocumentoNome: savedReg.anexoDocumentoNome || currentStudent.anexoDocumentoNome,
-              temDocumentos: hasDocs,
-              classe: nextClasse,
-              turma: savedReg.turma || currentStudent.turma,
-              sala: savedReg.sala || currentStudent.sala,
-              periodo: (savedReg.turno as any) || (savedReg.periodo as any) || currentStudent.periodo,
-              condicaoMatricula: savedReg.condicaoMatricula || currentStudent.condicaoMatricula,
-              encarregado: savedReg.encarregado || currentStudent.encarregado,
-              parentescoEncarregado:
-                savedReg.parentescoEncarregado || currentStudent.parentescoEncarregado,
-              telefone: savedReg.telefone || currentStudent.telefone,
-              telefoneAlternativo:
-                savedReg.telefoneAlternativo ?? currentStudent.telefoneAlternativo,
-              endereco: savedReg.endereco || currentStudent.endereco,
-              observacoes: savedReg.observacoes ?? currentStudent.observacoes,
-              foto: savedReg.foto ?? currentStudent.foto,
-              disciplinas: nextDisciplinas,
-              grades: currentStudent.grades,
-              escola: savedReg.escola || (currentStudent as any).escola,
-              schoolName: savedReg.escola || (currentStudent as any).schoolName,
-              schoolId: savedReg.schoolId || (currentStudent as any).schoolId,
-              registrationData: savedReg,
-            };
-            setEncarregado(updatedProfile.encarregado);
-            setTelefone(updatedProfile.telefone);
-            setStudentPhoto(updatedProfile.foto || null);
-            if (typeof savedReg.observacoes === 'string') {
-              setApreciacaoDescritiva(savedReg.observacoes);
-            }
-            await Promise.resolve(onSaveStudent(updatedProfile));
-            setIsEditMatriculaOpen(false);
-          }}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar formulário da matrícula..." />}>
+          <StudentRegistrationModal
+            isOpen={isEditMatriculaOpen}
+            onClose={() => setIsEditMatriculaOpen(false)}
+            initialData={enrollmentInitialData}
+            schools={getRegisteredSchoolsFromStorage()}
+            schoolName={enrollmentInitialData?.escola || currentUser?.schoolName || ''}
+            schoolId={enrollmentInitialData?.schoolId || currentUser?.schoolId}
+            lockSchool={currentUser?.role !== 'admin'}
+            onSuccess={async (savedReg) => {
+              const hasDocs = savedReg.tipoDocumento !== 'sem Documento';
+              const nextClasse = savedReg.classeEtapaModulo || savedReg.classe || currentStudent.classe;
+              const nextDisciplinas =
+                nextClasse && nextClasse !== currentStudent.classe
+                  ? getDisciplinasForClass(nextClasse)
+                  : currentStudent.disciplinas;
+              const updatedProfile: StudentProfile & {
+                escola?: string;
+                schoolName?: string;
+                schoolId?: string;
+                registrationData?: StudentRegistrationData;
+              } = {
+                ...currentStudent,
+                name: savedReg.nomeCompleto || savedReg.name || currentStudent.name,
+                genero: savedReg.genero === 'M' ? 'M' : 'F',
+                idade: savedReg.idade ?? currentStudent.idade,
+                dataNascimento: savedReg.dataNascimento || currentStudent.dataNascimento,
+                albinismo: Boolean(savedReg.albinismo),
+                temNecessidadesEspeciais: Boolean(savedReg.temNecessidadesEspeciais),
+                tiposDeficiencia: savedReg.tiposDeficiencia || currentStudent.tiposDeficiencia,
+                tipoDocumento: (savedReg.tipoDocumento as StudentProfile['tipoDocumento']) || currentStudent.tipoDocumento,
+                numeroDocumento: savedReg.numeroDocumento || currentStudent.numeroDocumento,
+                anexoDocumentoNome: savedReg.anexoDocumentoNome || currentStudent.anexoDocumentoNome,
+                temDocumentos: hasDocs,
+                classe: nextClasse,
+                turma: savedReg.turma || currentStudent.turma,
+                sala: savedReg.sala || currentStudent.sala,
+                periodo: (savedReg.turno as any) || (savedReg.periodo as any) || currentStudent.periodo,
+                condicaoMatricula: savedReg.condicaoMatricula || currentStudent.condicaoMatricula,
+                encarregado: savedReg.encarregado || currentStudent.encarregado,
+                parentescoEncarregado:
+                  savedReg.parentescoEncarregado || currentStudent.parentescoEncarregado,
+                telefone: savedReg.telefone || currentStudent.telefone,
+                telefoneAlternativo:
+                  savedReg.telefoneAlternativo ?? currentStudent.telefoneAlternativo,
+                endereco: savedReg.endereco || currentStudent.endereco,
+                observacoes: savedReg.observacoes ?? currentStudent.observacoes,
+                foto: savedReg.foto ?? currentStudent.foto,
+                disciplinas: nextDisciplinas,
+                grades: currentStudent.grades,
+                escola: savedReg.escola || (currentStudent as any).escola,
+                schoolName: savedReg.escola || (currentStudent as any).schoolName,
+                schoolId: savedReg.schoolId || (currentStudent as any).schoolId,
+                registrationData: savedReg,
+              };
+              setEncarregado(updatedProfile.encarregado);
+              setTelefone(updatedProfile.telefone);
+              setStudentPhoto(updatedProfile.foto || null);
+              if (typeof savedReg.observacoes === 'string') {
+                setApreciacaoDescritiva(savedReg.observacoes);
+              }
+              await Promise.resolve(onSaveStudent(updatedProfile));
+              setIsEditMatriculaOpen(false);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

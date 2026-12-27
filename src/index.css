@@ -232,7 +232,6 @@
     stroke-linecap: round;
     stroke-linejoin: round;
     fill: none;
-    shape-rendering: geometricPrecision;
     flex-shrink: 0;
   }
 }
@@ -2646,11 +2645,7 @@ html.dark .sigre-sk::after {
     #root select
   ):not(#boletim-a4-document *):not(#sige-official-print-root *):not(.print-raw) {
     font-family: var(--font-sans);
-    transition:
-      background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      color 180ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease;
   }
 
   :where(

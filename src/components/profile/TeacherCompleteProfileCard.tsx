@@ -203,10 +203,20 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
       });
 
       const actorName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() || currentUser.email;
-      saveTeacher(merged, actorName);
-      void saveTeacherToFirestore(merged).catch(() => {});
+      const nowTs = Date.now();
+      const nowIso = new Date(nowTs).toISOString();
+      const stampedMerged = { ...merged, _updatedAt: nowTs, updatedAt: nowIso };
+      saveTeacher(stampedMerged, actorName);
+      const cloudRes = await saveTeacherToFirestore(stampedMerged);
+      if (!cloudRes.ok) {
+        setFeedback({
+          type: 'err',
+          text: cloudRes.error || 'Não foi possível confirmar a gravação da ficha na base de dados.',
+        });
+        return;
+      }
 
-      const nextComp = computeTeacherProfileCompleteness(merged);
+      const nextComp = computeTeacherProfileCompleteness(stampedMerged);
       setRefreshTick((t) => t + 1);
       onUpdated?.({ percent: nextComp.percent, status: nextComp.status });
       setFeedback({

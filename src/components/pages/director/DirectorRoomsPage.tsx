@@ -13,10 +13,10 @@ import {
   showGlobalSaveToast,
 } from '../../ui/SaveFeedbackProvider';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import { loadRoomRegistrationModal } from '../../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 
-const RoomRegistrationModal = lazyWithChunkRetry(
-  () => import('../../modals/RoomRegistrationModal').then((m) => ({ default: m.RoomRegistrationModal })),
-);
+const RoomRegistrationModal = lazyWithChunkRetry(loadRoomRegistrationModal);
 import {
   DEFAULT_ANO_LECTIVO,
   DEFAULT_TURMA_CAPACITY,
@@ -702,7 +702,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
         )}
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir gestão de salas..." />}>
         {/* Create / Edit Room or Turma Modal */}
         {modalOpen && (
           <RoomRegistrationModal

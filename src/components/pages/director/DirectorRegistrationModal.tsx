@@ -1,19 +1,18 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import type { AdminSchool, UserAccount } from '../../../types';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
+import {
+  loadStudentRegistrationModal,
+  loadTeacherRegistrationModal,
+  loadRoomRegistrationModal,
+  loadClassMatrixRegistrationModal,
+} from '../../../utils/routePrefetch';
 
-const StudentRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/StudentRegistrationModal').then((m) => ({ default: m.StudentRegistrationModal }))
-);
-const TeacherRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/TeacherRegistrationModal').then((m) => ({ default: m.TeacherRegistrationModal }))
-);
-const RoomRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/RoomRegistrationModal').then((m) => ({ default: m.RoomRegistrationModal }))
-);
-const ClassMatrixRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/ClassMatrixRegistrationModal').then((m) => ({ default: m.ClassMatrixRegistrationModal }))
-);
+const StudentRegistrationModal = lazyWithChunkRetry(loadStudentRegistrationModal);
+const TeacherRegistrationModal = lazyWithChunkRetry(loadTeacherRegistrationModal);
+const RoomRegistrationModal = lazyWithChunkRetry(loadRoomRegistrationModal);
+const ClassMatrixRegistrationModal = lazyWithChunkRetry(loadClassMatrixRegistrationModal);
 
 interface DirectorRegistrationModalProps {
   isOpen: boolean;
@@ -42,11 +41,19 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   directorName = 'Director de Escola',
   currentUser = null,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    if (entityType === 'alunos') void loadStudentRegistrationModal();
+    else if (entityType === 'professores') void loadTeacherRegistrationModal();
+    else if (entityType === 'salas') void loadRoomRegistrationModal();
+    else if (entityType === 'classes') void loadClassMatrixRegistrationModal();
+  }, [isOpen, entityType]);
+
   if (!isOpen) return null;
 
   if (entityType === 'alunos') {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A preparar formulário de matrícula..." />}>
         <StudentRegistrationModal
           isOpen={isOpen}
           onClose={onClose}
@@ -68,7 +75,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
   if (entityType === 'professores') {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A preparar formulário de docente..." />}>
         <TeacherRegistrationModal
           isOpen={isOpen}
           onClose={onClose}
@@ -113,7 +120,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
   if (entityType === 'salas') {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A preparar formulário de sala..." />}>
         <RoomRegistrationModal
           isOpen={isOpen}
           onClose={onClose}
@@ -129,7 +136,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
   if (entityType === 'classes') {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A preparar matriz da classe..." />}>
         <ClassMatrixRegistrationModal
           isOpen={isOpen}
           onClose={onClose}

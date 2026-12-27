@@ -17,19 +17,18 @@ import { getStoredTeachers, getRegistrationDataFromDirectorTeacher, deleteTeache
 import { getAssignedDisciplinasForTeacherTurma, isZeroDisciplinesMarker } from '../../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import {
+  loadDirectorRegistrationModalWrapper,
+  loadDirectorTeacherEditModal,
+  loadTeacherRegistrationModal,
+  loadTeacherApplicationModal,
+} from '../../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 
-const DirectorRegistrationModal = lazyWithChunkRetry(() =>
-  import('./DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal }))
-);
-const DirectorTeacherEditModal = lazyWithChunkRetry(() =>
-  import('../../modals/DirectorTeacherEditModal').then((m) => ({ default: m.DirectorTeacherEditModal }))
-);
-const TeacherRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/TeacherRegistrationModal').then((m) => ({ default: m.TeacherRegistrationModal }))
-);
-const TeacherApplicationModal = lazyWithChunkRetry(() =>
-  import('../../modals/TeacherApplicationModal').then((m) => ({ default: m.TeacherApplicationModal }))
-);
+const DirectorRegistrationModal = lazyWithChunkRetry(loadDirectorRegistrationModalWrapper);
+const DirectorTeacherEditModal = lazyWithChunkRetry(loadDirectorTeacherEditModal);
+const TeacherRegistrationModal = lazyWithChunkRetry(loadTeacherRegistrationModal);
+const TeacherApplicationModal = lazyWithChunkRetry(loadTeacherApplicationModal);
 import { doesTeacherBelongToSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../../utils/schoolMatcher';
 import { getRegisteredSchoolsFromStorage } from '../../../utils/studentStorage';
 import { TeacherAccountStatusBadge } from '../../teacher/TeacherAccountStatusBadge';
@@ -249,14 +248,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
       return [];
     }
 
-    let allSchools: AdminSchool[] = [];
-    try {
-      const rawSc = localStorage.getItem('ucore_admin_schools');
-      if (rawSc) {
-        const parsedSc = JSON.parse(rawSc);
-        if (Array.isArray(parsedSc)) allSchools = parsedSc;
-      }
-    } catch {}
+    const allSchools = getRegisteredSchoolsFromStorage();
     const targetSchoolObj: AdminSchool =
       resolveCanonicalSchool(allSchools, { schoolName: targetSchoolName }) ||
       ({ id: '', name: targetSchoolName } as AdminSchool);
@@ -2088,7 +2080,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
         )}
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha docente..." />}>
       {/* Modal: Validação de Candidatura Específica do Professor */}
       {selectedApplication && (
         <TeacherApplicationModal

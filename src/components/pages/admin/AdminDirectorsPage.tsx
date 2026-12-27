@@ -15,19 +15,19 @@ import {
   SCHOOL_CARGO_PROFILES,
 } from '../../../utils/roleCargoService';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import {
+  loadDirectorDetailModal,
+  loadDirectorRegistrationModal,
+  loadDirectorApplicationModal,
+} from '../../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import { countCanonicalDirectors } from '../../../utils/networkCounts';
 import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
 import { VerifiedBadge } from '../../ui/VerifiedBadge';
 
-const DirectorDetailModal = lazyWithChunkRetry(
-  () => import('../../modals/DirectorDetailModal').then((m) => ({ default: m.DirectorDetailModal })),
-);
-const DirectorRegistrationModal = lazyWithChunkRetry(
-  () => import('../../modals/DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal })),
-);
-const DirectorApplicationModal = lazyWithChunkRetry(
-  () => import('../../modals/DirectorApplicationModal').then((m) => ({ default: m.DirectorApplicationModal })),
-);
+const DirectorDetailModal = lazyWithChunkRetry(loadDirectorDetailModal);
+const DirectorRegistrationModal = lazyWithChunkRetry(loadDirectorRegistrationModal);
+const DirectorApplicationModal = lazyWithChunkRetry(loadDirectorApplicationModal);
 
 interface AdminDirectorsPageProps {
   onOpenGetStarted: () => void;
@@ -912,7 +912,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
         )}
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha de direcção..." />}>
         {/* Modal: Validação de Candidatura Específica do Director */}
         {selectedApplication && (
           <DirectorApplicationModal

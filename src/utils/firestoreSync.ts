@@ -25,7 +25,7 @@ import type {
 import { defaultDisciplinasList } from '../data/teacherData';
 import { extractFlatRegistrationData, stripNestedRegistrationData } from './svgSanitizer';
 import { normalizeMiniPautaRecord } from './gradeDataSanitizer';
-import { isExpressApiAvailable } from './apiAvailability';
+import { checkExpressApiResponse, isExpressApiAvailable } from './apiAvailability';
 import {
   areSameCanonicalSchool,
   deduplicateSchoolsCanonical,
@@ -56,6 +56,7 @@ import {
   supabaseIncrementDashboardStats,
   supabaseLookupByEmail,
   fetchAllRows,
+  markEntityCloudSynced,
   resolveSupabaseTable,
   type SupabaseFilter,
 } from './supabaseSync';
@@ -212,7 +213,7 @@ async function strictSupabaseDeleteDoc(
   }
 }
 
-const DEFAULT_CLOUD_WRITE_TIMEOUT_MS = 0;
+const DEFAULT_CLOUD_WRITE_TIMEOUT_MS = 28_000;
 
 async function awaitCloudWrite<T>(op: Promise<T>, timeoutMs: number = DEFAULT_CLOUD_WRITE_TIMEOUT_MS): Promise<T> {
   if (!timeoutMs || timeoutMs <= 0 || !Number.isFinite(timeoutMs)) {
@@ -363,13 +364,232 @@ function logFirestorePermissionOrQuotaError(
 }
 
 function resolveNowTimestamp(existingTs?: any): { nowTs: number; nowIso: string } {
-  const numeric = typeof existingTs === 'number' && Number.isFinite(existingTs) && existingTs > 1_000_000_000_000
-    ? existingTs
-    : Date.now();
+  const numericExisting =
+    typeof existingTs === 'number' && Number.isFinite(existingTs) && existingTs > 1_000_000_000_000
+      ? existingTs
+      : 0;
+  const numeric = Math.max(numericExisting, Date.now());
   return {
     nowTs: numeric,
     nowIso: new Date(numeric).toISOString(),
   };
+}
+
+const EXPRESS_SYNC_KEY_BY_COL: Record<string, string> = {
+  applications: 'applications',
+  quickRequests: 'quickRequests',
+  quick_requests: 'quickRequests',
+  users: 'users',
+  schools: 'schools',
+  directors: 'directors',
+  dme_staff: 'dmeStaff',
+  staff: 'staff',
+  teachers: 'teachers',
+  students: 'students',
+  efectividade: 'efectividade',
+  declaracao_servico: 'declaracaoServico',
+  grades: 'miniPautas',
+  announcements: 'announcements',
+  rooms: 'rooms',
+  turmas: 'turmas',
+  classes: 'classes',
+  chatMessages: 'chatMessages',
+  chat_messages: 'chatMessages',
+  guias_ferias: 'guiasFerias',
+  guias_colocacao: 'guiasColocacao',
+  fichas_avaliacao: 'fichasAvaliacao',
+  cadastro_docente: 'cadastroDocente',
+};
+
+function canUseExpressFetch(): boolean {
+  if (!isExpressApiAvailable()) return false;
+  if (typeof window === 'undefined' && typeof globalThis.fetch === 'function') {
+    const fnStr = String(globalThis.fetch);
+    if (fnStr.includes('[native code]')) return false;
+  }
+  return typeof fetch === 'function';
+}
+
+async function postJsonToExpressApi(url: string, body: Record<string, any>): Promise<CloudWriteResult> {
+  if (!canUseExpressFetch()) {
+    return { ok: false, error: 'Servidor local Express e Supabase indisponíveis.' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort('express-write-timeout'), 15_000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-SIGRE-Client-Request': 'sigre-quessua-2026',
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const validApi = checkExpressApiResponse(res);
+    const json = await res.json().catch(() => null);
+    if (!validApi || !res.ok || (json && json.success === false)) {
+      return {
+        ok: false,
+        error: json?.error || `Falha ao gravar no servidor local (HTTP ${res.status}).`,
+      };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || 'Erro de comunicação com o servidor local.',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function persistEntityToExpressApi(
+  colName: string,
+  docId: string,
+  payload: Record<string, any>
+): Promise<CloudWriteResult> {
+  const cleanPayload: Record<string, any> = cleanObject({ ...payload, id: payload.id || docId });
+  let url = '/api/network/sync';
+  let body: Record<string, any>;
+
+  if (colName === SCHOOLS_COL) {
+    url = '/api/network/schools';
+    body = { school: { ...cleanPayload, _explicitUpdate: true } };
+  } else if (colName === ROOMS_COL) {
+    url = '/api/structure/rooms';
+    body = {
+      room: {
+        ...cleanPayload,
+        nome: cleanPayload.nome || cleanPayload.name || cleanPayload.roomName || cleanPayload.roomNumber || docId,
+        numero: cleanPayload.numero || cleanPayload.roomNumber || cleanPayload.name || docId,
+      },
+    };
+  } else if (colName === 'turmas') {
+    url = '/api/structure/turmas';
+    body = {
+      turma: {
+        ...cleanPayload,
+        classe: cleanPayload.classe || cleanPayload.gradeLevel || cleanPayload.name || '1ª Classe',
+        designacao: cleanPayload.designacao || cleanPayload.nome || cleanPayload.name || docId,
+      },
+    };
+  } else if (colName === EFECTIVIDADE_COL) {
+    url = '/api/efectividade';
+    body = { record: cleanPayload };
+  } else if (colName === DECLARACAO_SERVICO_COL) {
+    url = '/api/declaracao-servico';
+    body = { record: cleanPayload };
+  } else if (colName === STAFF_COL) {
+    url = '/api/staff';
+    body = { record: cleanPayload };
+  } else if (colName === ATTENDANCE_COL) {
+    const syncKey = cleanPayload.attendanceKind === 'teacher' ? 'teacherAttendance' : 'studentAttendance';
+    body = { [syncKey]: [cleanPayload], preferIncoming: true };
+  } else {
+    const syncKey = EXPRESS_SYNC_KEY_BY_COL[colName];
+    if (!syncKey) {
+      return { ok: false, error: `Coleção "${colName}" não suportada no servidor local.` };
+    }
+    body = { [syncKey]: [cleanPayload], preferIncoming: true };
+  }
+
+  const res = await postJsonToExpressApi(url, body);
+  if (res.ok) {
+    markEntityCloudSynced(colName, docId);
+    return { ok: true, id: docId };
+  }
+  return res;
+}
+
+async function persistBatchToExpressApi(
+  colName: string,
+  entries: Array<{ id: string; data: Record<string, any> }>
+): Promise<{ ok: boolean; count: number; error?: string }> {
+  if (!Array.isArray(entries) || entries.length === 0) return { ok: true, count: 0 };
+  const items: Array<Record<string, any>> = entries.map((e) => cleanObject({ ...e.data, id: e.data.id || e.id }));
+  let res: CloudWriteResult;
+  if (colName === STAFF_COL) {
+    res = await postJsonToExpressApi('/api/staff', { records: items });
+  } else if (colName === ATTENDANCE_COL) {
+    const studentItems = items.filter((i) => i.attendanceKind !== 'teacher');
+    const teacherItems = items.filter((i) => i.attendanceKind === 'teacher');
+    res = await postJsonToExpressApi('/api/network/sync', {
+      ...(studentItems.length > 0 ? { studentAttendance: studentItems } : {}),
+      ...(teacherItems.length > 0 ? { teacherAttendance: teacherItems } : {}),
+      preferIncoming: true,
+    });
+  } else {
+    const syncKey = EXPRESS_SYNC_KEY_BY_COL[colName];
+    if (!syncKey) {
+      return { ok: false, count: 0, error: `Coleção "${colName}" não suportada em lote no servidor local.` };
+    }
+    res = await postJsonToExpressApi('/api/network/sync', { [syncKey]: items, preferIncoming: true });
+  }
+  if (!res.ok) {
+    return { ok: false, count: 0, error: res.error };
+  }
+  entries.forEach((e) => markEntityCloudSynced(colName, e.id));
+  return { ok: true, count: items.length };
+}
+
+async function deleteEntityFromExpressApi(colName: string, docId: string): Promise<CloudWriteResult> {
+  if (!canUseExpressFetch()) {
+    return { ok: false, error: 'Servidor local Express indisponível.' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort('express-delete-timeout'), 12_000);
+  try {
+    const res = await fetch(`/api/network/entity/${encodeURIComponent(colName)}/${encodeURIComponent(docId)}`, {
+      method: 'DELETE',
+      headers: {
+        'X-SIGRE-Client-Request': 'sigre-quessua-2026',
+      },
+      signal: controller.signal,
+    });
+    const validApi = checkExpressApiResponse(res);
+    const json = await res.json().catch(() => null);
+    if (!validApi || !res.ok || (json && json.success === false)) {
+      return { ok: false, error: json?.error || `Erro HTTP ${res.status} ao eliminar no servidor.` };
+    }
+    return { ok: true, id: docId };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Erro de rede ao eliminar no servidor.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchCollectionFromExpressApi<T = any>(colName: string): Promise<T[]> {
+  if (!canUseExpressFetch()) return [];
+  const stateKey = EXPRESS_SYNC_KEY_BY_COL[colName];
+  if (!stateKey) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort('express-read-timeout'), 10_000);
+  try {
+    const res = await fetch(`/api/network/state?collections=${encodeURIComponent(stateKey)}`, {
+      headers: {
+        Accept: 'application/json',
+        'X-SIGRE-Client-Request': 'sigre-quessua-2026',
+      },
+      signal: controller.signal,
+    });
+    if (!checkExpressApiResponse(res) || !res.ok) return [];
+    const data = await res.json().catch(() => null);
+    const raw = data?.[stateKey];
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item: any) => {
+      if (!item || isBannedSchoolOrEntity(item)) return false;
+      const itemId = String(item.id || item.userId || item.email || '').trim();
+      if (itemId && isEntityTombstoned(colName, itemId)) return false;
+      return true;
+    }) as T[];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ============================================================================
@@ -721,11 +941,22 @@ export async function fetchSchoolCountsFromServer(schoolId: string): Promise<Sch
 }
 
 let lastStatsServerRefreshAt = 0;
+let refreshStatsInFlight: Promise<DashboardStats | null> | null = null;
+const MIN_FORCE_STATS_REFRESH_MS = 12_000;
 
 export async function refreshDashboardStatsFromServerCounts(force: boolean = false): Promise<DashboardStats | null> {
-  if (!force && Date.now() - lastStatsServerRefreshAt < COUNT_CACHE_TTL_MS) {
-    return fetchDashboardStats();
+  const now = Date.now();
+  const cachedStats = firestoreReadTtlCache.get(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`);
+  if (!force && now - lastStatsServerRefreshAt < COUNT_CACHE_TTL_MS && cachedStats) {
+    return cachedStats.value as DashboardStats;
   }
+  if (force && now - lastStatsServerRefreshAt < MIN_FORCE_STATS_REFRESH_MS && cachedStats) {
+    return cachedStats.value as DashboardStats;
+  }
+  if (refreshStatsInFlight) {
+    return refreshStatsInFlight;
+  }
+  refreshStatsInFlight = (async (): Promise<DashboardStats | null> => {
   try {
     lastStatsServerRefreshAt = Date.now();
     const countOpts = force ? { forceServer: true } : undefined;
@@ -811,6 +1042,12 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
   } catch (err) {
     logFirestorePermissionOrQuotaError(err, OperationType.GET, `${STATS_COL}/${DASHBOARD_STATS_DOC_ID}`);
     return null;
+  }
+  })();
+  try {
+    return await refreshStatsInFlight;
+  } finally {
+    refreshStatsInFlight = null;
   }
 }
 
@@ -963,17 +1200,30 @@ export function cleanObject<T>(val: T): T {
 }
 
 // Tombstone registry to prevent deleted items from resurrecting during bidirectional sync
+let cachedTombstonesRaw: string | null | undefined = undefined;
+let cachedTombstonesSet: Set<string> = new Set();
+
 export function getEntityTombstones(): Set<string> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return new Set();
   try {
     const raw = localStorage.getItem(DELETED_ENTITIES_KEY);
-    if (!raw) return new Set();
+    if (raw === cachedTombstonesRaw) {
+      return cachedTombstonesSet;
+    }
+    if (!raw) {
+      cachedTombstonesRaw = raw;
+      cachedTombstonesSet = new Set();
+      return cachedTombstonesSet;
+    }
     const parsed = JSON.parse(raw);
-    return new Set(
+    const nextSet = new Set(
       (Array.isArray(parsed) ? parsed : []).filter(
         (k: any) => typeof k === 'string' && !k.toLowerCase().includes('socienciadaeduca2018')
       )
     );
+    cachedTombstonesRaw = raw;
+    cachedTombstonesSet = nextSet;
+    return cachedTombstonesSet;
   } catch {
     return new Set();
   }
@@ -987,11 +1237,16 @@ export function addEntityTombstone(col: string, id: string, skipRemotePropagatio
     const cleanId = sanitizeDocId(id).toLowerCase();
     if (!cleanId) return;
     const tombKey = `${col}::${cleanId}`;
-    const set = getEntityTombstones();
-    const isNew = !set.has(tombKey);
-    set.add(tombKey);
-    set.add(`${col}:${rawClean}`);
-    localStorage.setItem(DELETED_ENTITIES_KEY, JSON.stringify(Array.from(set)));
+    const set = new Set(getEntityTombstones());
+    const altKey = `${col}:${rawClean}`;
+    if (!set.has(tombKey) || !set.has(altKey)) {
+      set.add(tombKey);
+      set.add(altKey);
+      const serialized = JSON.stringify(Array.from(set));
+      localStorage.setItem(DELETED_ENTITIES_KEY, serialized);
+      cachedTombstonesRaw = serialized;
+      cachedTombstonesSet = set;
+    }
 
     if (!skipRemotePropagation) {
       if (isSupabaseConfigured()) {
@@ -1018,7 +1273,7 @@ export function addEntityTombstone(col: string, id: string, skipRemotePropagatio
 export function removeEntityTombstone(col: string, id: string): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined' || !id) return;
   try {
-    const set = getEntityTombstones();
+    const set = new Set(getEntityTombstones());
     const rawClean = String(id).trim().toLowerCase();
     const cleanId = sanitizeDocId(id).toLowerCase();
     const keysToDelete = [
@@ -1037,7 +1292,10 @@ export function removeEntityTombstone(col: string, id: string): void {
       }
     });
     if (removed) {
-      localStorage.setItem(DELETED_ENTITIES_KEY, JSON.stringify(Array.from(set)));
+      const serialized = JSON.stringify(Array.from(set));
+      localStorage.setItem(DELETED_ENTITIES_KEY, serialized);
+      cachedTombstonesRaw = serialized;
+      cachedTombstonesSet = set;
     }
     if (isSupabaseConfigured()) {
       const candidateDocIds = new Set(
@@ -1135,11 +1393,24 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
       }
     });
 
+    const cleaned = cleanObject(rawPayload);
     if (isSupabaseConfigured()) {
-      const cleaned = cleanObject(rawPayload);
       // Gravação directa e enxuta: sem GET prévio nem consultas bloqueantes
       await awaitCloudWrite(strictSupabaseSetDoc(APPLICATIONS_COL, docId, cleaned, false));
+      markEntityCloudSynced(APPLICATIONS_COL, docId);
       void mirrorApplicationToHomologacoes(docId, cleaned).catch(() => {});
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(APPLICATIONS_COL, docId, cleaned).catch(() => {});
+      }
+      return true;
+    }
+
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(APPLICATIONS_COL, docId, cleaned);
+      if (!expressRes.ok) {
+        notifyCloudWriteError(APPLICATIONS_COL, expressRes.error || 'Erro ao gravar candidatura/homologação no servidor.');
+        return false;
+      }
       return true;
     }
 
@@ -1186,6 +1457,11 @@ export async function fetchApplicationsByStatusPage(options?: {
       quotaExhausted: false,
     };
   }
+  if (isExpressApiAvailable()) {
+    const allApps = await fetchCollectionFromExpressApi<PendingApplication>(APPLICATIONS_COL);
+    const filtered = status === 'todos' ? allApps : allApps.filter((a) => String(a?.status || '').toLowerCase() === status);
+    return { items: filtered, lastDoc: null, hasMore: false, ok: true, quotaExhausted: false };
+  }
   return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
 }
 
@@ -1214,6 +1490,18 @@ export async function fetchApplicationsFromFirestoreWithStatus(
       });
       return { apps: items, ok: true, quotaExhausted: false, lastDoc: null, hasMore: false };
     }
+    if (isExpressApiAvailable()) {
+      const allApps = await fetchCollectionFromExpressApi<PendingApplication>(APPLICATIONS_COL);
+      const filtered =
+        statusFilter === 'aprovado'
+          ? allApps.filter((a) => ['aprovado', 'homologado'].includes(String(a?.status || '').toLowerCase()))
+          : statusFilter === 'rejeitado'
+          ? allApps.filter((a) => ['rejeitado', 'indeferido'].includes(String(a?.status || '').toLowerCase()))
+          : statusFilter !== 'todos'
+          ? allApps.filter((a) => String(a?.status || '').toLowerCase() === statusFilter)
+          : allApps;
+      return { apps: filtered.slice(0, safeMax), ok: true, quotaExhausted: false, lastDoc: null, hasMore: false };
+    }
     return { apps: [], ok: false, quotaExhausted: false };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.LIST, APPLICATIONS_COL);
@@ -1231,6 +1519,10 @@ export async function fetchApplicationsFromFirestore(maxItems: number = 300): Pr
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const allApps = await fetchCollectionFromExpressApi<PendingApplication>(APPLICATIONS_COL);
+    return allApps.filter((a) => String(a?.status || '').toLowerCase() === 'pendente').slice(0, maxItems);
+  }
   return [];
 }
 
@@ -1242,6 +1534,7 @@ export async function updateApplicationInFirestore(
     const docId = sanitizeDocId(appId);
     if (!docId) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const cleanPatch = cleanObject({ ...updates, id: docId, updatedAt: nowIso, _updatedAt: nowTs });
     if (isSupabaseConfigured()) {
       let prevStatus: string | null = null;
       if (updates.status) {
@@ -1259,6 +1552,9 @@ export async function updateApplicationInFirestore(
       }
       if (res.data) {
         await mirrorApplicationToHomologacoes(docId, res.data);
+      }
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(APPLICATIONS_COL, docId, res.data || cleanPatch).catch(() => {});
       }
       if (updates.status && prevStatus !== null && prevStatus !== String(updates.status).toLowerCase()) {
         const nextStatus = String(updates.status).toLowerCase();
@@ -1282,6 +1578,14 @@ export async function updateApplicationInFirestore(
       }
       return;
     }
+    if (isExpressApiAvailable()) {
+      const expressApps = await fetchCollectionFromExpressApi<PendingApplication>(APPLICATIONS_COL);
+      const existing = expressApps.find((a) => sanitizeDocId(a?.id || a?.userId) === docId || String(a?.id || '') === String(appId));
+      const expressRes = await persistEntityToExpressApi(APPLICATIONS_COL, docId, { ...(existing || {}), ...cleanPatch });
+      if (!expressRes.ok) {
+        notifyCloudWriteError(APPLICATIONS_COL, expressRes.error || 'Falha ao atualizar homologação no servidor.');
+      }
+    }
     return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.UPDATE, APPLICATIONS_COL);
@@ -1299,6 +1603,9 @@ export async function deleteApplicationFromFirestore(appId: string): Promise<voi
       await strictSupabaseDeleteDoc(APPLICATIONS_COL, docId, { recordTombstone: true });
       addEntityTombstone(APPLICATIONS_COL, docId, true);
       await deleteHomologacaoFromSupabase(docId);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(APPLICATIONS_COL, docId).catch(() => {});
+      }
       if (prevStatus !== null) {
         incrementDashboardStats({
           totalApplications: -1,
@@ -1312,6 +1619,14 @@ export async function deleteApplicationFromFirestore(appId: string): Promise<voi
         }).catch(() => {});
       }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(APPLICATIONS_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(APPLICATIONS_COL, delRes.error || 'Erro ao eliminar candidatura no servidor.');
+        return;
+      }
+      addEntityTombstone(APPLICATIONS_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -1347,7 +1662,7 @@ export function subscribeToApplications(
     return supabaseSubscribeCollection<PendingApplication>(
       APPLICATIONS_COL,
       {
-        fetchAll: true,
+        limitCount: 200,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       },
@@ -1368,16 +1683,18 @@ export async function saveQuickRequestToFirestore(request: QuickServiceRequest):
     if (!docId) return;
     removeEntityTombstone(QUICK_REQUESTS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...request, updatedAt: nowIso, _updatedAt: nowTs });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(
-        strictSupabaseSetDoc(
-          QUICK_REQUESTS_COL,
-          docId,
-          cleanObject({ ...request, updatedAt: nowIso, _updatedAt: nowTs }),
-          false
-        )
-      );
+      await awaitCloudWrite(strictSupabaseSetDoc(QUICK_REQUESTS_COL, docId, payload, false));
+      markEntityCloudSynced(QUICK_REQUESTS_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(QUICK_REQUESTS_COL, docId, payload).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const res = await persistEntityToExpressApi(QUICK_REQUESTS_COL, docId, payload);
+      if (!res.ok) notifyCloudWriteError(QUICK_REQUESTS_COL, res.error || 'Erro ao gravar pedido rápido no servidor.');
     }
     return;
   } catch (error) {
@@ -1421,6 +1738,22 @@ export async function fetchQuickRequestsByStatusPage(options?: {
       quotaExhausted: false,
     };
   }
+  if (isExpressApiAvailable()) {
+    let items = await fetchCollectionFromExpressApi<QuickServiceRequest>(QUICK_REQUESTS_COL);
+    if (options?.protocol) {
+      const p = options.protocol.toUpperCase();
+      items = items.filter((r) => String(r?.protocol || '').toUpperCase() === p);
+    } else if (options?.statuses && options.statuses.length > 0) {
+      const set = new Set(options.statuses.map((s) => s.toUpperCase()));
+      items = items.filter((r) => set.has(String(r?.status || '').toUpperCase()));
+    } else if (options?.status && options.status !== 'TODOS') {
+      items = items.filter((r) => String(r?.status || '').toUpperCase() === String(options.status).toUpperCase());
+    }
+    if (options?.schoolId) {
+      items = items.filter((r) => String(r?.targetSchoolId || '') === String(options.schoolId));
+    }
+    return { items, lastDoc: null, hasMore: false, ok: true, quotaExhausted: false };
+  }
   return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
 }
 
@@ -1454,6 +1787,7 @@ export async function updateQuickRequestInFirestore(
     const docId = sanitizeDocId(id);
     if (!docId) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const cleanPatch = cleanObject({ ...updates, id: docId, updatedAt: nowIso, _updatedAt: nowTs });
     if (isSupabaseConfigured()) {
       const res = await awaitCloudWrite(
         supabaseUpdateDoc(
@@ -1465,7 +1799,16 @@ export async function updateQuickRequestInFirestore(
       if (!res.ok) {
         throw buildTypedCloudError(res, 'Falha ao atualizar pedido rápido no Supabase.');
       }
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(QUICK_REQUESTS_COL, docId, (res.data as any) || cleanPatch).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const list = await fetchCollectionFromExpressApi<QuickServiceRequest>(QUICK_REQUESTS_COL);
+      const existing = list.find((r) => sanitizeDocId(r?.id) === docId || String(r?.id || '') === String(id));
+      const res = await persistEntityToExpressApi(QUICK_REQUESTS_COL, docId, { ...(existing || {}), ...cleanPatch });
+      if (!res.ok) notifyCloudWriteError(QUICK_REQUESTS_COL, res.error || 'Erro ao atualizar pedido rápido no servidor.');
     }
     return;
   } catch (error) {
@@ -1485,6 +1828,9 @@ export async function deleteQuickRequestFromFirestore(id: string): Promise<void>
       const wasCompleted = st === 'CONCLUIDO';
       await strictSupabaseDeleteDoc(QUICK_REQUESTS_COL, docId, { recordTombstone: true });
       addEntityTombstone(QUICK_REQUESTS_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(QUICK_REQUESTS_COL, docId).catch(() => {});
+      }
       if (existing) {
         incrementDashboardStats({
           totalQuickRequests: -1,
@@ -1493,6 +1839,14 @@ export async function deleteQuickRequestFromFirestore(id: string): Promise<void>
         }).catch(() => {});
       }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const res = await deleteEntityFromExpressApi(QUICK_REQUESTS_COL, docId);
+      if (!res.ok) {
+        notifyCloudWriteError(QUICK_REQUESTS_COL, res.error || 'Erro ao eliminar pedido rápido no servidor.');
+        return;
+      }
+      addEntityTombstone(QUICK_REQUESTS_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -1536,7 +1890,7 @@ export function subscribeToQuickRequests(
     return supabaseSubscribeCollection<QuickServiceRequest>(
       QUICK_REQUESTS_COL,
       {
-        fetchAll: true,
+        limitCount: 150,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       },
@@ -1551,11 +1905,11 @@ export function subscribeToQuickRequests(
 // 3. USERS - FIRESTORE CLOUD STORE
 // ============================================================================
 
-export async function saveUserToFirestore(user: UserAccount): Promise<void> {
+export async function saveUserToFirestore(user: UserAccount): Promise<CloudWriteResult> {
   try {
     const cleanEmail = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
     const docId = sanitizeDocId(cleanEmail || user.id || '');
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'Identificador de utilizador inválido.' };
     const normBi = typeof user.biNumber === 'string' ? user.biNumber.trim().replace(/\s+/g, '').toUpperCase() : '';
     [docId, user.id, cleanEmail, normBi].forEach((ident) => {
       if (ident) {
@@ -1590,14 +1944,26 @@ export async function saveUserToFirestore(user: UserAccount): Promise<void> {
         delete rawUser[k];
       }
     });
+    const cleanedUser = cleanObject(rawUser);
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(strictSupabaseSetDoc(USERS_COL, docId, cleanObject(rawUser), false));
-      return;
+      await awaitCloudWrite(strictSupabaseSetDoc(USERS_COL, docId, cleanedUser, false));
+      markEntityCloudSynced(USERS_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(USERS_COL, docId, cleanedUser).catch(() => {});
+      }
+      return { ok: true, id: docId };
     }
-    return;
+    if (isExpressApiAvailable()) {
+      const res = await persistEntityToExpressApi(USERS_COL, docId, cleanedUser);
+      if (!res.ok) notifyCloudWriteError(USERS_COL, res.error || 'Erro ao gravar conta de utilizador no servidor.');
+      return res;
+    }
+    return { ok: false, error: 'Sem servidor ou base de dados configurada.' };
   } catch (error) {
+    const msg = formatCloudWriteError(error, 'Erro ao gravar conta de utilizador no Supabase.');
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, USERS_COL);
-    notifyCloudWriteError(USERS_COL, formatCloudWriteError(error, 'Erro ao gravar conta de utilizador no Supabase.'));
+    notifyCloudWriteError(USERS_COL, msg);
+    return { ok: false, error: msg };
   }
 }
 
@@ -1637,6 +2003,17 @@ export async function fetchUserFromFirestore(userIdOrEmail: string): Promise<Use
         if (valid) return valid as UserAccount;
       }
       return null;
+    }
+
+    if (isExpressApiAvailable()) {
+      const usersList = await fetchCollectionFromExpressApi<UserAccount>(USERS_COL);
+      const match = usersList.find(
+        (u) =>
+          !isTombstonedUser(u) &&
+          (sanitizeDocId(u?.id || '').toLowerCase() === key ||
+            String(u?.email || '').trim().toLowerCase() === cleanLower)
+      );
+      if (match) return match;
     }
 
     return null;
@@ -1759,6 +2136,40 @@ export async function fetchAccountRecordsByEmailFromFirestore(
     }
   }
 
+  if (isExpressApiAvailable()) {
+    try {
+      const [userRows, appRows, dirRows, teacherRows, dmeRows] = await Promise.all([
+        fetchCollectionFromExpressApi<UserAccount>(USERS_COL),
+        fetchCollectionFromExpressApi<PendingApplication>(APPLICATIONS_COL),
+        fetchCollectionFromExpressApi<any>(DIRECTORS_COL),
+        fetchCollectionFromExpressApi<any>(TEACHERS_COL),
+        fetchCollectionFromExpressApi<any>(DME_STAFF_COL),
+      ]);
+      const byEmail = (rows: any[], fields: string[] = ['email']) => {
+        const matches = rows.filter(
+          (r) => r && fields.some((f) => String(r?.[f] || '').trim().toLowerCase() === cleanEmail)
+        );
+        if (matches.length === 0) return null;
+        matches.sort(
+          (a, b) =>
+            Number(b?._cargoUpdatedAt || b?._updatedAt || Date.parse(String(b?.updatedAt || '')) || 0) -
+            Number(a?._cargoUpdatedAt || a?._updatedAt || Date.parse(String(a?.updatedAt || '')) || 0)
+        );
+        return matches[0];
+      };
+      return {
+        user: byEmail(userRows),
+        application: byEmail(appRows),
+        director: byEmail(dirRows, ['email', 'emailPessoal', 'email_pessoal']),
+        teacher: byEmail(teacherRows),
+        dmeStaff: byEmail(dmeRows),
+        timedOut: false,
+      };
+    } catch {
+      return empty;
+    }
+  }
+
   return empty;
 }
 
@@ -1774,8 +2185,19 @@ export async function deleteUserFromFirestore(userIdOrEmail: string): Promise<vo
         return;
       }
       addEntityTombstone(USERS_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(USERS_COL, docId).catch(() => {});
+      }
       if (existed) incrementDashboardStats({ totalUsers: -1 }).catch(() => {});
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(USERS_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(USERS_COL, delRes.error || 'Erro ao eliminar utilizador no servidor.');
+        return;
+      }
+      addEntityTombstone(USERS_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -1804,7 +2226,7 @@ export function subscribeToUsers(
     return supabaseSubscribeCollection<UserAccount>(
       USERS_COL,
       {
-        fetchAll: true,
+        limitCount: 250,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       },
@@ -1840,6 +2262,19 @@ export async function saveSchoolToFirestore(school: AdminSchool): Promise<CloudW
     });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(SCHOOLS_COL, docId, schoolPayload, false));
+      markEntityCloudSynced(SCHOOLS_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(SCHOOLS_COL, docId, schoolPayload).catch(() => {});
+      }
+      return { ok: true, id: docId };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(SCHOOLS_COL, docId, schoolPayload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Falha ao gravar unidade escolar no servidor.';
+        notifyCloudWriteError(SCHOOLS_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -1872,8 +2307,20 @@ export async function deleteSchoolFromFirestore(schoolId: string, schoolName?: s
           }
         }
       }
+      if (isExpressApiAvailable() && docId) {
+        void deleteEntityFromExpressApi(SCHOOLS_COL, docId).catch(() => {});
+      }
       if (existed) incrementDashboardStats({ totalSchools: -1 }).catch(() => {});
       return;
+    }
+    if (isExpressApiAvailable() && docId) {
+      const delRes = await deleteEntityFromExpressApi(SCHOOLS_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(SCHOOLS_COL, delRes.error || 'Erro ao eliminar escola no servidor.');
+        return;
+      }
+      addEntityTombstone(SCHOOLS_COL, docId, true);
+      if (schoolName) addEntityTombstone(SCHOOLS_COL, schoolName.trim().toLowerCase(), true);
     }
     return;
   } catch (error) {
@@ -1884,7 +2331,7 @@ export async function deleteSchoolFromFirestore(schoolId: string, schoolName?: s
 
 export async function fetchSchoolsFromFirestore(
   limitCount: number = 200,
-  options?: { fromServer?: boolean }
+  _options?: { fromServer?: boolean }
 ): Promise<AdminSchool[]> {
   if (isSupabaseConfigured()) {
     const rawList = await supabaseFetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
@@ -1896,34 +2343,13 @@ export async function fetchSchoolsFromFirestore(
       (data) => data && data.name && !data.name.toLowerCase().includes('modelo central')
     );
   }
-  return [];
-  const boundedMax = Math.min(Math.max(limitCount, 20), 250);
-  const runFetch = async (): Promise<AdminSchool[]> => {
-    try {
-      const rawList = await fetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
-        pageSize: 200,
-        maxItems: boundedMax,
-        fromServer: options?.fromServer,
-        timeoutMs: 9000,
-      });
-      return rawList
-        .filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central'))
-        .sort((a: any, b: any) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
-    } catch (error) {
-      logFirestorePermissionOrQuotaError(error, OperationType.LIST, SCHOOLS_COL);
-      return [];
-    }
-  };
-  if (options?.fromServer) {
-    invalidateFirestoreReadCache(SCHOOLS_COL);
-    return runFetch();
+  if (isExpressApiAvailable()) {
+    const rawList = await fetchCollectionFromExpressApi<AdminSchool>(SCHOOLS_COL);
+    return rawList
+      .filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central'))
+      .slice(0, Math.min(Math.max(limitCount, 20), 250));
   }
-  return cachedFirestoreRead<AdminSchool[]>(
-    `${SCHOOLS_COL}::list::${boundedMax}`,
-    LONG_COLLECTION_CACHE_TTL_MS,
-    runFetch,
-    { skipCacheIfEmptyArray: true }
-  );
+  return [];
 }
 
 export function subscribeToSchools(
@@ -1933,7 +2359,7 @@ export function subscribeToSchools(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<AdminSchool>(
       SCHOOLS_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: Math.max(maxLimit || 200, 60), orderField: 'updatedAt', orderDirection: 'desc' },
       (rows) => {
         onUpdate(rows.filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central')));
       }
@@ -2012,6 +2438,19 @@ export async function saveTeacherToFirestore(
     });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(TEACHERS_COL, id, teacherPayload, false));
+      markEntityCloudSynced(TEACHERS_COL, id);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(TEACHERS_COL, id, teacherPayload).catch(() => {});
+      }
+      return { ok: true, id };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(TEACHERS_COL, id, teacherPayload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Erro ao gravar docente no servidor.';
+        notifyCloudWriteError(TEACHERS_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       return { ok: true, id };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -2033,8 +2472,19 @@ export async function deleteTeacherFromFirestore(teacherId: string): Promise<voi
       const existed = await supabaseDocExists(TEACHERS_COL, docId);
       await strictSupabaseDeleteDoc(TEACHERS_COL, docId, { recordTombstone: true });
       addEntityTombstone(TEACHERS_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(TEACHERS_COL, docId).catch(() => {});
+      }
       if (existed) incrementDashboardStats({ totalTeachers: -1 }).catch(() => {});
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(TEACHERS_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(TEACHERS_COL, delRes.error || 'Erro ao eliminar docente no servidor.');
+        return;
+      }
+      addEntityTombstone(TEACHERS_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -2098,6 +2548,11 @@ export async function fetchTeachersFromFirestore(options?: {
     const scoped = filterCloudTeachersForSchoolScope(rows, options);
     return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(TEACHERS_COL);
+    const scoped = filterCloudTeachersForSchoolScope(rows, options);
+    return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+  }
   return [];
 }
 
@@ -2107,10 +2562,11 @@ export function subscribeToTeachers(
 ): Unsubscribe {
   if (isSupabaseConfigured()) {
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
+    const boundedLimit = Math.max(options?.limitCount ?? (canonicalScopeId ? 250 : 120), 25);
     return supabaseSubscribeCollection<any>(
       TEACHERS_COL,
       {
-        fetchAll: true,
+        limitCount: boundedLimit,
         filters: canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined,
         orderField: 'updatedAt',
         orderDirection: 'desc',
@@ -2221,6 +2677,19 @@ export async function saveStudentToFirestore(
       if (isSupabaseConfigured()) {
         // Gravação directa e enxuta: sem consultas prévias (HEAD/GET), sem .select('*') e timeout 45s
         await awaitCloudWrite(strictSupabaseSetDoc(STUDENTS_COL, id, studentPayload, false));
+        markEntityCloudSynced(STUDENTS_COL, id);
+        if (isExpressApiAvailable()) {
+          void persistEntityToExpressApi(STUDENTS_COL, id, studentPayload).catch(() => {});
+        }
+        return { ok: true, id };
+      }
+      if (isExpressApiAvailable()) {
+        const expressRes = await persistEntityToExpressApi(STUDENTS_COL, id, studentPayload);
+        if (!expressRes.ok) {
+          const errMsg = expressRes.error || 'Erro ao gravar estudante no servidor.';
+          notifyCloudWriteError(STUDENTS_COL, errMsg);
+          return { ok: false, error: errMsg };
+        }
         return { ok: true, id };
       }
       const cfgErr = 'Supabase não configurado.';
@@ -2248,8 +2717,19 @@ export async function deleteStudentFromFirestore(studentId: string): Promise<voi
       const existed = await supabaseDocExists(STUDENTS_COL, docId);
       await strictSupabaseDeleteDoc(STUDENTS_COL, docId, { recordTombstone: true });
       addEntityTombstone(STUDENTS_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(STUDENTS_COL, docId).catch(() => {});
+      }
       if (existed) incrementDashboardStats({ totalStudents: -1 }).catch(() => {});
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(STUDENTS_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(STUDENTS_COL, delRes.error || 'Erro ao eliminar aluno no servidor.');
+        return;
+      }
+      addEntityTombstone(STUDENTS_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -2326,6 +2806,11 @@ export async function fetchStudentsFromFirestore(options?: {
     const scoped = filterCloudStudentsForSchoolScope(rows, options);
     return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(STUDENTS_COL);
+    const scoped = filterCloudStudentsForSchoolScope(rows, options);
+    return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+  }
   return [];
 }
 
@@ -2335,10 +2820,11 @@ export function subscribeToStudents(
 ): Unsubscribe {
   if (isSupabaseConfigured()) {
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
+    const boundedLimit = Math.max(options?.limitCount ?? (canonicalScopeId ? 450 : 150), 30);
     return supabaseSubscribeCollection<any>(
       STUDENTS_COL,
       {
-        fetchAll: true,
+        limitCount: boundedLimit,
         filters: canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined,
         orderField: 'updatedAt',
         orderDirection: 'desc',
@@ -2379,6 +2865,19 @@ export async function saveDirectorToFirestore(
     });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(DIRECTORS_COL, id, directorPayload, false));
+      markEntityCloudSynced(DIRECTORS_COL, id);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(DIRECTORS_COL, id, directorPayload).catch(() => {});
+      }
+      return { ok: true, id };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(DIRECTORS_COL, id, directorPayload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Erro ao gravar director no servidor.';
+        notifyCloudWriteError(DIRECTORS_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       return { ok: true, id };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -2400,8 +2899,19 @@ export async function deleteDirectorFromFirestore(directorId: string): Promise<v
       const existed = await supabaseDocExists(DIRECTORS_COL, docId);
       await strictSupabaseDeleteDoc(DIRECTORS_COL, docId, { recordTombstone: true });
       addEntityTombstone(DIRECTORS_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(DIRECTORS_COL, docId).catch(() => {});
+      }
       if (existed) incrementDashboardStats({ totalDirectors: -1 }).catch(() => {});
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(DIRECTORS_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(DIRECTORS_COL, delRes.error || 'Erro ao eliminar director no servidor.');
+        return;
+      }
+      addEntityTombstone(DIRECTORS_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -2419,6 +2929,10 @@ export async function fetchDirectorsFromFirestore(limitCount: number = 60): Prom
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(DIRECTORS_COL);
+    return rows.slice(0, boundedMax);
+  }
   return [];
 }
 
@@ -2426,7 +2940,7 @@ export function subscribeToDirectors(onUpdate: (directors: any[]) => void): Unsu
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       DIRECTORS_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 150, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -2439,11 +2953,18 @@ export async function saveDmeStaffToFirestore(staff: Record<string, any>): Promi
     if (!id) return;
     removeEntityTombstone(DME_STAFF_COL, id);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...staff, id, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(
-        strictSupabaseSetDoc(DME_STAFF_COL, id, cleanObject({ ...staff, id, _updatedAt: nowTs, updatedAt: nowIso }), false)
-      );
+      await awaitCloudWrite(strictSupabaseSetDoc(DME_STAFF_COL, id, payload, false));
+      markEntityCloudSynced(DME_STAFF_COL, id);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(DME_STAFF_COL, id, payload).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const res = await persistEntityToExpressApi(DME_STAFF_COL, id, payload);
+      if (!res.ok) notifyCloudWriteError(DME_STAFF_COL, res.error || 'Erro ao gravar membro DME no servidor.');
     }
     return;
   } catch (error) {
@@ -2459,7 +2980,18 @@ export async function deleteDmeStaffFromFirestore(staffId: string): Promise<void
     if (isSupabaseConfigured()) {
       await strictSupabaseDeleteDoc(DME_STAFF_COL, docId, { recordTombstone: true });
       addEntityTombstone(DME_STAFF_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(DME_STAFF_COL, docId).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(DME_STAFF_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(DME_STAFF_COL, delRes.error || 'Erro ao eliminar membro DME no servidor.');
+        return;
+      }
+      addEntityTombstone(DME_STAFF_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -2476,6 +3008,10 @@ export async function fetchDmeStaffFromFirestore(limitCount: number = PAGINATION
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(DME_STAFF_COL);
+    return rows.slice(0, Math.min(Math.max(limitCount, 1), 100));
+  }
   return [];
 }
 
@@ -2483,7 +3019,7 @@ export function subscribeToDmeStaff(onUpdate: (staff: any[]) => void): Unsubscri
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       DME_STAFF_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 100, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -2518,7 +3054,15 @@ export async function saveStaffToFirestore(staffMember: Record<string, any>): Pr
     });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(STAFF_COL, id, staffPayload, false));
+      markEntityCloudSynced(STAFF_COL, id);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(STAFF_COL, id, staffPayload).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const res = await persistEntityToExpressApi(STAFF_COL, id, staffPayload);
+      if (!res.ok) notifyCloudWriteError(STAFF_COL, res.error || 'Erro ao gravar funcionário no servidor.');
     }
     return;
   } catch (error) {
@@ -2535,8 +3079,19 @@ export async function deleteStaffFromFirestore(staffId: string): Promise<void> {
       const existed = await supabaseDocExists(STAFF_COL, docId);
       await strictSupabaseDeleteDoc(STAFF_COL, docId, { recordTombstone: true });
       addEntityTombstone(STAFF_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(STAFF_COL, docId).catch(() => {});
+      }
       if (existed) incrementDashboardStats({ totalStaff: -1 }).catch(() => {});
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(STAFF_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(STAFF_COL, delRes.error || 'Erro ao eliminar funcionário no servidor.');
+        return;
+      }
+      addEntityTombstone(STAFF_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -2554,25 +3109,18 @@ export async function fetchStaffFromFirestore(limitCount: number = 60): Promise<
       orderDirection: 'desc',
     });
   }
-  return cachedFirestoreRead<any[]>(
-    `${STAFF_COL}::list::${boundedMax}`,
-    DEFAULT_COLLECTION_CACHE_TTL_MS,
-    () =>
-      fetchCollectionPaginated<any>(STAFF_COL, {
-        pageSize: 50,
-        maxItems: boundedMax,
-        orderField: 'updatedAt',
-        orderDirection: 'desc',
-      }),
-    { skipCacheIfEmptyArray: true }
-  );
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(STAFF_COL);
+    return rows.slice(0, boundedMax);
+  }
+  return [];
 }
 
 export function subscribeToStaff(onUpdate: (staff: any[]) => void): Unsubscribe {
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       STAFF_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 150, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -2588,40 +3136,51 @@ export async function saveBatchStudentsToFirestore(students: Record<string, any>
     safeReadJsonArray<any>('ucore_admin_students').map((s) => sanitizeDocId(s?.id || s?.nomeCompleto || s?.name))
   );
   const { nowTs, nowIso } = resolveNowTimestamp();
-  if (isSupabaseConfigured()) {
-    const entries: Array<{ id: string; data: Record<string, any> }> = [];
-    students.forEach((student) => {
-      const id = sanitizeDocId(student.id || student.nomeCompleto || student.name);
-      if (!id) return;
-      if (!existingIds.has(id)) {
-        existingIds.add(id);
-        newCount++;
-      }
-      const nomeCompleto = student.nomeCompleto || student.name || 'Estudante';
-      const schoolId = student.schoolId || student.escola || student.schoolName || 'escola_municipal';
-      const turma = student.turma || 'Turma A';
-      const classe = student.classe || student.gradeClass || student.classeEtapaModulo || '1ª Classe';
-      entries.push({
+  const entries: Array<{ id: string; data: Record<string, any> }> = [];
+  students.forEach((student) => {
+    const id = sanitizeDocId(student.id || student.nomeCompleto || student.name);
+    if (!id) return;
+    if (!existingIds.has(id)) {
+      existingIds.add(id);
+      newCount++;
+    }
+    const nomeCompleto = student.nomeCompleto || student.name || 'Estudante';
+    const schoolId = student.schoolId || student.escola || student.schoolName || 'escola_municipal';
+    const turma = student.turma || 'Turma A';
+    const classe = student.classe || student.gradeClass || student.classeEtapaModulo || '1ª Classe';
+    entries.push({
+      id,
+      data: cleanObject({
+        ...student,
         id,
-        data: cleanObject({
-          ...student,
-          id,
-          nomeCompleto,
-          name: nomeCompleto,
-          schoolId,
-          turma,
-          classe,
-          _updatedAt: nowTs,
-          updatedAt: nowIso,
-        }),
-      });
+        nomeCompleto,
+        name: nomeCompleto,
+        schoolId,
+        turma,
+        classe,
+        _updatedAt: nowTs,
+        updatedAt: nowIso,
+      }),
     });
+  });
+  if (isSupabaseConfigured()) {
     saved = await supabaseBatchUpsert(STUDENTS_COL, entries);
     if (saved < entries.length) {
       notifyCloudWriteError('Estudantes (Lote)', `Apenas ${saved} de ${entries.length} estudantes foram gravados no Supabase.`);
     }
+    if (isExpressApiAvailable()) {
+      void persistBatchToExpressApi(STUDENTS_COL, entries).catch(() => {});
+    }
     if (newCount > 0) incrementDashboardStats({ totalStudents: newCount }).catch((err) => console.error('[SIGRE] stats error:', err));
     return saved;
+  }
+  if (isExpressApiAvailable()) {
+    const batchRes = await persistBatchToExpressApi(STUDENTS_COL, entries);
+    if (!batchRes.ok) {
+      notifyCloudWriteError('Estudantes (Lote)', batchRes.error || 'Erro ao gravar estudantes em lote no servidor.');
+      return 0;
+    }
+    return batchRes.count;
   }
   return 0;
 }
@@ -2634,23 +3193,34 @@ export async function saveBatchTeachersToFirestore(teachers: Record<string, any>
     safeReadJsonArray<any>('ucore_admin_teachers').map((t) => sanitizeDocId(t?.id || t?.nomeCompleto || t?.name))
   );
   const { nowTs, nowIso } = resolveNowTimestamp();
+  const entries: Array<{ id: string; data: Record<string, any> }> = [];
+  teachers.forEach((teacher) => {
+    const id = sanitizeDocId(teacher.id || teacher.nomeCompleto || teacher.name);
+    if (!id) return;
+    if (!existingIds.has(id)) {
+      existingIds.add(id);
+      newCount++;
+    }
+    entries.push({ id, data: cleanObject({ ...teacher, id, _updatedAt: nowTs, updatedAt: nowIso }) });
+  });
   if (isSupabaseConfigured()) {
-    const entries: Array<{ id: string; data: Record<string, any> }> = [];
-    teachers.forEach((teacher) => {
-      const id = sanitizeDocId(teacher.id || teacher.nomeCompleto || teacher.name);
-      if (!id) return;
-      if (!existingIds.has(id)) {
-        existingIds.add(id);
-        newCount++;
-      }
-      entries.push({ id, data: cleanObject({ ...teacher, id, _updatedAt: nowTs, updatedAt: nowIso }) });
-    });
     saved = await supabaseBatchUpsert(TEACHERS_COL, entries);
     if (saved < entries.length) {
       notifyCloudWriteError('Professores (Lote)', `Apenas ${saved} de ${entries.length} professores foram gravados no Supabase.`);
     }
+    if (isExpressApiAvailable()) {
+      void persistBatchToExpressApi(TEACHERS_COL, entries).catch(() => {});
+    }
     if (newCount > 0) incrementDashboardStats({ totalTeachers: newCount }).catch((err) => console.error('[SIGRE] stats error:', err));
     return saved;
+  }
+  if (isExpressApiAvailable()) {
+    const batchRes = await persistBatchToExpressApi(TEACHERS_COL, entries);
+    if (!batchRes.ok) {
+      notifyCloudWriteError('Professores (Lote)', batchRes.error || 'Erro ao gravar docentes em lote no servidor.');
+      return 0;
+    }
+    return batchRes.count;
   }
   return 0;
 }
@@ -2665,38 +3235,49 @@ export async function saveBatchStaffToFirestore(staffList: Record<string, any>[]
     )
   );
   const { nowTs, nowIso } = resolveNowTimestamp();
-  if (isSupabaseConfigured()) {
-    const entries: Array<{ id: string; data: Record<string, any> }> = [];
-    staffList.forEach((staffMember) => {
-      const id = sanitizeDocId(
-        staffMember.id || staffMember.bi || staffMember.agente || staffMember.nomeCompleto || staffMember.name
-      );
-      if (!id) return;
-      if (!existingIds.has(id)) {
-        existingIds.add(id);
-        newCount++;
-      }
-      const nomeCompleto = staffMember.nomeCompleto || staffMember.name || 'Funcionário';
-      const funcao = staffMember.funcao || staffMember.role || staffMember.cargo || 'Administrativo / Apoio';
-      const schoolName =
-        staffMember.schoolName || staffMember.escola || staffMember.nomeEscola || 'Direcção Municipal de Educação';
-      entries.push({
+  const entries: Array<{ id: string; data: Record<string, any> }> = [];
+  staffList.forEach((staffMember) => {
+    const id = sanitizeDocId(
+      staffMember.id || staffMember.bi || staffMember.agente || staffMember.nomeCompleto || staffMember.name
+    );
+    if (!id) return;
+    if (!existingIds.has(id)) {
+      existingIds.add(id);
+      newCount++;
+    }
+    const nomeCompleto = staffMember.nomeCompleto || staffMember.name || 'Funcionário';
+    const funcao = staffMember.funcao || staffMember.role || staffMember.cargo || 'Administrativo / Apoio';
+    const schoolName =
+      staffMember.schoolName || staffMember.escola || staffMember.nomeEscola || 'Direcção Municipal de Educação';
+    entries.push({
+      id,
+      data: cleanObject({
+        ...staffMember,
         id,
-        data: cleanObject({
-          ...staffMember,
-          id,
-          nomeCompleto,
-          name: nomeCompleto,
-          funcao,
-          schoolName,
-          _updatedAt: nowTs,
-          updatedAt: nowIso,
-        }),
-      });
+        nomeCompleto,
+        name: nomeCompleto,
+        funcao,
+        schoolName,
+        _updatedAt: nowTs,
+        updatedAt: nowIso,
+      }),
     });
+  });
+  if (isSupabaseConfigured()) {
     saved = await supabaseBatchUpsert(STAFF_COL, entries);
+    if (isExpressApiAvailable()) {
+      void persistBatchToExpressApi(STAFF_COL, entries).catch(() => {});
+    }
     if (newCount > 0) incrementDashboardStats({ totalStaff: newCount }).catch(() => {});
     return saved;
+  }
+  if (isExpressApiAvailable()) {
+    const batchRes = await persistBatchToExpressApi(STAFF_COL, entries);
+    if (!batchRes.ok) {
+      notifyCloudWriteError('Funcionários (Lote)', batchRes.error || 'Erro ao gravar funcionários em lote no servidor.');
+      return 0;
+    }
+    return batchRes.count;
   }
   return 0;
 }
@@ -2714,6 +3295,20 @@ export async function saveEfectividadeToFirestore(record: Record<string, any>): 
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(EFECTIVIDADE_COL, docId, payload, false));
+      markEntityCloudSynced(EFECTIVIDADE_COL, docId);
+      invalidateFirestoreReadCache(EFECTIVIDADE_COL);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(EFECTIVIDADE_COL, docId, payload).catch(() => {});
+      }
+      return { ok: true, id: docId };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(EFECTIVIDADE_COL, docId, payload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Erro ao gravar declaração de efectividade no servidor.';
+        notifyCloudWriteError(EFECTIVIDADE_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       invalidateFirestoreReadCache(EFECTIVIDADE_COL);
       return { ok: true, id: docId };
     }
@@ -2736,8 +3331,19 @@ export async function deleteEfectividadeFromFirestore(id: string): Promise<void>
       const existed = await supabaseDocExists(EFECTIVIDADE_COL, docId);
       await strictSupabaseDeleteDoc(EFECTIVIDADE_COL, docId, { recordTombstone: true });
       addEntityTombstone(EFECTIVIDADE_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(EFECTIVIDADE_COL, docId).catch(() => {});
+      }
       if (existed) incrementDashboardStats({ totalEfectividade: -1 }).catch(() => {});
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(EFECTIVIDADE_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(EFECTIVIDADE_COL, delRes.error || 'Erro ao eliminar declaração de efectividade no servidor.');
+        return;
+      }
+      addEntityTombstone(EFECTIVIDADE_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -2769,6 +3375,10 @@ export async function fetchEfectividadeFromFirestore(
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(EFECTIVIDADE_COL);
+    return rows.slice(0, safeMax);
+  }
   return [];
 }
 
@@ -2776,7 +3386,7 @@ export function subscribeToEfectividade(onUpdate: (records: any[]) => void): Uns
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       EFECTIVIDADE_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 250, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -2796,6 +3406,20 @@ export async function saveDeclaracaoServicoToFirestore(record: Record<string, an
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(DECLARACAO_SERVICO_COL, docId, payload, false));
+      markEntityCloudSynced(DECLARACAO_SERVICO_COL, docId);
+      invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(DECLARACAO_SERVICO_COL, docId, payload).catch(() => {});
+      }
+      return { ok: true, id: docId };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(DECLARACAO_SERVICO_COL, docId, payload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Erro ao gravar declaração de serviço no servidor.';
+        notifyCloudWriteError(DECLARACAO_SERVICO_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
       return { ok: true, id: docId };
     }
@@ -2818,8 +3442,19 @@ export async function deleteDeclaracaoServicoFromFirestore(id: string): Promise<
       const existed = await supabaseDocExists(DECLARACAO_SERVICO_COL, docId);
       await strictSupabaseDeleteDoc(DECLARACAO_SERVICO_COL, docId, { recordTombstone: true });
       addEntityTombstone(DECLARACAO_SERVICO_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(DECLARACAO_SERVICO_COL, docId).catch(() => {});
+      }
       if (existed) incrementDashboardStats({ totalDeclaracaoServico: -1 }).catch(() => {});
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(DECLARACAO_SERVICO_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(DECLARACAO_SERVICO_COL, delRes.error || 'Erro ao eliminar declaração de serviço no servidor.');
+        return;
+      }
+      addEntityTombstone(DECLARACAO_SERVICO_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -2851,6 +3486,10 @@ export async function fetchDeclaracaoServicoFromFirestore(
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(DECLARACAO_SERVICO_COL);
+    return rows.slice(0, safeMax);
+  }
   return [];
 }
 
@@ -2861,7 +3500,7 @@ export function subscribeToDeclaracaoServico(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       DECLARACAO_SERVICO_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 200, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -2917,10 +3556,23 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
     if (isSupabaseConfigured()) {
       // Gravação directa e enxuta na tabela principal `grades` (sem GET prévio, sem .select('*'), timeout 45s)
       await awaitCloudWrite(strictSupabaseSetDoc(GRADES_COL, docId, payload, false));
+      markEntityCloudSynced(GRADES_COL, docId);
       // Espelho assíncrono em lote nas tabelas relacionais secundárias (mini_pautas_disciplinas, mini_pautas_trimestrais, notas_alunos)
       void syncMiniPautaBundleToSupabase(payload).catch((err) =>
         console.warn('[Grades] Falha no espelho pedagógico secundário:', err)
       );
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(GRADES_COL, docId, payload).catch(() => {});
+      }
+      return { ok: true, id: docId };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(GRADES_COL, docId, payload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Erro ao gravar notas no servidor.';
+        notifyCloudWriteError(GRADES_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -2951,11 +3603,6 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
 export async function saveMiniPautasBatchToFirestore(records: Record<string, any>[]): Promise<CloudWriteResult> {
   try {
     if (!Array.isArray(records) || records.length === 0) return { ok: true };
-    if (!isSupabaseConfigured()) {
-      const cfgErr = 'Supabase não configurado.';
-      notifyCloudWriteError(GRADES_COL, cfgErr);
-      return { ok: false, error: cfgErr };
-    }
     const prepared = records
       .map((r) => prepareMiniPautaDoc(r))
       .filter((p): p is { docId: string; payload: Record<string, any> } => Boolean(p));
@@ -2963,6 +3610,21 @@ export async function saveMiniPautasBatchToFirestore(records: Record<string, any
 
     const gradeEntries = prepared.map((p) => ({ id: p.docId, data: p.payload }));
     const payloads = prepared.map((p) => p.payload);
+
+    if (!isSupabaseConfigured()) {
+      if (isExpressApiAvailable()) {
+        const batchRes = await persistBatchToExpressApi(GRADES_COL, gradeEntries);
+        if (!batchRes.ok) {
+          const errMsg = batchRes.error || 'Erro ao gravar notas em lote no servidor.';
+          notifyCloudWriteError(GRADES_COL, errMsg);
+          return { ok: false, error: errMsg };
+        }
+        return { ok: true };
+      }
+      const cfgErr = 'Supabase não configurado.';
+      notifyCloudWriteError(GRADES_COL, cfgErr);
+      return { ok: false, error: cfgErr };
+    }
 
     const gradesRes = await awaitCloudWrite(
       supabaseBatchUpsertDetailed(GRADES_COL, gradeEntries, { batchSize: 100, confirmCount: false })
@@ -2972,6 +3634,10 @@ export async function saveMiniPautasBatchToFirestore(records: Record<string, any
       const errMsg = `Erro ao gravar notas em lote na tabela "grades" do Supabase (${gradesRes.errors[0]})`;
       notifyCloudWriteError(GRADES_COL, errMsg);
       return { ok: false, error: errMsg };
+    }
+
+    if (isExpressApiAvailable()) {
+      void persistBatchToExpressApi(GRADES_COL, gradeEntries).catch(() => {});
     }
 
     // Espelho em lote nas tabelas secundárias (1 pedido por tabela em paralelo, sem bloquear a confirmação principal)
@@ -3006,6 +3672,10 @@ export async function fetchMiniPautasFromFirestore(limitCount: number = 60): Pro
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(GRADES_COL);
+    return rows.slice(0, boundedMax);
+  }
   return [];
 }
 
@@ -3013,7 +3683,7 @@ export function subscribeToMiniPautas(onUpdate: (records: any[]) => void): Unsub
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       GRADES_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 250, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -3033,10 +3703,18 @@ export async function saveAttendanceToFirestore(
     const docId = sanitizeDocId(`${kind}_${targetId}_${record.date}`);
     if (!docId) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
-    const payload = cleanObject({ ...record, attendanceKind: kind, docId, _updatedAt: nowTs, updatedAt: nowIso });
+    const payload = cleanObject({ ...record, attendanceKind: kind, docId, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(ATTENDANCE_COL, docId, payload, false));
+      markEntityCloudSynced(ATTENDANCE_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(ATTENDANCE_COL, docId, payload).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const res = await persistEntityToExpressApi(ATTENDANCE_COL, docId, payload);
+      if (!res.ok) notifyCloudWriteError(ATTENDANCE_COL, res.error || 'Erro ao gravar assiduidade no servidor.');
     }
     return;
   } catch (error) {
@@ -3052,18 +3730,18 @@ export async function saveBatchAttendanceToFirestore(
   try {
     if (!Array.isArray(records) || records.length === 0) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const entries = records
+      .map((record) => {
+        const targetId = kind === 'student' ? record.studentId : record.teacherId;
+        const docId = sanitizeDocId(`${kind}_${targetId}_${record.date}`);
+        if (!docId) return null;
+        return {
+          id: docId,
+          data: cleanObject({ ...record, attendanceKind: kind, docId, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
+        };
+      })
+      .filter(Boolean) as Array<{ id: string; data: Record<string, any> }>;
     if (isSupabaseConfigured()) {
-      const entries = records
-        .map((record) => {
-          const targetId = kind === 'student' ? record.studentId : record.teacherId;
-          const docId = sanitizeDocId(`${kind}_${targetId}_${record.date}`);
-          if (!docId) return null;
-          return {
-            id: docId,
-            data: cleanObject({ ...record, attendanceKind: kind, docId, _updatedAt: nowTs, updatedAt: nowIso }),
-          };
-        })
-        .filter(Boolean) as Array<{ id: string; data: Record<string, any> }>;
       const batchRes = await supabaseBatchUpsertDetailed(ATTENDANCE_COL, entries, {
         batchSize: 100,
         confirmCount: false,
@@ -3071,7 +3749,14 @@ export async function saveBatchAttendanceToFirestore(
       if (batchRes.errors.length > 0) {
         notifyCloudWriteError(ATTENDANCE_COL, `Erro ao gravar assiduidade em lote no Supabase: ${batchRes.errors[0]}`);
       }
+      if (isExpressApiAvailable()) {
+        void persistBatchToExpressApi(ATTENDANCE_COL, entries).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const res = await persistBatchToExpressApi(ATTENDANCE_COL, entries);
+      if (!res.ok) notifyCloudWriteError(ATTENDANCE_COL, res.error || 'Erro ao gravar assiduidade em lote no servidor.');
     }
     return;
   } catch (error) {
@@ -3095,7 +3780,7 @@ export function subscribeToAttendance(onUpdate: (records: any[]) => void): Unsub
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       ATTENDANCE_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 300, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -3112,10 +3797,22 @@ export async function saveAnnouncementToFirestore(announcement: SchoolAnnounceme
     if (!docId) return { ok: false, error: 'Identificador do comunicado inválido.' };
     removeEntityTombstone(ANNOUNCEMENTS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...announcement, id: docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(
-        strictSupabaseSetDoc(ANNOUNCEMENTS_COL, docId, cleanObject({ ...announcement, id: docId, _updatedAt: nowTs, updatedAt: nowIso }), false)
-      );
+      await awaitCloudWrite(strictSupabaseSetDoc(ANNOUNCEMENTS_COL, docId, payload, false));
+      markEntityCloudSynced(ANNOUNCEMENTS_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(ANNOUNCEMENTS_COL, docId, payload).catch(() => {});
+      }
+      return { ok: true, id: docId };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(ANNOUNCEMENTS_COL, docId, payload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Erro ao gravar comunicado no servidor.';
+        notifyCloudWriteError(ANNOUNCEMENTS_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       return { ok: true, id: docId };
     }
     return { ok: false, error: 'Supabase não configurado.' };
@@ -3134,7 +3831,18 @@ export async function deleteAnnouncementFromFirestore(id: string): Promise<void>
     if (isSupabaseConfigured()) {
       await strictSupabaseDeleteDoc(ANNOUNCEMENTS_COL, docId, { recordTombstone: true });
       addEntityTombstone(ANNOUNCEMENTS_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(ANNOUNCEMENTS_COL, docId).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(ANNOUNCEMENTS_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(ANNOUNCEMENTS_COL, delRes.error || 'Erro ao eliminar comunicado no servidor.');
+        return;
+      }
+      addEntityTombstone(ANNOUNCEMENTS_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -3152,6 +3860,10 @@ export async function fetchAnnouncementsFromFirestore(
       orderField: 'updatedAt',
       orderDirection: 'desc',
     });
+  }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<SchoolAnnouncement>(ANNOUNCEMENTS_COL);
+    return rows.slice(0, Math.min(Math.max(limitCount, 1), ANNOUNCEMENTS_LIMIT));
   }
   return [];
 }
@@ -3173,11 +3885,18 @@ export async function saveRoomToFirestore(room: DirectorRoom): Promise<void> {
     if (!docId) return;
     removeEntityTombstone(ROOMS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...room, id: room.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(
-        strictSupabaseSetDoc(ROOMS_COL, docId, cleanObject({ ...room, _updatedAt: nowTs, updatedAt: nowIso }), false)
-      );
+      await awaitCloudWrite(strictSupabaseSetDoc(ROOMS_COL, docId, payload, false));
+      markEntityCloudSynced(ROOMS_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(ROOMS_COL, docId, payload).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const res = await persistEntityToExpressApi(ROOMS_COL, docId, payload);
+      if (!res.ok) notifyCloudWriteError(ROOMS_COL, res.error || 'Erro ao gravar sala no servidor.');
     }
     return;
   } catch (error) {
@@ -3193,7 +3912,18 @@ export async function deleteRoomFromFirestore(id: string): Promise<void> {
     if (isSupabaseConfigured()) {
       await strictSupabaseDeleteDoc(ROOMS_COL, docId, { recordTombstone: true });
       addEntityTombstone(ROOMS_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(ROOMS_COL, docId).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(ROOMS_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(ROOMS_COL, delRes.error || 'Erro ao eliminar sala no servidor.');
+        return;
+      }
+      addEntityTombstone(ROOMS_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -3210,6 +3940,10 @@ export async function fetchRoomsFromFirestore(limitCount: number = PAGINATION_PA
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<DirectorRoom>(ROOMS_COL);
+    return rows.slice(0, Math.min(Math.max(limitCount, 1), 200));
+  }
   return [];
 }
 
@@ -3217,21 +3951,21 @@ export function subscribeToRooms(onUpdate: (list: DirectorRoom[]) => void): Unsu
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<DirectorRoom>(
       ROOMS_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 200, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
   return () => {};
 }
 
-export async function saveClassToFirestore(cls: DirectorClass): Promise<void> {
+export async function saveClassToFirestore(cls: DirectorClass): Promise<CloudWriteResult> {
   try {
     const docId = sanitizeDocId(cls.id || cls.name);
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'ID da classe inválido.' };
     removeEntityTombstone(CLASSES_COL, docId);
-    const { nowTs, nowIso } = resolveNowTimestamp();
+    const { nowTs, nowIso } = resolveNowTimestamp((cls as any)._updatedAt);
+    const payload = cleanObject({ ...cls, id: cls.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      const payload = cleanObject({ ...cls, _updatedAt: nowTs, updatedAt: nowIso });
       await awaitCloudWrite(
         Promise.all([
           strictSupabaseSetDoc(CLASSES_COL, docId, payload, false),
@@ -3251,12 +3985,27 @@ export async function saveClassToFirestore(cls: DirectorClass): Promise<void> {
           }),
         ])
       );
-      return;
+      markEntityCloudSynced(CLASSES_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(CLASSES_COL, docId, payload).catch(() => {});
+      }
+      return { ok: true, id: docId };
     }
-    return;
+    if (isExpressApiAvailable()) {
+      const res = await persistEntityToExpressApi(CLASSES_COL, docId, payload);
+      if (!res.ok) {
+        const msg = res.error || 'Erro ao gravar classe/turma no servidor.';
+        notifyCloudWriteError(CLASSES_COL, msg);
+        return { ok: false, error: msg };
+      }
+      markEntityCloudSynced(CLASSES_COL, docId);
+    }
+    return { ok: true, id: docId };
   } catch (error) {
+    const msg = formatCloudWriteError(error, 'Erro ao gravar classe/turma na base de dados.');
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, CLASSES_COL);
-    notifyCloudWriteError(CLASSES_COL, formatCloudWriteError(error, 'Erro ao gravar classe/turma no Supabase.'));
+    notifyCloudWriteError(CLASSES_COL, msg);
+    return { ok: false, error: msg };
   }
 }
 
@@ -3268,7 +4017,18 @@ export async function deleteClassFromFirestore(id: string): Promise<void> {
       await strictSupabaseDeleteDoc(CLASSES_COL, docId, { recordTombstone: true });
       addEntityTombstone(CLASSES_COL, docId, true);
       await deleteTurmaFromSupabase(docId);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(CLASSES_COL, docId).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(CLASSES_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(CLASSES_COL, delRes.error || 'Erro ao eliminar classe/turma no servidor.');
+        return;
+      }
+      addEntityTombstone(CLASSES_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -3285,6 +4045,10 @@ export async function fetchClassesFromFirestore(limitCount: number = PAGINATION_
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<DirectorClass>(CLASSES_COL);
+    return rows.slice(0, Math.min(Math.max(limitCount, 1), 200));
+  }
   return [];
 }
 
@@ -3292,7 +4056,7 @@ export function subscribeToClasses(onUpdate: (list: DirectorClass[]) => void): U
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<DirectorClass>(
       CLASSES_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 200, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -3304,11 +4068,18 @@ export async function saveChatMessageToFirestore(message: ChatMessage): Promise<
     const docId = sanitizeDocId(message.id);
     if (!docId) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...message, id: docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(
-        strictSupabaseSetDoc(CHAT_MESSAGES_COL, docId, cleanObject({ ...message, _updatedAt: nowTs, updatedAt: nowIso }), false)
-      );
+      await awaitCloudWrite(strictSupabaseSetDoc(CHAT_MESSAGES_COL, docId, payload, false));
+      markEntityCloudSynced(CHAT_MESSAGES_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(CHAT_MESSAGES_COL, docId, payload).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const res = await persistEntityToExpressApi(CHAT_MESSAGES_COL, docId, payload);
+      if (!res.ok) notifyCloudWriteError(CHAT_MESSAGES_COL, res.error || 'Erro ao enviar mensagem no servidor.');
     }
     return;
   } catch (error) {
@@ -3345,6 +4116,19 @@ export async function saveGuiaFeriasToFirestore(record: Record<string, any>): Pr
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(GUIAS_FERIAS_COL, docId, payload, false));
+      markEntityCloudSynced(GUIAS_FERIAS_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(GUIAS_FERIAS_COL, docId, payload).catch(() => {});
+      }
+      return { ok: true, id: docId };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(GUIAS_FERIAS_COL, docId, payload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Erro ao gravar guia de férias no servidor.';
+        notifyCloudWriteError(GUIAS_FERIAS_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -3365,7 +4149,18 @@ export async function deleteGuiaFeriasFromFirestore(id: string): Promise<void> {
     if (isSupabaseConfigured()) {
       await strictSupabaseDeleteDoc(GUIAS_FERIAS_COL, docId, { recordTombstone: true });
       addEntityTombstone(GUIAS_FERIAS_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(GUIAS_FERIAS_COL, docId).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(GUIAS_FERIAS_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(GUIAS_FERIAS_COL, delRes.error || 'Erro ao eliminar guia de férias no servidor.');
+        return;
+      }
+      addEntityTombstone(GUIAS_FERIAS_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -3382,6 +4177,10 @@ export async function fetchGuiasFeriasFromFirestore(limitCount: number = PAGINAT
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(GUIAS_FERIAS_COL);
+    return rows.slice(0, Math.min(Math.max(limitCount, 1), 200));
+  }
   return [];
 }
 
@@ -3392,7 +4191,7 @@ export function subscribeToGuiasFerias(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       GUIAS_FERIAS_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 150, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -3409,6 +4208,19 @@ export async function saveGuiaColocacaoToFirestore(record: Record<string, any>):
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(GUIAS_COLOCACAO_COL, docId, payload, false));
+      markEntityCloudSynced(GUIAS_COLOCACAO_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(GUIAS_COLOCACAO_COL, docId, payload).catch(() => {});
+      }
+      return { ok: true, id: docId };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(GUIAS_COLOCACAO_COL, docId, payload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Erro ao gravar guia de colocação no servidor.';
+        notifyCloudWriteError(GUIAS_COLOCACAO_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -3429,7 +4241,18 @@ export async function deleteGuiaColocacaoFromFirestore(id: string): Promise<void
     if (isSupabaseConfigured()) {
       await strictSupabaseDeleteDoc(GUIAS_COLOCACAO_COL, docId, { recordTombstone: true });
       addEntityTombstone(GUIAS_COLOCACAO_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(GUIAS_COLOCACAO_COL, docId).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(GUIAS_COLOCACAO_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(GUIAS_COLOCACAO_COL, delRes.error || 'Erro ao eliminar guia de colocação no servidor.');
+        return;
+      }
+      addEntityTombstone(GUIAS_COLOCACAO_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -3446,6 +4269,10 @@ export async function fetchGuiasColocacaoFromFirestore(limitCount: number = PAGI
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(GUIAS_COLOCACAO_COL);
+    return rows.slice(0, Math.min(Math.max(limitCount, 1), 200));
+  }
   return [];
 }
 
@@ -3456,7 +4283,7 @@ export function subscribeToGuiasColocacao(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       GUIAS_COLOCACAO_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 150, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -3473,6 +4300,19 @@ export async function saveFichaAvaliacaoToFirestore(record: Record<string, any>)
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(FICHAS_AVALIACAO_COL, docId, payload, false));
+      markEntityCloudSynced(FICHAS_AVALIACAO_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(FICHAS_AVALIACAO_COL, docId, payload).catch(() => {});
+      }
+      return { ok: true, id: docId };
+    }
+    if (isExpressApiAvailable()) {
+      const expressRes = await persistEntityToExpressApi(FICHAS_AVALIACAO_COL, docId, payload);
+      if (!expressRes.ok) {
+        const errMsg = expressRes.error || 'Erro ao gravar ficha de avaliação no servidor.';
+        notifyCloudWriteError(FICHAS_AVALIACAO_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -3493,7 +4333,18 @@ export async function deleteFichaAvaliacaoFromFirestore(id: string): Promise<voi
     if (isSupabaseConfigured()) {
       await strictSupabaseDeleteDoc(FICHAS_AVALIACAO_COL, docId, { recordTombstone: true });
       addEntityTombstone(FICHAS_AVALIACAO_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(FICHAS_AVALIACAO_COL, docId).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(FICHAS_AVALIACAO_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(FICHAS_AVALIACAO_COL, delRes.error || 'Erro ao eliminar ficha de avaliação no servidor.');
+        return;
+      }
+      addEntityTombstone(FICHAS_AVALIACAO_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -3510,6 +4361,10 @@ export async function fetchFichasAvaliacaoFromFirestore(limitCount: number = PAG
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(FICHAS_AVALIACAO_COL);
+    return rows.slice(0, Math.min(Math.max(limitCount, 1), 200));
+  }
   return [];
 }
 
@@ -3520,7 +4375,7 @@ export function subscribeToFichasAvaliacao(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       FICHAS_AVALIACAO_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 150, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -3528,27 +4383,36 @@ export function subscribeToFichasAvaliacao(
   return () => {};
 }
 
-export async function saveCadastroDocenteToFirestore(record: Record<string, any>): Promise<void> {
+export async function saveCadastroDocenteToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
   try {
     const docId = sanitizeDocId(record.id || `${record.numNota || ''}_${record.bi || ''}_${record.nome || ''}`);
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'ID de cadastro docente inválido.' };
     removeEntityTombstone(CADASTRO_DOCENTE_COL, docId);
-    const { nowTs, nowIso } = resolveNowTimestamp();
+    const { nowTs, nowIso } = resolveNowTimestamp(record._updatedAt);
+    const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(
-        strictSupabaseSetDoc(
-          CADASTRO_DOCENTE_COL,
-          docId,
-          cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-          false
-        )
-      );
-      return;
+      await awaitCloudWrite(strictSupabaseSetDoc(CADASTRO_DOCENTE_COL, docId, payload, false));
+      markEntityCloudSynced(CADASTRO_DOCENTE_COL, docId);
+      if (isExpressApiAvailable()) {
+        void persistEntityToExpressApi(CADASTRO_DOCENTE_COL, docId, payload).catch(() => {});
+      }
+      return { ok: true, id: docId };
     }
-    return;
+    if (isExpressApiAvailable()) {
+      const res = await persistEntityToExpressApi(CADASTRO_DOCENTE_COL, docId, payload);
+      if (!res.ok) {
+        const msg = res.error || 'Erro ao gravar cadastro docente no servidor.';
+        notifyCloudWriteError(CADASTRO_DOCENTE_COL, msg);
+        return { ok: false, error: msg };
+      }
+      markEntityCloudSynced(CADASTRO_DOCENTE_COL, docId);
+    }
+    return { ok: true, id: docId };
   } catch (error) {
+    const msg = formatCloudWriteError(error, 'Erro ao gravar cadastro docente na base de dados.');
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, CADASTRO_DOCENTE_COL);
-    notifyCloudWriteError(CADASTRO_DOCENTE_COL, formatCloudWriteError(error, 'Erro ao gravar cadastro docente no Supabase.'));
+    notifyCloudWriteError(CADASTRO_DOCENTE_COL, msg);
+    return { ok: false, error: msg };
   }
 }
 
@@ -3559,7 +4423,18 @@ export async function deleteCadastroDocenteFromFirestore(id: string): Promise<vo
     if (isSupabaseConfigured()) {
       await strictSupabaseDeleteDoc(CADASTRO_DOCENTE_COL, docId, { recordTombstone: true });
       addEntityTombstone(CADASTRO_DOCENTE_COL, docId, true);
+      if (isExpressApiAvailable()) {
+        void deleteEntityFromExpressApi(CADASTRO_DOCENTE_COL, docId).catch(() => {});
+      }
       return;
+    }
+    if (isExpressApiAvailable()) {
+      const delRes = await deleteEntityFromExpressApi(CADASTRO_DOCENTE_COL, docId);
+      if (!delRes.ok) {
+        notifyCloudWriteError(CADASTRO_DOCENTE_COL, delRes.error || 'Erro ao eliminar cadastro docente no servidor.');
+        return;
+      }
+      addEntityTombstone(CADASTRO_DOCENTE_COL, docId, true);
     }
     return;
   } catch (error) {
@@ -3576,6 +4451,10 @@ export async function fetchCadastroDocenteFromFirestore(limitCount: number = PAG
       orderDirection: 'desc',
     });
   }
+  if (isExpressApiAvailable()) {
+    const rows = await fetchCollectionFromExpressApi<any>(CADASTRO_DOCENTE_COL);
+    return rows.slice(0, Math.min(Math.max(limitCount, 1), 200));
+  }
   return [];
 }
 
@@ -3586,7 +4465,7 @@ export function subscribeToCadastroDocente(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       CADASTRO_DOCENTE_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 150, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -3638,7 +4517,7 @@ export function subscribeToTombstones(onUpdate: (keys: string[]) => void): Unsub
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       TOMBSTONES_COL,
-      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
+      { limitCount: 150, orderField: 'updatedAt', orderDirection: 'desc' },
       (rows) => {
         const keys: string[] = [];
         rows.forEach((data) => {
@@ -4432,8 +5311,8 @@ export function initViewScopedRealtimeSync(
           }
         },
         scopedSchoolId || scopedSchoolName
-          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 35 }
-          : { limitCount: 35 }
+          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 250 }
+          : { limitCount: 120 }
       )
     );
   }
@@ -4747,8 +5626,8 @@ export function initViewScopedRealtimeSync(
           }
         },
         scopedSchoolId || scopedSchoolName
-          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 40 }
-          : { limitCount: 40 }
+          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 450 }
+          : { limitCount: 150 }
       )
     );
   }
@@ -5869,6 +6748,16 @@ export async function forceCloudFullSync(scope?: {
   schoolName?: string;
 }): Promise<ForceCloudSyncResult> {
   if (!isSupabaseConfigured()) {
+    if (isExpressApiAvailable()) {
+      const expressRes = await hydrateAllFromExpressBackup();
+      if (expressRes?.ok) {
+        return expressRes;
+      }
+      return {
+        ok: false,
+        error: 'Não foi possível carregar os dados do servidor local.',
+      };
+    }
     return {
       ok: false,
       error: 'Supabase não está configurado. Verifique as variáveis de ambiente do projeto.',

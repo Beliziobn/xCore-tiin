@@ -177,29 +177,46 @@ export function normalizeDirectorRegistrationRecord(raw: any): DirectorRegistrat
   };
 }
 
+let _cachedDirectorsRaw: string | null | undefined = undefined;
+let _cachedDirectorsResult: DirectorRegistrationData[] | null = null;
+
+export function invalidateDirectorsCache(): void {
+  _cachedDirectorsRaw = undefined;
+  _cachedDirectorsResult = null;
+}
+
 /**
  * Loads stored director registration dossiers from localStorage
  */
 export function getStoredDirectors(): DirectorRegistrationData[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_DIRECTORS);
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY_DIRECTORS) : null;
     if (raw) {
+      if (_cachedDirectorsRaw === raw && _cachedDirectorsResult !== null) {
+        return _cachedDirectorsResult;
+      }
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed
+        const normalized = parsed
           .filter((d: any) => d && (d.nomeCompleto || d.name || d.registrationData?.nomeCompleto))
           .map((d: any) => normalizeDirectorRegistrationRecord(d));
+        _cachedDirectorsRaw = raw;
+        _cachedDirectorsResult = normalized;
+        return normalized;
       }
     }
     // Auto-seed all 31 municipal schools with compliant Director dossiers
     const seeded = initialAdminSchools.map((school, index) =>
       buildInitialDirectorDossier(school, index)
     );
+    const serialized = JSON.stringify(seeded);
     try {
-      localStorage.setItem(STORAGE_KEY_DIRECTORS, JSON.stringify(seeded));
+      localStorage.setItem(STORAGE_KEY_DIRECTORS, serialized);
     } catch {
       // ignore storage quota errors in sandbox
     }
+    _cachedDirectorsRaw = serialized;
+    _cachedDirectorsResult = seeded;
     return seeded;
   } catch (err) {
     console.warn('Erro ao carregar directores armazenados:', err);
@@ -217,12 +234,13 @@ export function saveDirector(
   author: string = 'Administrador Municipal'
 ): void {
   try {
-    const current = getStoredDirectors();
+    const current = [...getStoredDirectors()];
     const existingIndex = current.findIndex((d) => d.id === director.id);
-    const now = new Date().toISOString();
+    const nowTs = Date.now();
+    const now = new Date(nowTs).toISOString();
 
     const auditEntry: DirectorAuditLog = {
-      id: `audit-${Date.now()}`,
+      id: `audit-${nowTs}`,
       data: now,
       autor: author,
       acao: existingIndex >= 0 ? 'Atualização' : 'Criação',
@@ -231,7 +249,7 @@ export function saveDirector(
         : `Homologação e registo inicial do(a) Director(a) ${director.nomeCompleto} (${director.cargo})`,
     };
 
-    const updatedDirector: DirectorRegistrationData = {
+    const updatedDirector: DirectorRegistrationData & { _updatedAt?: number; updatedAt?: string } = {
       ...director,
       idade: calculateAge(director.dataNascimento),
       faixaEtaria: calculateFaixaEtaria(director.dataNascimento),
@@ -242,6 +260,8 @@ export function saveDirector(
         director.temOutraFormacaoPedagogica
       ),
       atualizadoEm: now,
+      updatedAt: now,
+      _updatedAt: nowTs,
       historicoAlteracoes: [auditEntry, ...(director.historicoAlteracoes || [])],
     };
 
@@ -252,8 +272,8 @@ export function saveDirector(
     }
 
     localStorage.setItem(STORAGE_KEY_DIRECTORS, JSON.stringify(current));
+    invalidateDirectorsCache();
 
-    const nowTs = Date.now();
     // Also sync ucore_admin_directors so AdminDirectorsPage immediately sees the updated dossier
     let persistedAdminEntry: any = null;
     try {
@@ -291,15 +311,15 @@ export function saveDirector(
       localStorage.setItem('ucore_admin_directors', JSON.stringify(safeAdminDirs));
     } catch {}
 
-    // Persist immediately to Supabase PostgreSQL
+    // Persist immediately to cloud or Express database
     saveDirectorToFirestore({ ...(updatedDirector as any), updatedAt: now, _updatedAt: nowTs }).catch((err) =>
-      console.error('[directorStorage] Erro ao gravar director no Supabase:', err)
+      console.error('[directorStorage] Erro ao gravar director:', err)
     );
     if (typeof window !== 'undefined' && isExpressApiAvailable() && persistedAdminEntry) {
       fetch('/api/network/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ directors: [persistedAdminEntry] }),
+        body: JSON.stringify({ directors: [persistedAdminEntry], preferIncoming: true }),
         keepalive: true,
       }).catch(() => {});
     }
@@ -317,16 +337,18 @@ export async function saveDirectorAsync(
 ): Promise<{ ok: boolean; error?: string }> {
   const nowTs = Date.now();
   const now = new Date(nowTs).toISOString();
-  const cloudRes = await saveDirectorToFirestore({
+  const updatedWithTs = {
     ...(director as any),
+    atualizadoEm: now,
     updatedAt: now,
     _updatedAt: nowTs,
-  });
+  };
+  const cloudRes = await saveDirectorToFirestore(updatedWithTs);
   if (!cloudRes.ok) {
-    return { ok: false, error: cloudRes.error || 'Erro ao gravar director no Supabase.' };
+    return { ok: false, error: cloudRes.error || 'Erro ao gravar director na base de dados.' };
   }
   try {
-    const current = getStoredDirectors();
+    const current = [...getStoredDirectors()];
     const existingIndex = current.findIndex((d) => d.id === director.id);
     const auditEntry: DirectorAuditLog = {
       id: `audit-${nowTs}`,
@@ -338,7 +360,7 @@ export async function saveDirectorAsync(
           ? `Atualização cadastral do(a) Director(a) ${director.nomeCompleto} na escola ${director.nomeEscola}`
           : `Homologação e registo inicial do(a) Director(a) ${director.nomeCompleto} (${director.cargo})`,
     };
-    const updatedDirector: DirectorRegistrationData = {
+    const updatedDirector: DirectorRegistrationData & { _updatedAt?: number; updatedAt?: string } = {
       ...director,
       idade: calculateAge(director.dataNascimento),
       faixaEtaria: calculateFaixaEtaria(director.dataNascimento),
@@ -349,6 +371,8 @@ export async function saveDirectorAsync(
         director.temOutraFormacaoPedagogica
       ),
       atualizadoEm: now,
+      updatedAt: now,
+      _updatedAt: nowTs,
       historicoAlteracoes: [auditEntry, ...(director.historicoAlteracoes || [])],
     };
     if (existingIndex >= 0) {
@@ -357,6 +381,7 @@ export async function saveDirectorAsync(
       current.unshift(updatedDirector);
     }
     localStorage.setItem(STORAGE_KEY_DIRECTORS, JSON.stringify(current));
+    invalidateDirectorsCache();
     const rawAdminDirs = localStorage.getItem('ucore_admin_directors');
     const adminDirsList = rawAdminDirs ? JSON.parse(rawAdminDirs) : [];
     const safeAdminDirs = Array.isArray(adminDirsList) ? [...adminDirsList] : [];

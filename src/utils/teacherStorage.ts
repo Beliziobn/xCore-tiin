@@ -37,7 +37,8 @@ import {
   resolveCanonicalSchool,
 } from './schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from './turmaStudentsService';
-import { getStoredStudents } from './studentStorage';
+import { getStoredStudents, getRegisteredSchoolsFromStorage } from './studentStorage';
+import { safeReadLocalStorageArray } from './gradeDataSanitizer';
 import { isExpressApiAvailable } from './apiAvailability';
 import {
   computeTeacherProfileCompleteness,
@@ -488,44 +489,50 @@ export function findTurmaAssignmentConflict(params: {
   } else if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
     const map = new Map<string, any>();
     try {
-      const rawDir = localStorage.getItem('ucore_director_teachers_v1');
-      if (rawDir) {
-        const parsed = JSON.parse(rawDir);
-        if (Array.isArray(parsed)) parsed.forEach((t: any) => t?.id && map.set(t.id, t));
-      }
+      const parsedDir = safeReadLocalStorageArray<any>('ucore_director_teachers_v1');
+      const seenTeacherIds = new Set<string>();
+      const seenBiNifs = new Set<string>();
+      const seenEmails = new Set<string>();
+      parsedDir.forEach((t: any) => {
+        if (!t?.id) return;
+        map.set(t.id, t);
+        seenTeacherIds.add(String(t.id).trim().toLowerCase());
+        const bi = String(t.biNif || t.bi || t.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
+        if (bi.length >= 5) seenBiNifs.add(bi);
+        const em = String(t.email || t.registrationData?.email || '').trim().toLowerCase();
+        if (em) seenEmails.add(em);
+      });
       getStoredTeachers().forEach((dt) => {
         if (!dt?.id) return;
-        const existing = Array.from(map.values()).find((x) => isSameCanonicalTeacher(x, dt));
-        if (!existing) {
-          map.set(dt.id, {
-            id: dt.id,
-            name: dt.nomeCompleto,
-            schoolName: dt.nomeEscola,
-            schoolId: dt.escolaId,
-            email: dt.email,
-            biNif: dt.biNif,
-            status: dt.status,
-            assignedTurmas: dt.assignedTurmas,
-            _assignmentsUpdatedAt: dt._assignmentsUpdatedAt,
-            _clearAssignments: dt._clearAssignments,
-            registrationData: dt,
-          });
+        const dtId = String(dt.id).trim().toLowerCase();
+        const dtBi = String(dt.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
+        const dtEm = String(dt.email || '').trim().toLowerCase();
+        if (
+          seenTeacherIds.has(dtId) ||
+          (dtBi.length >= 5 && seenBiNifs.has(dtBi)) ||
+          (dtEm && seenEmails.has(dtEm))
+        ) {
+          return;
         }
+        map.set(dt.id, {
+          id: dt.id,
+          name: dt.nomeCompleto,
+          schoolName: dt.nomeEscola,
+          schoolId: dt.escolaId,
+          email: dt.email,
+          biNif: dt.biNif,
+          status: dt.status,
+          assignedTurmas: dt.assignedTurmas,
+          _assignmentsUpdatedAt: dt._assignmentsUpdatedAt,
+          _clearAssignments: dt._clearAssignments,
+          registrationData: dt,
+        });
       });
     } catch {}
     candidates = Array.from(map.values());
   }
 
-  let allSchools: AdminSchool[] = [];
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      const rawSc = localStorage.getItem('ucore_admin_schools');
-      if (rawSc) {
-        const parsed = JSON.parse(rawSc);
-        if (Array.isArray(parsed)) allSchools = parsed;
-      }
-    } catch {}
-  }
+  const allSchools: AdminSchool[] = getRegisteredSchoolsFromStorage();
 
   const targetSchoolObj: AdminSchool | undefined =
     params.schoolName || params.schoolId
@@ -763,23 +770,16 @@ export function normalizeTeacherRegistrationRecord(raw: any): TeacherRegistratio
 
   let resolvedEscolaId = base.escolaId || base.schoolId;
   let resolvedNomeEscola = String(base.nomeEscola || base.schoolName || '').trim();
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      const rawSchools = localStorage.getItem('ucore_admin_schools');
-      if (rawSchools) {
-        const schoolsList: AdminSchool[] = JSON.parse(rawSchools);
-        if (Array.isArray(schoolsList) && schoolsList.length > 0) {
-          const canonicalSc = resolveCanonicalSchool(schoolsList, {
-            schoolId: resolvedEscolaId,
-            schoolName: resolvedNomeEscola,
-          });
-          if (canonicalSc) {
-            resolvedEscolaId = canonicalSc.id;
-            resolvedNomeEscola = canonicalSc.name;
-          }
-        }
-      }
-    } catch {}
+  const schoolsList = getRegisteredSchoolsFromStorage();
+  if (schoolsList.length > 0) {
+    const canonicalSc = resolveCanonicalSchool(schoolsList, {
+      schoolId: resolvedEscolaId,
+      schoolName: resolvedNomeEscola,
+    });
+    if (canonicalSc) {
+      resolvedEscolaId = canonicalSc.id;
+      resolvedNomeEscola = canonicalSc.name;
+    }
   }
 
   return {
@@ -1445,6 +1445,7 @@ export function saveTeacher(
       const assignUpdatedAt =
         savedRecord._assignmentsUpdatedAt || getTeacherAssignmentTimestamp(savedRecord) || Date.now();
       const nowSyncTs = Date.now();
+      const nowSyncIso = new Date(nowSyncTs).toISOString();
 
       const resolvedGradeClass = roleProfile.isNonTeaching
         ? roleProfile.areaAtuacao
@@ -1462,7 +1463,7 @@ export function saveTeacher(
         (savedRecord.turnos?.[0] === 'Tarde' ? 'Tarde' : 'Manhã');
       const resolvedStatus = savedRecord.status || prevAdmin?.status || prevDir?.status || 'Ativo';
 
-      const adminEntry: AdminTeacher = {
+      const adminEntry: AdminTeacher & { updatedAt?: string } = {
         id: savedRecord.id,
         name: savedRecord.nomeCompleto,
         phone: savedRecord.telefone || '',
@@ -1486,6 +1487,7 @@ export function saveTeacher(
         _assignmentsUpdatedAt: assignUpdatedAt,
         _clearAssignments: assignedTurmas.length === 0,
         _updatedAt: nowSyncTs,
+        updatedAt: nowSyncIso,
         registrationData: savedRecord,
       };
       if (existingAdminIdx >= 0) {
@@ -1498,7 +1500,7 @@ export function saveTeacher(
       }
       localStorage.setItem('ucore_admin_teachers', JSON.stringify(adminTeachers));
 
-      const dirEntry: DirectorTeacher = {
+      const dirEntry: DirectorTeacher & { updatedAt?: string } = {
         id: savedRecord.id,
         name: savedRecord.nomeCompleto,
         schoolName: savedRecord.nomeEscola,
@@ -1520,6 +1522,7 @@ export function saveTeacher(
         _assignmentsUpdatedAt: assignUpdatedAt,
         _clearAssignments: assignedTurmas.length === 0,
         _updatedAt: nowSyncTs,
+        updatedAt: nowSyncIso,
         registrationData: savedRecord,
         schedule: roleProfile.isNonTeaching
           ? [
@@ -1588,7 +1591,7 @@ export function saveTeacher(
         }
       } catch {}
 
-      // 3) Persist immediately to Supabase/Firestore + defer secondary users/applications mirror scans off main paint frame
+      // 3) Persist immediately to Supabase/Express + defer secondary users/applications mirror scans off main paint frame
       (window as any).__SIGRE_LAST_TEACHER_ASSIGNMENT_TS = nowSyncTs;
       saveTeacherToFirestore({
         ...savedRecord,
@@ -1600,6 +1603,7 @@ export function saveTeacher(
         _assignmentsUpdatedAt: assignUpdatedAt,
         _clearAssignments: assignedTurmas.length === 0,
         _updatedAt: nowSyncTs,
+        updatedAt: nowSyncIso,
       }).catch(() => {});
 
       const scheduleTeacherDeferred =
@@ -1714,6 +1718,7 @@ export function saveTeacher(
             },
             body: JSON.stringify({
               teachers: [adminEntry],
+              preferIncoming: true,
               ...(syncedUsersPayload ? { users: syncedUsersPayload } : {}),
               ...(syncedAppsPayload ? { applications: syncedAppsPayload } : {}),
             }),

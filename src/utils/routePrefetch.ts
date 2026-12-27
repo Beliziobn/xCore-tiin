@@ -1,9 +1,9 @@
 /**
  * Centralised Route & Sub-Module Prefetch Registry (SIGRE)
  *
- * Fires dynamic `import()` ahead of time on `onMouseEnter` / `onTouchStart` / `onFocus`
- * so the JS chunk is already parsed in memory during the 200–300ms before the click completes.
- * Every loader is shared 1:1 with `React.lazy` in `App.tsx` and `DeclaracaoEfectividadePage.tsx`
+ * Fires dynamic `import()` ahead of time on `onPointerEnter` / `onTouchStart` / `onPointerDown` / `onFocus`
+ * so the JS chunk is already parsed in memory during the 100–300ms before the click completes.
+ * Every loader is shared 1:1 with `React.lazy` across pages and modals
  * so Vite bundles and reuses the exact same chunk promise.
  */
 
@@ -108,7 +108,7 @@ export const loadThankYouPage = () =>
 export const loadNotFoundPage = () =>
   import('../components/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }));
 
-// Heavy Modals
+// Heavy & Core Modals
 export const loadExcelExportModal = () =>
   import('../components/modals/ExcelExportModal').then((m) => ({ default: m.ExcelExportModal }));
 export const loadBackupManagerModal = () =>
@@ -117,6 +117,70 @@ export const loadGoogleSheetsModal = () =>
   import('../components/modals/GoogleSheetsModal').then((m) => ({ default: m.GoogleSheetsModal }));
 export const loadAdminAuditLogsModal = () =>
   import('../components/pages/admin/AdminAuditLogsModal').then((m) => ({ default: m.AdminAuditLogsModal }));
+export const loadAdminRegistrationModal = () =>
+  import('../components/pages/admin/AdminRegistrationModal').then((m) => ({ default: m.AdminRegistrationModal }));
+export const loadDirectorRegistrationModalWrapper = () =>
+  import('../components/pages/director/DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal }));
+
+export const loadSchoolDetailModal = () =>
+  import('../components/modals/SchoolDetailModal').then((m) => ({ default: m.SchoolDetailModal }));
+export const loadSchoolRegistrationModal = () =>
+  import('../components/modals/SchoolRegistrationModal').then((m) => ({ default: m.SchoolRegistrationModal }));
+export const loadSchoolAdvancedFilterDrawer = () =>
+  import('../components/pages/admin/SchoolAdvancedFilterDrawer').then((m) => ({ default: m.SchoolAdvancedFilterDrawer }));
+
+export const loadStudentDetailModal = () =>
+  import('../components/modals/StudentDetailModal').then((m) => ({ default: m.StudentDetailModal }));
+export const loadStudentRegistrationModal = () =>
+  import('../components/modals/StudentRegistrationModal').then((m) => ({ default: m.StudentRegistrationModal }));
+export const loadStudentAnalyticalMatrixModal = () =>
+  import('../components/modals/StudentAnalyticalMatrixModal').then((m) => ({ default: m.StudentAnalyticalMatrixModal }));
+export const loadBoletimMatriculaModal = () =>
+  import('../components/modals/BoletimMatriculaModal').then((m) => ({ default: m.BoletimMatriculaModal }));
+export const loadTurmaStudentListPdfModal = () =>
+  import('../components/modals/TurmaStudentListPdfModal').then((m) => ({ default: m.TurmaStudentListPdfModal }));
+
+export const loadTeacherDetailModal = () =>
+  import('../components/modals/TeacherDetailModal').then((m) => ({ default: m.TeacherDetailModal }));
+export const loadTeacherRegistrationModal = () =>
+  import('../components/modals/TeacherRegistrationModal').then((m) => ({ default: m.TeacherRegistrationModal }));
+export const loadTeacherAnalyticalMatrixModal = () =>
+  import('../components/modals/TeacherAnalyticalMatrixModal').then((m) => ({ default: m.TeacherAnalyticalMatrixModal }));
+export const loadDirectorTeacherEditModal = () =>
+  import('../components/modals/DirectorTeacherEditModal').then((m) => ({ default: m.DirectorTeacherEditModal }));
+export const loadTeacherApplicationModal = () =>
+  import('../components/modals/TeacherApplicationModal').then((m) => ({ default: m.TeacherApplicationModal }));
+export const loadTeacherBoletimNotasModal = () =>
+  import('../components/modals/TeacherBoletimNotasModal').then((m) => ({ default: m.TeacherBoletimNotasModal }));
+export const loadPautaPdfExportModal = () =>
+  import('../components/modals/PautaPdfExportModal').then((m) => ({ default: m.PautaPdfExportModal }));
+
+export const loadDirectorDetailModal = () =>
+  import('../components/modals/DirectorDetailModal').then((m) => ({ default: m.DirectorDetailModal }));
+export const loadDirectorRegistrationModal = () =>
+  import('../components/modals/DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal }));
+export const loadDirectorApplicationModal = () =>
+  import('../components/modals/DirectorApplicationModal').then((m) => ({ default: m.DirectorApplicationModal }));
+export const loadDirectorTurmaGradeLaunchModal = () =>
+  import('../components/modals/DirectorTurmaGradeLaunchModal').then((m) => ({ default: m.DirectorTurmaGradeLaunchModal }));
+
+export const loadRoomRegistrationModal = () =>
+  import('../components/modals/RoomRegistrationModal').then((m) => ({ default: m.RoomRegistrationModal }));
+export const loadClassMatrixRegistrationModal = () =>
+  import('../components/modals/ClassMatrixRegistrationModal').then((m) => ({ default: m.ClassMatrixRegistrationModal }));
+
+export const loadStatDetailModal = () =>
+  import('../components/StatDetailModal').then((m) => ({ default: m.StatDetailModal }));
+export const loadSessionSettingsModal = () =>
+  import('../components/SessionSettingsModal').then((m) => ({ default: m.SessionSettingsModal }));
+export const loadInfoModal = () =>
+  import('../components/InfoModal').then((m) => ({ default: m.InfoModal }));
+export const loadDemoRequestModal = () =>
+  import('../components/modals/DemoRequestModal').then((m) => ({ default: m.DemoRequestModal }));
+export const loadSupportChatModal = () =>
+  import('../components/chat/SupportChatModal').then((m) => ({ default: m.SupportChatModal }));
+export const loadZoomMeetingModal = () =>
+  import('../components/meetings/ZoomMeetingModal').then((m) => ({ default: m.ZoomMeetingModal }));
 
 const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   // Auth
@@ -190,17 +254,52 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   faq: loadFAQPage,
   obrigado: loadThankYouPage,
 
-  // Modals
+  // Modals & Drawers
   'modal-excel': loadExcelExportModal,
   'modal-backup': loadBackupManagerModal,
   'modal-sheets': loadGoogleSheetsModal,
   'modal-audit': loadAdminAuditLogsModal,
+  'modal-admin-registration': loadAdminRegistrationModal,
+  'modal-director-registration-wrapper': loadDirectorRegistrationModalWrapper,
+
+  'modal-school-detail': loadSchoolDetailModal,
+  'modal-school-registration': loadSchoolRegistrationModal,
+  'modal-school-filter': loadSchoolAdvancedFilterDrawer,
+
+  'modal-student-detail': loadStudentDetailModal,
+  'modal-student-registration': loadStudentRegistrationModal,
+  'modal-student-matrix': loadStudentAnalyticalMatrixModal,
+  'modal-boletim': loadBoletimMatriculaModal,
+  'modal-turma-pdf': loadTurmaStudentListPdfModal,
+
+  'modal-teacher-detail': loadTeacherDetailModal,
+  'modal-teacher-registration': loadTeacherRegistrationModal,
+  'modal-teacher-matrix': loadTeacherAnalyticalMatrixModal,
+  'modal-director-teacher-edit': loadDirectorTeacherEditModal,
+  'modal-teacher-application': loadTeacherApplicationModal,
+  'modal-teacher-boletim': loadTeacherBoletimNotasModal,
+  'modal-pauta-pdf': loadPautaPdfExportModal,
+
+  'modal-director-detail': loadDirectorDetailModal,
+  'modal-director-registration': loadDirectorRegistrationModal,
+  'modal-director-application': loadDirectorApplicationModal,
+  'modal-director-grade-launch': loadDirectorTurmaGradeLaunchModal,
+
+  'modal-room-registration': loadRoomRegistrationModal,
+  'modal-class-matrix': loadClassMatrixRegistrationModal,
+
+  'modal-stat-detail': loadStatDetailModal,
+  'modal-settings': loadSessionSettingsModal,
+  'modal-info': loadInfoModal,
+  'modal-demo': loadDemoRequestModal,
+  'modal-chat': loadSupportChatModal,
+  'modal-meeting': loadZoomMeetingModal,
 };
 
 const prefetchedRoutes = new Set<string>();
 
 /**
- * Prefetches the JS chunk for a route once on hover/focus without saturating the network.
+ * Prefetches the JS chunk for a route or modal once on hover/touch/focus without saturating the network.
  */
 export function prefetchRoute(viewId: string | undefined | null): void {
   if (!viewId) return;
@@ -218,22 +317,117 @@ export function prefetchRoute(viewId: string | undefined | null): void {
   }
 }
 
-const handlerCache = new Map<string, { onPointerEnter: () => void; onFocus: () => void }>();
+export const prefetchModal = prefetchRoute;
+
+type PrefetchHandlers = {
+  onPointerEnter?: () => void;
+  onPointerDown?: () => void;
+  onTouchStart?: () => void;
+  onFocus?: () => void;
+};
+
+const handlerCache = new Map<string, PrefetchHandlers>();
 
 /**
- * Returns memoized hover/focus prefetch handlers so menus never re-allocate closures.
+ * Returns memoized hover/touch/pointerdown/focus prefetch handlers so buttons never re-allocate closures.
+ * On mobile touch devices, `onTouchStart` and `onPointerDown` fire 80–150ms before `click`,
+ * eliminating perceived chunk-fetch lag when opening views or modals.
  */
 export function getPrefetchHandlers(
   viewId: string | undefined | null
-): { onPointerEnter?: () => void; onFocus?: () => void } {
+): PrefetchHandlers {
   if (!viewId) return {};
   const key = String(viewId).trim().toLowerCase();
   if (!key || !ROUTE_LOADER_MAP[key]) return {};
   let cached = handlerCache.get(key);
   if (!cached) {
     const run = () => prefetchRoute(key);
-    cached = { onPointerEnter: run, onFocus: run };
+    cached = {
+      onPointerEnter: run,
+      onPointerDown: run,
+      onTouchStart: run,
+      onFocus: run,
+    };
     handlerCache.set(key, cached);
   }
   return cached;
+}
+
+const warmedRoles = new Set<string>();
+
+/**
+ * Silently preloads the top primary routes & modals for the active role during browser idle time.
+ * Excludes multi-hundred-KB document exporters (`vendor-pdf`, `vendor-excel`) to stay light on mobile data.
+ */
+export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const cacheKey = `${role}::${isSessionStarted ? '1' : '0'}`;
+  if (warmedRoles.has(cacheKey)) return () => {};
+
+  const targets: string[] = !isSessionStarted
+    ? ['auth', 'servicos-rapidos', 'modal-demo']
+    : role === 'admin'
+      ? [
+          'admin-escolas',
+          'admin-alunos',
+          'admin-professores',
+          'admin-directores',
+          'admin-estatisticas',
+          'modal-admin-registration',
+          'modal-school-detail',
+          'modal-student-detail',
+          'modal-teacher-detail',
+        ]
+      : role === 'diretor'
+        ? [
+            'diretor-professores',
+            'diretor-alunos',
+            'diretor-pautas',
+            'diretor-classes',
+            'diretor-salas',
+            'modal-director-registration-wrapper',
+            'modal-director-teacher-edit',
+            'modal-student-detail',
+            'modal-director-grade-launch',
+          ]
+        : [
+            'professor-turma',
+            'professor-presenca',
+            'professor-estatisticas',
+            'aluno-perfil',
+            'modal-student-registration',
+            'servicos-rapidos',
+          ];
+
+  let cancelled = false;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  let idleId: number | null = null;
+
+  const runBatch = () => {
+    if (cancelled) return;
+    warmedRoles.add(cacheKey);
+    targets.forEach((target, idx) => {
+      setTimeout(() => {
+        if (!cancelled) prefetchRoute(target);
+      }, idx * 90);
+    });
+  };
+
+  const ric = (window as any).requestIdleCallback as
+    | ((cb: () => void, opts?: { timeout?: number }) => number)
+    | undefined;
+
+  if (typeof ric === 'function') {
+    idleId = ric(runBatch, { timeout: 1400 });
+  } else {
+    timerId = setTimeout(runBatch, 650);
+  }
+
+  return () => {
+    cancelled = true;
+    if (timerId !== null) clearTimeout(timerId);
+    if (idleId !== null && typeof (window as any).cancelIdleCallback === 'function') {
+      (window as any).cancelIdleCallback(idleId);
+    }
+  };
 }

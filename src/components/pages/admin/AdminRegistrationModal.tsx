@@ -1,20 +1,19 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import type { AdminSchool, AdminTeacher, AdminStudent, AdminDirector } from '../../../types';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import { initialAdminSchools } from '../../../data/adminData';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
+import {
+  loadStudentRegistrationModal,
+  loadTeacherRegistrationModal,
+  loadSchoolRegistrationModal,
+  loadDirectorRegistrationModal,
+} from '../../../utils/routePrefetch';
 
-const StudentRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/StudentRegistrationModal').then((m) => ({ default: m.StudentRegistrationModal }))
-);
-const TeacherRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/TeacherRegistrationModal').then((m) => ({ default: m.TeacherRegistrationModal }))
-);
-const SchoolRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/SchoolRegistrationModal').then((m) => ({ default: m.SchoolRegistrationModal }))
-);
-const DirectorRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal }))
-);
+const StudentRegistrationModal = lazyWithChunkRetry(loadStudentRegistrationModal);
+const TeacherRegistrationModal = lazyWithChunkRetry(loadTeacherRegistrationModal);
+const SchoolRegistrationModal = lazyWithChunkRetry(loadSchoolRegistrationModal);
+const DirectorRegistrationModal = lazyWithChunkRetry(loadDirectorRegistrationModal);
 
 export type AdminModalType = 'school' | 'teacher' | 'student' | 'director' | null;
 
@@ -41,11 +40,19 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   availableSchools,
   schools,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    if (type === 'school') void loadSchoolRegistrationModal();
+    else if (type === 'student') void loadStudentRegistrationModal();
+    else if (type === 'teacher') void loadTeacherRegistrationModal();
+    else if (type === 'director') void loadDirectorRegistrationModal();
+  }, [isOpen, type]);
+
   if (!isOpen || !type) return null;
 
   if (type === 'school') {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A preparar formulário da escola..." />}>
         <SchoolRegistrationModal
           isOpen={isOpen}
           onClose={onClose}
@@ -63,7 +70,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   if (type === 'student') {
     const schoolsList = (schools && schools.length > 0) ? schools : initialAdminSchools;
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A preparar formulário de matrícula..." />}>
         <StudentRegistrationModal
           isOpen={isOpen}
           onClose={onClose}
@@ -111,7 +118,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   if (type === 'teacher') {
     const schoolsList = (schools && schools.length > 0) ? schools : initialAdminSchools;
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A preparar formulário de docente..." />}>
         <TeacherRegistrationModal
           isOpen={isOpen}
           onClose={onClose}
@@ -155,7 +162,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   if (type === 'director') {
     const schoolsList = (schools && schools.length > 0) ? schools : initialAdminSchools;
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A preparar formulário de director..." />}>
         <DirectorRegistrationModal
           isOpen={isOpen}
           onClose={onClose}

@@ -4,22 +4,20 @@ import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import type { AdminStudent, AdminSchool, StudentRegistrationData } from '../../../types';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import {
+  loadStudentAnalyticalMatrixModal,
+  loadStudentDetailModal,
+  loadStudentRegistrationModal,
+  loadBoletimMatriculaModal,
+  loadTurmaStudentListPdfModal,
+} from '../../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 
-const StudentAnalyticalMatrixModal = lazyWithChunkRetry(() =>
-  import('../../modals/StudentAnalyticalMatrixModal').then((m) => ({ default: m.StudentAnalyticalMatrixModal }))
-);
-const StudentDetailModal = lazyWithChunkRetry(() =>
-  import('../../modals/StudentDetailModal').then((m) => ({ default: m.StudentDetailModal }))
-);
-const StudentRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/StudentRegistrationModal').then((m) => ({ default: m.StudentRegistrationModal }))
-);
-const BoletimMatriculaModal = lazyWithChunkRetry(() =>
-  import('../../modals/BoletimMatriculaModal').then((m) => ({ default: m.BoletimMatriculaModal }))
-);
-const TurmaStudentListPdfModal = lazyWithChunkRetry(() =>
-  import('../../modals/TurmaStudentListPdfModal').then((m) => ({ default: m.TurmaStudentListPdfModal }))
-);
+const StudentAnalyticalMatrixModal = lazyWithChunkRetry(loadStudentAnalyticalMatrixModal);
+const StudentDetailModal = lazyWithChunkRetry(loadStudentDetailModal);
+const StudentRegistrationModal = lazyWithChunkRetry(loadStudentRegistrationModal);
+const BoletimMatriculaModal = lazyWithChunkRetry(loadBoletimMatriculaModal);
+const TurmaStudentListPdfModal = lazyWithChunkRetry(loadTurmaStudentListPdfModal);
 import {
   getStoredStudents,
   deleteStudent,
@@ -772,7 +770,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
         confirmLabel="Sim, Apagar Todos"
       />
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha do aluno..." />}>
       {/* Student Analytical Matrix Modal */}
       {isMatrixModalOpen && (
         <StudentAnalyticalMatrixModal

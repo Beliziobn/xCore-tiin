@@ -3,14 +3,15 @@ import { Search, Plus, Filter, BookOpen, ChevronDown, CheckCircle2, Award, FileD
 import { Hero } from '../../Hero';
 import { directorTeachersData as initialTeachers } from '../../../data/directorData';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import {
+  loadDirectorRegistrationModalWrapper,
+  loadTurmaStudentListPdfModal,
+} from '../../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import type { AdminTeacher, DirectorClass, DirectorTeacher, UserAccount } from '../../../types';
 
-const DirectorRegistrationModal = lazyWithChunkRetry(
-  () => import('./DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal })),
-);
-const TurmaStudentListPdfModal = lazyWithChunkRetry(
-  () => import('../../modals/TurmaStudentListPdfModal').then((m) => ({ default: m.TurmaStudentListPdfModal })),
-);
+const DirectorRegistrationModal = lazyWithChunkRetry(loadDirectorRegistrationModalWrapper);
+const TurmaStudentListPdfModal = lazyWithChunkRetry(loadTurmaStudentListPdfModal);
 import { StatCardItem } from '../../StatCardItem';
 import { MAX_TURMA_CAPACITY } from '../../../data/classesConfig';
 import {
@@ -444,7 +445,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
     const resolvedRoomName = String(newClass.room || '').trim() || 'Sala 01';
     const resolvedCapacity = Math.max(1, Number(newClass.maxCapacity) || DEFAULT_TURMA_CAPACITY);
 
-    const formatted: DirectorClass = {
+    const nowClassTs = Date.now();
+    const nowClassIso = new Date(nowClassTs).toISOString();
+    const formatted: DirectorClass & { _updatedAt?: number; updatedAt?: string } = {
       id: newClass.id,
       name: normClassName,
       schoolName: resolvedSchoolName,
@@ -464,9 +467,12 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
           isFull: false,
         },
       ],
+      _updatedAt: nowClassTs,
+      updatedAt: nowClassIso,
     };
 
     let targetClassId = formatted.id;
+    let savedClassRecord: DirectorClass & { _updatedAt?: number; updatedAt?: string } = formatted;
     setClassesList((prev) => {
       const existingIdx = prev.findIndex(
         (c) => normalizeClasseName(c.name) === normClassName
@@ -496,12 +502,15 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
         } else {
           existingDetails.push(newDetail);
         }
-        const mergedClass: DirectorClass = {
+        const mergedClass: DirectorClass & { _updatedAt?: number; updatedAt?: string } = {
           ...existing,
           room: existing.room && existing.room !== 'A definir' ? existing.room : resolvedRoomName,
           turmas: nextTurmas,
           turmasDetails: existingDetails,
+          _updatedAt: nowClassTs,
+          updatedAt: nowClassIso,
         };
+        savedClassRecord = mergedClass;
         nextSchool = prev.map((c, idx) => (idx === existingIdx ? mergedClass : c));
       } else {
         nextSchool = [formatted, ...prev.filter((c) => c.id !== formatted.id)];
@@ -605,11 +614,17 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
       }
     })();
 
-    // Persistir no Supabase apenas quando o cliente Supabase estiver configurado
+    // Persistir sempre na base de dados (Supabase quando configurado ou Express /api/network/sync)
+    void saveClassToFirestore(savedClassRecord).then((res) => {
+      if (!res.ok) {
+        console.error('[DirectorClassesPage] Erro ao gravar classe na base de dados:', res.error);
+        setRedefineToast(res.error || 'Erro ao guardar classe na base de dados.');
+      }
+    }).catch((err) => {
+      console.error('[DirectorClassesPage] Erro ao gravar classe na base de dados:', err);
+    });
+
     if (isSupabaseConfigured()) {
-      void saveClassToFirestore(formatted).catch((err) => {
-        console.error('[DirectorClassesPage] Erro ao gravar classe no Supabase:', err);
-      });
       void saveTurmaToSupabase({
         id: `${targetClassId}__${normTurma}`,
         schoolId: currentUser?.schoolId,
@@ -1096,7 +1111,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
         </div>
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir painel de turmas..." />}>
         {/* Registration Modal */}
         {isModalOpen && (
           <DirectorRegistrationModal

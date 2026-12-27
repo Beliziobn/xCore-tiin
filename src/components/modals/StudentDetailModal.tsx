@@ -10,10 +10,11 @@ import {
 } from '../ui/SigrePrimitives';
 import { SigreIcon } from '../ui/SigreIcon';
 import { formatAngolaPhoneDisplay, formatDateTimeNoSeconds } from '../ui/ValidatedField';
+import { ModalLoadingSkeleton } from '../common/ViewSkeletons';
+import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
+import { getPrefetchHandlers, loadBoletimMatriculaModal } from '../../utils/routePrefetch';
 
-const LazyBoletimMatriculaModal = React.lazy(() =>
-  import('./BoletimMatriculaModal').then((m) => ({ default: m.BoletimMatriculaModal }))
-);
+const LazyBoletimMatriculaModal = lazyWithChunkRetry(loadBoletimMatriculaModal);
 
 interface StudentDetailModalProps {
   isOpen: boolean;
@@ -179,17 +180,18 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5 ml-auto">
-              <ActionProgressButton
-                variant="secondary"
-                icon="description"
-                busyLabel="A abrir..."
-                onClick={async () => {
-                  await import('./BoletimMatriculaModal');
+              <button
+                type="button"
+                {...getPrefetchHandlers('modal-boletim')}
+                onClick={() => {
+                  void loadBoletimMatriculaModal();
                   setIsBoletimOpen(true);
                 }}
+                className="h-10 px-4 rounded-full bg-white text-[#232529] border border-[#E8E8ED] text-[13.5px] font-medium hover:bg-[#F2F2F7] active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
               >
-                Emitir Boletim
-              </ActionProgressButton>
+                <SigreIcon name="description" size={16} />
+                <span>Emitir Boletim</span>
+              </button>
               <ActionProgressButton
                 variant="secondary"
                 icon="print"
@@ -440,7 +442,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
       </ModalShell>
 
       {isBoletimOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar boletim de matrícula..." />}>
           <LazyBoletimMatriculaModal
             isOpen={isBoletimOpen}
             onClose={() => setIsBoletimOpen(false)}

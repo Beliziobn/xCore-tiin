@@ -32,7 +32,7 @@ const GuiaColocacaoSection = lazyWithChunkRetry(loadGuiaColocacaoSection);
 const FichaAvaliacaoSection = lazyWithChunkRetry(loadFichaAvaliacaoSection);
 const CadastroDocenteVagaSection = lazyWithChunkRetry(loadCadastroDocenteVagaSection);
 
-import { OfficialDocumentTabSkeleton } from '../common/ViewSkeletons';
+import { ModalLoadingSkeleton, OfficialDocumentTabSkeleton } from '../common/ViewSkeletons';
 
 const TabSectionFallback: React.FC = () => <OfficialDocumentTabSkeleton />;
 import {
@@ -3351,7 +3351,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
       {/* Modal do Cofre de Backups e Restauração Instantânea (carregado sob demanda) */}
       {isBackupModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir gestor de backups..." />}>
           <BackupManagerModal
             isOpen={isBackupModalOpen}
             onClose={() => setIsBackupModalOpen(false)}

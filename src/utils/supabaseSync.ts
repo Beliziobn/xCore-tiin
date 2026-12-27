@@ -922,17 +922,25 @@ function applySupabaseFilter(q: any, table: string, f: SupabaseFilter): any {
   return q.eq(`data->>${safeField}`, String(f.value ?? ''));
 }
 
-export async function supabaseGetDoc<T = any>(colName: string, docId: string): Promise<T | null> {
+export async function supabaseGetDocDetailed<T = any>(
+  colName: string,
+  docId: string
+): Promise<{ ok: boolean; data: T | null; error?: any }> {
   const client = getSupabaseClient();
-  if (!client || !docId) return null;
+  if (!client || !docId) return { ok: false, data: null, error: { message: 'Cliente Supabase indisponível.' } };
   const table = resolveSupabaseTable(colName);
   try {
     const { data, error } = await client.from(table).select('id, data, updated_at').eq('id', docId).maybeSingle();
-    if (error || !data) return null;
-    return extractSupabaseRecord<T>(data);
-  } catch {
-    return null;
+    if (error) return { ok: false, data: null, error };
+    return { ok: true, data: data ? extractSupabaseRecord<T>(data) : null };
+  } catch (error) {
+    return { ok: false, data: null, error };
   }
+}
+
+export async function supabaseGetDoc<T = any>(colName: string, docId: string): Promise<T | null> {
+  const res = await supabaseGetDocDetailed<T>(colName, docId);
+  return res.data;
 }
 
 export async function supabaseDocExists(colName: string, docId: string): Promise<boolean> {
@@ -1155,24 +1163,50 @@ function enqueueOutbox(entry: Omit<SigreOutboxEntry, 'id' | 'queuedAt' | 'attemp
   });
 }
 
+function withSupabaseWriteTimeout<T>(op: PromiseLike<T>, timeoutMs: number = 15_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  return Promise.race([
+    Promise.resolve(op),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        const err: any = new Error('Tempo limite excedido ao gravar no Supabase.');
+        err.code = 'ETIMEDOUT';
+        reject(err);
+      }, timeoutMs);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 async function executeRowWriteWithSchemaRecovery(
   client: NonNullable<ReturnType<typeof getSupabaseClient>>,
   table: string,
   cleanId: string,
   initialRow: Record<string, any>,
-  mode: 'upsert' | 'update'
+  mode: 'upsert' | 'update',
+  options?: { allowUpsertIfMissing?: boolean }
 ): Promise<{ data?: any; error?: any; usedUpsertFallback?: boolean }> {
   let workingRow: Record<string, any> = { ...initialRow };
   let triedStatusFallback = false;
+  let effectiveMode: 'upsert' | 'update' = mode;
 
   for (let schemaAttempt = 0; schemaAttempt < 8; schemaAttempt++) {
-    // Confirmação real pelo servidor via .select().single(): garante que 0 linhas / bloqueios RLS nunca passam em silêncio
-    const { data: returnedRow, error } = await client
-      .from(table)
-      .upsert(workingRow, { onConflict: 'id' })
-      .select()
-      .single();
-    const result: { data?: any; error?: any } = { data: returnedRow ?? null, error };
+    // Confirmação real pelo servidor via .select().single() com timeout de 15s para nunca bloquear o utilizador
+    let op: PromiseLike<{ data: any; error: any }>;
+    if (effectiveMode === 'update') {
+      const updatePatch = { ...workingRow };
+      delete updatePatch.id;
+      op = client.from(table).update(updatePatch).eq('id', cleanId).select().single();
+    } else {
+      op = client.from(table).upsert(workingRow, { onConflict: 'id' }).select().single();
+    }
+    const { data: returnedRow, error } = await withSupabaseWriteTimeout(op, 15_000);
+    const result: { data?: any; error?: any; usedUpsertFallback?: boolean } = {
+      data: returnedRow ?? null,
+      error,
+      usedUpsertFallback: mode === 'update' && effectiveMode === 'upsert',
+    };
 
     if (!result.error) {
       if (!result.data) {
@@ -1184,6 +1218,15 @@ async function executeRowWriteWithSchemaRecovery(
         };
       }
       return result;
+    }
+
+    if (
+      effectiveMode === 'update' &&
+      options?.allowUpsertIfMissing !== false &&
+      String(result.error?.code || '') === 'PGRST116'
+    ) {
+      effectiveMode = 'upsert';
+      continue;
     }
 
     const err = result.error;
@@ -1506,10 +1549,35 @@ export async function supabaseUpdateDoc<T = any>(
 
   let existing: Record<string, any> = options?.existingRecord ? { ...options.existingRecord } : {};
   const hasFullCallerRecord = Boolean(options?.skipRefetch || options?.existingRecord);
+  let allowUpsertIfMissing = hasFullCallerRecord;
   if (!hasFullCallerRecord) {
-    try {
-      existing = (await supabaseGetDoc<Record<string, any>>(colName, cleanId)) || {};
-    } catch {}
+    const fetchRes = await supabaseGetDocDetailed<Record<string, any>>(colName, cleanId);
+    if (!fetchRes.ok) {
+      const fmt = formatSupabaseError(fetchRes.error, table);
+      if (isTransientNetworkError(fetchRes.error) && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
+        enqueueOutbox({ op: 'update', table, docId: cleanId, payload: safePatch, merge: true });
+        return {
+          ok: true,
+          queued: true,
+          offline: true,
+          data: safePatch as T,
+          code: fmt.code,
+          details: fmt.details,
+          error: 'Sem internet — guardando assim que a ligação voltar',
+        };
+      }
+      return {
+        ok: false,
+        error: `Falha ao ler registo existente antes de atualizar "${table}/${cleanId}": ${fmt.formatted}`,
+        code: fmt.code,
+        details: fmt.details,
+      };
+    }
+    if (fetchRes.data) {
+      existing = fetchRes.data;
+    } else {
+      allowUpsertIfMissing = true;
+    }
   }
   const merged = {
     ...existing,
@@ -1523,9 +1591,17 @@ export async function supabaseUpdateDoc<T = any>(
   let lastError: any = null;
   for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt++) {
     try {
-      const res = await executeRowWriteWithSchemaRecovery(client, table, cleanId, row, 'update');
+      const res = await executeRowWriteWithSchemaRecovery(
+        client,
+        table,
+        cleanId,
+        row,
+        'update',
+        { allowUpsertIfMissing }
+      );
       if (!res.error) {
         const confirmedRecord = extractSupabaseRecord<T>(res.data);
+        markEntityCloudSynced(table, cleanId);
         if (confirmedRecord && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
           upsertSwrRecord(table, confirmedRecord as Record<string, any>);
         } else {
@@ -1730,7 +1806,10 @@ export async function supabaseBatchUpsertDetailed(
     let batchErrorObj: any = null;
     for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt++) {
       try {
-        const { error } = await client.from(table).upsert(rows, { onConflict: 'id' });
+        const { error } = await withSupabaseWriteTimeout(
+          client.from(table).upsert(rows, { onConflict: 'id' }),
+          20_000
+        );
         if (!error) {
           batchErrorObj = null;
           break;
@@ -2101,7 +2180,7 @@ export async function fetchAllRows<T = any>(
           if (allItems.length >= maxItems) break;
         }
 
-        if (chunkIndex === 0 && progressiveFirstSize && options?.onFirstChunk && allItems.length > 0) {
+        if (chunkIndex === 0 && progressiveFirstSize && options?.onFirstChunk && allItems.length > 0 && data.length >= batchLen && allItems.length < maxItems) {
           try {
             if (shouldAcceptReadForScope(table, queryStartedWall)) {
               options.onFirstChunk([...allItems]);
@@ -2251,8 +2330,8 @@ export function supabaseSubscribeCollection<T = any>(
   const client = getSupabaseClient();
   if (!client) return () => {};
   const table = resolveSupabaseTable(colName);
-  const shouldFetchAll = Boolean(options?.fetchAll) || !options?.limitCount || options.limitCount >= 500;
-  const maxItems = shouldFetchAll ? undefined : Math.max(options.limitCount!, 1);
+  const shouldFetchAll = Boolean(options?.fetchAll);
+  const maxItems = shouldFetchAll ? undefined : Math.max(options?.limitCount ?? 200, 1);
 
   const swrKey = buildSwrKey(table, {
     filters: options?.filters,

@@ -89,13 +89,26 @@ export interface ApplicationStatusOverride {
   complementaryData?: Record<string, any>;
 }
 
+let _cachedStatusOverridesRaw: string | null | undefined = undefined;
+let _cachedStatusOverridesMap: Record<string, ApplicationStatusOverride> = {};
+
 function getApplicationStatusOverrides(): Record<string, ApplicationStatusOverride> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return {};
   try {
     const raw = localStorage.getItem(STORAGE_KEY_STATUS_OVERRIDES);
-    if (!raw) return {};
+    if (raw === _cachedStatusOverridesRaw) {
+      return _cachedStatusOverridesMap;
+    }
+    if (!raw) {
+      _cachedStatusOverridesRaw = raw;
+      _cachedStatusOverridesMap = {};
+      return _cachedStatusOverridesMap;
+    }
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const nextMap = parsed && typeof parsed === 'object' ? parsed : {};
+    _cachedStatusOverridesRaw = raw;
+    _cachedStatusOverridesMap = nextMap;
+    return _cachedStatusOverridesMap;
   } catch {
     return {};
   }
@@ -153,7 +166,7 @@ export function saveApplicationStatusOverride(
   try {
     const keys = buildStatusOverrideKeys(entity);
     if (keys.length === 0) return;
-    const map = getApplicationStatusOverrides();
+    const map = { ...getApplicationStatusOverrides() };
     const existing = resolveApplicationStatusOverride(entity);
     const hasCargoMeta = Boolean(meta?.scope || meta?.type || meta?.roleRequested || meta?.adminRole || meta?.schoolRole);
     const resolvedScope = hasCargoMeta ? meta?.scope : existing?.scope;
@@ -180,7 +193,10 @@ export function saveApplicationStatusOverride(
     keys.forEach((k) => {
       map[k] = entry;
     });
-    localStorage.setItem(STORAGE_KEY_STATUS_OVERRIDES, JSON.stringify(map));
+    const serialized = JSON.stringify(map);
+    localStorage.setItem(STORAGE_KEY_STATUS_OVERRIDES, serialized);
+    _cachedStatusOverridesRaw = serialized;
+    _cachedStatusOverridesMap = map;
   } catch {}
 }
 
@@ -213,13 +229,26 @@ function getAppTimestampMs(app?: Partial<PendingApplication> | null): number {
   return parseRegistryTimestamp(app);
 }
 
+let _cachedDeletedAppIdsRaw: string | null | undefined = undefined;
+let _cachedDeletedAppIdsSet: Set<string> = new Set();
+
 function getDeletedApplicationIds(): Set<string> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return new Set();
   try {
     const raw = localStorage.getItem(STORAGE_KEY_DELETED_APPLICATIONS);
-    if (!raw) return new Set();
+    if (raw === _cachedDeletedAppIdsRaw) {
+      return _cachedDeletedAppIdsSet;
+    }
+    if (!raw) {
+      _cachedDeletedAppIdsRaw = raw;
+      _cachedDeletedAppIdsSet = new Set();
+      return _cachedDeletedAppIdsSet;
+    }
     const arr = JSON.parse(raw);
-    return new Set(Array.isArray(arr) ? arr : []);
+    const nextSet = new Set(Array.isArray(arr) ? arr : []);
+    _cachedDeletedAppIdsRaw = raw;
+    _cachedDeletedAppIdsSet = nextSet;
+    return _cachedDeletedAppIdsSet;
   } catch {
     return new Set();
   }
@@ -235,10 +264,15 @@ export function addDeletedApplicationId(id: string) {
     const clean = id.trim().toLowerCase();
     const compact = clean.replace(/\s+/g, '');
     if (!clean || clean === OFFICIAL_DME_ADMIN_EMAIL || clean === 'beliziodos20@gmail.com') return;
-    const set = getDeletedApplicationIds();
-    set.add(clean);
-    if (compact && compact !== clean) set.add(compact);
-    localStorage.setItem(STORAGE_KEY_DELETED_APPLICATIONS, JSON.stringify(Array.from(set)));
+    const set = new Set(getDeletedApplicationIds());
+    if (!set.has(clean) || (compact && !set.has(compact))) {
+      set.add(clean);
+      if (compact && compact !== clean) set.add(compact);
+      const serialized = JSON.stringify(Array.from(set));
+      localStorage.setItem(STORAGE_KEY_DELETED_APPLICATIONS, serialized);
+      _cachedDeletedAppIdsRaw = serialized;
+      _cachedDeletedAppIdsSet = set;
+    }
   } catch {}
 }
 
@@ -350,7 +384,7 @@ export function purgeDeletedAccountCredentials(params: {
 export function removeDeletedApplicationId(...ids: (string | undefined | null)[]) {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
   try {
-    const set = getDeletedApplicationIds();
+    const set = new Set(getDeletedApplicationIds());
     let changed = false;
     ids.forEach((id) => {
       if (id) {
@@ -367,7 +401,10 @@ export function removeDeletedApplicationId(...ids: (string | undefined | null)[]
       }
     });
     if (changed) {
-      localStorage.setItem(STORAGE_KEY_DELETED_APPLICATIONS, JSON.stringify(Array.from(set)));
+      const serialized = JSON.stringify(Array.from(set));
+      localStorage.setItem(STORAGE_KEY_DELETED_APPLICATIONS, serialized);
+      _cachedDeletedAppIdsRaw = serialized;
+      _cachedDeletedAppIdsSet = set;
     }
   } catch {}
 }
@@ -458,13 +495,28 @@ function clearTombstonesForApplication(app: Partial<PendingApplication>): void {
  * who are missing from applications (mirrors server.ts user->application synthesis
  * so Shared/static deployments never miss a registered candidate).
  */
+let _reconciledCacheKey: string | null = null;
+let _reconciledCacheResult: PendingApplication[] = [];
+
 export function reconcileUsersIntoApplications(): PendingApplication[] {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return [];
+  const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
+  const rawDeleted = localStorage.getItem(STORAGE_KEY_DELETED_APPLICATIONS);
+  const rawOverrides = localStorage.getItem(STORAGE_KEY_STATUS_OVERRIDES);
+  const rawTombstones = localStorage.getItem('sigre_deleted_entities_tombstones_v1');
+  const cacheKey = `${rawUsers || ''}||${rawDeleted || ''}||${rawOverrides || ''}||${rawTombstones || ''}`;
+  if (_reconciledCacheKey === cacheKey) {
+    return _reconciledCacheResult;
+  }
+
   const synthesized: PendingApplication[] = [];
   try {
-    const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
     const users: UserAccount[] = rawUsers ? JSON.parse(rawUsers) : [];
-    if (!Array.isArray(users)) return [];
+    if (!Array.isArray(users)) {
+      _reconciledCacheKey = cacheKey;
+      _reconciledCacheResult = [];
+      return [];
+    }
 
     users.forEach((u: any) => {
       if (!u || u.id === 'usr_dme_quessua') return;
@@ -547,6 +599,8 @@ export function reconcileUsersIntoApplications(): PendingApplication[] {
       });
     });
   } catch {}
+  _reconciledCacheKey = cacheKey;
+  _reconciledCacheResult = synthesized;
   return synthesized;
 }
 
@@ -812,6 +866,35 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
 export function deduplicateApplicationsList(apps: PendingApplication[]): PendingApplication[] {
   if (!Array.isArray(apps) || apps.length === 0) return [];
   const canonical: PendingApplication[] = [];
+  const byId = new Map<string, number>();
+  const byUid = new Map<string, number>();
+  const byBaseId = new Map<string, number>();
+  const byBi = new Map<string, number>();
+  const byEmail = new Map<string, number>();
+  const byNameType = new Map<string, number[]>();
+
+  const indexCanonicalEntry = (idx: number, entry: PendingApplication) => {
+    const cId = String(entry.id || '').trim().toLowerCase();
+    const cUid = String(entry.userId || '').trim().toLowerCase();
+    const cBase = stripAppIdPrefix(entry.userId || entry.id);
+    const cBi = normalizeBi(entry.biNumber);
+    const cEmail = String(entry.email || '').trim().toLowerCase();
+    const cName = normalizeSchoolText(entry.fullName);
+    if (cId && !byId.has(cId)) byId.set(cId, idx);
+    if (cUid && !byUid.has(cUid)) byUid.set(cUid, idx);
+    if (cBase && !byBaseId.has(cBase)) byBaseId.set(cBase, idx);
+    if (cBi && cBi.length >= 5 && !byBi.has(cBi)) byBi.set(cBi, idx);
+    if (cEmail && !isGenericSchoolEmail(cEmail) && !byEmail.has(cEmail)) byEmail.set(cEmail, idx);
+    if (cName && entry.type) {
+      const ntKey = `${entry.type}::${cName}`;
+      const bucket = byNameType.get(ntKey);
+      if (bucket) {
+        if (!bucket.includes(idx)) bucket.push(idx);
+      } else {
+        byNameType.set(ntKey, [idx]);
+      }
+    }
+  };
 
   for (const rawApp of apps) {
     if (!rawApp || isApplicationTombstoned(rawApp)) continue;
@@ -829,11 +912,12 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
 
     // If rawApp from Firestore/server has an explicit newer timestamp with 'rejeitado' or 'aprovado',
     // OR if rawApp is already approved while local override is merely a stale 'pendente', promote override.
+    let activeOverride = localOverride;
     if (
       (rawApp.status === 'aprovado' && localOverride?.status === 'pendente') ||
       (rawTs > 0 &&
         (rawApp.status === 'rejeitado' || rawApp.status === 'aprovado') &&
-        (!localOverride || rawTs > (localOverride.updatedAt || 0)))
+        (!localOverride || (rawTs > (localOverride.updatedAt || 0) && localOverride.status !== rawApp.status)))
     ) {
       saveApplicationStatusOverride(rawApp, rawApp.status, {
         approvedAt: rawApp.status === 'rejeitado' ? '' : rawApp.approvedAt,
@@ -849,9 +933,9 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
         schoolId: rawApp.schoolId,
         complementaryData: rawApp.complementaryData,
       });
+      activeOverride = resolveApplicationStatusOverride(rawApp);
     }
 
-    const activeOverride = resolveApplicationStatusOverride(rawApp);
     const applyOverride = Boolean(
       activeOverride &&
         !(rawApp.status === 'aprovado' && activeOverride.status === 'pendente') &&
@@ -927,37 +1011,30 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
         : {}),
     };
 
-    const existingIdx = canonical.findIndex((c) => {
-      const cId = String(c.id || '').trim().toLowerCase();
-      const cUid = String(c.userId || '').trim().toLowerCase();
-      const cBaseId = stripAppIdPrefix(c.userId || c.id);
-      const cBi = normalizeBi(c.biNumber);
-      const cEmail = String(c.email || '').trim().toLowerCase();
-      const cName = normalizeSchoolText(c.fullName);
-      const cSchool = normalizeSchoolText(c.schoolName);
-
-      if (aId && cId && aId === cId) return true;
-      if (uId && cUid && uId === cUid) return true;
-      if (baseId && cBaseId && baseId === cBaseId) return true;
-      if (aBi && cBi && aBi.length >= 5 && aBi === cBi) return true;
-      if (
-        aEmail &&
-        cEmail &&
-        !isGenericSchoolEmail(aEmail) &&
-        !isGenericSchoolEmail(cEmail) &&
-        aEmail === cEmail
-      ) {
-        return true;
-      }
-      if (aName && cName && aName === cName && app.type === c.type) {
-        if (aBi.length >= 5 && cBi.length >= 5 && aBi !== cBi) return false;
-        if (!isGenericSchoolEmail(aEmail) && !isGenericSchoolEmail(cEmail) && aEmail !== cEmail) return false;
-        if (!aSchool || !cSchool || aSchool === cSchool || app.type === 'membro_dme') {
-          return true;
+    let existingIdx = -1;
+    if (aId && byId.has(aId)) existingIdx = byId.get(aId)!;
+    else if (uId && byUid.has(uId)) existingIdx = byUid.get(uId)!;
+    else if (baseId && byBaseId.has(baseId)) existingIdx = byBaseId.get(baseId)!;
+    else if (aBi && aBi.length >= 5 && byBi.has(aBi)) existingIdx = byBi.get(aBi)!;
+    else if (aEmail && !isGenericSchoolEmail(aEmail) && byEmail.has(aEmail)) existingIdx = byEmail.get(aEmail)!;
+    else if (aName && app.type) {
+      const bucket = byNameType.get(`${app.type}::${aName}`);
+      if (bucket) {
+        for (const candIdx of bucket) {
+          const c = canonical[candIdx];
+          if (!c) continue;
+          const cBi = normalizeBi(c.biNumber);
+          const cEmail = String(c.email || '').trim().toLowerCase();
+          const cSchool = normalizeSchoolText(c.schoolName);
+          if (aBi.length >= 5 && cBi.length >= 5 && aBi !== cBi) continue;
+          if (!isGenericSchoolEmail(aEmail) && !isGenericSchoolEmail(cEmail) && aEmail !== cEmail) continue;
+          if (!aSchool || !cSchool || aSchool === cSchool || app.type === 'membro_dme') {
+            existingIdx = candIdx;
+            break;
+          }
         }
       }
-      return false;
-    });
+    }
 
     if (existingIdx >= 0) {
       const prev = canonical[existingIdx];
@@ -1000,7 +1077,7 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
         : 'escola';
       const mergedTs = Math.max(prevTs, appTs, combinedOverride?.updatedAt || 0);
 
-      canonical[existingIdx] = {
+      const mergedEntry: PendingApplication = {
         ...secondary,
         ...primary,
         id: prev.id || app.id,
@@ -1056,21 +1133,40 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
           secondary.complementaryData,
         ...(mergedTs > 0 ? ({ _updatedAt: mergedTs } as any) : {}),
       };
+      canonical[existingIdx] = mergedEntry;
+      indexCanonicalEntry(existingIdx, mergedEntry);
     } else {
+      const nextIdx = canonical.length;
       canonical.push(app);
+      indexCanonicalEntry(nextIdx, app);
     }
   }
 
   return canonical;
 }
 
+let _pendingAppsCacheKey: string | null = null;
+let _pendingAppsCacheSeedRef: unknown = undefined;
+let _pendingAppsCacheResult: PendingApplication[] = [];
+
 export function getPendingApplications(type?: string): PendingApplication[] {
+  const hasStorage = typeof window !== 'undefined' && typeof localStorage !== 'undefined';
+  const seedMod = getLoadedCanonicalSeedSync();
+  const rawAppsPre = hasStorage ? localStorage.getItem(STORAGE_KEY_APPLICATIONS) : null;
+  const rawUsersPre = hasStorage ? localStorage.getItem(STORAGE_KEY_USERS) : null;
+  const rawOverridesPre = hasStorage ? localStorage.getItem(STORAGE_KEY_STATUS_OVERRIDES) : null;
+  const rawDeletedPre = hasStorage ? localStorage.getItem(STORAGE_KEY_DELETED_APPLICATIONS) : null;
+  const rawTombPre = hasStorage ? localStorage.getItem('sigre_deleted_entities_tombstones_v1') : null;
+  const key = `${rawAppsPre || ''}||${rawUsersPre || ''}||${rawOverridesPre || ''}||${rawDeletedPre || ''}||${rawTombPre || ''}||${SEED_PENDING_APPLICATIONS.length}`;
+
+  if (_pendingAppsCacheKey === key && _pendingAppsCacheSeedRef === seedMod) {
+    return type ? _pendingAppsCacheResult.filter((a) => a.type === type) : [..._pendingAppsCacheResult];
+  }
+
   let list: PendingApplication[] = [];
   try {
-    const seedMod = getLoadedCanonicalSeedSync();
     const seedUsers = seedMod?.CANONICAL_USERS;
-    const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
-    if ((!rawUsers || rawUsers === '[]') && Array.isArray(seedUsers) && seedUsers.length > 0) {
+    if (hasStorage && (!rawUsersPre || rawUsersPre === '[]') && Array.isArray(seedUsers) && seedUsers.length > 0) {
       localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(seedUsers));
     }
     const seedApps =
@@ -1078,9 +1174,8 @@ export function getPendingApplications(type?: string): PendingApplication[] {
         ? SEED_PENDING_APPLICATIONS
         : ((seedMod?.CANONICAL_APPLICATIONS as PendingApplication[]) || []);
     const userBackedApps = reconcileUsersIntoApplications();
-    const raw = localStorage.getItem(STORAGE_KEY_APPLICATIONS);
-    if (raw) {
-      const parsed = JSON.parse(raw);
+    if (rawAppsPre) {
+      const parsed = JSON.parse(rawAppsPre);
       if (Array.isArray(parsed) && parsed.length > 0) {
         list = deduplicateApplicationsList([...parsed, ...userBackedApps, ...seedApps]);
       }
@@ -1094,7 +1189,15 @@ export function getPendingApplications(type?: string): PendingApplication[] {
   } catch {
     list = deduplicateApplicationsList(SEED_PENDING_APPLICATIONS);
   }
-  return type ? list.filter((a) => a.type === type) : list;
+
+  if (hasStorage) {
+    const freshKey = `${localStorage.getItem(STORAGE_KEY_APPLICATIONS) || ''}||${localStorage.getItem(STORAGE_KEY_USERS) || ''}||${localStorage.getItem(STORAGE_KEY_STATUS_OVERRIDES) || ''}||${localStorage.getItem(STORAGE_KEY_DELETED_APPLICATIONS) || ''}||${localStorage.getItem('sigre_deleted_entities_tombstones_v1') || ''}||${SEED_PENDING_APPLICATIONS.length}`;
+    _pendingAppsCacheKey = freshKey;
+    _pendingAppsCacheSeedRef = seedMod;
+    _pendingAppsCacheResult = list;
+  }
+
+  return type ? list.filter((a) => a.type === type) : [...list];
 }
 
 let applicationsSyncInFlight: Promise<PendingApplication[]> | null = null;

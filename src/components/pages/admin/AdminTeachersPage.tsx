@@ -12,16 +12,16 @@ import {
 } from '../../../utils/teacherStorage';
 import { initialAdminSchools } from '../../../data/adminData';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import {
+  loadTeacherRegistrationModal,
+  loadTeacherDetailModal,
+  loadTeacherAnalyticalMatrixModal,
+} from '../../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 
-const TeacherRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/TeacherRegistrationModal').then((m) => ({ default: m.TeacherRegistrationModal }))
-);
-const TeacherDetailModal = lazyWithChunkRetry(() =>
-  import('../../modals/TeacherDetailModal').then((m) => ({ default: m.TeacherDetailModal }))
-);
-const TeacherAnalyticalMatrixModal = lazyWithChunkRetry(() =>
-  import('../../modals/TeacherAnalyticalMatrixModal').then((m) => ({ default: m.TeacherAnalyticalMatrixModal }))
-);
+const TeacherRegistrationModal = lazyWithChunkRetry(loadTeacherRegistrationModal);
+const TeacherDetailModal = lazyWithChunkRetry(loadTeacherDetailModal);
+const TeacherAnalyticalMatrixModal = lazyWithChunkRetry(loadTeacherAnalyticalMatrixModal);
 import {
   areSameCanonicalSchool,
   deduplicateSchoolsCanonical,
@@ -738,7 +738,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         </div>
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha docente..." />}>
       {/* 1. Modal: Novo Cadastro ou Edição de Professor (Admin escolhe livremente qualquer escola) */}
       {isRegisterModalOpen && (
         <TeacherRegistrationModal

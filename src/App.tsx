@@ -76,12 +76,12 @@ import {
   SUPABASE_FALLBACK_POLL_MS,
 } from './utils/supabaseSync';
 import { ActionProgressDock } from './components/common/ActionProgressDock';
-import { TeacherCompleteProfileCard } from './components/profile/TeacherCompleteProfileCard';
 import {
   loadAuthPage,
   loadPublicLandingPage,
   loadPendingApprovalPage,
   loadCloudFooter,
+  loadSchoolTeamSection,
   loadAboutPlatformPage,
   loadTermsOfUsePage,
   loadPrivacyPolicyPage,
@@ -120,6 +120,14 @@ import {
   loadStudentProfilePage,
   loadDeclaracaoEfectividadePage,
   loadQuickServicesPage,
+  loadStatDetailModal,
+  loadInfoModal,
+  loadSessionSettingsModal,
+  loadAdminRegistrationModal,
+  loadSupportChatModal,
+  loadDemoRequestModal,
+  loadZoomMeetingModal,
+  scheduleRoleIdlePrefetch,
 } from './utils/routePrefetch';
 import { clearAllSwrCache } from './utils/swrCache';
 import { trackRouteSwitch } from './utils/perfMonitor';
@@ -166,11 +174,17 @@ const AuthPage = lazyWithChunkRetry(loadAuthPage);
 const PublicLandingPage = lazyWithChunkRetry(loadPublicLandingPage);
 const PendingApprovalPage = lazyWithChunkRetry(loadPendingApprovalPage);
 const CloudFooter = lazyWithChunkRetry(loadCloudFooter);
-import SchoolTeamSection from './components/ui/school-team-section';
+const SchoolTeamSection = lazyWithChunkRetry(loadSchoolTeamSection);
+const TeacherCompleteProfileCard = lazyWithChunkRetry(() =>
+  import('./components/profile/TeacherCompleteProfileCard').then((m) => ({
+    default: m.TeacherCompleteProfileCard,
+  }))
+);
 import { MobileFloatingNav } from './components/MobileFloatingNav';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
 import { CookieConsentBanner } from './components/cookies/CookieConsentBanner';
 import {
+  ModalLoadingSkeleton,
   PageRouteSkeleton,
   TeamSectionSkeleton,
 } from './components/common/ViewSkeletons';
@@ -216,17 +230,17 @@ const CasesPage = lazyWithChunkRetry(loadCasesPage);
 const MapsRoutesPage = lazyWithChunkRetry(loadMapsRoutesPage);
 const FAQPage = lazyWithChunkRetry(loadFAQPage);
 
-// Lazy-loaded Heavy Modals (mounted strictly on demand with zero visual spinner fallback + automatic chunk recovery)
-const StatDetailModal = lazyWithChunkRetry(() => import('./components/StatDetailModal').then((m) => ({ default: m.StatDetailModal })));
-const InfoModal = lazyWithChunkRetry(() => import('./components/InfoModal').then((m) => ({ default: m.InfoModal })));
-const SessionSettingsModal = lazyWithChunkRetry(() => import('./components/SessionSettingsModal').then((m) => ({ default: m.SessionSettingsModal })));
-const AdminRegistrationModal = lazyWithChunkRetry(() => import('./components/pages/admin/AdminRegistrationModal').then((m) => ({ default: m.AdminRegistrationModal })));
+// Lazy-loaded Heavy Modals (mounted strictly on demand with instant skeleton feedback + automatic chunk recovery)
+const StatDetailModal = lazyWithChunkRetry(loadStatDetailModal);
+const InfoModal = lazyWithChunkRetry(loadInfoModal);
+const SessionSettingsModal = lazyWithChunkRetry(loadSessionSettingsModal);
+const AdminRegistrationModal = lazyWithChunkRetry(loadAdminRegistrationModal);
 const AdminAuditLogsModal = lazyWithChunkRetry(loadAdminAuditLogsModal);
 const ExcelExportModal = lazyWithChunkRetry(loadExcelExportModal);
 const GoogleSheetsModal = lazyWithChunkRetry(loadGoogleSheetsModal);
-const SupportChatModal = lazyWithChunkRetry(() => import('./components/chat/SupportChatModal').then((m) => ({ default: m.SupportChatModal })));
-const DemoRequestModal = lazyWithChunkRetry(() => import('./components/modals/DemoRequestModal').then((m) => ({ default: m.DemoRequestModal })));
-const ZoomMeetingModal = lazyWithChunkRetry(() => import('./components/meetings/ZoomMeetingModal').then((m) => ({ default: m.ZoomMeetingModal })));
+const SupportChatModal = lazyWithChunkRetry(loadSupportChatModal);
+const DemoRequestModal = lazyWithChunkRetry(loadDemoRequestModal);
+const ZoomMeetingModal = lazyWithChunkRetry(loadZoomMeetingModal);
 const BackupManagerModal = lazyWithChunkRetry(loadBackupManagerModal);
 
 // Route-specific fluid skeletons are provided by PageRouteSkeleton in ./components/common/ViewSkeletons
@@ -298,14 +312,13 @@ export default function App() {
   }, [currentView]);
 
   // Navegação imediata: atualiza estado da página diretamente sem startTransition nem operações síncronas bloqueantes
+  // para que o <PageRouteSkeleton /> surja no frame seguinte (<16ms) em qualquer rota não aquecida.
   const navigateInstant = useCallback(
     (nextView: string, nextPage: 'home' | 'login' | 'register' = 'home') => {
       const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
       setNavHighlightView(nextView);
-      React.startTransition(() => {
-        setCurrentPage(nextPage);
-        setCurrentView(nextView);
-      });
+      setCurrentPage(nextPage);
+      setCurrentView(nextView);
       if (typeof window !== 'undefined') {
         window.scrollTo({ top: 0, behavior: 'auto' });
         requestAnimationFrame(() => {
@@ -1566,11 +1579,11 @@ export default function App() {
     let isRefreshingCounts = false;
 
     // Atualiza APENAS contadores exatos (.select('*', { count: 'exact', head: true })) — ZERO linhas transferidas!
-    const refreshLightweightCounts = async (reason: string) => {
+    const refreshLightweightCounts = async (reason: string, force: boolean = false) => {
       if (cancelled || isRefreshingCounts) return;
       isRefreshingCounts = true;
       try {
-        const stats = await refreshDashboardStatsFromServerCounts(true);
+        const stats = await refreshDashboardStatsFromServerCounts(force);
         if (!cancelled && stats) {
           setDashboardStats(stats);
         }
@@ -1581,13 +1594,13 @@ export default function App() {
       }
     };
 
-    const scheduleLightweightCountsRefresh = (reason: string, delayMs: number = 2500) => {
+    const scheduleLightweightCountsRefresh = (reason: string, delayMs: number = 5000) => {
       if (globalRealtimeRefreshTimerRef.current) {
         clearTimeout(globalRealtimeRefreshTimerRef.current);
       }
       globalRealtimeRefreshTimerRef.current = setTimeout(() => {
         if (!cancelled) {
-          void refreshLightweightCounts(reason);
+          void refreshLightweightCounts(reason, true);
         }
       }, delayMs);
     };
@@ -1637,6 +1650,19 @@ export default function App() {
       cadastro_docente: ['cadastro-docente-registos'],
     };
 
+    let syncDispatchTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleMirrorEventDispatch = (eventName: string) => {
+      if (eventName === 'sigre-data-synced') {
+        if (syncDispatchTimer) clearTimeout(syncDispatchTimer);
+        syncDispatchTimer = setTimeout(() => {
+          syncDispatchTimer = null;
+          if (!cancelled) window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+        }, 120);
+      } else {
+        window.dispatchEvent(new CustomEvent(eventName));
+      }
+    };
+
     const patchLocalStorageMirrorSurgically = (
       table: string,
       eventType: string,
@@ -1666,13 +1692,13 @@ export default function App() {
           }
         }
         if (table === 'grades' || table === 'mini_pautas_trimestrais' || table === 'mini_pautas_disciplinas' || table === 'pautas_finais') {
-          window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+          scheduleMirrorEventDispatch('sigre-minipautas-updated');
         } else if (table === 'efectividade') {
-          window.dispatchEvent(new CustomEvent('sigre-efectividade-updated'));
+          scheduleMirrorEventDispatch('sigre-efectividade-updated');
         } else if (table === 'declaracao_servico') {
-          window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated'));
+          scheduleMirrorEventDispatch('sigre-declaracao-servico-updated');
         } else {
-          window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+          scheduleMirrorEventDispatch('sigre-data-synced');
         }
       } catch {
         // Ignora erro de JSON/quota no espelho secundário
@@ -1724,35 +1750,39 @@ export default function App() {
         }
 
         patchLocalStorageMirrorSurgically(payload.table, payload.eventType, payload.row, payload.oldRow);
-        // Atualiza apenas contadores leves (head: true) com debounce de 2.5s — sem refetch da tabela inteira!
-        scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 2500);
+        // Atualiza apenas contadores leves (head: true) com debounce de 5s — sem refetch da tabela inteira!
+        scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 5000);
       },
       {
         onReconnect: () => {
           if (!cancelled) {
             resetRealtimeSyncScopeCache();
             setFirestoreReinitTick((t) => t + 1);
-            void refreshLightweightCounts('realtime-reconnect');
+            void refreshLightweightCounts('realtime-reconnect', true);
           }
         },
         onBackgroundPoll: () => {
           if (!cancelled) {
-            void refreshLightweightCounts('background-poll-60s');
+            void refreshLightweightCounts('background-poll', false);
           }
         },
         pollIntervalMs: SUPABASE_FALLBACK_POLL_MS,
       }
     );
 
-    // 3. Revalidação leve com debounce de 2.5s (minInterval 15s) ao regressar ao separador
+    // 3. Revalidação leve com debounce de 2.5s (minInterval 30s) ao regressar ao separador
     const unsubFocus = attachWindowFocusRevalidation(() => {
-      void refreshLightweightCounts('focus-visibility');
-    }, 15_000, 2_500);
+      void refreshLightweightCounts('focus-visibility', false);
+    }, 30_000, 2_500);
 
     return () => {
       cancelled = true;
       clearTimeout(startupCountTimer);
       clearTimeout(keepAliveTimer);
+      if (syncDispatchTimer) {
+        clearTimeout(syncDispatchTimer);
+        syncDispatchTimer = null;
+      }
       if (globalRealtimeRefreshTimerRef.current) {
         clearTimeout(globalRealtimeRefreshTimerRef.current);
         globalRealtimeRefreshTimerRef.current = null;
@@ -1917,38 +1947,22 @@ export default function App() {
         if (matchesLoggedTeacher(t)) candidates.push(t);
       });
     } catch {}
-    try {
-      const rawDir = localStorage.getItem('ucore_director_teachers_v1');
-      if (rawDir) {
-        const parsedDir = JSON.parse(rawDir);
-        if (Array.isArray(parsedDir)) {
-          parsedDir.forEach((t: any) => {
-            if (matchesLoggedTeacher(t)) candidates.push(t);
-          });
-        }
+    safeReadLocalStorageArray<any>('ucore_director_teachers_v1').forEach((t: any) => {
+      if (matchesLoggedTeacher(t)) candidates.push(t);
+    });
+    safeReadLocalStorageArray<any>('ucore_registered_users').forEach((u: any) => {
+      if (
+        u &&
+        (Array.isArray(u.assignedTurmas) || typeof u._clearAssignments === 'boolean') &&
+        matchesLoggedTeacher({
+          ...u,
+          biNif: u.biNumber || u.biNif,
+          name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.name,
+        })
+      ) {
+        candidates.push(u);
       }
-    } catch {}
-    try {
-      const rawUsers = localStorage.getItem('ucore_registered_users');
-      if (rawUsers) {
-        const parsedUsers = JSON.parse(rawUsers);
-        if (Array.isArray(parsedUsers)) {
-          parsedUsers.forEach((u: any) => {
-            if (
-              u &&
-              (Array.isArray(u.assignedTurmas) || typeof u._clearAssignments === 'boolean') &&
-              matchesLoggedTeacher({
-                ...u,
-                biNif: u.biNumber || u.biNif,
-                name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.name,
-              })
-            ) {
-              candidates.push(u);
-            }
-          });
-        }
-      }
-    } catch {}
+    });
 
     if (candidates.length === 0) {
       return { record: null as any, assignments: [] as any[] };
@@ -2015,15 +2029,7 @@ export default function App() {
 
     const detailedList = getStoredStudents();
     const allMiniPautas = getStoredMiniPautas();
-    const directorStudentsList: any[] = (() => {
-      try {
-        const raw = localStorage.getItem('ucore_director_students');
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      }
-    })();
+    const directorStudentsList = safeReadLocalStorageArray<any>('ucore_director_students');
 
     // Pre-index mini-pautas by classe::turma for O(1) lookup instead of O(N*M) scans
     const miniPautasByTurma = new Map<string, typeof allMiniPautas>();
@@ -3221,14 +3227,18 @@ export default function App() {
       } catch {
         // ignore
       }
-      saveUserToFirestore(stampedUser).catch((err) =>
-        console.warn('[App] Erro ao sincronizar perfil do utilizador no Firestore:', err)
+      saveUserToFirestore(stampedUser).then((res) => {
+        if (!res.ok) {
+          console.warn('[App] Falha ao sincronizar perfil do utilizador na nuvem/servidor:', res.error);
+        }
+      }).catch((err) =>
+        console.warn('[App] Erro ao sincronizar perfil do utilizador:', err)
       );
       if (isExpressApiAvailable()) {
         fetch('/api/network/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ users: [stampedUser] }),
+          body: JSON.stringify({ users: [stampedUser], preferIncoming: true }),
           keepalive: true,
         }).catch(() => {});
       }
@@ -3559,6 +3569,7 @@ export default function App() {
   const handleSelectPage = useCallback((pageId: string) => {
     shellActionsRef.current.handleSelectPageImpl(pageId);
   }, []);
+
   const stableOpenLogin = useCallback(() => shellActionsRef.current.handleOpenAuth('login'), []);
   const stableOpenRegister = useCallback(() => shellActionsRef.current.handleOpenAuth('register'), []);
   const stableOpenAuth = useCallback((mode: 'login' | 'register') => shellActionsRef.current.handleOpenAuth(mode), []);
@@ -3604,6 +3615,11 @@ export default function App() {
   );
 
   const isSessionStarted = Boolean(currentUser);
+
+  // Warm top routes & primary modals for the active role in background idle time
+  useEffect(() => {
+    return scheduleRoleIdlePrefetch(activeRole, isSessionStarted);
+  }, [activeRole, isSessionStarted]);
 
   // Render view router based on currentView and currentPage
   const renderCurrentView = () => {
@@ -3725,12 +3741,10 @@ export default function App() {
           reason={accessCheck.reason}
           onNavigateToOwnProfile={() => {
             const ownProfile = getOwnProfileViewForUser(currentUser);
-            setCurrentView(ownProfile);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant(ownProfile);
           }}
           onBackToHome={() => {
-            setCurrentView('home');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('home');
           }}
           onLogout={handleLogout}
           onNavigateToLogin={() => handleOpenAuth('login')}
@@ -3753,16 +3767,13 @@ export default function App() {
           onOpenAuditLogs={() => setIsAuditLogsModalOpen(true)}
           onOpenRegisterModal={() => setAdminModalType('school')}
           onNavigateToSchools={() => {
-            setCurrentView('admin-escolas');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('admin-escolas');
           }}
           onNavigateToTeachers={() => {
-            setCurrentView('admin-professores');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('admin-professores');
           }}
           onNavigateToStudents={() => {
-            setCurrentView('admin-alunos');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('admin-alunos');
           }}
           isLoggedIn={isSessionStarted}
         />
@@ -3778,30 +3789,46 @@ export default function App() {
           directors={unifiedDataset.directors}
           onOpenRegisterModal={() => setAdminModalType('school')}
           onUpdateSchool={async (updated) => {
-            if (wasEntityRecentlyCloudSynced('schools', updated.id)) {
-              setAdminSchools((prev) =>
-                prev.some((s) => s.id === updated.id)
-                  ? prev.map((s) => (s.id === updated.id ? updated : s))
-                  : [updated, ...prev]
-              );
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            const stampedSchool = { ...updated, updatedAt: nowIso, _updatedAt: nowTs };
+            if (wasEntityRecentlyCloudSynced('schools', stampedSchool.id)) {
+              setAdminSchools((prev) => {
+                const next = prev.some((s) => s.id === stampedSchool.id)
+                  ? prev.map((s) => (s.id === stampedSchool.id ? stampedSchool : s))
+                  : [stampedSchool, ...prev];
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.schools = nextJson;
+                  localStorage.setItem('ucore_admin_schools', nextJson);
+                } catch {}
+                return next;
+              });
               showGlobalSaveToast('success', 'Alterações guardadas');
               return;
             }
             showGlobalSaveSpinner('A guardar alterações da escola...');
             try {
-              const res = await saveRegisteredSchoolAsync(updated);
+              const res = await saveRegisteredSchoolAsync(stampedSchool);
               if (!res.ok) {
-                const msg = res.error || `Não foi possível guardar "${updated.name}" no Supabase.`;
+                const msg = res.error || `Não foi possível guardar "${updated.name}" na base de dados.`;
                 setCloudWriteErrorBanner(msg);
                 showGlobalSaveToast('error', msg);
                 return;
               }
-              const confirmedSchool = res.school || updated;
-              setAdminSchools(
-                res.schools.length > 0
-                  ? res.schools
-                  : (prev) => prev.map((s) => (s.id === confirmedSchool.id ? confirmedSchool : s))
-              );
+              const confirmedSchool = res.school || stampedSchool;
+              setAdminSchools((prev) => {
+                const next =
+                  res.schools.length > 0
+                    ? res.schools
+                    : prev.map((s) => (s.id === confirmedSchool.id ? confirmedSchool : s));
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.schools = nextJson;
+                  localStorage.setItem('ucore_admin_schools', nextJson);
+                } catch {}
+                return next;
+              });
               showGlobalSaveToast('success', 'Alterações guardadas');
             } finally {
               hideGlobalSaveSpinner();
@@ -3809,6 +3836,9 @@ export default function App() {
           }}
           onDeleteSchool={(schoolId, schoolName) => {
             const nextSchools = deleteSchoolAndRelatedData(schoolId, schoolName);
+            try {
+              lastRawSyncRef.current.schools = JSON.stringify(nextSchools);
+            } catch {}
             setAdminSchools(nextSchools);
             showGlobalSaveToast('success', `Escola "${schoolName}" removida.`);
           }}
@@ -3830,9 +3860,15 @@ export default function App() {
             if (wasEntityRecentlyCloudSynced('directors', stampedDir.id)) {
               setAdminDirectors((prev) => {
                 const exists = prev.some((d) => d.id === stampedDir.id);
-                return exists
+                const next = exists
                   ? prev.map((d) => (d.id === stampedDir.id ? stampedDir : d))
                   : [stampedDir, ...prev];
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.directors = nextJson;
+                  localStorage.setItem('ucore_admin_directors', nextJson);
+                } catch {}
+                return next;
               });
               showGlobalSaveToast('success', 'Alterações guardadas');
               return;
@@ -3841,7 +3877,7 @@ export default function App() {
             try {
               const res = await saveDirectorToFirestore(stampedDir);
               if (!res.ok) {
-                const msg = res.error || `Erro ao actualizar "${updatedDir.name}" no Supabase.`;
+                const msg = res.error || `Erro ao actualizar "${updatedDir.name}" na base de dados.`;
                 setCloudWriteErrorBanner(msg);
                 showGlobalSaveToast('error', msg);
                 return;
@@ -3866,30 +3902,48 @@ export default function App() {
             }
           }}
           onAddDirector={async (newDir) => {
-            if (wasEntityRecentlyCloudSynced('directors', newDir.id)) {
-              setAdminDirectors((prev) => [newDir, ...prev.filter((d) => d.id !== newDir.id)]);
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            const stampedDir = { ...newDir, updatedAt: nowIso, _updatedAt: nowTs };
+            if (wasEntityRecentlyCloudSynced('directors', stampedDir.id)) {
+              setAdminDirectors((prev) => {
+                const next = [stampedDir, ...prev.filter((d) => d.id !== stampedDir.id)];
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.directors = nextJson;
+                  localStorage.setItem('ucore_admin_directors', nextJson);
+                } catch {}
+                return next;
+              });
               showGlobalSaveToast('success', 'Guardado com sucesso');
               return;
             }
             showGlobalSaveSpinner('A registar director...');
             try {
-              const res = await saveDirectorToFirestore(newDir);
+              const res = await saveDirectorToFirestore(stampedDir);
               if (!res.ok) {
-                const msg = res.error || `Erro ao gravar director "${newDir.name}" na nuvem.`;
+                const msg = res.error || `Erro ao gravar director "${newDir.name}" na base de dados.`;
                 setCloudWriteErrorBanner(msg);
                 showGlobalSaveToast('error', msg);
                 return;
               }
-              const confirmedDir = { ...newDir, id: res.id || newDir.id };
-              setAdminDirectors((prev) => [confirmedDir, ...prev.filter((d) => d.id !== confirmedDir.id)]);
+              const confirmedDir = { ...stampedDir, id: res.id || stampedDir.id };
+              setAdminDirectors((prev) => {
+                const next = [confirmedDir, ...prev.filter((d) => d.id !== confirmedDir.id)];
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.directors = nextJson;
+                  localStorage.setItem('ucore_admin_directors', nextJson);
+                } catch {}
+                return next;
+              });
               showGlobalSaveToast('success', 'Guardado com sucesso');
             } finally {
               hideGlobalSaveSpinner();
             }
           }}
           onNavigateToApprovals={() => {
-            setCurrentView('admin-aprovacoes');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('admin-aprovacoes');
           }}
           isLoggedIn={isSessionStarted}
         />
@@ -3902,6 +3956,9 @@ export default function App() {
           teachers={adminTeachers}
           schools={adminSchools}
           onAddTeacherGlobal={(newTeacher) => {
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            let mergedForSync: any = null;
             setAdminTeachers((prev) => {
               const existing = prev.find((t) => isSameCanonicalTeacher(t, newTeacher));
               const merged = {
@@ -3910,9 +3967,28 @@ export default function App() {
                 id: existing?.id || newTeacher.id,
                 schoolId: newTeacher.schoolId || existing?.schoolId,
                 schoolName: newTeacher.schoolName || existing?.schoolName,
+                _updatedAt: nowTs,
+                updatedAt: nowIso,
               };
-              return [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
+              mergedForSync = merged;
+              const next = [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
+              try {
+                const nextJson = JSON.stringify(next);
+                lastRawSyncRef.current.teachers = nextJson;
+                localStorage.setItem('ucore_admin_teachers', nextJson);
+              } catch {}
+              return next;
             });
+            setTeacherSyncTick((v) => v + 1);
+            if (mergedForSync && !wasEntityRecentlyCloudSynced('teachers', mergedForSync.id)) {
+              void saveTeacherToFirestore(mergedForSync).then((res) => {
+                if (!res.ok) {
+                  const msg = res.error || `Erro ao gravar alterações de "${newTeacher.name}" na base de dados.`;
+                  setCloudWriteErrorBanner(msg);
+                  showGlobalSaveToast('error', msg);
+                }
+              });
+            }
             showToast(
               `Professor(a) "${newTeacher.name}" cadastrado(a) na escola "${newTeacher.schoolName}" com sucesso!`
             );
@@ -3930,12 +4006,24 @@ export default function App() {
           schools={adminSchools}
           onAddStudentGlobal={async (student) => {
             const isUpdate = adminStudents.some((s) => s.id === student.id);
-            if (wasEntityRecentlyCloudSynced('students', student.id)) {
-              setAdminStudents((prev) =>
-                prev.some((s) => s.id === student.id)
-                  ? prev.map((s) => (s.id === student.id ? { ...s, ...student } : s))
-                  : [student, ...prev]
-              );
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            const stampedStudent = { ...student, _updatedAt: nowTs, updatedAt: nowIso };
+            const syncStudentsState = (record: AdminStudent) => {
+              setAdminStudents((prev) => {
+                const next = prev.some((s) => s.id === record.id)
+                  ? prev.map((s) => (s.id === record.id ? { ...s, ...record } : s))
+                  : [record, ...prev];
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.students = nextJson;
+                  localStorage.setItem('ucore_admin_students', nextJson);
+                } catch {}
+                return next;
+              });
+            };
+            if (wasEntityRecentlyCloudSynced('students', stampedStudent.id)) {
+              syncStudentsState(stampedStudent);
               showToast(
                 isUpdate
                   ? `Matrícula de "${student.name}" actualizada!`
@@ -3945,22 +4033,18 @@ export default function App() {
             }
             showGlobalSaveSpinner(isUpdate ? 'A actualizar matrícula...' : 'A guardar aluno...');
             try {
-              const res = await saveStudentToFirestore(student);
+              const res = await saveStudentToFirestore(stampedStudent);
               if (!res.ok) {
-                const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na nuvem.`;
+                const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na base de dados.`;
                 setCloudWriteErrorBanner(msg);
                 showToast(msg);
                 return;
               }
-              setAdminStudents((prev) =>
-                prev.some((s) => s.id === student.id)
-                  ? prev.map((s) => (s.id === student.id ? { ...s, ...student } : s))
-                  : [student, ...prev]
-              );
+              syncStudentsState(stampedStudent);
               showToast(
                 isUpdate
-                  ? `Matrícula de "${student.name}" actualizada e confirmada na nuvem!`
-                  : `Aluno(a) "${student.name}" matriculado(a) na escola "${student.schoolName}" e confirmado(a) na nuvem!`
+                  ? `Matrícula de "${student.name}" actualizada e confirmada na base de dados!`
+                  : `Aluno(a) "${student.name}" matriculado(a) na escola "${student.schoolName}" e confirmado(a) na base de dados!`
               );
             } finally {
               hideGlobalSaveSpinner();
@@ -3979,20 +4063,17 @@ export default function App() {
           teachers={adminTeachers}
           students={adminStudents}
           onNavigateToStatistics={() => {
-            setCurrentView('admin-estatisticas');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('admin-estatisticas');
           }}
           onSelectPage={handleSelectPage}
           isLoggedIn={isSessionStarted}
           currentUser={currentUser}
           onNavigateToOwnProfile={() => {
             const own = getOwnProfileViewForUser(currentUser);
-            setCurrentView(own);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant(own);
           }}
           onBackToHome={() => {
-            setCurrentView('home');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('home');
           }}
           onLogout={handleLogout}
           onOpenSettings={() => {
@@ -4018,12 +4099,10 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
           onNavigateToGrades={() => {
-            setCurrentView('admin-estatisticas');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('admin-estatisticas');
           }}
           onNavigateToMatriculas={() => {
-            setCurrentView('admin-alunos');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('admin-alunos');
           }}
         />
       );
@@ -4037,28 +4116,45 @@ export default function App() {
           directors={adminDirectors}
           schools={adminSchools}
           onAddDirectorGlobal={(director) => {
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            const stampedDir = { ...director, _updatedAt: nowTs, updatedAt: nowIso };
             setAdminDirectors((prev) => {
-              const dirEmail = (director.email || '').trim().toLowerCase();
+              const dirEmail = (stampedDir.email || '').trim().toLowerCase();
               const filtered = prev.filter(
                 (d) =>
-                  d.id !== director.id &&
+                  d.id !== stampedDir.id &&
                   (!dirEmail || (d.email || '').trim().toLowerCase() !== dirEmail)
               );
-              return [director, ...filtered];
+              const next = [stampedDir, ...filtered];
+              try {
+                const nextJson = JSON.stringify(next);
+                lastRawSyncRef.current.directors = nextJson;
+                localStorage.setItem('ucore_admin_directors', nextJson);
+              } catch {}
+              return next;
             });
-            if (director.schoolName) {
-              setAdminSchools((prev) =>
-                prev.map((sc) => {
-                  if (schoolsMatch(sc.name, director.schoolName, sc.id)) {
-                    return { ...sc, directorName: director.name };
+            if (stampedDir.schoolName) {
+              setAdminSchools((prev) => {
+                const next = prev.map((sc) => {
+                  if (schoolsMatch(sc.name, stampedDir.schoolName, sc.id)) {
+                    return { ...sc, directorName: stampedDir.name };
                   }
                   return sc;
-                })
-              );
+                });
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.schools = nextJson;
+                  localStorage.setItem('ucore_admin_schools', nextJson);
+                } catch {}
+                return next;
+              });
             }
             showToast(`Director(a) "${director.name}" homologado(a) no Sigre!`);
           }}
           onAddTeacherGlobal={(teacher) => {
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
             setAdminTeachers((prev) => {
               const existing = prev.find((t) => isSameCanonicalTeacher(t, teacher));
               const merged = {
@@ -4076,11 +4172,18 @@ export default function App() {
                     ? teacher.assignedTurmas.length === 0
                     : teacher._clearAssignments ?? existing?._clearAssignments,
                 _assignmentsUpdatedAt:
-                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
-                _updatedAt: teacher._updatedAt || Date.now(),
+                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || nowTs,
+                _updatedAt: teacher._updatedAt || nowTs,
+                updatedAt: nowIso,
                 registrationData: teacher.registrationData || existing?.registrationData,
               };
-              return [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
+              const next = [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
+              try {
+                const nextJson = JSON.stringify(next);
+                lastRawSyncRef.current.teachers = nextJson;
+                localStorage.setItem('ucore_admin_teachers', nextJson);
+              } catch {}
+              return next;
             });
             showToast(`Professor(a) "${teacher.name}" homologado(a) no Sigre!`);
           }}
@@ -4141,6 +4244,8 @@ export default function App() {
               currentUser?.schoolId ||
               (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined);
             const targetSchoolName = teacher.schoolName || resolvedApprovalsSchoolName;
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
             setAdminTeachers((prev) => {
               const existing = prev.find((t) => isSameCanonicalTeacher(t, teacher));
               const merged = {
@@ -4160,31 +4265,52 @@ export default function App() {
                     ? teacher.assignedTurmas.length === 0
                     : teacher._clearAssignments ?? existing?._clearAssignments,
                 _assignmentsUpdatedAt:
-                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
-                _updatedAt: teacher._updatedAt || Date.now(),
+                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || nowTs,
+                _updatedAt: teacher._updatedAt || nowTs,
+                updatedAt: nowIso,
                 registrationData: teacher.registrationData || existing?.registrationData,
               };
-              return [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
+              const next = [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
+              try {
+                const nextJson = JSON.stringify(next);
+                lastRawSyncRef.current.teachers = nextJson;
+                localStorage.setItem('ucore_admin_teachers', nextJson);
+              } catch {}
+              return next;
             });
             showToast(`Professor(a) "${teacher.name}" integrado(a) no quadro docente!`);
           }}
           onAddStudentGlobal={async (student) => {
-            if (wasEntityRecentlyCloudSynced('students', student.id)) {
-              setAdminStudents((prev) => [student, ...prev.filter((s) => s.id !== student.id)]);
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            const stampedStudent = { ...student, _updatedAt: nowTs, updatedAt: nowIso };
+            const syncStudentsState = (record: AdminStudent) => {
+              setAdminStudents((prev) => {
+                const next = [record, ...prev.filter((s) => s.id !== record.id)];
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.students = nextJson;
+                  localStorage.setItem('ucore_admin_students', nextJson);
+                } catch {}
+                return next;
+              });
+            };
+            if (wasEntityRecentlyCloudSynced('students', stampedStudent.id)) {
+              syncStudentsState(stampedStudent);
               showToast(`Aluno(a) "${student.name}" matriculado(a) com sucesso!`);
               return;
             }
             showGlobalSaveSpinner('A guardar aluno...');
             try {
-              const res = await saveStudentToFirestore(student);
+              const res = await saveStudentToFirestore(stampedStudent);
               if (!res.ok) {
-                const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na nuvem.`;
+                const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na base de dados.`;
                 setCloudWriteErrorBanner(msg);
                 showToast(msg);
                 return;
               }
-              setAdminStudents((prev) => [student, ...prev.filter((s) => s.id !== student.id)]);
-              showToast(`Aluno(a) "${student.name}" matriculado(a) e confirmado(a) na nuvem!`);
+              syncStudentsState(stampedStudent);
+              showToast(`Aluno(a) "${student.name}" matriculado(a) e confirmado(a) na base de dados!`);
             } finally {
               hideGlobalSaveSpinner();
             }
@@ -4204,16 +4330,13 @@ export default function App() {
           students={unifiedDataset.students}
           onOpenExcelExport={() => setIsExcelExportModalOpen(true)}
           onNavigateToRooms={() => {
-            setCurrentView('diretor-salas');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('diretor-salas');
           }}
           onNavigateToTeachers={() => {
-            setCurrentView('diretor-professores');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('diretor-professores');
           }}
           onNavigateToStudents={() => {
-            setCurrentView('diretor-alunos');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('diretor-alunos');
           }}
         />
       );
@@ -4243,12 +4366,10 @@ export default function App() {
           globalTeachers={adminTeachers}
           onOpenExcelExport={() => setIsExcelExportModalOpen(true)}
           onNavigateToAttendance={() => {
-            setCurrentView('diretor-presenca');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('diretor-presenca');
           }}
           onNavigateToApprovals={() => {
-            setCurrentView('diretor-aprovacoes');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('diretor-aprovacoes');
           }}
           onAddTeacherGlobal={(teacher) => {
             const targetSchoolId =
@@ -4305,7 +4426,13 @@ export default function App() {
             });
             setTeacherSyncTick((v) => v + 1);
             if (mergedForSync) {
-              void saveTeacherToFirestore(mergedForSync);
+              void saveTeacherToFirestore(mergedForSync).then((res) => {
+                if (!res.ok) {
+                  const msg = res.error || `Erro ao guardar atribuição de "${teacher.name}" na base de dados.`;
+                  setCloudWriteErrorBanner(msg);
+                  showGlobalSaveToast('error', msg);
+                }
+              });
             }
             showToast(
               `Professor(a) "${teacher.name}" sincronizado(a) no relatório SIGE da escola e da Direção Municipal!`
@@ -4324,12 +4451,24 @@ export default function App() {
           currentUser={currentUser}
           onAddStudentGlobal={async (student) => {
             const isUpdate = adminStudents.some((s) => s.id === student.id);
-            if (wasEntityRecentlyCloudSynced('students', student.id)) {
-              setAdminStudents((prev) =>
-                prev.some((s) => s.id === student.id)
-                  ? prev.map((s) => (s.id === student.id ? { ...s, ...student } : s))
-                  : [student, ...prev]
-              );
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            const stampedStudent = { ...student, _updatedAt: nowTs, updatedAt: nowIso };
+            const syncStudentsState = (record: AdminStudent) => {
+              setAdminStudents((prev) => {
+                const next = prev.some((s) => s.id === record.id)
+                  ? prev.map((s) => (s.id === record.id ? { ...s, ...record } : s))
+                  : [record, ...prev];
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.students = nextJson;
+                  localStorage.setItem('ucore_admin_students', nextJson);
+                } catch {}
+                return next;
+              });
+            };
+            if (wasEntityRecentlyCloudSynced('students', stampedStudent.id)) {
+              syncStudentsState(stampedStudent);
               showToast(
                 isUpdate
                   ? `Matrícula de "${student.name}" actualizada pela Direção Escolar!`
@@ -4339,22 +4478,18 @@ export default function App() {
             }
             showGlobalSaveSpinner(isUpdate ? 'A actualizar matrícula...' : 'A guardar aluno...');
             try {
-              const res = await saveStudentToFirestore(student);
+              const res = await saveStudentToFirestore(stampedStudent);
               if (!res.ok) {
-                const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na nuvem.`;
+                const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na base de dados.`;
                 setCloudWriteErrorBanner(msg);
                 showToast(msg);
                 return;
               }
-              setAdminStudents((prev) =>
-                prev.some((s) => s.id === student.id)
-                  ? prev.map((s) => (s.id === student.id ? { ...s, ...student } : s))
-                  : [student, ...prev]
-              );
+              syncStudentsState(stampedStudent);
               showToast(
                 isUpdate
-                  ? `Matrícula de "${student.name}" actualizada pela Direção Escolar e confirmada na nuvem!`
-                  : `Aluno(a) "${student.name}" matriculado(a) pela Direção Escolar e confirmado(a) na nuvem!`
+                  ? `Matrícula de "${student.name}" actualizada pela Direção Escolar e confirmada na base de dados!`
+                  : `Aluno(a) "${student.name}" matriculado(a) pela Direção Escolar e confirmado(a) na base de dados!`
               );
             } finally {
               hideGlobalSaveSpinner();
@@ -4463,7 +4598,13 @@ export default function App() {
             });
             setTeacherSyncTick((v) => v + 1);
             if (mergedForSync) {
-              void saveTeacherToFirestore(mergedForSync);
+              void saveTeacherToFirestore(mergedForSync).then((res) => {
+                if (!res.ok) {
+                  const msg = res.error || `Erro ao gravar atribuição de "${updatedTeacher.name}" na base de dados.`;
+                  setCloudWriteErrorBanner(msg);
+                  showGlobalSaveToast('error', msg);
+                }
+              });
             }
           }}
           onNavigateToPautas={(classe, turma) => {
@@ -4473,8 +4614,7 @@ export default function App() {
                 turma: turma || 'Turma A',
               });
             }
-            setCurrentView('diretor-pautas');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('diretor-pautas');
           }}
         />
       );
@@ -4511,12 +4651,10 @@ export default function App() {
           currentUser={currentUser}
           onNavigateToOwnProfile={() => {
             const own = getOwnProfileViewForUser(currentUser);
-            setCurrentView(own);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant(own);
           }}
           onBackToHome={() => {
-            setCurrentView('home');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigateInstant('home');
           }}
           onLogout={handleLogout}
           onOpenSettings={() => {
@@ -4554,12 +4692,10 @@ export default function App() {
             schoolName={attendanceSchoolName}
             directorName={resolveSchoolDirectorName(activeDirectorSchool, attendanceSchoolName)}
             onBackToTeachers={() => {
-              setCurrentView('diretor-professores');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('diretor-professores');
             }}
             onNavigateToDashboard={() => {
-              setCurrentView('diretor-estatisticas');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('diretor-estatisticas');
             }}
           />
         </div>
@@ -4579,27 +4715,24 @@ export default function App() {
             customTitle="Estatísticas da Turma"
             customSubtitle={assignedLabel || 'Sem turma atribuída'}
             breadcrumbs={[
-              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+              { label: 'Início', onClick: () => navigateInstant('home', 'home') },
               { label: 'Estatísticas' },
             ]}
             isLoggedIn={isSessionStarted}
           />
           <TeacherStatisticsPage
             onNavigateToClass={() => {
-              setCurrentView('professor-turma');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('professor-turma');
             }}
             onNavigateToTeacherProfile={() => {
-              setCurrentView('professor-perfil');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('professor-perfil');
             }}
             onNavigateToStudent={(studentId) => {
               if (studentId) {
                 const found = scopedTeacherStudents.find((s) => s.id === studentId);
                 if (found) setSelectedStudent(found);
               }
-              setCurrentView('aluno-perfil');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('aluno-perfil');
             }}
             students={scopedTeacherStudents}
             assignedTurmas={loggedInTeacherScope.assignments}
@@ -4620,25 +4753,22 @@ export default function App() {
             customTitle="Minha Turma"
             customSubtitle={assignedLabel || 'Sem turma atribuída'}
             breadcrumbs={[
-              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
-              { label: 'Estatísticas', onClick: () => { setCurrentView('professor-estatisticas'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+              { label: 'Início', onClick: () => navigateInstant('home', 'home') },
+              { label: 'Estatísticas', onClick: () => navigateInstant('professor-estatisticas') },
               { label: 'Minha Turma' },
             ]}
             isLoggedIn={isSessionStarted}
           />
           <TeacherClassPage
             onBackToStats={() => {
-              setCurrentView('professor-estatisticas');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('professor-estatisticas');
             }}
             onNavigateToAttendance={() => {
-              setCurrentView('professor-presenca');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('professor-presenca');
             }}
             onSelectStudent={(student) => {
               setSelectedStudent(student);
-              setCurrentView('aluno-perfil');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('aluno-perfil');
             }}
             onAddStudent={async (newStudentData) => {
               const hasDocs = newStudentData.tipoDocumento !== 'sem Documento';
@@ -4893,8 +5023,8 @@ export default function App() {
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Presença dos Alunos"
             breadcrumbs={[
-              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
-              { label: 'Minha Turma', onClick: () => { setCurrentView('professor-turma'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+              { label: 'Início', onClick: () => navigateInstant('home', 'home') },
+              { label: 'Minha Turma', onClick: () => navigateInstant('professor-turma') },
               { label: 'Chamada Diária' },
             ]}
             isLoggedIn={isSessionStarted}
@@ -4902,16 +5032,14 @@ export default function App() {
           />
           <TeacherAttendancePage
             onBackToClass={() => {
-              setCurrentView('professor-turma');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('professor-turma');
             }}
             onNavigateToStudent={(studentId) => {
               if (studentId) {
                 const found = scopedTeacherStudents.find((s) => s.id === studentId);
                 if (found) setSelectedStudent(found);
               }
-              setCurrentView('aluno-perfil');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('aluno-perfil');
             }}
             students={scopedTeacherStudents}
             teacherName={teacherProfile.name}
@@ -4927,8 +5055,8 @@ export default function App() {
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Perfil do Professor"
             breadcrumbs={[
-              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
-              { label: 'Estatísticas', onClick: () => { setCurrentView('professor-estatisticas'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+              { label: 'Início', onClick: () => navigateInstant('home', 'home') },
+              { label: 'Estatísticas', onClick: () => navigateInstant('professor-estatisticas') },
               { label: 'Perfil do Professor' },
             ]}
             compact={true}
@@ -4936,24 +5064,20 @@ export default function App() {
           />
           <TeacherProfilePage
             onBackToStats={() => {
-              setCurrentView('professor-estatisticas');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('professor-estatisticas');
             }}
             onNavigateToClass={() => {
-              setCurrentView('professor-turma');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('professor-turma');
             }}
             teacher={teacherProfile}
             students={scopedTeacherStudents}
             currentUser={currentUser}
             onNavigateToOwnProfile={() => {
               const own = getOwnProfileViewForUser(currentUser);
-              setCurrentView(own);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant(own);
             }}
             onBackToHome={() => {
-              setCurrentView('home');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('home');
             }}
             onLogout={handleLogout}
             onUpdateTeacher={async (updated) => {
@@ -4964,28 +5088,33 @@ export default function App() {
               try {
                 const res = await saveTeacherToFirestore(nextTeacher as any);
                 if (!res.ok) {
-                  const msg = res.error || 'Não foi possível confirmar a gravação do docente no Supabase.';
+                  const msg = res.error || 'Não foi possível confirmar a gravação do docente na base de dados.';
                   setCloudWriteErrorBanner(msg);
                   showGlobalSaveToast('error', msg);
                   return;
                 }
                 setTeacherProfile(nextTeacher);
+                setAdminTeachers((prev) => {
+                  const next = prev.map((t) =>
+                    t && isSameCanonicalTeacher(t, nextTeacher) ? { ...t, ...nextTeacher } : t
+                  );
+                  try {
+                    const nextJson = JSON.stringify(next);
+                    lastRawSyncRef.current.teachers = nextJson;
+                    localStorage.setItem('ucore_admin_teachers', nextJson);
+                  } catch {}
+                  return next;
+                });
                 try {
-                  const rawAdminT = localStorage.getItem('ucore_admin_teachers');
-                  const adminT = rawAdminT ? JSON.parse(rawAdminT) : [];
-                  if (Array.isArray(adminT)) {
-                    const updatedAdminT = adminT.map((t: any) =>
-                      t && isSameCanonicalTeacher(t, nextTeacher) ? { ...t, ...nextTeacher } : t
-                    );
-                    localStorage.setItem('ucore_admin_teachers', JSON.stringify(updatedAdminT));
-                  }
                   const rawDirT = localStorage.getItem('ucore_director_teachers_v1');
                   const dirT = rawDirT ? JSON.parse(rawDirT) : [];
                   if (Array.isArray(dirT)) {
                     const updatedDirT = dirT.map((t: any) =>
                       t && isSameCanonicalTeacher(t, nextTeacher) ? { ...t, ...nextTeacher } : t
                     );
-                    localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(updatedDirT));
+                    const nextDirJson = JSON.stringify(updatedDirT);
+                    lastRawSyncRef.current.dirTeachers = nextDirJson;
+                    localStorage.setItem('ucore_director_teachers_v1', nextDirJson);
                   }
                   window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
                 } catch {}
@@ -5010,8 +5139,8 @@ export default function App() {
             customTitle="Perfil do Aluno"
             compact="ultra"
             breadcrumbs={[
-              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
-              { label: 'Minha Turma', onClick: () => { setCurrentView('professor-turma'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+              { label: 'Início', onClick: () => navigateInstant('home', 'home') },
+              { label: 'Minha Turma', onClick: () => navigateInstant('professor-turma') },
               { label: selectedStudent?.name || 'Aluno' },
             ]}
             isLoggedIn={isSessionStarted}
@@ -5021,8 +5150,7 @@ export default function App() {
             allStudents={scopedTeacherStudents}
             currentUser={currentUser}
             onBack={() => {
-              setCurrentView('professor-turma');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant('professor-turma');
             }}
             onSelectAnotherStudent={(st) => {
               setSelectedStudent(st);
@@ -5037,100 +5165,126 @@ export default function App() {
               };
               const regData = updatedAny.registrationData;
               const nowTs = Date.now();
+              const nowIso = new Date(nowTs).toISOString();
 
-              setTeacherStudents((prev) =>
-                prev.map((s) => {
+              setTeacherStudents((prev) => {
+                const next = prev.map((s) => {
                   if (s.id !== updated.id) return s;
-                  return isProfessorUser ? updated : { ...updated, grades: s.grades };
-                })
-              );
+                  return isProfessorUser ? { ...updated, _updatedAt: nowTs, updatedAt: nowIso } : { ...updated, grades: s.grades, _updatedAt: nowTs, updatedAt: nowIso };
+                });
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.teacherStudents = nextJson;
+                  localStorage.setItem('ucore_teacher_students', nextJson);
+                } catch {}
+                return next;
+              });
               setSelectedStudent((prev) =>
                 isProfessorUser
                   ? updated
                   : { ...updated, grades: prev?.grades || updated.grades }
               );
 
-              const existingAdmin = adminStudents.find((st) => st.id === updated.id);
-              const mergedReg: StudentRegistrationData | undefined =
-                regData || existingAdmin?.registrationData
-                  ? ({
-                      ...(existingAdmin?.registrationData || {}),
-                      ...(regData || {}),
-                      id: updated.id,
-                      name: updated.name || existingAdmin?.name || '',
-                      nomeCompleto: regData?.nomeCompleto || updated.name || existingAdmin?.name || '',
-                      genero: updated.genero === 'M' ? 'M' : 'F',
-                      classeEtapaModulo: regData?.classeEtapaModulo || updated.classe || existingAdmin?.gradeClass,
-                      classe: updated.classe || existingAdmin?.gradeClass,
-                      turma: updated.turma || existingAdmin?.turma,
-                      sala: updated.sala || existingAdmin?.room,
-                      periodo: (updated.periodo as any) || existingAdmin?.registrationData?.periodo,
-                      turno: (updated.periodo as any) || existingAdmin?.registrationData?.turno,
-                      tipoDocumento: (updated.tipoDocumento as any) || existingAdmin?.documentType,
-                      numeroDocumento: updated.numeroDocumento ?? existingAdmin?.numeroDocumento,
-                      dataNascimento: updated.dataNascimento || existingAdmin?.dataNascimento,
-                      idade: updated.idade ?? existingAdmin?.idade,
-                      albinismo: Boolean(updated.albinismo ?? existingAdmin?.albinismo),
-                      condicaoMatricula: updated.condicaoMatricula || existingAdmin?.condicaoMatricula,
-                      encarregado: updated.encarregado || existingAdmin?.guardianName || '',
-                      telefone: updated.telefone || existingAdmin?.registrationData?.telefone || '',
-                      endereco: updated.endereco || existingAdmin?.location || '',
-                      foto: updated.foto ?? existingAdmin?.foto,
-                      anexoDocumentoNome: updated.anexoDocumentoNome ?? existingAdmin?.anexoDocumentoNome,
-                      escola:
-                        regData?.escola ||
-                        updatedAny.escola ||
-                        updatedAny.schoolName ||
-                        existingAdmin?.schoolName,
-                      schoolId: regData?.schoolId || updatedAny.schoolId || existingAdmin?.schoolId,
-                    } as StudentRegistrationData)
-                  : undefined;
-
-              const mergedForCloud: AdminStudent | null = existingAdmin
-                ? {
-                    ...existingAdmin,
-                    name: updated.name || existingAdmin.name,
-                    gender: updated.genero === 'M' ? 'M' : 'F',
-                    gradeClass: updated.classe || existingAdmin.gradeClass,
-                    room: updated.sala || existingAdmin.room,
-                    turma: updated.turma || existingAdmin.turma,
-                    guardianName: updated.encarregado || existingAdmin.guardianName,
-                    location: updated.endereco || existingAdmin.location,
-                    hasDocuments:
-                      typeof updated.temDocumentos === 'boolean'
-                        ? updated.temDocumentos
-                        : existingAdmin.hasDocuments,
-                    documentType: updated.tipoDocumento || existingAdmin.documentType,
-                    numeroDocumento: updated.numeroDocumento ?? existingAdmin.numeroDocumento,
-                    dataNascimento: updated.dataNascimento || existingAdmin.dataNascimento,
-                    idade: updated.idade ?? existingAdmin.idade,
-                    albinismo: Boolean(updated.albinismo ?? existingAdmin.albinismo),
-                    condicaoMatricula: updated.condicaoMatricula || existingAdmin.condicaoMatricula,
-                    foto: updated.foto ?? existingAdmin.foto,
-                    anexoDocumentoNome: updated.anexoDocumentoNome ?? existingAdmin.anexoDocumentoNome,
-                    schoolName:
-                      regData?.escola ||
-                      updatedAny.escola ||
-                      updatedAny.schoolName ||
-                      existingAdmin.schoolName,
-                    schoolId: regData?.schoolId || updatedAny.schoolId || existingAdmin.schoolId,
-                    schoolType: regData?.naturezaEscola || existingAdmin.schoolType,
-                    registrationData: mergedReg,
-                    _updatedAt: nowTs,
+              let existingAdmin = adminStudents.find((st) => st.id === updated.id);
+              if (!existingAdmin) {
+                try {
+                  const rawStored = localStorage.getItem('ucore_admin_students');
+                  const parsedStored = rawStored ? JSON.parse(rawStored) : [];
+                  if (Array.isArray(parsedStored)) {
+                    existingAdmin = parsedStored.find((st: any) => st?.id === updated.id);
                   }
-                : null;
-
-              if (mergedForCloud) {
-                setAdminStudents((prev) =>
-                  prev.map((st) => (st.id === updated.id ? { ...st, ...mergedForCloud } : st))
-                );
+                } catch {}
               }
+
+              const resolvedSchoolName =
+                regData?.escola ||
+                updatedAny.escola ||
+                updatedAny.schoolName ||
+                existingAdmin?.schoolName ||
+                currentUser?.schoolName ||
+                'Unidade Escolar';
+              const resolvedSchoolId =
+                regData?.schoolId || updatedAny.schoolId || existingAdmin?.schoolId || currentUser?.schoolId;
+
+              const mergedReg: StudentRegistrationData = {
+                ...(existingAdmin?.registrationData || ({} as StudentRegistrationData)),
+                ...(regData || {}),
+                id: updated.id,
+                name: updated.name || existingAdmin?.name || '',
+                nomeCompleto: regData?.nomeCompleto || updated.name || existingAdmin?.name || '',
+                genero: updated.genero === 'M' ? 'M' : 'F',
+                classeEtapaModulo: regData?.classeEtapaModulo || updated.classe || existingAdmin?.gradeClass || '1.ª Classe',
+                classe: updated.classe || existingAdmin?.gradeClass || '1.ª Classe',
+                turma: updated.turma || existingAdmin?.turma || 'Turma A',
+                sala: updated.sala || existingAdmin?.room || 'Sala 01',
+                periodo: (updated.periodo as any) || existingAdmin?.registrationData?.periodo || 'Manhã',
+                turno: (updated.periodo as any) || existingAdmin?.registrationData?.turno || 'Manhã',
+                tipoDocumento: (updated.tipoDocumento as any) || existingAdmin?.documentType || 'BI',
+                numeroDocumento: updated.numeroDocumento ?? existingAdmin?.numeroDocumento,
+                dataNascimento: updated.dataNascimento || existingAdmin?.dataNascimento || '2016-05-10',
+                idade: updated.idade ?? existingAdmin?.idade ?? 10,
+                albinismo: Boolean(updated.albinismo ?? existingAdmin?.albinismo),
+                condicaoMatricula: updated.condicaoMatricula || existingAdmin?.condicaoMatricula || 'primeira_vez',
+                encarregado: updated.encarregado || existingAdmin?.guardianName || '',
+                telefone: updated.telefone || existingAdmin?.registrationData?.telefone || '',
+                endereco: updated.endereco || existingAdmin?.location || '',
+                foto: updated.foto ?? existingAdmin?.foto,
+                anexoDocumentoNome: updated.anexoDocumentoNome ?? existingAdmin?.anexoDocumentoNome,
+                escola: resolvedSchoolName,
+                schoolId: resolvedSchoolId,
+                updatedAt: nowIso,
+                ...( { _updatedAt: nowTs } as any ),
+              } as StudentRegistrationData;
+
+              const mergedForCloud: AdminStudent & { _updatedAt?: number; updatedAt?: string } = {
+                ...(existingAdmin || ({} as AdminStudent)),
+                id: updated.id,
+                name: updated.name || existingAdmin?.name || '',
+                gender: updated.genero === 'M' ? 'M' : 'F',
+                gradeClass: updated.classe || existingAdmin?.gradeClass || '1.ª Classe',
+                room: updated.sala || existingAdmin?.room || 'Sala 01',
+                turma: updated.turma || existingAdmin?.turma || 'Turma A',
+                guardianName: updated.encarregado || existingAdmin?.guardianName || '',
+                location: updated.endereco || existingAdmin?.location || '',
+                presenceRate: existingAdmin?.presenceRate ?? updated.presencaPercent ?? 98,
+                performanceScore: existingAdmin?.performanceScore ?? 0,
+                hasDocuments:
+                  typeof updated.temDocumentos === 'boolean'
+                    ? updated.temDocumentos
+                    : existingAdmin?.hasDocuments ?? (updated.tipoDocumento !== 'sem Documento'),
+                documentType: updated.tipoDocumento || existingAdmin?.documentType || 'BI',
+                numeroDocumento: updated.numeroDocumento ?? existingAdmin?.numeroDocumento,
+                dataNascimento: updated.dataNascimento || existingAdmin?.dataNascimento,
+                idade: updated.idade ?? existingAdmin?.idade,
+                albinismo: Boolean(updated.albinismo ?? existingAdmin?.albinismo),
+                condicaoMatricula: updated.condicaoMatricula || existingAdmin?.condicaoMatricula,
+                foto: updated.foto ?? existingAdmin?.foto,
+                anexoDocumentoNome: updated.anexoDocumentoNome ?? existingAdmin?.anexoDocumentoNome,
+                schoolName: resolvedSchoolName,
+                schoolId: resolvedSchoolId,
+                schoolType: regData?.naturezaEscola || existingAdmin?.schoolType || 'Pública',
+                registrationData: mergedReg,
+                _updatedAt: nowTs,
+                updatedAt: nowIso,
+              };
+
+              setAdminStudents((prev) => {
+                const exists = prev.some((st) => st.id === updated.id);
+                const next = exists
+                  ? prev.map((st) => (st.id === updated.id ? { ...st, ...mergedForCloud } : st))
+                  : [mergedForCloud, ...prev];
+                try {
+                  const nextJson = JSON.stringify(next);
+                  lastRawSyncRef.current.students = nextJson;
+                  localStorage.setItem('ucore_admin_students', nextJson);
+                } catch {}
+                return next;
+              });
 
               try {
                 ['ucore_registered_students_v2', 'ucore_admin_students', 'ucore_director_students'].forEach((storageKey) => {
                   const raw = localStorage.getItem(storageKey);
-                  if (!raw) return;
-                  const arr = JSON.parse(raw);
+                  const arr = raw ? JSON.parse(raw) : [];
                   if (!Array.isArray(arr)) return;
                   let touched = false;
                   const nextArr = arr.map((item: any) => {
@@ -5138,13 +5292,13 @@ export default function App() {
                     touched = true;
                     return {
                       ...item,
-                      ...(regData && storageKey === 'ucore_registered_students_v2' ? regData : {}),
+                      ...(storageKey === 'ucore_registered_students_v2' ? mergedReg : {}),
                       name: updated.name || item.name,
-                      nomeCompleto: regData?.nomeCompleto || updated.name || item.nomeCompleto,
+                      nomeCompleto: mergedReg.nomeCompleto || updated.name || item.nomeCompleto,
                       genero: updated.genero || item.genero,
                       gender: updated.genero === 'M' ? 'M' : 'F',
                       classe: updated.classe || item.classe,
-                      classeEtapaModulo: regData?.classeEtapaModulo || updated.classe || item.classeEtapaModulo,
+                      classeEtapaModulo: mergedReg.classeEtapaModulo || updated.classe || item.classeEtapaModulo,
                       gradeClass: updated.classe || item.gradeClass,
                       turma: updated.turma || item.turma,
                       sala: updated.sala || item.sala,
@@ -5169,22 +5323,37 @@ export default function App() {
                       location: updated.endereco || item.location,
                       foto: updated.foto ?? item.foto,
                       anexoDocumentoNome: updated.anexoDocumentoNome ?? item.anexoDocumentoNome,
-                      escola: regData?.escola || updatedAny.escola || item.escola,
-                      schoolName: regData?.escola || updatedAny.schoolName || item.schoolName,
-                      schoolId: regData?.schoolId || updatedAny.schoolId || item.schoolId,
-                      registrationData: regData || item.registrationData,
+                      escola: resolvedSchoolName,
+                      schoolName: resolvedSchoolName,
+                      schoolId: resolvedSchoolId,
+                      registrationData: mergedReg,
                       _updatedAt: nowTs,
+                      updatedAt: nowIso,
                     };
                   });
+                  if (!touched && (storageKey === 'ucore_registered_students_v2' || storageKey === 'ucore_admin_students')) {
+                    nextArr.unshift(storageKey === 'ucore_registered_students_v2' ? mergedReg : mergedForCloud);
+                    touched = true;
+                  }
                   if (touched) {
-                    localStorage.setItem(storageKey, JSON.stringify(nextArr));
+                    const nextJson = JSON.stringify(nextArr);
+                    if (storageKey === 'ucore_admin_students') {
+                      lastRawSyncRef.current.students = nextJson;
+                    }
+                    localStorage.setItem(storageKey, nextJson);
                   }
                 });
               } catch {}
 
-              if (mergedForCloud) {
-                await saveStudentToFirestore(mergedForCloud).catch(() => {});
+              const saveRes = await saveStudentToFirestore(mergedForCloud);
+              if (!saveRes.ok) {
+                const msg = saveRes.error || `Erro ao guardar alterações de "${updated.name}" na base de dados.`;
+                setCloudWriteErrorBanner(msg);
+                showGlobalSaveToast('error', msg);
+                showToast(msg);
+                return;
               }
+              showGlobalSaveToast('success', 'Alterações guardadas');
               showToast(`Ficha de ${updated.name} actualizada e sincronizada com sucesso!`);
             }}
           />
@@ -5631,7 +5800,13 @@ export default function App() {
         <main className="flex-1 w-full bg-[#F2F2F7] relative">
           {isSessionStarted && activeRole === 'professor' && currentUser && (
             <div className="max-w-[1400px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-5">
-              <TeacherCompleteProfileCard currentUser={currentUser} compact />
+              <Suspense
+                fallback={
+                  <div className="h-[74px] w-full rounded-[24px] bg-white border border-[#E8E8ED] animate-pulse" />
+                }
+              >
+                <TeacherCompleteProfileCard currentUser={currentUser} compact />
+              </Suspense>
             </div>
           )}
           {/* Unified Bento Row 1: KPIs + Acesso Rápido */}
@@ -5877,9 +6052,9 @@ export default function App() {
         />
       </Suspense>
 
-      {/* Lazy-mounted Modals — rendered & bundled strictly when opened */}
+      {/* Lazy-mounted Modals — rendered with instant skeleton feedback while downloading */}
       {isDemoModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir pedido de demonstração..." />}>
           <DemoRequestModal
             isOpen={isDemoModalOpen}
             onClose={() => setIsDemoModalOpen(false)}
@@ -5894,15 +6069,14 @@ export default function App() {
                 userEmail: details.userEmail,
                 referenceCode: details.referenceCode,
               });
-              setCurrentView('obrigado');
-              scrollToTop(true);
+              navigateInstant('obrigado');
             }}
           />
         </Suspense>
       )}
 
       {selectedCard && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir detalhes do indicador..." />}>
           <StatDetailModal
             card={selectedCard}
             onClose={() => setSelectedCard(null)}
@@ -5912,7 +6086,7 @@ export default function App() {
       )}
 
       {settingsModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir definições da sessão..." />}>
           <SessionSettingsModal
             isOpen={settingsModalOpen}
             onClose={() => setSettingsModalOpen(false)}
@@ -5923,7 +6097,7 @@ export default function App() {
       )}
 
       {adminModalType !== null && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir formulário de registo..." />}>
           <AdminRegistrationModal
             type={adminModalType}
             isOpen={adminModalType !== null}
@@ -6071,7 +6245,7 @@ export default function App() {
       )}
 
       {infoModalType !== null && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir informação..." />}>
           <InfoModal
             type={infoModalType}
             onClose={() => setInfoModalType(null)}
@@ -6087,7 +6261,7 @@ export default function App() {
       )}
 
       {isExcelExportModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar exportação Excel..." />}>
           <ExcelExportModal
             isOpen={isExcelExportModalOpen}
             onClose={() => setIsExcelExportModalOpen(false)}
@@ -6103,7 +6277,7 @@ export default function App() {
       )}
 
       {isGoogleSheetsModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar ligação Google Sheets..." />}>
           <GoogleSheetsModal
             isOpen={isGoogleSheetsModalOpen}
             onClose={() => setIsGoogleSheetsModalOpen(false)}
@@ -6116,7 +6290,7 @@ export default function App() {
       )}
 
       {isAuditLogsModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A carregar registos de auditoria..." />}>
           <AdminAuditLogsModal
             isOpen={isAuditLogsModalOpen}
             onClose={() => setIsAuditLogsModalOpen(false)}
@@ -6125,7 +6299,7 @@ export default function App() {
       )}
 
       {isChatOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir canal de suporte..." />}>
           <SupportChatModal
             isOpen={isChatOpen}
             onClose={() => setIsChatOpen(false)}
@@ -6142,7 +6316,7 @@ export default function App() {
       )}
 
       {activeMeeting.isOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar sala de reunião..." />}>
           <ZoomMeetingModal
             isOpen={activeMeeting.isOpen}
             onClose={handleCloseMeeting}
@@ -6156,7 +6330,7 @@ export default function App() {
       )}
 
       {isGlobalBackupModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir gestor de backups..." />}>
           <BackupManagerModal
             isOpen={isGlobalBackupModalOpen}
             onClose={() => setIsGlobalBackupModalOpen(false)}

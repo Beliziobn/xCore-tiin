@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, ChevronDown, User, Menu, X, BookOpen, Users, LogOut, MessageSquare, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Zap, RefreshCw, MapPin, HelpCircle } from 'lucide-react';
-import type { NotificationItem, UserAccount } from '../types';
-import { getPendingApplications, deduplicateApplicationsList, isSchoolDirectorApproval, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
+import type { NotificationItem, PendingApplication, UserAccount } from '../types';
+import { getPendingApplications, isSchoolDirectorApproval, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
 import { canUserAccessView } from '../utils/authGuard';
 import { getMobileDockPinnedViews } from './MobileFloatingNav';
 import { getCachedQuickRequests } from '../utils/quickServicesStorage';
@@ -132,6 +132,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       appsCount: number,
       quickCount: number
     ) => {
+      if (!currentUser) {
+        setVagasBadgeCount(0);
+        setNotifications([]);
+        return;
+      }
       try {
         const allVagas = loadVagaDocenteRecords();
         const role = (activeRole || currentUser?.role) as 'admin' | 'diretor' | 'professor' | undefined;
@@ -166,7 +171,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             actionLabel: 'Ver homologações',
           });
         } else if (role === 'diretor') {
-          const allApps = deduplicateApplicationsList(getPendingApplications());
+          const allApps = getPendingApplications();
           const userSchool = currentUser?.schoolName || '';
           const userSchoolId = currentUser?.schoolId;
           const dirPending = allApps.filter((a) => {
@@ -383,9 +388,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
 
     let livePendingUpdatedAt = 0;
 
-    const computeDirectorPendingCount = (appsList = getPendingApplications()): number => {
+    const computeDirectorPendingCount = (dedupedApps?: PendingApplication[]): number => {
       try {
-        const deduped = deduplicateApplicationsList(appsList);
+        const deduped = dedupedApps || getPendingApplications();
         const userSchool = currentUser?.schoolName || '';
         const userSchoolId = currentUser?.schoolId;
         return deduped.filter((a) => {
@@ -400,9 +405,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     };
 
     const applyDashboardStats = (stats?: DashboardStats | null) => {
-      if (!stats) return;
+      if (!stats || !currentUser) return;
       const isFreshLive = Date.now() - livePendingUpdatedAt < 120000;
-      const dirPending = computeDirectorPendingCount();
+      const dirPending = activeRole === 'diretor' || currentUser?.role === 'diretor'
+        ? computeDirectorPendingCount()
+        : 0;
       if (typeof stats.pendingApplications === 'number' && !isFreshLive) {
         latestAppsCount = stats.pendingApplications;
         setPendingAppsCount({ director: dirPending, admin: stats.pendingApplications });
@@ -420,10 +427,19 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     };
 
     const refreshCountsFromLocal = () => {
+      if (!currentUser) {
+        latestQuickCount = 0;
+        latestAppsCount = 0;
+        setPendingQuickRequestsCount(0);
+        setPendingAppsCount({ director: 0, admin: 0 });
+        setVagasBadgeCount(0);
+        setNotifications([]);
+        return;
+      }
       latestQuickCount = getQuickPendingCount();
       setPendingQuickRequestsCount(latestQuickCount);
       try {
-        const all = deduplicateApplicationsList(getPendingApplications());
+        const all = getPendingApplications();
         const admPending = all.filter((a) => String(a.status || 'pendente').toLowerCase() === 'pendente').length;
         const dirPending = computeDirectorPendingCount(all);
         latestAppsCount = admPending;

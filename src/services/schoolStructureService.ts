@@ -807,8 +807,20 @@ export async function saveRealRoomConfirmed(
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ room: record }),
       });
-      checkExpressApiResponse(serverRes);
-    } catch (err) {
+      const ok = checkExpressApiResponse(serverRes);
+      if (!ok && !isSupabaseConfigured()) {
+        return {
+          ok: false,
+          error: `Erro HTTP ${serverRes.status} ao gravar sala na base de dados.`,
+        };
+      }
+    } catch (err: any) {
+      if (!isSupabaseConfigured()) {
+        return {
+          ok: false,
+          error: err?.message || 'Erro de rede ao gravar sala na base de dados.',
+        };
+      }
       console.warn('[SchoolStructure] Aviso ao persistir sala no servidor:', err);
     }
   }
@@ -1076,8 +1088,20 @@ export async function saveRealTurmaConfirmed(
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ turma: record }),
       });
-      checkExpressApiResponse(serverRes);
-    } catch (err) {
+      const ok = checkExpressApiResponse(serverRes);
+      if (!ok && !isSupabaseConfigured()) {
+        return {
+          ok: false,
+          error: `Erro HTTP ${serverRes.status} ao gravar turma na base de dados.`,
+        };
+      }
+    } catch (err: any) {
+      if (!isSupabaseConfigured()) {
+        return {
+          ok: false,
+          error: err?.message || 'Erro de rede ao gravar turma na base de dados.',
+        };
+      }
       console.warn('[SchoolStructure] Aviso ao persistir turma no servidor:', err);
     }
   }
@@ -1879,15 +1903,22 @@ export async function enrollStudentWithCapacityGuard(params: {
     };
   }
 
+  const nowEnrollTs = Date.now();
+  const nowEnrollIso = new Date(nowEnrollTs).toISOString();
+  const enrolledPayload = {
+    ...payload,
+    id: studentId,
+    turmaId,
+    salaId: targetTurma.salaId,
+    sala: occ?.room?.nome || targetTurma.salaNome,
+    room: occ?.room?.nome || targetTurma.salaNome,
+    estadoMatricula: payload.estadoMatricula || 'activa',
+    _updatedAt: nowEnrollTs,
+    updatedAt: nowEnrollIso,
+  };
+
   if (isSupabaseConfigured()) {
-    const res = await supabaseSetDocDetailed('students', studentId, {
-      ...payload,
-      turmaId,
-      salaId: targetTurma.salaId,
-      sala: occ?.room?.nome || targetTurma.salaNome,
-      room: occ?.room?.nome || targetTurma.salaNome,
-      estadoMatricula: payload.estadoMatricula || 'activa',
-    });
+    const res = await supabaseSetDocDetailed('students', studentId, enrolledPayload);
     if (!res.ok) {
       return {
         ok: false,
@@ -1897,9 +1928,32 @@ export async function enrollStudentWithCapacityGuard(params: {
     }
     markScopeWriteConfirmed('students');
     markEntityCloudSynced('students', studentId);
-    const savedStudent = { id: studentId, ...payload };
+    const savedStudent = { ...enrolledPayload, id: studentId };
     upsertSwrRecord('students', savedStudent);
     idbUpsertRecord('students', savedStudent);
+  } else if (isExpressApiAvailable() && typeof fetch === 'function') {
+    try {
+      const serverRes = await fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ students: [enrolledPayload], preferIncoming: true }),
+      });
+      if (!checkExpressApiResponse(serverRes)) {
+        return {
+          ok: false,
+          error: `Erro HTTP ${serverRes.status} ao guardar matrícula na base de dados.`,
+        };
+      }
+      markScopeWriteConfirmed('students');
+      markEntityCloudSynced('students', studentId);
+      upsertSwrRecord('students', enrolledPayload);
+      idbUpsertRecord('students', enrolledPayload);
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err?.message || 'Erro de rede ao guardar matrícula na base de dados.',
+      };
+    }
   }
 
   return {

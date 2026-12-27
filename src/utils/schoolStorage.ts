@@ -24,7 +24,7 @@ import {
   type CanonicalSeedModule,
 } from './canonicalSeedLoader';
 import { hydrateAdminDataSeed } from '../data/adminData';
-import { io, Socket } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { extractFlatRegistrationData, stripNestedRegistrationData } from './svgSanitizer';
 import {
   areSameCanonicalSchool,
@@ -1366,8 +1366,13 @@ export function initUniversalRealtimeSyncEngine(): void {
     };
     let lastFirestoreQuotaWarnAt = 0;
 
-    // Proactively reclaim bloated caches on startup only if headroom is exhausted
-    ensureWebStorageHeadroom(128 * 1024, rawMethods);
+    // Proactively reclaim bloated caches in idle time after startup rather than blocking first paint
+    const scheduleIdleHeadroomCheck = () => ensureWebStorageHeadroom(128 * 1024, rawMethods);
+    if (typeof (window as any).requestIdleCallback === 'function') {
+      (window as any).requestIdleCallback(scheduleIdleHeadroomCheck, { timeout: 2500 });
+    } else {
+      setTimeout(scheduleIdleHeadroomCheck, 1500);
+    }
 
     const safeReclaim = (protectedKey: string, aggressive: boolean): number => {
       const prevFlag = isApplyingServerState;
@@ -1488,53 +1493,63 @@ export function initUniversalRealtimeSyncEngine(): void {
   }
 
   if (!realtimeSocket && isExpressApiAvailable()) {
-    try {
-      realtimeSocket = io({
-        path: '/socket.io',
-        transports: ['websocket', 'polling'],
-        reconnection: true,
-        reconnectionDelay: 2000,
-        reconnectionAttempts: 3,
-      });
+    void import('socket.io-client')
+      .then(({ io }) => {
+        if (realtimeSocket || !isExpressApiAvailable()) return;
+        try {
+          realtimeSocket = io({
+            path: '/socket.io',
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionDelay: 2000,
+            reconnectionAttempts: 3,
+          });
 
-      realtimeSocket.on('connect_error', () => {
-        if (!isExpressApiAvailable() && realtimeSocket) {
-          realtimeSocket.io.opts.reconnection = false;
-          realtimeSocket.disconnect();
-        }
-      });
+          realtimeSocket.on('connect_error', () => {
+            if (!isExpressApiAvailable() && realtimeSocket) {
+              realtimeSocket.io.opts.reconnection = false;
+              realtimeSocket.disconnect();
+            }
+          });
 
-      realtimeSocket.on('network:state-updated', (payload?: { updatedAt?: string }) => {
-        if (payload?.updatedAt && payload.updatedAt === lastKnownServerUpdatedAt && dirtyCollections.size === 0) {
-          return;
-        }
-        if (socketPullTimer) clearTimeout(socketPullTimer);
-        socketPullTimer = setTimeout(() => {
-          socketPullTimer = null;
-          syncSchoolsFromServer().catch(() => {});
-        }, 600);
-      });
+          realtimeSocket.on('network:state-updated', (payload?: { updatedAt?: string }) => {
+            if (payload?.updatedAt && payload.updatedAt === lastKnownServerUpdatedAt && dirtyCollections.size === 0) {
+              return;
+            }
+            if (socketPullTimer) clearTimeout(socketPullTimer);
+            socketPullTimer = setTimeout(() => {
+              socketPullTimer = null;
+              syncSchoolsFromServer().catch(() => {});
+            }, 600);
+          });
 
-      realtimeSocket.on('connect', () => {
-        // Avoid redundant duplicate full pull when initial sync just succeeded and nothing is dirty
-        if (
-          hasCompletedInitialServerPull &&
-          Date.now() - lastSyncCompletedAt < 5000 &&
-          dirtyCollections.size === 0 &&
-          Object.keys(dirtyKvStore).length === 0
-        ) {
-          return;
+          realtimeSocket.on('connect', () => {
+            // Avoid redundant duplicate full pull when initial sync just succeeded and nothing is dirty
+            if (
+              hasCompletedInitialServerPull &&
+              Date.now() - lastSyncCompletedAt < 5000 &&
+              dirtyCollections.size === 0 &&
+              Object.keys(dirtyKvStore).length === 0
+            ) {
+              return;
+            }
+            syncSchoolsFromServer().catch(() => {});
+          });
+        } catch {
+          // ignore socket setup errors
         }
-        syncSchoolsFromServer().catch(() => {});
-      });
-    } catch {
-      // ignore socket setup errors
-    }
+      })
+      .catch(() => {});
   }
 }
 
 if (typeof window !== 'undefined') {
-  initUniversalRealtimeSyncEngine();
+  const scheduleSyncInit = () => initUniversalRealtimeSyncEngine();
+  if (typeof (window as any).requestIdleCallback === 'function') {
+    (window as any).requestIdleCallback(scheduleSyncInit, { timeout: 1000 });
+  } else {
+    setTimeout(scheduleSyncInit, 0);
+  }
 }
 
 /**
@@ -1887,45 +1902,62 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             } else {
               mergedAssigned = [];
             }
+            const getGeneralTs = (rec: any): number => {
+              if (!rec || typeof rec !== 'object') return 0;
+              return Math.max(
+                Number(rec._updatedAt || 0),
+                Number(rec.registrationData?._updatedAt || 0),
+                Date.parse(String(rec.updatedAt || rec.atualizadoEm || rec.registrationData?.updatedAt || rec.registrationData?.atualizadoEm || '')) || 0
+              );
+            };
+            const prevGenTs = getGeneralTs(prev);
+            const nextGenTs = getGeneralTs(t);
+            const olderBase = nextGenTs >= prevGenTs ? prev : t;
+            const newerBase = nextGenTs >= prevGenTs ? t : prev;
+            const olderReg = nextGenTs >= prevGenTs ? (prev.registrationData || {}) : (t.registrationData || {});
+            const newerReg = nextGenTs >= prevGenTs ? (t.registrationData || {}) : (prev.registrationData || {});
             const winnerTs = Math.max(prevAsgTs, nextAsgTs);
+            const winnerGenTs = Math.max(prevGenTs, nextGenTs, winnerTs);
             const primaryAsg = mergedAssigned[0];
             const mergedReg =
               prev.registrationData || t.registrationData
                 ? {
-                    ...(prev.registrationData || {}),
-                    ...(t.registrationData || {}),
-                    escolaId: resolvedScId || prev.schoolId || t.schoolId,
-                    nomeEscola: resolvedScName || prev.schoolName || rawScName,
-                    status: cleanStatus,
+                    ...olderReg,
+                    ...newerReg,
+                    escolaId: resolvedScId || newerBase.schoolId || olderBase.schoolId,
+                    nomeEscola: resolvedScName || newerBase.schoolName || rawScName,
+                    status: newerBase.status || cleanStatus,
                     assignedTurmas: mergedAssigned,
                     _clearAssignments: mergedAssigned.length === 0,
-                    ...(winnerTs > 0 ? { _assignmentsUpdatedAt: winnerTs, _updatedAt: winnerTs } : {}),
+                    ...(winnerTs > 0 ? { _assignmentsUpdatedAt: winnerTs } : {}),
+                    ...(winnerGenTs > 0 ? { _updatedAt: winnerGenTs } : {}),
                   }
                 : undefined;
             mergedTeachersList[idx] = {
-              ...prev,
-              ...t,
+              ...olderBase,
+              ...newerBase,
               id: prev.id || t.id,
-              name: name || prev.name,
-              nomeCompleto: name || prev.nomeCompleto,
+              name: newerBase.nomeCompleto || newerBase.name || name || prev.name,
+              nomeCompleto: newerBase.nomeCompleto || newerBase.name || name || prev.nomeCompleto,
               biNif:
-                t.biNif && t.biNif !== '004928172ME041'
-                  ? t.biNif
-                  : prev.biNif && prev.biNif !== '004928172ME041'
-                    ? prev.biNif
+                newerBase.biNif && newerBase.biNif !== '004928172ME041'
+                  ? newerBase.biNif
+                  : olderBase.biNif && olderBase.biNif !== '004928172ME041'
+                    ? olderBase.biNif
                     : prev.bi || t.bi || '',
-              email: !isGenericTPEmail(t.email) ? t.email : prev.email || t.email,
-              schoolId: resolvedScId || prev.schoolId,
-              escolaId: resolvedScId || prev.escolaId,
-              schoolName: resolvedScName || prev.schoolName || rawScName,
-              nomeEscola: resolvedScName || prev.nomeEscola || rawScName,
-              status: cleanStatus,
+              email: !isGenericTPEmail(newerBase.email) ? newerBase.email : !isGenericTPEmail(olderBase.email) ? olderBase.email : prev.email || t.email,
+              schoolId: resolvedScId || newerBase.schoolId || prev.schoolId,
+              escolaId: resolvedScId || newerBase.escolaId || prev.escolaId,
+              schoolName: resolvedScName || newerBase.schoolName || prev.schoolName || rawScName,
+              nomeEscola: resolvedScName || newerBase.nomeEscola || prev.nomeEscola || rawScName,
+              status: newerBase.status || cleanStatus,
               gradeClass: primaryAsg ? primaryAsg.gradeClass : (nextAsgTs >= prevAsgTs ? (t.gradeClass || 'Sem turma atribuída') : (prev.gradeClass || 'Sem turma atribuída')),
               room: primaryAsg ? primaryAsg.room : (nextAsgTs >= prevAsgTs ? (t.room || 'A definir') : (prev.room || 'A definir')),
               turma: primaryAsg ? primaryAsg.turma : (nextAsgTs >= prevAsgTs ? (t.turma || '---') : (prev.turma || '---')),
               assignedTurmas: mergedAssigned,
               _clearAssignments: mergedAssigned.length === 0,
-              ...(winnerTs > 0 ? { _assignmentsUpdatedAt: winnerTs, _updatedAt: winnerTs } : {}),
+              ...(winnerTs > 0 ? { _assignmentsUpdatedAt: winnerTs } : {}),
+              ...(winnerGenTs > 0 ? { _updatedAt: winnerGenTs } : {}),
               ...(mergedReg ? { registrationData: mergedReg } : {}),
             };
           }
@@ -2001,6 +2033,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
           delete dirtyKvStore[k];
         }
       }
+      payload.preferIncoming = true;
 
       dirtyCollections.clear();
       dirtyStorageKeys.clear();
@@ -2400,9 +2433,79 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
           }
         })();
 
-        const regTList: any[] = [];
-        const adminTList: any[] = [];
-        const dirTList: any[] = [];
+        const createCanonicalListIndex = () => {
+          const list: any[] = [];
+          const byId = new Map<string, number>();
+          const byBase = new Map<string, number>();
+          const byBi = new Map<string, number>();
+          const byEmail = new Map<string, number>();
+          const byName = new Map<string, number[]>();
+
+          const findIdx = (cand: { id?: string; biNif?: string; bi?: string; email?: string; name?: string; schoolId?: string; schoolName?: string }): number => {
+            const cId = String(cand.id || '').trim().toLowerCase();
+            if (cId && byId.has(cId)) return byId.get(cId)!;
+            const cBase = stripTId(cId);
+            if (cBase.length >= 4 && byBase.has(cBase)) return byBase.get(cBase)!;
+            const cBi = String(cand.biNif || cand.bi || '').trim().replace(/\s+/g, '').toLowerCase();
+            if (cBi.length >= 5 && cBi !== '004928172me041' && byBi.has(cBi)) return byBi.get(cBi)!;
+            const cEmail = String(cand.email || '').trim().toLowerCase();
+            if (!isGenericTPEmail(cEmail) && byEmail.has(cEmail)) return byEmail.get(cEmail)!;
+            const cName = norm(cand.name || '');
+            if (cName.length >= 4) {
+              const bucket = byName.get(cName);
+              if (bucket) {
+                const cSchool = String(cand.schoolName || '').trim();
+                const cSchoolId = String(cand.schoolId || '').trim();
+                for (const idx of bucket) {
+                  const ex = list[idx];
+                  if (!ex) continue;
+                  const eSchool = String(ex.nomeEscola || ex.schoolName || ex.registrationData?.nomeEscola || '').trim();
+                  if (!cSchool || !eSchool || isPlaceholderSchoolName(cSchool) || isPlaceholderSchoolName(eSchool)) return idx;
+                  if (areSameCanonicalSchool(
+                    { id: cSchoolId, name: cSchool },
+                    { id: ex.escolaId || ex.schoolId || ex.registrationData?.escolaId, name: eSchool }
+                  )) {
+                    return idx;
+                  }
+                }
+              }
+            }
+            return -1;
+          };
+
+          const setAt = (idx: number, ex: any) => {
+            const targetIdx = idx >= 0 ? idx : list.length;
+            if (idx >= 0) list[idx] = ex;
+            else list.push(ex);
+            const eId = String(ex.id || '').trim().toLowerCase();
+            if (eId && !byId.has(eId)) byId.set(eId, targetIdx);
+            const eBase = stripTId(eId);
+            if (eBase.length >= 4 && !byBase.has(eBase)) byBase.set(eBase, targetIdx);
+            const eBi = String(ex.biNif || ex.bi || ex.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
+            if (eBi.length >= 5 && eBi !== '004928172me041' && !byBi.has(eBi)) byBi.set(eBi, targetIdx);
+            const eEmail = String(ex.email || ex.registrationData?.email || '').trim().toLowerCase();
+            if (!isGenericTPEmail(eEmail) && !byEmail.has(eEmail)) byEmail.set(eEmail, targetIdx);
+            const eName = norm(ex.nomeCompleto || ex.name || ex.registrationData?.nomeCompleto || '');
+            if (eName.length >= 4) {
+              const bucket = byName.get(eName);
+              if (bucket) {
+                if (!bucket.includes(targetIdx)) bucket.push(targetIdx);
+              } else {
+                byName.set(eName, [targetIdx]);
+              }
+            }
+            return targetIdx;
+          };
+
+          return { list, findIdx, setAt };
+        };
+
+        const regIdxStore = createCanonicalListIndex();
+        const adminIdxStore = createCanonicalListIndex();
+        const dirIdxStore = createCanonicalListIndex();
+        const regTList = regIdxStore.list;
+        const adminTList = adminIdxStore.list;
+        const dirTList = dirIdxStore.list;
 
         const stripTId = (v?: string) =>
           String(v || '')
@@ -2415,35 +2518,6 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
         const isGenericTPEmail = (em?: string) => {
           const c = String(em || '').trim().toLowerCase();
           return !c || c.endsWith('@ucore.edu.ao') || c === 'professor@sigre.edu.ao' || c === 'diretor@sigre.edu.ao';
-        };
-        const findCanonicalIdx = (list: any[], cand: { id?: string; biNif?: string; bi?: string; email?: string; name?: string; schoolId?: string; schoolName?: string }): number => {
-          const cId = String(cand.id || '').trim().toLowerCase();
-          const cBase = stripTId(cId);
-          const cBi = String(cand.biNif || cand.bi || '').trim().replace(/\s+/g, '').toLowerCase();
-          const cEmail = String(cand.email || '').trim().toLowerCase();
-          const cName = norm(cand.name || '');
-          const cSchool = String(cand.schoolName || '').trim();
-          const cSchoolId = String(cand.schoolId || '').trim();
-          return list.findIndex((ex) => {
-            const eId = String(ex.id || '').trim().toLowerCase();
-            if (cId && eId && cId === eId) return true;
-            const eBase = stripTId(eId);
-            if (cBase.length >= 4 && eBase.length >= 4 && cBase === eBase) return true;
-            const eBi = String(ex.biNif || ex.bi || ex.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
-            if (cBi.length >= 5 && eBi.length >= 5 && cBi !== '004928172me041' && eBi !== '004928172me041' && cBi === eBi) return true;
-            const eEmail = String(ex.email || ex.registrationData?.email || '').trim().toLowerCase();
-            if (!isGenericTPEmail(cEmail) && !isGenericTPEmail(eEmail) && cEmail === eEmail) return true;
-            const eName = norm(ex.nomeCompleto || ex.name || ex.registrationData?.nomeCompleto || '');
-            if (cName.length >= 4 && cName === eName) {
-              const eSchool = String(ex.nomeEscola || ex.schoolName || ex.registrationData?.nomeEscola || '').trim();
-              if (!cSchool || !eSchool || isPlaceholderSchoolName(cSchool) || isPlaceholderSchoolName(eSchool)) return true;
-              return areSameCanonicalSchool(
-                { id: cSchoolId, name: cSchool },
-                { id: ex.escolaId || ex.schoolId || ex.registrationData?.escolaId, name: eSchool }
-              );
-            }
-            return false;
-          });
         };
 
         const ingestTeacher = (rawItem: any) => {
@@ -2534,11 +2608,11 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             ? 'Sem Turma (Secretaria Escolar)'
             : 'Sem Turma (Subdirecção Pedagógica)';
 
-          const regIdx = findCanonicalIdx(regTList, candMeta);
+          const regIdx = regIdxStore.findIdx(candMeta);
           const existingReg = regIdx >= 0 ? regTList[regIdx] : undefined;
-          const adminIdx = findCanonicalIdx(adminTList, candMeta);
+          const adminIdx = adminIdxStore.findIdx(candMeta);
           const existingAdmin = adminIdx >= 0 ? adminTList[adminIdx] : undefined;
-          const dirIdx = findCanonicalIdx(dirTList, candMeta);
+          const dirIdx = dirIdxStore.findIdx(candMeta);
           const existingDir = dirIdx >= 0 ? dirTList[dirIdx] : undefined;
 
           const itemGenTs = Math.max(
@@ -2699,15 +2773,12 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
                   ...sanitizedFlatReg,
                   id: existingReg?.id || sanitizedFlatReg.id || id || `prof-${Date.now()}`,
                 };
-            if (regIdx >= 0) {
-              regTList[regIdx] = mergedRegObj;
-            } else {
-              regTList.push(mergedRegObj);
-            }
+            regIdxStore.setAt(regIdx, mergedRegObj);
           }
 
+          const latestRegIdx = regIdx >= 0 ? regIdx : regIdxStore.findIdx(candMeta);
           const mergedReg =
-            (regIdx >= 0 ? regTList[regIdx] : findCanonicalIdx(regTList, candMeta) >= 0 ? regTList[findCanonicalIdx(regTList, candMeta)] : undefined) ||
+            (latestRegIdx >= 0 ? regTList[latestRegIdx] : undefined) ||
             flatReg ||
             existingReg ||
             existingAdmin?.registrationData;
@@ -2755,11 +2826,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             ...(resolvedUpdatedTs > 0 ? { _updatedAt: resolvedUpdatedTs } : {}),
             registrationData: mergedReg,
           };
-          if (adminIdx >= 0) {
-            adminTList[adminIdx] = adminEntry;
-          } else {
-            adminTList.push(adminEntry);
-          }
+          adminIdxStore.setAt(adminIdx, adminEntry);
 
           const dirEntry = {
             ...(existingDir || {}),
@@ -2796,11 +2863,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
                   { day: 'Segunda', period: '07h30 - 12h00', subject: adminEntry.subject, room: adminEntry.room },
                 ],
           };
-          if (dirIdx >= 0) {
-            dirTList[dirIdx] = dirEntry;
-          } else {
-            dirTList.push(dirEntry);
-          }
+          dirIdxStore.setAt(dirIdx, dirEntry);
         };
 
         [...localRegTeachers, ...localTeachers, ...localDirTeachers, ...data.teachers].forEach(ingestTeacher);
@@ -2835,7 +2898,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
                   schoolId: activeUser.schoolId,
                   schoolName: activeUser.schoolName,
                 };
-                const matchIdx = findCanonicalIdx(adminTList, activeMeta);
+                const matchIdx = adminIdxStore.findIdx(activeMeta);
                 if (matchIdx >= 0) {
                   const matchedTeacher = adminTList[matchIdx];
                   const tAsgTs = Number(matchedTeacher._assignmentsUpdatedAt || 0);
@@ -3079,11 +3142,11 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
         };
 
         [
-          ...data.students,
           ...localTeacherStudents,
           ...localDirStudents,
           ...localStudents,
           ...localRegStudents,
+          ...data.students,
         ].forEach(ingestStudent);
 
         const nextAdminS = Array.from(adminSMap.values());

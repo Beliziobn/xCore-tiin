@@ -712,6 +712,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
         formData.rodapeEndereco.trim() ||
         'Estrada Principal do Bairro da Carreira Tiro',
       rodapeEmail: formData.rodapeEmail.trim() || 'dmedoquessua@gmail.com',
+      ...( { _updatedAt: Date.now(), updatedAt: new Date().toISOString() } as any ),
     };
 
     const existingIdx = records.findIndex((r) => r.id === recordId);
@@ -722,7 +723,13 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
 
     setRecords(updatedList);
     saveRecordsToStorage(updatedList);
-    saveCadastroDocenteToFirestore(newRecord).catch(() => {});
+    const cloudRes = await saveCadastroDocenteToFirestore(newRecord);
+    if (!cloudRes.ok) {
+      const msg = cloudRes.error || 'Erro ao gravar registo na base de dados.';
+      setFormErrorBanner(msg);
+      showToast(msg);
+      return;
+    }
 
     // If not admin/director, also notify DME via QuickServices
     if (!isAdminOrDirector) {
@@ -819,12 +826,16 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
     id: string,
     newParecer: 'Favorável' | 'Não favorável'
   ) => {
+    const nowTs = Date.now();
+    const nowIso = new Date(nowTs).toISOString();
     const next = records.map((r) =>
       r.id === id
         ? {
             ...r,
             parecer: newParecer,
             dataParecer: r.dataParecer || getTodayIso(),
+            _updatedAt: nowTs,
+            updatedAt: nowIso,
           }
         : r
     );
@@ -832,7 +843,11 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
     saveRecordsToStorage(next);
     const updatedTarget = next.find((r) => r.id === id);
     if (updatedTarget) {
-      saveCadastroDocenteToFirestore(updatedTarget).catch(() => {});
+      void saveCadastroDocenteToFirestore(updatedTarget).then((res) => {
+        if (!res.ok) {
+          showToast(res.error || 'Erro ao actualizar parecer na base de dados.');
+        }
+      }).catch(() => {});
     }
     if (submittedRecord?.id === id) {
       setSubmittedRecord((prev) => (prev ? { ...prev, parecer: newParecer } : null));

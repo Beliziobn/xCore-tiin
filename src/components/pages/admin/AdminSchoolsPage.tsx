@@ -9,17 +9,17 @@ import { SigreIcon } from '../../ui/SigreIcon';
 import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
 import { PaginationControls } from '../../PaginationControls';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import {
+  loadSchoolDetailModal,
+  loadSchoolRegistrationModal,
+  loadSchoolAdvancedFilterDrawer,
+} from '../../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import type { AdvancedSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
 
-const SchoolDetailModal = lazyWithChunkRetry(
-  () => import('../../modals/SchoolDetailModal').then((m) => ({ default: m.SchoolDetailModal })),
-);
-const SchoolRegistrationModal = lazyWithChunkRetry(
-  () => import('../../modals/SchoolRegistrationModal').then((m) => ({ default: m.SchoolRegistrationModal })),
-);
-const SchoolAdvancedFilterDrawer = lazyWithChunkRetry(
-  () => import('./SchoolAdvancedFilterDrawer').then((m) => ({ default: m.SchoolAdvancedFilterDrawer })),
-);
+const SchoolDetailModal = lazyWithChunkRetry(loadSchoolDetailModal);
+const SchoolRegistrationModal = lazyWithChunkRetry(loadSchoolRegistrationModal);
+const SchoolAdvancedFilterDrawer = lazyWithChunkRetry(loadSchoolAdvancedFilterDrawer);
 import { defaultSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
 import { filterSchoolsWithCriteria } from '../../../utils/schoolFilterHelper';
 import { getSchoolRegistrationData, deleteSchoolAndRelatedData } from '../../../utils/schoolStorage';
@@ -983,7 +983,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
         confirmLabel="Confirmar Eliminação"
       />
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir painel escolar..." />}>
         {/* School Detail Modal (Ficha Institucional SIGE) */}
         {detailSchool && (
           <SchoolDetailModal

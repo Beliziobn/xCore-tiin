@@ -60,20 +60,26 @@ export async function saveAnnouncementAsync(announcement: SchoolAnnouncement): P
   error?: string;
   list: SchoolAnnouncement[];
 }> {
-  const res = await saveAnnouncementToFirestore(announcement);
+  const nowTs = Date.now();
+  const stampedAnnouncement: SchoolAnnouncement & { _updatedAt?: number; updatedAt?: string } = {
+    ...announcement,
+    _updatedAt: nowTs,
+    updatedAt: new Date(nowTs).toISOString(),
+  };
+  const res = await saveAnnouncementToFirestore(stampedAnnouncement);
   if (!res.ok) {
     return {
       ok: false,
-      error: res.error || 'Erro ao gravar comunicado no Supabase.',
+      error: res.error || 'Erro ao gravar comunicado na base de dados.',
       list: getStoredAnnouncements(),
     };
   }
   const current = getStoredAnnouncements();
-  const existingIndex = current.findIndex((a) => a.id === announcement.id);
+  const existingIndex = current.findIndex((a) => a.id === stampedAnnouncement.id);
   const updated =
     existingIndex >= 0
-      ? current.map((a, idx) => (idx === existingIndex ? announcement : a))
-      : [announcement, ...current];
+      ? current.map((a, idx) => (idx === existingIndex ? stampedAnnouncement : a))
+      : [stampedAnnouncement, ...current];
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     if (typeof window !== 'undefined') {
@@ -86,22 +92,28 @@ export async function saveAnnouncementAsync(announcement: SchoolAnnouncement): P
 }
 
 export function saveAnnouncement(announcement: SchoolAnnouncement): SchoolAnnouncement[] {
+  const nowTs = Date.now();
+  const stampedAnnouncement: SchoolAnnouncement & { _updatedAt?: number; updatedAt?: string } = {
+    ...announcement,
+    _updatedAt: nowTs,
+    updatedAt: new Date(nowTs).toISOString(),
+  };
   const current = getStoredAnnouncements();
-  const existingIndex = current.findIndex((a) => a.id === announcement.id);
+  const existingIndex = current.findIndex((a) => a.id === stampedAnnouncement.id);
   let updated: SchoolAnnouncement[];
 
   if (existingIndex >= 0) {
     updated = [...current];
-    updated[existingIndex] = announcement;
+    updated[existingIndex] = stampedAnnouncement;
   } else {
-    updated = [announcement, ...current];
+    updated = [stampedAnnouncement, ...current];
   }
 
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    void saveAnnouncementToFirestore(announcement).then((res) => {
+    void saveAnnouncementToFirestore(stampedAnnouncement).then((res) => {
       if (!res.ok) {
-        console.error('[announcementStorage] Falha ao gravar comunicado no Supabase:', res.error);
+        console.error('[announcementStorage] Falha ao gravar comunicado:', res.error);
       }
     });
     if (typeof window !== 'undefined') {

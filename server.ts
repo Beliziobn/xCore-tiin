@@ -1048,7 +1048,10 @@ async function startServer() {
             normalizedSc.directorName && normalizedSc.directorName !== "Diretor a Designar" && normalizedSc.directorName !== "Fert Horlan"
               ? normalizedSc.directorName
               : existing.directorName,
-          teachersCount: Math.max(Number(existing.teachersCount || 0), Number(normalizedSc.teachersCount || 0)),
+          teachersCount:
+            preferIncomingMeta && normalizedSc.teachersCount !== undefined
+              ? Number(normalizedSc.teachersCount || 0)
+              : Math.max(Number(existing.teachersCount || 0), Number(normalizedSc.teachersCount || 0)),
           registrationData: (preferIncomingMeta ? normalizedSc.registrationData : existing.registrationData) || existing.registrationData || normalizedSc.registrationData,
         };
         if (merged.registrationData) {
@@ -1332,24 +1335,37 @@ async function startServer() {
 
           const prevStatus = String(prev.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
           const nextStatus = String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
+          const preferNext = nextTs >= prevTs;
           const mergedStatus =
-            nextStatus === "Inativo" && (nextTs >= prevTs || prevStatus === "Inativo")
-              ? "Inativo"
-              : prevStatus === "Inativo" && nextStatus === "Ativo" && nextTs <= prevTs && prevTs > 0
-                ? "Inativo"
-                : "Ativo";
+            nextTs > prevTs
+              ? nextStatus
+              : prevTs > nextTs
+                ? prevStatus
+                : nextStatus === "Inativo" || prevStatus === "Inativo"
+                  ? "Inativo"
+                  : "Ativo";
+
+          const baseTeacher = preferNext ? prev : t;
+          const newerTeacher = preferNext ? t : prev;
+          const baseReg = preferNext ? prev.registrationData : t.registrationData;
+          const newerReg = preferNext ? t.registrationData : prev.registrationData;
 
           const mergedReg =
-            prev.registrationData && t.registrationData
+            baseReg && newerReg
               ? {
-                  ...prev.registrationData,
-                  ...t.registrationData,
+                  ...baseReg,
+                  ...newerReg,
                   id: prev.id || t.id,
-                  escolaId: bestSchoolId || prev.registrationData.escolaId || t.registrationData.escolaId,
-                  nomeEscola: bestSchoolName || prev.registrationData.nomeEscola || t.registrationData.nomeEscola,
+                  escolaId: bestSchoolId || newerReg.escolaId || baseReg.escolaId,
+                  nomeEscola: bestSchoolName || newerReg.nomeEscola || baseReg.nomeEscola,
                   assignedTurmas: mergedAssigned,
                   _clearAssignments: resolvedAsg._clearAssignments,
-                  ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs) } : {}),
+                  ...(winnerAsgTs > 0 || Math.max(prevTs, nextTs) > 0
+                    ? {
+                        ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs } : {}),
+                        _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs),
+                      }
+                    : {}),
                   status: mergedStatus,
                 }
               : prev.registrationData || t.registrationData
@@ -1357,7 +1373,12 @@ async function startServer() {
                     ...(prev.registrationData || t.registrationData),
                     assignedTurmas: mergedAssigned,
                     _clearAssignments: resolvedAsg._clearAssignments,
-                    ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs) } : {}),
+                    ...(winnerAsgTs > 0 || Math.max(prevTs, nextTs) > 0
+                      ? {
+                          ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs } : {}),
+                          _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs),
+                        }
+                      : {}),
                   }
                 : undefined;
           if (mergedReg && "registrationData" in mergedReg) {
@@ -1365,22 +1386,26 @@ async function startServer() {
           }
 
           result[idx] = stripNestedRegistrationDataServer({
-            ...prev,
-            ...t,
+            ...baseTeacher,
+            ...newerTeacher,
             id: prev.id || t.id,
             biNif:
-              prev.biNif && prev.biNif !== "004928172ME041"
-                ? prev.biNif
-                : t.biNif && t.biNif !== "004928172ME041"
-                  ? t.biNif
-                  : prev.bi || t.bi || "",
+              newerTeacher.biNif && newerTeacher.biNif !== "004928172ME041"
+                ? newerTeacher.biNif
+                : baseTeacher.biNif && baseTeacher.biNif !== "004928172ME041"
+                  ? baseTeacher.biNif
+                  : newerTeacher.bi || baseTeacher.bi || "",
             bi:
-              prev.bi && prev.bi !== "004928172ME041"
-                ? prev.bi
-                : t.bi && t.bi !== "004928172ME041"
-                  ? t.bi
-                  : prev.biNif || t.biNif || "",
-            email: !isGenericPlaceholderEmail(prev.email) ? prev.email : t.email || prev.email,
+              newerTeacher.bi && newerTeacher.bi !== "004928172ME041"
+                ? newerTeacher.bi
+                : baseTeacher.bi && baseTeacher.bi !== "004928172ME041"
+                  ? baseTeacher.bi
+                  : newerTeacher.biNif || baseTeacher.biNif || "",
+            email: !isGenericPlaceholderEmail(newerTeacher.email)
+              ? newerTeacher.email
+              : !isGenericPlaceholderEmail(baseTeacher.email)
+                ? baseTeacher.email
+                : newerTeacher.email || baseTeacher.email,
             schoolId: bestSchoolId,
             escolaId: bestSchoolId,
             schoolName: bestSchoolName,
@@ -1388,12 +1413,17 @@ async function startServer() {
             status: mergedStatus,
             assignedTurmas: mergedAssigned,
             _clearAssignments: resolvedAsg._clearAssignments,
-            ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs) } : {}),
+            ...(winnerAsgTs > 0 || Math.max(prevTs, nextTs) > 0
+              ? {
+                  ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs } : {}),
+                  _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs),
+                }
+              : {}),
             subject:
               primaryAsg?.subject ||
-              (t.subject && (t.subject !== "Língua Portuguesa" || !prev.subject || nextTs > prevTs)
-                ? t.subject
-                : prev.subject || t.subject),
+              (newerTeacher.subject && (newerTeacher.subject !== "Língua Portuguesa" || !baseTeacher.subject)
+                ? newerTeacher.subject
+                : baseTeacher.subject || newerTeacher.subject),
             gradeClass: primaryAsg ? primaryAsg.gradeClass : "Sem turma atribuída",
             room: primaryAsg ? primaryAsg.room : "A definir",
             turma: primaryAsg ? primaryAsg.turma : "---",
@@ -2557,7 +2587,12 @@ async function startServer() {
     );
   }
 
-  function upsertByKey(list: any[], incomingItems: any[], getKey: (item: any) => string): any[] {
+  function upsertByKey(
+    list: any[],
+    incomingItems: any[],
+    getKey: (item: any) => string,
+    preferIncoming: boolean = false
+  ): any[] {
     const map = new Map<string, any>();
     list.forEach((item) => {
       const k = getKey(item);
@@ -2596,10 +2631,18 @@ async function startServer() {
           };
           const existingTs = parseServerTs(existing);
           const incomingTs = parseServerTs(item);
-          const isIncomingOlder = existingTs > 0 && (incomingTs === 0 || incomingTs < existingTs);
+          const isIncomingOlder = preferIncoming
+            ? false
+            : existingTs > 0 && (incomingTs === 0 || incomingTs < existingTs);
           const merged = isIncomingOlder ? { ...item, ...existing } : { ...existing, ...item };
-          if (Math.max(existingTs, incomingTs) > 0) {
-            merged._updatedAt = Math.max(existingTs, incomingTs);
+          const resolvedTs = preferIncoming
+            ? Math.max(existingTs + 1, incomingTs, Date.now())
+            : Math.max(existingTs, incomingTs);
+          if (resolvedTs > 0) {
+            merged._updatedAt = resolvedTs;
+            if (preferIncoming && !merged.updatedAt) {
+              merged.updatedAt = new Date(resolvedTs).toISOString();
+            }
           }
           const maxCargoTs = Math.max(Number(existing?._cargoUpdatedAt || 0), Number(item?._cargoUpdatedAt || 0));
           if (maxCargoTs > 0) {
@@ -3114,16 +3157,19 @@ async function startServer() {
       if (key) byId.set(key, existing);
     }
 
+    const isExplicitRoomEdit = Boolean(room && !Array.isArray(rooms));
     for (const item of validIncoming) {
       const key = String(item.id).trim().toLowerCase();
       const prev = byId.get(key);
       const prevTs = Number(prev?._updatedAt || 0);
-      const incomingTs = Number(item._updatedAt || nowMs);
-      if (!prev || incomingTs >= prevTs) {
+      const incomingTs = isExplicitRoomEdit
+        ? Math.max(nowMs, Number(item._updatedAt || 0), prevTs + 1)
+        : Number(item._updatedAt || nowMs);
+      if (!prev || isExplicitRoomEdit || incomingTs >= prevTs) {
         byId.set(key, {
           ...(prev || {}),
           ...item,
-          updatedAt: item.updatedAt || nowIso,
+          updatedAt: isExplicitRoomEdit ? nowIso : (item.updatedAt || nowIso),
           _updatedAt: incomingTs,
         });
       }
@@ -3173,16 +3219,19 @@ async function startServer() {
       if (key) byId.set(key, existing);
     }
 
+    const isExplicitTurmaEdit = Boolean(turma && !Array.isArray(turmas));
     for (const item of validIncoming) {
       const key = String(item.id).trim().toLowerCase();
       const prev = byId.get(key);
       const prevTs = Number(prev?._updatedAt || 0);
-      const incomingTs = Number(item._updatedAt || nowMs);
-      if (!prev || incomingTs >= prevTs) {
+      const incomingTs = isExplicitTurmaEdit
+        ? Math.max(nowMs, Number(item._updatedAt || 0), prevTs + 1)
+        : Number(item._updatedAt || nowMs);
+      if (!prev || isExplicitTurmaEdit || incomingTs >= prevTs) {
         byId.set(key, {
           ...(prev || {}),
           ...item,
-          updatedAt: item.updatedAt || nowIso,
+          updatedAt: isExplicitTurmaEdit ? nowIso : (item.updatedAt || nowIso),
           _updatedAt: incomingTs,
         });
       }
@@ -4096,6 +4145,7 @@ async function startServer() {
     // /api/network/schools/:id, and /api/network/applications/:id — never let stale client localStorage tombstones poison the server.
     void tombstones;
 
+    const preferIncoming = Boolean(req.body?.preferIncoming);
     const tombstonesSet = new Set(networkStore.tombstones || []);
 
     if (Array.isArray(schools) && schools.length > 0) {
@@ -4106,7 +4156,8 @@ async function startServer() {
         networkStore.schools = upsertByKey(
           networkStore.schools,
           validSchools,
-          (sc) => String(sc.id || normalizeAscii(sc.name || sc.nomeOficial || "")).trim().toLowerCase()
+          (sc) => String(sc.id || normalizeAscii(sc.name || sc.nomeOficial || "")).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4118,18 +4169,26 @@ async function startServer() {
         networkStore.directors = upsertByKey(
           networkStore.directors,
           valid,
-          (d) => String(d.id || d.biNif || d.name || d.nomeCompleto || "").trim().toLowerCase()
+          (d) => String(d.id || d.biNif || d.name || d.nomeCompleto || "").trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
     }
 
     if (Array.isArray(teachers) && teachers.length > 0) {
-      const valid = sanitizeCollectionList("teachers", teachers, tombstonesSet).map((t) => ({
-        ...t,
-        status: String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo",
-        _updatedAt: Number(t._updatedAt || t._assignmentsUpdatedAt || 0),
-      }));
+      const valid = sanitizeCollectionList("teachers", teachers, tombstonesSet).map((t) => {
+        const parsedTs = Math.max(
+          Number(t._updatedAt || 0),
+          Number(t._assignmentsUpdatedAt || 0),
+          Date.parse(String(t.updatedAt || t.atualizadoEm || "")) || 0
+        );
+        return {
+          ...t,
+          status: String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo",
+          _updatedAt: parsedTs > 0 ? parsedTs : (preferIncoming ? Date.now() : 0),
+        };
+      });
       if (valid.length > 0) {
         networkStore.teachers = upsertByKey(
           networkStore.teachers,
@@ -4144,7 +4203,8 @@ async function startServer() {
                 ""
             )
               .trim()
-              .toLowerCase()
+              .toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4156,7 +4216,8 @@ async function startServer() {
         networkStore.students = upsertByKey(
           networkStore.students,
           valid,
-          (s) => String(s.id || s.numeroDocumento || s.name || s.nomeCompleto || "").trim().toLowerCase()
+          (s) => String(s.id || s.numeroDocumento || s.name || s.nomeCompleto || "").trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4171,7 +4232,8 @@ async function startServer() {
         networkStore.staff = upsertByKey(
           networkStore.staff,
           valid,
-          (st) => String(st.id || st.bi || st.agente || st.nomeCompleto || st.name || "").trim().toLowerCase()
+          (st) => String(st.id || st.bi || st.agente || st.nomeCompleto || st.name || "").trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4186,7 +4248,8 @@ async function startServer() {
         networkStore.dmeStaff = upsertByKey(
           networkStore.dmeStaff,
           valid,
-          (st) => String(st.id || st.bi || st.email || st.name || "").trim().toLowerCase()
+          (st) => String(st.id || st.bi || st.email || st.name || "").trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4209,7 +4272,8 @@ async function startServer() {
         networkStore.efectividade = upsertByKey(
           networkStore.efectividade,
           valid,
-          (e) => String(e.id || `${e.bi || ""}::${e.agente || ""}`).trim().toLowerCase()
+          (e) => String(e.id || `${e.bi || ""}::${e.agente || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4224,7 +4288,8 @@ async function startServer() {
         networkStore.declaracaoServico = upsertByKey(
           networkStore.declaracaoServico,
           valid,
-          (rec) => String(rec.id || rec.ref || `${rec.bi || ""}::${rec.agente || ""}`).trim().toLowerCase()
+          (rec) => String(rec.id || rec.ref || `${rec.bi || ""}::${rec.agente || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4239,7 +4304,8 @@ async function startServer() {
         networkStore.guiasFerias = upsertByKey(
           networkStore.guiasFerias,
           valid,
-          (g) => String(g.id || `${g.numeroAgente || ""}::${g.dataSaida || ""}`).trim().toLowerCase()
+          (g) => String(g.id || `${g.numeroAgente || ""}::${g.dataSaida || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4254,7 +4320,8 @@ async function startServer() {
         networkStore.guiasColocacao = upsertByKey(
           networkStore.guiasColocacao,
           valid,
-          (g) => String(g.id || `${g.numeroGuia || ""}::${g.bi || ""}`).trim().toLowerCase()
+          (g) => String(g.id || `${g.numeroGuia || ""}::${g.bi || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4269,7 +4336,8 @@ async function startServer() {
         networkStore.fichasAvaliacao = upsertByKey(
           networkStore.fichasAvaliacao,
           valid,
-          (f) => String(f.id || `${f.numeroAgente || ""}::${f.anoLectivo || ""}`).trim().toLowerCase()
+          (f) => String(f.id || `${f.numeroAgente || ""}::${f.anoLectivo || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4284,7 +4352,8 @@ async function startServer() {
         networkStore.cadastroDocente = upsertByKey(
           networkStore.cadastroDocente,
           valid,
-          (c) => String(c.id || `${c.bi || ""}::${c.nome || ""}`).trim().toLowerCase()
+          (c) => String(c.id || `${c.bi || ""}::${c.nome || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4335,7 +4404,8 @@ async function startServer() {
               : normTok(p.schoolName);
             if (normCls && normDisc) return `${sch}::${normCls}::${normT}::${normDisc}`;
             return String(p.id || "").trim().toLowerCase();
-          }
+          },
+          preferIncoming
         );
         changed = true;
       }
@@ -4350,7 +4420,8 @@ async function startServer() {
         networkStore.rooms = upsertByKey(
           networkStore.rooms,
           valid,
-          (r) => String(r.id || `${r.schoolName || ""}::${r.number || ""}`).trim().toLowerCase()
+          (r) => String(r.id || `${r.schoolName || ""}::${r.number || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4364,7 +4435,8 @@ async function startServer() {
         networkStore.turmas = upsertByKey(
           networkStore.turmas,
           valid,
-          (t) => String(t.id || `${t.schoolName || ""}::${t.classe || ""}::${t.designacao || t.nome || ""}::${t.turno || ""}`).trim().toLowerCase()
+          (t) => String(t.id || `${t.schoolName || ""}::${t.classe || ""}::${t.designacao || t.nome || ""}::${t.turno || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4379,7 +4451,8 @@ async function startServer() {
         networkStore.classes = upsertByKey(
           networkStore.classes,
           valid,
-          (c) => String(c.id || `${c.schoolName || ""}::${c.name || ""}`).trim().toLowerCase()
+          (c) => String(c.id || `${c.schoolName || ""}::${c.name || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4394,7 +4467,8 @@ async function startServer() {
         networkStore.users = upsertByKey(
           networkStore.users,
           valid,
-          (u) => String(u.id || u.email || "").trim().toLowerCase()
+          (u) => String(u.id || u.email || "").trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4409,7 +4483,8 @@ async function startServer() {
         networkStore.quickRequests = upsertByKey(
           networkStore.quickRequests,
           valid,
-          (q) => String(q.id || "").trim().toLowerCase()
+          (q) => String(q.id || "").trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4424,7 +4499,8 @@ async function startServer() {
         networkStore.announcements = upsertByKey(
           networkStore.announcements,
           valid,
-          (a) => String(a.id || a.title || "").trim().toLowerCase()
+          (a) => String(a.id || a.title || "").trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4439,7 +4515,8 @@ async function startServer() {
         networkStore.studentAttendance = upsertByKey(
           networkStore.studentAttendance,
           valid,
-          (r) => String(r.id || `${r.studentId || ""}::${r.date || ""}`).trim().toLowerCase()
+          (r) => String(r.id || `${r.studentId || ""}::${r.date || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4454,7 +4531,8 @@ async function startServer() {
         networkStore.teacherAttendance = upsertByKey(
           networkStore.teacherAttendance,
           valid,
-          (r) => String(r.id || `${r.teacherId || ""}::${r.date || ""}`).trim().toLowerCase()
+          (r) => String(r.id || `${r.teacherId || ""}::${r.date || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4469,7 +4547,8 @@ async function startServer() {
         networkStore.attendanceNotes = upsertByKey(
           networkStore.attendanceNotes,
           valid,
-          (n) => String(n.id || `${n.date || ""}::${n.author || ""}`).trim().toLowerCase()
+          (n) => String(n.id || `${n.date || ""}::${n.author || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4484,7 +4563,8 @@ async function startServer() {
         networkStore.chatChannels = upsertByKey(
           networkStore.chatChannels,
           valid,
-          (c) => String(c.id || c.name || "").trim().toLowerCase()
+          (c) => String(c.id || c.name || "").trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4499,7 +4579,8 @@ async function startServer() {
         networkStore.chatMessages = upsertByKey(
           networkStore.chatMessages,
           valid,
-          (m) => String(m.id || `${m.channelId || ""}::${m.timestamp || ""}`).trim().toLowerCase()
+          (m) => String(m.id || `${m.channelId || ""}::${m.timestamp || ""}`).trim().toLowerCase(),
+          preferIncoming
         );
         changed = true;
       }
@@ -4571,7 +4652,8 @@ async function startServer() {
       networkStore.efectividade = upsertByKey(
         networkStore.efectividade,
         incoming,
-        (rec) => String(rec.id || `${rec.bi || ""}::${rec.agente || ""}::${rec.nome || ""}`).trim().toLowerCase()
+        (rec) => String(rec.id || `${rec.bi || ""}::${rec.agente || ""}::${rec.nome || ""}`).trim().toLowerCase(),
+        true
       );
       persistNetworkStore();
     }
@@ -4696,7 +4778,8 @@ async function startServer() {
       networkStore.declaracaoServico = upsertByKey(
         networkStore.declaracaoServico,
         incoming,
-        (rec) => String(rec.id || rec.ref || `${rec.bi || ""}::${rec.agente || ""}::${rec.nome || ""}`).trim().toLowerCase()
+        (rec) => String(rec.id || rec.ref || `${rec.bi || ""}::${rec.agente || ""}::${rec.nome || ""}`).trim().toLowerCase(),
+        true
       );
       persistNetworkStore();
     }
@@ -4776,7 +4859,8 @@ async function startServer() {
       networkStore.staff = upsertByKey(
         networkStore.staff,
         incoming,
-        (rec) => String(rec.id || rec.bi || rec.agente || rec.nomeCompleto || rec.name || "").trim().toLowerCase()
+        (rec) => String(rec.id || rec.bi || rec.agente || rec.nomeCompleto || rec.name || "").trim().toLowerCase(),
+        true
       );
       persistNetworkStore();
     }

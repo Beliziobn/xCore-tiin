@@ -8,22 +8,20 @@ import type { DirectorStudent, AdminStudent, AdminSchool, StudentRegistrationDat
 import { SchoolAnnouncementsBanner } from '../../announcements/SchoolAnnouncementsBanner';
 import { getDemandStatus } from '../../../utils/announcementStorage';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import {
+  loadDirectorRegistrationModalWrapper,
+  loadTurmaStudentListPdfModal,
+  loadStudentAnalyticalMatrixModal,
+  loadStudentDetailModal,
+  loadStudentRegistrationModal,
+} from '../../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 
-const DirectorRegistrationModal = lazyWithChunkRetry(() =>
-  import('./DirectorRegistrationModal').then((m) => ({ default: m.DirectorRegistrationModal }))
-);
-const TurmaStudentListPdfModal = lazyWithChunkRetry(() =>
-  import('../../modals/TurmaStudentListPdfModal').then((m) => ({ default: m.TurmaStudentListPdfModal }))
-);
-const StudentAnalyticalMatrixModal = lazyWithChunkRetry(() =>
-  import('../../modals/StudentAnalyticalMatrixModal').then((m) => ({ default: m.StudentAnalyticalMatrixModal }))
-);
-const StudentDetailModal = lazyWithChunkRetry(() =>
-  import('../../modals/StudentDetailModal').then((m) => ({ default: m.StudentDetailModal }))
-);
-const StudentRegistrationModal = lazyWithChunkRetry(() =>
-  import('../../modals/StudentRegistrationModal').then((m) => ({ default: m.StudentRegistrationModal }))
-);
+const DirectorRegistrationModal = lazyWithChunkRetry(loadDirectorRegistrationModalWrapper);
+const TurmaStudentListPdfModal = lazyWithChunkRetry(loadTurmaStudentListPdfModal);
+const StudentAnalyticalMatrixModal = lazyWithChunkRetry(loadStudentAnalyticalMatrixModal);
+const StudentDetailModal = lazyWithChunkRetry(loadStudentDetailModal);
+const StudentRegistrationModal = lazyWithChunkRetry(loadStudentRegistrationModal);
 import {
   getStoredStudents,
   saveStudent,
@@ -917,7 +915,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
         </div>
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha do aluno..." />}>
       {/* Registration Modal */}
       {isModalOpen && (
         <DirectorRegistrationModal

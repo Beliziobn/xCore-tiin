@@ -2,19 +2,18 @@ import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { Search, ArrowLeft, Check, CheckCircle2, AlertCircle, Award, RefreshCw, FileText, CalendarCheck, Lock, LayoutList, LayoutGrid, ArrowUpDown, X, Users, AlertTriangle, ChevronRight, Megaphone, Save, FileDown, Trash2, Pencil } from 'lucide-react';
 import { StudentProfile } from '../../data/teacherData';
 import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
+import {
+  loadStudentRegistrationModal,
+  loadTurmaStudentListPdfModal,
+  loadPautaPdfExportModal,
+  loadTeacherBoletimNotasModal,
+} from '../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../common/ViewSkeletons';
 
-const StudentRegistrationModal = lazyWithChunkRetry(() =>
-  import('../modals/StudentRegistrationModal').then((m) => ({ default: m.StudentRegistrationModal }))
-);
-const TurmaStudentListPdfModal = lazyWithChunkRetry(() =>
-  import('../modals/TurmaStudentListPdfModal').then((m) => ({ default: m.TurmaStudentListPdfModal }))
-);
-const PautaPdfExportModal = lazyWithChunkRetry(() =>
-  import('../modals/PautaPdfExportModal').then((m) => ({ default: m.PautaPdfExportModal }))
-);
-const TeacherBoletimNotasModal = lazyWithChunkRetry(() =>
-  import('../modals/TeacherBoletimNotasModal').then((m) => ({ default: m.TeacherBoletimNotasModal }))
-);
+const StudentRegistrationModal = lazyWithChunkRetry(loadStudentRegistrationModal);
+const TurmaStudentListPdfModal = lazyWithChunkRetry(loadTurmaStudentListPdfModal);
+const PautaPdfExportModal = lazyWithChunkRetry(loadPautaPdfExportModal);
+const TeacherBoletimNotasModal = lazyWithChunkRetry(loadTeacherBoletimNotasModal);
 import type {
   StudentRegistrationData,
   SchoolAnnouncement,
@@ -3663,7 +3662,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         </div>
       )}
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir painel da turma..." />}>
       {/* Modal de Matrícula / Edição de Aluno */}
       {isRegisterModalOpen && (
         <StudentRegistrationModal

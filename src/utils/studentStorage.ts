@@ -1262,20 +1262,21 @@ export function saveStudent(
     rawInputSchoolName ||
     'Unidade Escolar';
   const resolvedSchoolId = canonicalSchool?.id || rawInputSchoolId || undefined;
-  const nowIso = new Date().toISOString();
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
 
   let updatedList: StudentRegistrationData[];
 
   const ensuredData: StudentRegistrationData = {
     ...studentData,
-    id: studentData.id || `std-${Date.now()}`,
+    id: studentData.id || `std-${nowTs}`,
     escola: resolvedSchoolName,
     schoolId: resolvedSchoolId,
     dataCadastro: studentData.dataCadastro || nowIso.substring(0, 10),
     codigoMatricula:
       studentData.codigoMatricula ||
       `MAT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-    ...( { updatedAt: nowIso } as any ),
+    ...( { updatedAt: nowIso, _updatedAt: nowTs } as any ),
   };
 
   const existingIndex = currentList.findIndex((s) => s.id === ensuredData.id);
@@ -1292,7 +1293,7 @@ export function saveStudent(
       ? ''
       : normalizeStudentIdentificationNumber(ensuredData.numeroDocumento);
 
-  const syncedAdminStudent: AdminStudent = {
+  const syncedAdminStudent: AdminStudent & { updatedAt?: string; _updatedAt?: number } = {
     id: ensuredData.id!,
     name: ensuredData.nomeCompleto || ensuredData.name,
     gender: ensuredData.genero === 'M' ? 'M' : 'F',
@@ -1315,6 +1316,8 @@ export function saveStudent(
     schoolName: resolvedSchoolName,
     schoolId: resolvedSchoolId,
     schoolType: ensuredData.naturezaEscola || 'Pública',
+    updatedAt: nowIso,
+    _updatedAt: nowTs,
     registrationData: ensuredData,
   };
 
@@ -1358,7 +1361,13 @@ export function saveStudent(
       const rawDirStudents = localStorage.getItem('ucore_director_students');
       const dirStudentsList: DirectorStudent[] = rawDirStudents ? JSON.parse(rawDirStudents) : [];
       const mirrorRegData = stripHeavyMediaForMirror(ensuredData, true);
-      const syncedDirStudent: DirectorStudent & { escola?: string; schoolName?: string; schoolId?: string } = {
+      const syncedDirStudent: DirectorStudent & {
+        escola?: string;
+        schoolName?: string;
+        schoolId?: string;
+        updatedAt?: string;
+        _updatedAt?: number;
+      } = {
         id: syncedAdminStudent.id,
         name: syncedAdminStudent.name,
         idade: ensuredData.idade || 10,
@@ -1381,6 +1390,8 @@ export function saveStudent(
         anexoDocumentoNome: syncedAdminStudent.anexoDocumentoNome,
         presenceRate: syncedAdminStudent.presenceRate,
         performanceScore: 0,
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
         registrationData: mirrorRegData,
       };
       const existingDirIdx = Array.isArray(dirStudentsList)
@@ -1462,6 +1473,8 @@ export function saveStudent(
         disciplinas: existingEntry?.disciplinas || ['Língua Portuguesa', 'Matemática', 'Estudo do Meio'],
         grades: existingEntry?.grades || [],
         notes: ensuredData.observacoes || '',
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
       };
       if (existingTeachIdx >= 0) {
         nextTeachStudents[existingTeachIdx] = { ...nextTeachStudents[existingTeachIdx], ...teacherStudentEntry };

@@ -1,4 +1,4 @@
-import React, { useState, useId, useRef, useEffect, useMemo } from 'react';
+import React, { Suspense, useState, useId, useRef, useEffect, useMemo } from 'react';
 import { SigreIcon } from '../ui/SigreIcon';
 import { ModalShell, ActionProgressButton, StatusPill } from '../ui/SigrePrimitives';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
@@ -61,7 +61,11 @@ import {
 } from '../../data/classesConfig';
 import { syncSchoolsFromServer } from '../../utils/schoolStorage';
 import { resolveCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
-import { BoletimMatriculaModal } from './BoletimMatriculaModal';
+import { ModalLoadingSkeleton } from '../common/ViewSkeletons';
+import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
+import { loadBoletimMatriculaModal } from '../../utils/routePrefetch';
+
+const BoletimMatriculaModal = lazyWithChunkRetry(loadBoletimMatriculaModal);
 import {
   DEFAULT_ANO_LECTIVO,
   DEFAULT_TURMA_CAPACITY,
@@ -1652,6 +1656,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           focusFieldByKey('nomeCompleto', 'data-student-field');
         });
       } else {
+        void loadBoletimMatriculaModal();
         setRegisteredStudentForBoletim(saved);
       }
     } finally {
@@ -1663,15 +1668,17 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
   if (registeredStudentForBoletim) {
     return (
-      <BoletimMatriculaModal
-        isOpen={true}
-        onClose={() => {
-          setRegisteredStudentForBoletim(null);
-          onClose();
-        }}
-        student={registeredStudentForBoletim}
-        isJustRegistered={true}
-      />
+      <Suspense fallback={<ModalLoadingSkeleton label="A preparar boletim de matrícula..." />}>
+        <BoletimMatriculaModal
+          isOpen={true}
+          onClose={() => {
+            setRegisteredStudentForBoletim(null);
+            onClose();
+          }}
+          student={registeredStudentForBoletim}
+          isJustRegistered={true}
+        />
+      </Suspense>
     );
   }
 

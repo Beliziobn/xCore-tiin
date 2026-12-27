@@ -47,10 +47,13 @@ export default function SchoolTeamSection({
     return members !== undefined ? members : defaultSchoolMembers;
   }, [members]);
 
+  // Showcase up to 24 cards in the marquee so mobile devices don't animate 150+ duplicated nodes,
+  // while keeping the real total count badge intact above.
   const rows = useMemo(() => {
-    const first = activeMembers.filter((_, i) => i % 3 === 0);
-    const second = activeMembers.filter((_, i) => i % 3 === 1);
-    const third = activeMembers.filter((_, i) => i % 3 === 2);
+    const showcase = activeMembers.slice(0, 24);
+    const first = showcase.filter((_, i) => i % 3 === 0);
+    const second = showcase.filter((_, i) => i % 3 === 1);
+    const third = showcase.filter((_, i) => i % 3 === 2);
     return [first, second, third].filter((row) => row.length > 0);
   }, [activeMembers]);
 
@@ -85,7 +88,7 @@ export default function SchoolTeamSection({
           <motion.button
             type="button"
             aria-label="Fechar perfil"
-            className="absolute inset-0 cursor-default bg-[#232529]/35 backdrop-blur-xs border-0"
+            className="absolute inset-0 cursor-default bg-[#232529]/35 border-0"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -99,7 +102,7 @@ export default function SchoolTeamSection({
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
             className="profile-modal relative z-10 w-full max-w-[400px] max-h-[90dvh] overflow-y-auto bg-white rounded-[28px] p-7 text-left shadow-[0_20px_48px_rgba(35,37,41,0.16)] border-0"
           >
             <button
@@ -215,13 +218,7 @@ export default function SchoolTeamSection({
       id="equipa"
       className="relative w-full overflow-x-clip overflow-y-visible bg-transparent py-10 pb-14 text-[#232529]"
     >
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto mb-6 max-w-7xl px-4 sm:px-6 lg:px-8 text-left flex flex-wrap items-center justify-between gap-3"
-      >
+      <div className="mx-auto mb-6 max-w-7xl px-4 sm:px-6 lg:px-8 text-left flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#232529] sm:text-2xl m-0">
             {title}
@@ -231,7 +228,7 @@ export default function SchoolTeamSection({
         <span className="inline-flex items-center rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] px-3.5 py-1 text-xs font-medium text-[#6E6E73] tabular-nums">
           {activeMembers.length} {activeMembers.length === 1 ? "docente" : "docentes"}
         </span>
-      </motion.div>
+      </div>
 
       <div className="relative w-full">
         {rows.length === 0 ? (
@@ -262,34 +259,13 @@ export default function SchoolTeamSection({
               />
               <div className="flex flex-col gap-4">
               {rows.map((row, rowIndex) => (
-                <motion.div
-                  key={rowIndex}
-                  className="flex min-w-max items-center gap-3.5 py-1 sm:gap-4"
-                  animate={{
-                    x: rowIndex % 2 === 0 ? ["0%", "-50%"] : ["-50%", "0%"],
-                  }}
-                  transition={{
-                    duration: 40 + rowIndex * 4,
-                    repeat: Infinity,
-                    ease: "linear",
-                  }}
-                >
-                  {[...row, ...row].map((member, index) => {
-                    const colIndex = index % row.length;
-                    const staggerOrder = colIndex * 3 + rowIndex;
-                    const cardDelay = Math.min(staggerOrder * 0.05 + 0.08, 0.7);
-
-                    return (
-                      <MemberCapsule
-                        key={`${member.id}-${rowIndex}-${index}`}
-                        id={`member-capsule-${member.id}-${rowIndex}-${index}`}
-                        member={member}
-                        delay={cardDelay}
-                        onClick={() => handleSelect(member)}
-                      />
-                    );
-                  })}
-                </motion.div>
+                <React.Fragment key={rowIndex}>
+                  <MarqueeRow
+                    row={row}
+                    rowIndex={rowIndex}
+                    onSelect={handleSelect}
+                  />
+                </React.Fragment>
               ))}
               </div>
             </div>
@@ -305,11 +281,61 @@ export default function SchoolTeamSection({
   );
 }
 
+function MarqueeRow({
+  row,
+  rowIndex,
+  onSelect,
+}: {
+  row: SchoolMember[];
+  rowIndex: number;
+  onSelect: (member: SchoolMember) => void;
+}) {
+  const shouldReduceMotion = useReducedMotion();
+  const displayItems = shouldReduceMotion ? row : [...row, ...row];
+
+  if (shouldReduceMotion) {
+    return (
+      <div className="flex min-w-max items-center gap-3.5 py-1 sm:gap-4">
+        {displayItems.map((member, index) => (
+          <MemberCapsule
+            key={`${member.id}-${rowIndex}-${index}`}
+            id={`member-capsule-${member.id}-${rowIndex}-${index}`}
+            member={member}
+            onClick={() => onSelect(member)}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <motion.div
+      className="flex min-w-max items-center gap-3.5 py-1 sm:gap-4 will-change-transform"
+      animate={{
+        x: rowIndex % 2 === 0 ? ["0%", "-50%"] : ["-50%", "0%"],
+      }}
+      transition={{
+        duration: 40 + rowIndex * 4,
+        repeat: Infinity,
+        ease: "linear",
+      }}
+    >
+      {displayItems.map((member, index) => (
+        <MemberCapsule
+          key={`${member.id}-${rowIndex}-${index}`}
+          id={`member-capsule-${member.id}-${rowIndex}-${index}`}
+          member={member}
+          onClick={() => onSelect(member)}
+        />
+      ))}
+    </motion.div>
+  );
+}
+
 interface MemberCapsuleProps {
   member: SchoolMember;
   onClick: () => void;
   id?: string;
-  delay?: number;
   key?: React.Key;
 }
 
@@ -317,26 +343,13 @@ function MemberCapsule({
   member,
   onClick,
   id,
-  delay = 0,
 }: MemberCapsuleProps) {
-  const shouldReduceMotion = useReducedMotion();
-
   return (
-    <motion.button
+    <button
       id={id}
       type="button"
       onClick={onClick}
-      initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
-      whileInView={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-      viewport={{ once: true, amount: 0.05 }}
-      transition={{
-        duration: shouldReduceMotion ? 0.2 : 0.4,
-        delay: shouldReduceMotion ? 0 : delay,
-        ease: [0.22, 1, 0.36, 1],
-      }}
-      whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.98 }}
-      className="group flex shrink-0 items-center gap-3 rounded-full border-0 bg-white p-2 pr-6 text-left shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] transition-all duration-200 hover:shadow-[var(--shadow-soft-hover)] sm:gap-3.5 sm:pr-7 cursor-pointer"
+      className="group flex shrink-0 items-center gap-3 rounded-full border-0 bg-white p-2 pr-6 text-left shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.98] hover:shadow-[var(--shadow-soft-hover)] sm:gap-3.5 sm:pr-7 cursor-pointer"
     >
       <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full border-0 bg-[#F2F2F7] sm:h-14 sm:w-14">
         <MemberImage
@@ -360,7 +373,7 @@ function MemberCapsule({
           </span>
         )}
       </span>
-    </motion.button>
+    </button>
   );
 }
 

@@ -9,12 +9,12 @@ import {
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import { loadDirectorTurmaGradeLaunchModal } from '../../../utils/routePrefetch';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import emblemAngolaImg from '../../../assets/images/Emblem_of_Angola.svg.webp';
 import type { UserAccount } from '../../../types';
 
-const DirectorTurmaGradeLaunchModal = lazyWithChunkRetry(
-  () => import('../../modals/DirectorTurmaGradeLaunchModal').then((m) => ({ default: m.DirectorTurmaGradeLaunchModal })),
-);
+const DirectorTurmaGradeLaunchModal = lazyWithChunkRetry(loadDirectorTurmaGradeLaunchModal);
 import {
   canDirectorOrSubdirectorLaunchGrades,
   ConsolidatedTurmaPauta,
@@ -1891,7 +1891,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
         </section>
       </div>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton label="A abrir lançamento de notas..." />}>
         {/* Modal de Lançamento de Notas da Turma Selecionada (Directores & Subdirectores) */}
         {isGradeLaunchOpen && canLaunchGrades && (
           <DirectorTurmaGradeLaunchModal
