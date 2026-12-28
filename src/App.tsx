@@ -164,7 +164,11 @@ import {
 } from './utils/networkCounts';
 import { initialStudentsData, initialTeacherData, StudentProfile, TeacherData } from './data/teacherData';
 import { initialChatChannels, initialChatMessages } from './data/chatData';
-import { realtimeChat } from './utils/realtimeChat';
+import {
+  realtimeChat,
+  getSupportChannelId,
+  slugifySchoolChannelId,
+} from './utils/realtimeChat';
 import { setActiveNotificationUserId } from './utils/notificationsCenter';
 import { initSmoothScroll, scrollToTop, refreshScrollReveals } from './utils/scrollManager';
 import type { SchoolMember } from './components/ui/school-team-section';
@@ -2818,36 +2822,169 @@ export default function App() {
     );
   }, [chatChannels]);
 
-  // Session-gated real-time chat synchronization (Rule 3: never subscribe before login)
+  const [isChatConnected, setIsChatConnected] = useState(false);
+
+  const upsertChatChannel = useCallback((incoming: ChatChannel) => {
+    if (!incoming || !incoming.id) return;
+    setChatChannels((prev) => {
+      const idx = prev.findIndex((c) => c.id === incoming.id);
+      if (idx < 0) return [incoming, ...prev];
+      const next = [...prev];
+      next[idx] = { ...prev[idx], ...incoming };
+      return next.sort(
+        (a, b) => Number(b.lastMessageAt || b._updatedAt || 0) - Number(a.lastMessageAt || a._updatedAt || 0)
+      );
+    });
+  }, []);
+
+  const buildDefaultChatChannels = useCallback(
+    (user: UserAccount): ChatChannel[] => {
+      const isAdmin = user.role === 'admin';
+      const userSchoolName =
+        user.schoolName ||
+        (isAdmin ? 'Direcção Municipal da Educação de Quêssua' : 'Unidade Escolar Municipal');
+      const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email || 'Utilizador';
+      const schoolChannelId = slugifySchoolChannelId(userSchoolName);
+      const schoolChannel: ChatChannel = {
+        id: schoolChannelId,
+        schoolId: user.schoolId,
+        schoolName: userSchoolName,
+        name: isAdmin ? 'Gabinete Municipal DME' : `Mural — ${userSchoolName}`,
+        category: 'Canal da Escola',
+        description: `Comunicação interna isolada de ${userSchoolName}.`,
+        kind: 'school',
+        status: 'open',
+        iconType: isAdmin ? 'shield' : 'school',
+        targetAudience: isAdmin ? 'Direcção Municipal' : 'Equipa Escolar',
+        unreadCount: 0,
+        unreadCountByUser: {},
+        members: [{ id: user.id, name: fullName, role: user.role, online: true }],
+      };
+      if (isAdmin) {
+        return [schoolChannel];
+      }
+      const supportChannel: ChatChannel = {
+        id: getSupportChannelId(user.id),
+        schoolId: user.schoolId,
+        schoolName: userSchoolName,
+        name: 'Suporte DME / Ajuda Técnica',
+        category: 'Suporte Técnico',
+        description: 'Fale directamente com a Direcção Municipal e o Suporte SIGRE.',
+        kind: 'support',
+        ownerUserId: user.id,
+        ownerUserName: fullName,
+        ownerRole: user.role,
+        status: 'open',
+        iconType: 'support',
+        targetAudience: 'Suporte DME',
+        unreadCount: 0,
+        unreadCountByUser: {},
+        members: [{ id: user.id, name: fullName, role: user.role, online: true }],
+      };
+      return [supportChannel, schoolChannel];
+    },
+    []
+  );
+
+  // Session-gated real-time chat synchronization (Server-authoritative REST + Socket.IO)
   useEffect(() => {
     if (!currentUser || currentUser.status !== 'ativo') {
-      realtimeChat.stopCloudSync();
+      realtimeChat.disconnect();
+      setIsChatConnected(false);
       return;
     }
-    const unsub = realtimeChat.subscribeMessages((newMsg) => {
-      setChatMessages((prev) => {
-        if (prev.some((m) => m.id === newMsg.id)) return prev;
-        return [...prev, newMsg];
-      });
 
-      setChatChannels((prev) =>
-        prev.map((c) =>
-          c.id === newMsg.channelId
-            ? {
-                ...c,
-                lastMessageSnippet: `${newMsg.senderName.split(' ')[0]}: ${newMsg.content}`,
-                lastMessageTime: 'Agora',
-              }
-            : c
-        )
-      );
+    const userSchoolName =
+      currentUser.schoolName ||
+      (currentUser.role === 'admin'
+        ? 'Direcção Municipal da Educação de Quêssua'
+        : 'Unidade Escolar Municipal');
+    const fullName =
+      `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() ||
+      currentUser.email ||
+      'Utilizador';
+    const userCtx = {
+      userId: currentUser.id,
+      name: fullName,
+      role: currentUser.role,
+      schoolName: userSchoolName,
+      schoolId: currentUser.schoolId,
+    };
+
+    const defaults = buildDefaultChatChannels(currentUser);
+    const defaultIds = defaults.map((d) => d.id);
+    realtimeChat.connectUser(userCtx, defaultIds);
+
+    let cancelled = false;
+    const syncFromServer = async () => {
+      const state = await realtimeChat.fetchChatState(userCtx);
+      if (cancelled) return;
+      if (state) {
+        setChatMessages((prev) => {
+          const map = new Map<string, ChatMessage>();
+          for (const m of prev) {
+            if (m && m.id && m.status === 'sending') map.set(m.id, m);
+          }
+          for (const m of state.messages) {
+            if (m && m.id) map.set(m.id, m);
+          }
+          return Array.from(map.values()).sort(
+            (a, b) => Number(a.createdAt || a._updatedAt || 0) - Number(b.createdAt || b._updatedAt || 0)
+          );
+        });
+        const mergedMap = new Map<string, ChatChannel>();
+        for (const ch of state.channels) {
+          if (ch && ch.id) mergedMap.set(ch.id, ch);
+        }
+        for (const defCh of defaults) {
+          if (!mergedMap.has(defCh.id)) {
+            mergedMap.set(defCh.id, defCh);
+            void realtimeChat.ensureChannel(defCh);
+          }
+        }
+        const mergedChannels = Array.from(mergedMap.values()).sort(
+          (a, b) => Number(b.lastMessageAt || b._updatedAt || 0) - Number(a.lastMessageAt || a._updatedAt || 0)
+        );
+        setChatChannels(mergedChannels);
+      } else {
+        defaults.forEach((defCh) => upsertChatChannel(defCh));
+      }
+    };
+
+    void syncFromServer();
+
+    const unsubConn = realtimeChat.subscribeConnection(setIsChatConnected);
+    const unsubResync = realtimeChat.subscribeResync(() => {
+      void syncFromServer();
+    });
+    const unsubMsg = realtimeChat.subscribeMessages((newMsg, updatedChannel) => {
+      setChatMessages((prev) => {
+        const idx = prev.findIndex((m) => m.id === newMsg.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...prev[idx], ...newMsg };
+          return next;
+        }
+        return [...prev, newMsg].sort(
+          (a, b) => Number(a.createdAt || a._updatedAt || 0) - Number(b.createdAt || b._updatedAt || 0)
+        );
+      });
+      if (updatedChannel) {
+        upsertChatChannel(updatedChannel);
+      }
+    });
+    const unsubCh = realtimeChat.subscribeChannels((ch) => {
+      upsertChatChannel(ch);
     });
 
     return () => {
-      unsub();
-      realtimeChat.stopCloudSync();
+      cancelled = true;
+      unsubConn();
+      unsubResync();
+      unsubMsg();
+      unsubCh();
     };
-  }, [currentUser?.id, currentUser?.status]);
+  }, [currentUser?.id, currentUser?.status, currentUser?.role, currentUser?.schoolName, buildDefaultChatChannels, upsertChatChannel]);
 
   // Initialize Lenis global smooth scrolling and scroll reveals across all pages
   useEffect(() => {
@@ -2916,10 +3053,54 @@ export default function App() {
   }, [currentPage, currentView]);
 
   const unreadChatCount = useMemo(() => {
-    return chatChannels.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
-  }, [chatChannels]);
+    if (!currentUser) return 0;
+    const readerKey = currentUser.role === 'admin' ? 'admin' : currentUser.id;
+    return chatChannels.reduce((acc, c) => {
+      const unreadMap = c.unreadCountByUser;
+      const count =
+        unreadMap && typeof unreadMap === 'object'
+          ? Number(unreadMap[readerKey] || 0)
+          : Number(c.unreadCount || 0);
+      return acc + (Number.isFinite(count) ? count : 0);
+    }, 0);
+  }, [chatChannels, currentUser]);
 
-  const handleSendMessage = (
+  const handleMarkChatChannelRead = useCallback(
+    (channelId: string) => {
+      if (!currentUser || !channelId) return;
+      const readerKey = currentUser.role === 'admin' ? 'admin' : currentUser.id;
+      setChatChannels((prev) =>
+        prev.map((c) =>
+          c.id === channelId
+            ? {
+                ...c,
+                unreadCount: 0,
+                unreadCountByUser: {
+                  ...(c.unreadCountByUser || {}),
+                  [readerKey]: 0,
+                  [currentUser.id]: 0,
+                },
+              }
+            : c
+        )
+      );
+      void realtimeChat.markChannelRead(channelId, currentUser.id, currentUser.role);
+    },
+    [currentUser]
+  );
+
+  const handleToggleChatChannelStatus = useCallback(
+    (channelId: string, status: 'open' | 'resolved') => {
+      if (!channelId) return;
+      setChatChannels((prev) =>
+        prev.map((c) => (c.id === channelId ? { ...c, status } : c))
+      );
+      void realtimeChat.updateChannelStatus(channelId, status);
+    },
+    []
+  );
+
+  const handleSendMessage = async (
     channelId: string,
     content: string,
     senderRole: ChatRole,
@@ -2930,42 +3111,72 @@ export default function App() {
       size: string;
       type: 'image' | 'pdf' | 'document' | 'other';
       url: string;
-    }
+    },
+    channelMeta?: Partial<ChatChannel>
   ) => {
+    const nowTs = Date.now();
+    const nowIso = new Date(nowTs).toISOString();
+    const timeStr = new Date(nowTs).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
     const newMsg: ChatMessage = {
-      id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      id: `msg-${nowTs}-${Math.random().toString(36).substring(2, 7)}`,
       channelId,
       senderId: currentUser?.id || `user-${senderName.toLowerCase().replace(/\s+/g, '-')}`,
       senderName,
       senderRole,
-      schoolName,
+      schoolId: currentUser?.schoolId,
+      schoolName: schoolName || currentUser?.schoolName || 'Unidade Escolar Municipal',
       content,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      status: 'sent',
+      timestamp: timeStr,
+      createdAt: nowTs,
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
+      status: 'sending',
       attachmentName: attachment?.name,
       attachmentSize: attachment?.size,
       attachmentType: attachment?.type,
       attachmentUrl: attachment?.url,
+      isHelpRequest: channelMeta?.kind === 'support' || channelId.startsWith('support-'),
     };
 
+    // Optimistic insert (idempotent)
     setChatMessages((prev) => {
       if (prev.some((m) => m.id === newMsg.id)) return prev;
       return [...prev, newMsg];
     });
-    realtimeChat.sendMessage(newMsg);
-
     setChatChannels((prev) =>
       prev.map((c) =>
         c.id === channelId
           ? {
               ...c,
               lastMessageSnippet: `${senderName.split(' ')[0]}: ${content || (attachment ? `[${attachment.name}]` : '')}`,
-              lastMessageTime: 'Agora',
+              lastMessageTime: timeStr,
+              lastMessageAt: nowTs,
+              lastMessageSenderId: newMsg.senderId,
+              status: 'open',
               unreadCount: 0,
             }
           : c
       )
     );
+
+    // SINGLE authoritative network send (no duplicates!)
+    const result = await realtimeChat.sendMessage(newMsg, channelMeta);
+    setChatMessages((prev) =>
+      prev.map((m) =>
+        m.id === newMsg.id
+          ? {
+              ...m,
+              ...(result.message || {}),
+              status: result.ok ? 'delivered' : 'error',
+            }
+          : m
+      )
+    );
+    if (result.channel) {
+      upsertChatChannel(result.channel);
+    } else if (!result.ok) {
+      showGlobalSaveToast('error', result.error || 'Erro ao enviar mensagem.');
+    }
   };
 
   const [allSessions, setAllSessions] = useState<Record<string, SessionProfile>>(() => {
@@ -6758,7 +6969,10 @@ export default function App() {
             activeRole={activeRole}
             channels={chatChannels}
             messages={chatMessages}
+            isRealtimeConnected={isChatConnected}
             onSendMessage={handleSendMessage}
+            onMarkChannelRead={handleMarkChatChannelRead}
+            onToggleChannelStatus={handleToggleChatChannelStatus}
             onStartCall={(roomId, title, isVideo) => {
               setIsChatOpen(false);
               handleOpenMeeting(roomId, title, isVideo);

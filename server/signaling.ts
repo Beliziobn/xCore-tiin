@@ -410,6 +410,75 @@ export function setupSignalingServer(httpServer: HttpServer) {
       }
     });
 
+    // SUPPORT & SCHOOL REALTIME CHAT SUBSCRIPTIONS
+    const slugChatKey = (value: string) =>
+      String(value || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 80);
+
+    socket.on(
+      'chat:subscribe',
+      (data: { userId?: string; role?: string; schoolName?: string; channelIds?: string[] }) => {
+        try {
+          const userId = String(data?.userId || '').trim();
+          const role = String(data?.role || '').trim().toLowerCase();
+          const schoolSlug = slugChatKey(data?.schoolName || '');
+
+          if (userId) {
+            socket.join(`chat:user:${userId}`);
+          }
+          if (role === 'admin' || role === 'suporte') {
+            socket.join('chat:role:admin');
+          } else if (role) {
+            socket.join(`chat:role:${role}`);
+          }
+          if (schoolSlug) {
+            socket.join(`chat:school:${schoolSlug}`);
+          }
+          if (Array.isArray(data?.channelIds)) {
+            for (const cid of data.channelIds) {
+              const cleanCid = String(cid || '').trim();
+              if (cleanCid) socket.join(`chat:channel:${cleanCid}`);
+            }
+          }
+        } catch (err) {
+          console.error('[Socket.io] Error in chat:subscribe:', err);
+        }
+      }
+    );
+
+    socket.on('chat:join-channel', (data: { channelId?: string }) => {
+      const cleanCid = String(data?.channelId || '').trim();
+      if (cleanCid) {
+        socket.join(`chat:channel:${cleanCid}`);
+      }
+    });
+
+    socket.on('chat:leave-channel', (data: { channelId?: string }) => {
+      const cleanCid = String(data?.channelId || '').trim();
+      if (cleanCid) {
+        socket.leave(`chat:channel:${cleanCid}`);
+      }
+    });
+
+    socket.on(
+      'chat:typing',
+      (data: { channelId?: string; senderId?: string; senderName?: string; isTyping?: boolean }) => {
+        const cleanCid = String(data?.channelId || '').trim();
+        if (!cleanCid) return;
+        socket.to(`chat:channel:${cleanCid}`).emit('chat:typing', {
+          channelId: cleanCid,
+          senderId: String(data?.senderId || ''),
+          senderName: String(data?.senderName || 'Utilizador'),
+          isTyping: Boolean(data?.isTyping),
+        });
+      }
+    );
+
     // HOST ACTIONS (Mute All, End Meeting, Kick)
     socket.on('host-action', (data: { action: string; targetSocketId?: string; roomId?: string }) => {
       try {

@@ -2360,6 +2360,9 @@ async function startServer() {
   let cachedSyncGzipBuf: Buffer | null = null;
   let pendingDiskSerialized: string | null = null;
   let diskWriteInFlight = false;
+  let diskWriteSeq = 0;
+  let latestCommittedWriteSeq = 0;
+  const makeTmpStoreFile = (seq: number) => `${networkStoreTmpFile}.${process.pid}.${seq}`;
 
   function invalidateSyncResponseCache() {
     cachedSyncPayloadKey = "";
@@ -2410,23 +2413,37 @@ async function startServer() {
     if (diskWriteInFlight || pendingDiskSerialized === null) return;
     diskWriteInFlight = true;
     const payload = pendingDiskSerialized;
+    const seq = ++diskWriteSeq;
+    const tmpFile = makeTmpStoreFile(seq);
     pendingDiskSerialized = null;
 
     (async () => {
       try {
         await fs.promises.mkdir(networkDataDir, { recursive: true });
-        await fs.promises.writeFile(networkStoreTmpFile, payload, "utf-8");
-        await fs.promises.rename(networkStoreTmpFile, networkStoreFile);
+        if (seq < latestCommittedWriteSeq) {
+          return;
+        }
+        await fs.promises.writeFile(tmpFile, payload, "utf-8");
+        if (seq < latestCommittedWriteSeq) {
+          await fs.promises.unlink(tmpFile).catch(() => {});
+          return;
+        }
+        await fs.promises.rename(tmpFile, networkStoreFile);
+        latestCommittedWriteSeq = Math.max(latestCommittedWriteSeq, seq);
         const now = Date.now();
         if (now - lastBackupWriteTs > 30000) {
           lastBackupWriteTs = now;
           fs.promises.writeFile(networkStoreBackupFile, payload, "utf-8").catch(() => {});
         }
       } catch (err) {
-        console.warn("[NetworkStore] Failed atomic async write, attempting direct write:", err);
-        try {
-          await fs.promises.writeFile(networkStoreFile, payload, "utf-8");
-        } catch {}
+        await fs.promises.unlink(tmpFile).catch(() => {});
+        if (seq >= latestCommittedWriteSeq) {
+          console.warn("[NetworkStore] Failed atomic async write, attempting direct write:", err);
+          try {
+            await fs.promises.writeFile(networkStoreFile, payload, "utf-8");
+            latestCommittedWriteSeq = Math.max(latestCommittedWriteSeq, seq);
+          } catch {}
+        }
       } finally {
         diskWriteInFlight = false;
         if (pendingDiskSerialized !== null) {
@@ -2463,8 +2480,19 @@ async function startServer() {
         if (!fs.existsSync(networkDataDir)) {
           fs.mkdirSync(networkDataDir, { recursive: true });
         }
-        fs.writeFileSync(networkStoreTmpFile, serialized, "utf-8");
-        fs.renameSync(networkStoreTmpFile, networkStoreFile);
+        const seq = ++diskWriteSeq;
+        const tmpFile = makeTmpStoreFile(seq);
+        try {
+          fs.writeFileSync(tmpFile, serialized, "utf-8");
+          fs.renameSync(tmpFile, networkStoreFile);
+          latestCommittedWriteSeq = Math.max(latestCommittedWriteSeq, seq);
+          pendingDiskSerialized = null;
+        } catch (syncErr) {
+          try {
+            if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+          } catch {}
+          throw syncErr;
+        }
       } else {
         // Non-blocking atomic coalesced disk write so Express event loop stays instant
         pendingDiskSerialized = serialized;
@@ -5240,6 +5268,433 @@ async function startServer() {
       tombstones: networkStore.tombstones,
       updatedAt: networkStore.updatedAt,
     });
+  });
+
+  // ============================================================================
+  // REAL-TIME SUPPORT & SCHOOL CHAT API (SERVER-AUTHORITATIVE + SOCKET.IO)
+  // ============================================================================
+  const slugifyChat = (val: any) =>
+    String(val || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 80);
+
+  const isAdminChatRole = (role: any) => {
+    const r = String(role || "").trim().toLowerCase();
+    return r === "admin" || r === "suporte" || r === "administrador";
+  };
+
+  function deduplicateChatMessages(list: any[]): any[] {
+    if (!Array.isArray(list)) return [];
+    const byId = new Map<string, any>();
+    const byContentFingerprint = new Map<string, any>();
+    for (const raw of list) {
+      if (!raw || typeof raw !== "object") continue;
+      const id = String(raw.id || "").trim();
+      const channelId = String(raw.channelId || "").trim();
+      if (!id || !channelId) continue;
+      if (byId.has(id)) continue;
+
+      const createdAt =
+        Number(raw.createdAt || raw._updatedAt || 0) ||
+        Number(Date.parse(raw.updatedAt || "") || 0) ||
+        0;
+      const content = String(raw.content || "").trim();
+      const senderKey = String(raw.senderId || raw.senderName || "").trim().toLowerCase();
+      const timeBucket = String(raw.timestamp || "").trim();
+      const fp = `${channelId}::${senderKey}::${content}::${timeBucket}`;
+      const existingFp = byContentFingerprint.get(fp);
+      if (existingFp) {
+        const existingTs = Number(existingFp.createdAt || existingFp._updatedAt || 0);
+        // Deduplicate exact same message duplicated within 5 seconds by the old double-send bug
+        if (createdAt === 0 || existingTs === 0 || Math.abs(createdAt - existingTs) <= 5000) {
+          continue;
+        }
+      }
+
+      const normalized = {
+        ...raw,
+        id,
+        channelId,
+        createdAt: createdAt || Date.now(),
+        _updatedAt: Number(raw._updatedAt || createdAt || Date.now()),
+        updatedAt: raw.updatedAt || new Date(createdAt || Date.now()).toISOString(),
+        status: raw.status && raw.status !== "sending" ? raw.status : "delivered",
+      };
+      byId.set(id, normalized);
+      byContentFingerprint.set(fp, normalized);
+    }
+    return Array.from(byId.values()).sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+  }
+
+  function ensureServerChatArrays() {
+    if (!Array.isArray(networkStore.chatChannels)) networkStore.chatChannels = [];
+    if (!Array.isArray(networkStore.chatMessages)) networkStore.chatMessages = [];
+  }
+
+  function canAccessChatChannel(channel: any, userId: string, role: string, schoolName: string): boolean {
+    if (!channel || typeof channel !== "object") return false;
+    if (isAdminChatRole(role)) return true;
+    const cid = String(channel.id || "");
+    const ownerId = String(channel.ownerUserId || "");
+    const schoolSlug = slugifyChat(schoolName);
+    const chSchoolSlug = slugifyChat(channel.schoolName || "");
+    if (channel.kind === "support" || cid.startsWith("support-")) {
+      if (userId && (ownerId === userId || cid === `support-${userId}`)) return true;
+      return false;
+    }
+    if (schoolSlug && chSchoolSlug && chSchoolSlug === schoolSlug) return true;
+    return false;
+  }
+
+  function emitChatChannelToAuthorized(channel: any, eventName: string, payload: any) {
+    try {
+      const io = getSocketIOServer();
+      if (!io || !channel) return;
+      const cid = String(channel.id || "");
+      const schoolSlug = slugifyChat(channel.schoolName || "");
+      const targets = new Set<string>(["chat:role:admin"]);
+      if (cid) targets.add(`chat:channel:${cid}`);
+      if (channel.ownerUserId) targets.add(`chat:user:${String(channel.ownerUserId)}`);
+      if (channel.kind !== "support" && !cid.startsWith("support-") && schoolSlug) {
+        targets.add(`chat:school:${schoolSlug}`);
+      }
+      let emitter: any = io;
+      for (const room of targets) {
+        emitter = emitter.to(room);
+      }
+      emitter.emit(eventName, payload);
+    } catch {}
+  }
+
+  app.get("/api/chat/state", (req, res) => {
+    ensureServerChatArrays();
+    const userId = String(req.query.userId || "").trim();
+    const role = String(req.query.role || "").trim().toLowerCase();
+    const schoolName = String(req.query.schoolName || "").trim();
+
+    const dedupedMessages = deduplicateChatMessages(networkStore.chatMessages || []);
+    if (dedupedMessages.length !== (networkStore.chatMessages || []).length) {
+      networkStore.chatMessages = dedupedMessages;
+      persistNetworkStore(false, { skipReconcile: true });
+    }
+
+    // Backfill legacy channel entries for any orphaned messages without a channel record
+    const channelMap = new Map<string, any>();
+    for (const ch of networkStore.chatChannels || []) {
+      if (ch && ch.id) channelMap.set(String(ch.id), ch);
+    }
+
+    const schoolMessagesById = new Map<string, any[]>();
+    for (const msg of dedupedMessages) {
+      const cid = String(msg.channelId || "");
+      if (!cid) continue;
+      if (!schoolMessagesById.has(cid)) schoolMessagesById.set(cid, []);
+      schoolMessagesById.get(cid)!.push(msg);
+      if (!channelMap.has(cid)) {
+        const isLegacyShared = cid === "emc-mural-interno";
+        const synthSchool = isLegacyShared
+          ? "Direcção Municipal da Educação de Quêssua"
+          : String(msg.schoolName || "Unidade Escolar Municipal");
+        channelMap.set(cid, {
+          id: cid,
+          schoolName: synthSchool,
+          name: isLegacyShared ? "Mural de Suporte (Histórico)" : `Canal ${synthSchool}`,
+          category: cid.startsWith("support-") ? "Suporte Técnico" : "Canal da Escola",
+          description: cid.startsWith("support-")
+            ? "Conversa directa com o Suporte SIGRE / DME."
+            : `Comunicação interna de ${synthSchool}.`,
+          kind: cid.startsWith("support-") || isLegacyShared ? "support" : "school",
+          status: "open",
+          iconType: cid.startsWith("support-") || isLegacyShared ? "support" : "school",
+          targetAudience: cid.startsWith("support-") ? "Suporte DME" : "Equipa Escolar",
+          unreadCount: 0,
+          unreadCountByUser: {},
+          lastMessageSnippet: msg.content ? `${String(msg.senderName || "Utilizador").split(" ")[0]}: ${msg.content}` : "",
+          lastMessageTime: msg.timestamp || "Agora",
+          lastMessageAt: Number(msg.createdAt || msg._updatedAt || 0),
+          lastMessageSenderId: msg.senderId,
+        });
+      }
+    }
+
+    const allChannels = Array.from(channelMap.values())
+      .filter((ch) => canAccessChatChannel(ch, userId, role, schoolName))
+      .map((ch) => {
+        const unreadMap = ch.unreadCountByUser && typeof ch.unreadCountByUser === "object" ? ch.unreadCountByUser : {};
+        const readerKey = userId || (isAdminChatRole(role) ? "admin" : "");
+        const computedUnread = readerKey ? Number(unreadMap[readerKey] || 0) : 0;
+        return {
+          ...ch,
+          unreadCount: computedUnread,
+        };
+      })
+      .sort((a, b) => Number(b.lastMessageAt || b._updatedAt || 0) - Number(a.lastMessageAt || a._updatedAt || 0));
+
+    const allowedIds = new Set(allChannels.map((c) => String(c.id)));
+    const messages = dedupedMessages.filter((m) => allowedIds.has(String(m.channelId)));
+
+    res.json({
+      success: true,
+      channels: allChannels,
+      messages,
+      updatedAt: networkStore.updatedAt,
+    });
+  });
+
+  app.post("/api/chat/channels", (req, res) => {
+    ensureServerChatArrays();
+    const raw = req.body?.channel || req.body;
+    const id = String(raw?.id || "").trim();
+    if (!id || id.length > 160) {
+      return res.status(400).json({ success: false, error: "ID de canal inválido." });
+    }
+    const nowTs = Date.now();
+    const nowIso = new Date(nowTs).toISOString();
+    const existingIdx = (networkStore.chatChannels || []).findIndex((c: any) => String(c?.id) === id);
+    if (existingIdx >= 0) {
+      const existing = networkStore.chatChannels![existingIdx];
+      return res.json({ success: true, channel: existing, created: false });
+    }
+    const kind = raw.kind === "support" || id.startsWith("support-") ? "support" : "school";
+    const channel = {
+      id,
+      schoolId: raw.schoolId ? String(raw.schoolId) : undefined,
+      schoolName: String(raw.schoolName || "Unidade Escolar Municipal"),
+      name: String(raw.name || (kind === "support" ? "Suporte Técnico SIGRE" : "Mural da Escola")),
+      category: String(raw.category || (kind === "support" ? "Suporte Técnico" : "Canal da Escola")),
+      description: String(
+        raw.description ||
+          (kind === "support"
+            ? "Atendimento directo com a equipa técnica e a Direcção Municipal."
+            : "Comunicação interna da unidade escolar.")
+      ),
+      kind,
+      ownerUserId: raw.ownerUserId ? String(raw.ownerUserId) : undefined,
+      ownerUserName: raw.ownerUserName ? String(raw.ownerUserName) : undefined,
+      ownerRole: raw.ownerRole ? String(raw.ownerRole) : undefined,
+      status: raw.status === "resolved" ? "resolved" : "open",
+      iconType: raw.iconType || (kind === "support" ? "support" : "school"),
+      targetAudience: String(raw.targetAudience || (kind === "support" ? "Suporte DME" : "Equipa Escolar")),
+      unreadCount: 0,
+      unreadCountByUser: raw.unreadCountByUser && typeof raw.unreadCountByUser === "object" ? raw.unreadCountByUser : {},
+      lastMessageSnippet: raw.lastMessageSnippet ? String(raw.lastMessageSnippet) : "",
+      lastMessageTime: raw.lastMessageTime ? String(raw.lastMessageTime) : "",
+      lastMessageAt: Number(raw.lastMessageAt || 0),
+      lastMessageSenderId: raw.lastMessageSenderId ? String(raw.lastMessageSenderId) : undefined,
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
+      members: Array.isArray(raw.members) ? raw.members : [],
+    };
+    networkStore.chatChannels!.push(channel);
+    persistNetworkStore(true);
+    emitChatChannelToAuthorized(channel, "chat:channel-updated", { channel });
+    res.json({ success: true, channel, created: true });
+  });
+
+  app.post("/api/chat/messages", (req, res) => {
+    ensureServerChatArrays();
+    const rawMsg = req.body?.message || req.body;
+    const rawChannel = req.body?.channel;
+    const id = String(rawMsg?.id || "").trim();
+    const channelId = String(rawMsg?.channelId || "").trim();
+    const content = String(rawMsg?.content || "").trim();
+    const hasAttachment = Boolean(rawMsg?.attachmentName || rawMsg?.attachmentUrl);
+
+    if (!id || !channelId || (!content && !hasAttachment)) {
+      return res.status(400).json({
+        success: false,
+        error: "Mensagem inválida: id, channelId e conteúdo ou anexo são obrigatórios.",
+      });
+    }
+
+    // Idempotent duplicate guard
+    const existingMsg = (networkStore.chatMessages || []).find((m: any) => String(m?.id) === id);
+    if (existingMsg) {
+      const existingChannel = (networkStore.chatChannels || []).find((c: any) => String(c?.id) === channelId) || null;
+      return res.json({ success: true, duplicate: true, message: existingMsg, channel: existingChannel });
+    }
+
+    const nowTs = Date.now();
+    const nowIso = new Date(nowTs).toISOString();
+    const msg: any = {
+      id,
+      channelId,
+      schoolId: rawMsg.schoolId ? String(rawMsg.schoolId) : undefined,
+      schoolName: String(rawMsg.schoolName || "Unidade Escolar Municipal"),
+      senderId: String(rawMsg.senderId || "unknown"),
+      senderName: String(rawMsg.senderName || "Utilizador"),
+      senderRole: String(rawMsg.senderRole || "professor"),
+      senderAvatar: rawMsg.senderAvatar ? String(rawMsg.senderAvatar) : undefined,
+      content: content || (rawMsg.attachmentName ? `[Ficheiro anexado: ${rawMsg.attachmentName}]` : ""),
+      timestamp:
+        String(rawMsg.timestamp || "").trim() ||
+        new Date(nowTs).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }),
+      createdAt: Number(rawMsg.createdAt || nowTs),
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
+      status: "delivered",
+      readBy: [String(rawMsg.senderId || "unknown")],
+      attachmentName: rawMsg.attachmentName ? String(rawMsg.attachmentName) : undefined,
+      attachmentSize: rawMsg.attachmentSize ? String(rawMsg.attachmentSize) : undefined,
+      attachmentType: rawMsg.attachmentType,
+      attachmentUrl: rawMsg.attachmentUrl ? String(rawMsg.attachmentUrl) : undefined,
+      isHelpRequest: Boolean(rawMsg.isHelpRequest),
+    };
+
+    networkStore.chatMessages!.push(msg);
+
+    // Ensure channel exists and update snippet/unread/status
+    let chIdx = (networkStore.chatChannels || []).findIndex((c: any) => String(c?.id) === channelId);
+    const kind =
+      rawChannel?.kind === "support" || channelId.startsWith("support-") ? "support" : "school";
+    const snippet = `${msg.senderName.split(" ")[0]}: ${msg.content}`.slice(0, 140);
+    if (chIdx < 0) {
+      const newChannel: any = {
+        id: channelId,
+        schoolId: msg.schoolId,
+        schoolName: msg.schoolName,
+        name: String(
+          rawChannel?.name ||
+            (kind === "support" ? `Suporte — ${msg.senderName}` : `Mural da Escola`)
+        ),
+        category: String(
+          rawChannel?.category || (kind === "support" ? "Suporte Técnico" : "Canal da Escola")
+        ),
+        description: String(
+          rawChannel?.description ||
+            (kind === "support"
+              ? `Atendimento directo com ${msg.senderName} (${msg.schoolName}).`
+              : `Comunicação interna de ${msg.schoolName}.`)
+        ),
+        kind,
+        ownerUserId: rawChannel?.ownerUserId
+          ? String(rawChannel.ownerUserId)
+          : kind === "support" && !isAdminChatRole(msg.senderRole)
+            ? msg.senderId
+            : undefined,
+        ownerUserName: rawChannel?.ownerUserName
+          ? String(rawChannel.ownerUserName)
+          : kind === "support" && !isAdminChatRole(msg.senderRole)
+            ? msg.senderName
+            : undefined,
+        ownerRole: rawChannel?.ownerRole
+          ? String(rawChannel.ownerRole)
+          : kind === "support" && !isAdminChatRole(msg.senderRole)
+            ? msg.senderRole
+            : undefined,
+        status: "open",
+        iconType: rawChannel?.iconType || (kind === "support" ? "support" : "school"),
+        targetAudience: String(
+          rawChannel?.targetAudience || (kind === "support" ? "Suporte DME" : "Equipa Escolar")
+        ),
+        unreadCount: 0,
+        unreadCountByUser: {},
+        lastMessageSnippet: snippet,
+        lastMessageTime: msg.timestamp,
+        lastMessageAt: nowTs,
+        lastMessageSenderId: msg.senderId,
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
+        members: Array.isArray(rawChannel?.members) ? rawChannel.members : [],
+      };
+      networkStore.chatChannels!.push(newChannel);
+      chIdx = networkStore.chatChannels!.length - 1;
+    }
+
+    const channel = networkStore.chatChannels![chIdx];
+    const unreadMap: Record<string, number> =
+      channel.unreadCountByUser && typeof channel.unreadCountByUser === "object"
+        ? { ...channel.unreadCountByUser }
+        : {};
+    if (kind === "support") {
+      if (isAdminChatRole(msg.senderRole)) {
+        // Admin replied -> increment owner's unread counter
+        if (channel.ownerUserId) {
+          unreadMap[channel.ownerUserId] = Number(unreadMap[channel.ownerUserId] || 0) + 1;
+        }
+        unreadMap.admin = 0;
+      } else {
+        // User wrote -> increment admin inbox unread counter
+        unreadMap.admin = Number(unreadMap.admin || 0) + 1;
+        if (channel.ownerUserId) unreadMap[channel.ownerUserId] = 0;
+      }
+    }
+    const updatedChannel = {
+      ...channel,
+      lastMessageSnippet: snippet,
+      lastMessageTime: msg.timestamp,
+      lastMessageAt: nowTs,
+      lastMessageSenderId: msg.senderId,
+      status: "open",
+      unreadCountByUser: unreadMap,
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
+    };
+    networkStore.chatChannels![chIdx] = updatedChannel;
+
+    persistNetworkStore(true);
+    emitChatChannelToAuthorized(updatedChannel, "chat:message", { message: msg, channel: updatedChannel });
+    emitChatChannelToAuthorized(updatedChannel, "chat:channel-updated", { channel: updatedChannel });
+
+    res.json({ success: true, duplicate: false, message: msg, channel: updatedChannel });
+  });
+
+  app.post("/api/chat/channels/:channelId/read", (req, res) => {
+    ensureServerChatArrays();
+    const channelId = String(req.params.channelId || "").trim();
+    const userId = String(req.body?.userId || "").trim();
+    const role = String(req.body?.role || "").trim().toLowerCase();
+    const chIdx = (networkStore.chatChannels || []).findIndex((c: any) => String(c?.id) === channelId);
+    if (chIdx < 0) {
+      return res.json({ success: true, channel: null });
+    }
+    const channel = networkStore.chatChannels![chIdx];
+    const unreadMap: Record<string, number> =
+      channel.unreadCountByUser && typeof channel.unreadCountByUser === "object"
+        ? { ...channel.unreadCountByUser }
+        : {};
+    if (isAdminChatRole(role)) {
+      unreadMap.admin = 0;
+    }
+    if (userId) {
+      unreadMap[userId] = 0;
+    }
+    const nowTs = Date.now();
+    const updatedChannel = {
+      ...channel,
+      unreadCountByUser: unreadMap,
+      _updatedAt: nowTs,
+      updatedAt: new Date(nowTs).toISOString(),
+    };
+    networkStore.chatChannels![chIdx] = updatedChannel;
+    persistNetworkStore(false, { skipReconcile: true });
+    emitChatChannelToAuthorized(updatedChannel, "chat:channel-updated", { channel: updatedChannel });
+    res.json({ success: true, channel: updatedChannel });
+  });
+
+  app.post("/api/chat/channels/:channelId/status", (req, res) => {
+    ensureServerChatArrays();
+    const channelId = String(req.params.channelId || "").trim();
+    const status = req.body?.status === "resolved" ? "resolved" : "open";
+    const chIdx = (networkStore.chatChannels || []).findIndex((c: any) => String(c?.id) === channelId);
+    if (chIdx < 0) {
+      return res.status(404).json({ success: false, error: "Canal não encontrado." });
+    }
+    const nowTs = Date.now();
+    const updatedChannel = {
+      ...networkStore.chatChannels![chIdx],
+      status,
+      _updatedAt: nowTs,
+      updatedAt: new Date(nowTs).toISOString(),
+    };
+    networkStore.chatChannels![chIdx] = updatedChannel;
+    persistNetworkStore(true);
+    emitChatChannelToAuthorized(updatedChannel, "chat:channel-updated", { channel: updatedChannel });
+    res.json({ success: true, channel: updatedChannel });
   });
 
   // ============================================================================

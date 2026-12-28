@@ -859,7 +859,11 @@ export interface ChatMessage {
   senderAvatar?: string;
   content: string;
   timestamp: string;
-  status?: 'sent' | 'delivered' | 'read';
+  createdAt?: number;
+  updatedAt?: string;
+  _updatedAt?: number;
+  status?: 'sending' | 'sent' | 'delivered' | 'read' | 'error';
+  readBy?: string[];
   attachmentName?: string;
   attachmentSize?: string;
   attachmentType?: 'image' | 'pdf' | 'document' | 'other';
@@ -877,15 +881,26 @@ export type ChatChannelMember = {
 
 export interface ChatChannel {
   id: string;
+  schoolId?: string;
   schoolName: string;
   name: string;
   category: string;
   description: string;
+  kind?: 'support' | 'school';
+  ownerUserId?: string;
+  ownerUserName?: string;
+  ownerRole?: string;
+  status?: 'open' | 'resolved';
   iconType: 'support' | 'shield' | 'school' | 'user' | 'bell';
   targetAudience: string;
   unreadCount: number;
+  unreadCountByUser?: Record<string, number>;
   lastMessageSnippet?: string;
   lastMessageTime?: string;
+  lastMessageAt?: number;
+  lastMessageSenderId?: string;
+  updatedAt?: string;
+  _updatedAt?: number;
   members?: ChatChannelMember[];
 }
 
