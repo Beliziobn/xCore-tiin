@@ -1728,7 +1728,6 @@ export default function App() {
   useEffect(() => {
     if (!currentUser || currentUser.status !== 'ativo' || !autoSyncEnabled) return;
     let cancelled = false;
-    let idleId: number | null = null;
 
     const runViewSync = () => {
       if (cancelled) return;
@@ -1757,22 +1756,11 @@ export default function App() {
       );
     };
 
-    const timer = setTimeout(() => {
-      if (cancelled) return;
-      const ric = (window as any).requestIdleCallback;
-      if (typeof ric === 'function') {
-        idleId = ric(runViewSync, { timeout: 1200 });
-      } else {
-        runViewSync();
-      }
-    }, 350);
+    // Inicia a sincronização Supabase da vista imediatamente ao abrir ou navegar para a página
+    runViewSync();
 
     return () => {
       cancelled = true;
-      clearTimeout(timer);
-      if (idleId !== null && typeof (window as any).cancelIdleCallback === 'function') {
-        (window as any).cancelIdleCallback(idleId);
-      }
     };
   }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, currentView, activeRole, firestoreReinitTick, autoSyncEnabled]);
 
@@ -1802,7 +1790,7 @@ export default function App() {
       }
     };
 
-    const scheduleLightweightCountsRefresh = (reason: string, delayMs: number = 5000) => {
+    const scheduleLightweightCountsRefresh = (reason: string, delayMs: number = 800) => {
       if (globalRealtimeRefreshTimerRef.current) {
         clearTimeout(globalRealtimeRefreshTimerRef.current);
       }
@@ -1813,20 +1801,16 @@ export default function App() {
       }, delayMs);
     };
 
-    // 1. Stagger background rescue, head counts & keep-alive after initial mobile paint settles
-    let stopKeepAlive: (() => void) | null = null;
+    // 1. Dispara imediatamente o escoamento da fila pendente, contadores leves e keep-alive TCP/TLS
+    let stopKeepAlive: (() => void) | null = startSupabaseKeepAlive(45_000);
     const startupCountTimer = setTimeout(() => {
       if (cancelled) return;
       void Promise.all([
         rescuePendingOfflineQueueToSupabase().catch(() => undefined),
         refreshLightweightCounts('startup-head-counts'),
       ]);
-    }, 850);
-    const keepAliveTimer = setTimeout(() => {
-      if (!cancelled) {
-        stopKeepAlive = startSupabaseKeepAlive(120_000);
-      }
-    }, 6000);
+    }, 0);
+    const keepAliveTimer = setTimeout(() => {}, 0);
 
     // 2. Atualização cirúrgica direta em memória (INSERT, UPDATE, DELETE) — ZERO fetchAllRows em massa!
     const upsertById = <T extends { id: string }>(prev: T[], incoming: T): T[] => {
@@ -1961,15 +1945,17 @@ export default function App() {
         const isSelfEcho = Boolean(affectedId && wasEntityRecentlyCloudSynced(payload.table, affectedId));
         if (!isSelfEcho) {
           patchLocalStorageMirrorSurgically(payload.table, payload.eventType, payload.row, payload.oldRow);
-          // Atualiza apenas contadores leves (head: true) com debounce de 5s — sem refetch da tabela inteira!
-          scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 5000);
+          // Atualiza contadores leves (head: true) rapidamente — sem refetch da tabela inteira!
+          scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 800);
         } else {
-          scheduleLightweightCountsRefresh(`realtime-self:${payload.table}:${payload.eventType}`, 15000);
+          scheduleLightweightCountsRefresh(`realtime-self:${payload.table}:${payload.eventType}`, 2000);
         }
       },
       {
         onReconnect: () => {
           if (!cancelled) {
+            void rescuePendingOfflineQueueToSupabase().catch(() => undefined);
+            void flushPendingSyncNow({ force: true }).catch(() => undefined);
             resetRealtimeSyncScopeCache();
             setFirestoreReinitTick((t) => t + 1);
             void refreshLightweightCounts('realtime-reconnect', true);
@@ -1977,6 +1963,7 @@ export default function App() {
         },
         onBackgroundPoll: () => {
           if (!cancelled) {
+            void rescuePendingOfflineQueueToSupabase().catch(() => undefined);
             void refreshLightweightCounts('background-poll', false);
           }
         },
@@ -1984,10 +1971,12 @@ export default function App() {
       }
     );
 
-    // 3. Revalidação leve com debounce de 2.5s (minInterval 30s) ao regressar ao separador
+    // 3. Revalidação rápida (200ms debounce, minInterval 8s) ao regressar ao separador ou recuperar rede
     const unsubFocus = attachWindowFocusRevalidation(() => {
+      void rescuePendingOfflineQueueToSupabase().catch(() => undefined);
+      void flushPendingSyncNow().catch(() => undefined);
       void refreshLightweightCounts('focus-visibility', false);
-    }, 30_000, 2_500);
+    }, 8_000, 200);
 
     return () => {
       cancelled = true;

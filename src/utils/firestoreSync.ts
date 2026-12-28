@@ -605,9 +605,9 @@ const firestoreReadTtlCache = new Map<string, { value: any; expiresAt: number }>
 const firestoreInFlightReads = new Map<string, Promise<any>>();
 const lastWrittenDocFingerprint = new Map<string, string>();
 const SESSION_COUNT_CACHE_PREFIX = 'sigre_fs_cnt_v1::';
-const DEFAULT_COLLECTION_CACHE_TTL_MS = 5 * 60 * 1000; // 5 min
-const LONG_COLLECTION_CACHE_TTL_MS = 10 * 60 * 1000; // 10 min
-const COUNT_CACHE_TTL_MS = 10 * 60 * 1000; // 10 min
+const DEFAULT_COLLECTION_CACHE_TTL_MS = 20_000; // 20s
+const LONG_COLLECTION_CACHE_TTL_MS = 30_000; // 30s
+const COUNT_CACHE_TTL_MS = 20_000; // 20s
 
 function fnv1aHash(str: string): string {
   let hash = 2166136261;
@@ -849,7 +849,7 @@ export function subscribeToDashboardStats(
 // Coalesce rapid incrementDashboardStats deltas over 4s into a single Firestore write
 let pendingStatsDeltas: Record<string, number> = {};
 let pendingStatsFlushTimer: ReturnType<typeof setTimeout> | null = null;
-const STATS_FLUSH_DEBOUNCE_MS = 4000;
+const STATS_FLUSH_DEBOUNCE_MS = 500;
 
 async function flushPendingDashboardStats(): Promise<void> {
   if (pendingStatsFlushTimer) {
@@ -4597,8 +4597,9 @@ function hydrateOnceWithTtl<T>(
   onData: (data: T) => void
 ): void {
   const cacheKey = `${colKey}::${scopeTag}`;
+  const effectiveTtlMs = Math.min(ttlMs, 20_000);
   const lastAt = hydratedCollectionAt.get(cacheKey) || 0;
-  if (lastAt > 0 && Date.now() - lastAt < ttlMs) return;
+  if (lastAt > 0 && Date.now() - lastAt < effectiveTtlMs) return;
   hydratedCollectionAt.set(cacheKey, Date.now());
   const table = resolveSupabaseTable(colKey);
   const swrKey = buildSwrKey(table, { scopeTag, hydrate: true });

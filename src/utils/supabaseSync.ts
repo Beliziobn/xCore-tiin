@@ -1195,7 +1195,7 @@ export interface SigreOutboxEntry {
 
 let isFlushingOutbox = false;
 let outboxRetryTimer: ReturnType<typeof setTimeout> | null = null;
-let outboxRetryDelayMs = 3_000;
+let outboxRetryDelayMs = 1_000;
 
 export function formatSupabaseError(
   error: any,
@@ -1364,7 +1364,7 @@ function scheduleOutboxRetry(): void {
   if (typeof window === 'undefined') return;
   const hasRetryable = readOutbox().some((e) => !e.failed);
   if (!hasRetryable) {
-    outboxRetryDelayMs = 3_000;
+    outboxRetryDelayMs = 1_000;
     if (outboxRetryTimer) {
       clearTimeout(outboxRetryTimer);
       outboxRetryTimer = null;
@@ -1373,7 +1373,7 @@ function scheduleOutboxRetry(): void {
   }
   if (outboxRetryTimer) return;
   const waitMs = outboxRetryDelayMs;
-  outboxRetryDelayMs = Math.min(Math.round(outboxRetryDelayMs * 1.7), 30_000);
+  outboxRetryDelayMs = Math.min(Math.round(outboxRetryDelayMs * 1.5), 15_000);
   outboxRetryTimer = setTimeout(() => {
     outboxRetryTimer = null;
     if (!isBrowserOffline()) {
@@ -1420,7 +1420,7 @@ export async function retrySigreFailedOutbox(): Promise<{
   if (items.length === 0) return { flushed: 0, remaining: 0, errors: [] };
   const reset = items.map((item) => ({ ...item, failed: false }));
   writeOutbox(reset);
-  outboxRetryDelayMs = 3_000;
+  outboxRetryDelayMs = 1_000;
   return await flushSigrePendingOutbox();
 }
 
@@ -2591,10 +2591,10 @@ export async function supabaseFetchCollectionPaginated<T = any>(
 }
 
 /**
- * Intervalo padrão de fallback de segurança em segundo plano (60 segundos enquanto o separador estiver visível).
- * Evita tempestades de requisições durante edição de formulários; só dispara quando necessário.
+ * Intervalo padrão de fallback de segurança em segundo plano (30 segundos enquanto o separador estiver visível).
+ * Garante chegada rápida de dados mesmo quando o WebSocket Realtime oscila em redes móveis.
  */
-export const SUPABASE_FALLBACK_POLL_MS = 180_000;
+export const SUPABASE_FALLBACK_POLL_MS = 30_000;
 
 const LIGHTWEIGHT_LIST_TABLES = new Set([
   'students',
@@ -2644,7 +2644,7 @@ function attachVisibilityFallbackPolling(
   const onVisibilityOrOnline = () => {
     if (typeof document === 'undefined' || document.visibilityState === 'visible') {
       if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(safePull, 2500);
+      debounceTimer = setTimeout(safePull, 200);
     }
   };
 
@@ -3282,8 +3282,8 @@ export function subscribeSigreGlobalRealtime(
  */
 export function attachWindowFocusRevalidation(
   onRevalidate: () => void,
-  minIntervalMs: number = 45_000,
-  debounceMs: number = 2_500
+  minIntervalMs: number = 8_000,
+  debounceMs: number = 200
 ): () => void {
   if (typeof window === 'undefined' && typeof document === 'undefined') {
     return () => {};
@@ -3301,7 +3301,7 @@ export function attachWindowFocusRevalidation(
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       lastRunAt = Date.now();
       onRevalidate();
-    }, Math.max(2000, debounceMs));
+    }, Math.max(100, debounceMs));
   };
 
   if (typeof window !== 'undefined') {

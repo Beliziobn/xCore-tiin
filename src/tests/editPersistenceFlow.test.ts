@@ -406,4 +406,64 @@ describe('Edit & Update Persistence Flow (Express + Cloud)', () => {
     assert.match(serverSrc, /isNonGenericEmail\(u\.email\)/);
     assert.match(serverSrc, /normBiAlias\(u\.biNumber \|\| u\.biNif\)/);
   });
+
+  test('Icon integrity: Material Symbols subset is sorted, complete for all compat & live icons, and static PWA/favicon files exist', () => {
+    const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+    const urlMatch = html.match(/https:\/\/fonts\.googleapis\.com\/css2\?family=Material\+Symbols\+Rounded[^"']+/);
+    assert.ok(urlMatch, 'Material Symbols Rounded stylesheet link must exist in index.html');
+    const rawUrl = urlMatch[0].replace(/&amp;/g, '&');
+    const iconNames = (new URL(rawUrl).searchParams.get('icon_names') || '').split(',').filter(Boolean);
+    assert.ok(iconNames.length >= 250, `Expected at least 250 icon_names, got ${iconNames.length}`);
+
+    const sorted = [...iconNames].sort();
+    assert.deepEqual(iconNames, sorted, 'Google Fonts icon_names must be strictly alphabetically sorted');
+    assert.equal(new Set(iconNames).size, iconNames.length, 'Google Fonts icon_names must not contain duplicates');
+
+    const iconSet = new Set(iconNames);
+    const compatSrc = fs.readFileSync(path.resolve('src/components/ui/googleIconsCompat.tsx'), 'utf8');
+    const compatIcons = [...compatSrc.matchAll(/createGoogleIcon\(['"]([a-z0-9_]+)['"]/g)].map((m) => m[1]);
+    assert.ok(compatIcons.length > 100, 'Expected compat icons in googleIconsCompat.tsx');
+    const missingCompat = [...new Set(compatIcons)].filter((name) => !iconSet.has(name));
+    assert.deepEqual(missingCompat, [], `Missing compat icons in index.html: ${missingCompat.join(', ')}`);
+
+    // Previously missing live icons must be present
+    for (const required of ['account_tree', 'android', 'edit_document', 'play_arrow', 'summarize', 'terminal']) {
+      assert.ok(iconSet.has(required), `Required icon '${required}' missing from index.html subset`);
+    }
+
+    // Static favicon & PWA icons in public/
+    for (const rel of [
+      'public/favicon.webp',
+      'public/apple-touch-icon.png',
+      'public/pwa-192x192.png',
+      'public/pwa-512x512.png',
+      'public/pwa-maskable-512x512.png',
+    ]) {
+      const fullPath = path.resolve(rel);
+      assert.ok(fs.existsSync(fullPath) && fs.statSync(fullPath).size > 0, `Static icon missing or empty: ${rel}`);
+    }
+  });
+
+  test('Low-latency DB sync guards: immediate view/boot sync, tight cache TTLs, fast focus/outbox/stats timers', () => {
+    const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+    assert.match(appSrc, /runViewSync\(\);/);
+    assert.match(appSrc, /startSupabaseKeepAlive\(45_000\);/);
+    assert.match(appSrc, /attachWindowFocusRevalidation\(/);
+    assert.match(appSrc, /8_000,\s*200\);/);
+
+    const supabaseSyncSrc = fs.readFileSync(path.resolve('src/utils/supabaseSync.ts'), 'utf8');
+    assert.match(supabaseSyncSrc, /SUPABASE_FALLBACK_POLL_MS\s*=\s*30_000/);
+    assert.match(supabaseSyncSrc, /let outboxRetryDelayMs\s*=\s*1_000/);
+    assert.match(supabaseSyncSrc, /Math\.max\(100,\s*debounceMs\)/);
+
+    const firestoreSyncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
+    assert.match(firestoreSyncSrc, /DEFAULT_COLLECTION_CACHE_TTL_MS\s*=\s*20_000/);
+    assert.match(firestoreSyncSrc, /LONG_COLLECTION_CACHE_TTL_MS\s*=\s*30_000/);
+    assert.match(firestoreSyncSrc, /COUNT_CACHE_TTL_MS\s*=\s*20_000/);
+    assert.match(firestoreSyncSrc, /STATS_FLUSH_DEBOUNCE_MS\s*=\s*500/);
+    assert.match(firestoreSyncSrc, /const effectiveTtlMs\s*=\s*Math\.min\(ttlMs,\s*20_000\)/);
+
+    const schoolStorageSrc = fs.readFileSync(path.resolve('src/utils/schoolStorage.ts'), 'utf8');
+    assert.match(schoolStorageSrc, /setTimeout\(\(\)\s*=>\s*initUniversalRealtimeSyncEngine\(\),\s*0\)/);
+  });
 });

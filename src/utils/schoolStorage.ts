@@ -1605,12 +1605,7 @@ export function initUniversalRealtimeSyncEngine(): void {
 }
 
 if (typeof window !== 'undefined') {
-  const scheduleSyncInit = () => initUniversalRealtimeSyncEngine();
-  if (typeof (window as any).requestIdleCallback === 'function') {
-    (window as any).requestIdleCallback(scheduleSyncInit, { timeout: 1000 });
-  } else {
-    setTimeout(scheduleSyncInit, 0);
-  }
+  setTimeout(() => initUniversalRealtimeSyncEngine(), 0);
 }
 
 /**
