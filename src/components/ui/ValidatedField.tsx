@@ -1,34 +1,67 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { SigreIcon } from './SigreIcon';
+import { useAppEnvironment } from '../../utils/appEnvironment';
 
 /* ==========================================================================
-   SIGRE VALIDATED FIELD SYSTEM (8-Token Closed Palette)
-   Tokens: #FFFFFF, #F8F9FA, #F3F5F8, #E8E8ED, #232529, #383B42, #6E6E73, #E05A4F
-   - Marcação discreta de obrigatórios (* em #E05A4F apenas no rótulo)
-   - Validação em onBlur (zero erros prematuros) + onChange após touched/submit
-   - Feedback inline: ring-2 ring-[#E05A4F]/40 + ícone error / check_circle (#6E6E73)
+   SIGRE VALIDATED FIELD SYSTEM
+   - Web Site (isNativeAppShell === false): fundo #F2F2F7 border-0 rounded-[14px] text-[14px],
+     foco ring-[#232529]/[0.06], erro #f75142.
+   - Native App (.apk / .exe — isNativeAppShell === true): MD3 Outlined (#FFFFFF, borda #C4C7C5,
+     foco #E05A4F, 16px no mobile).
    ========================================================================== */
 
+function resolveNativeFieldMode(explicitOverride?: boolean): boolean {
+  if (typeof explicitOverride === 'boolean') return explicitOverride;
+  if (typeof document !== 'undefined') {
+    if (document.documentElement.classList.contains('sigre-native-app')) return true;
+    if (document.documentElement.classList.contains('sigre-web-site')) return false;
+  }
+  return false;
+}
+
 export const VF_BASE_INPUT =
+  'w-full h-11 px-3.5 rounded-[14px] text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 border-0 focus:outline-none transition';
+
+export const VF_BASE_INPUT_NATIVE =
   'w-full h-11 max-md:min-h-[48px] max-md:h-auto max-md:py-2.5 px-3.5 rounded-[14px] max-md:rounded-[10px] text-[14px] max-md:text-[16px] text-[#232529] max-md:text-[#1F1F1F] placeholder:text-[#6E6E73]/70 border-0 focus:outline-none transition';
 
 export function validatedInputClass(
   state: 'idle' | 'invalid' | 'valid' = 'idle',
-  extra: string = ''
+  extra: string = '',
+  isNativeAppShell?: boolean
 ): string {
+  const isNative = resolveNativeFieldMode(isNativeAppShell);
+  if (!isNative) {
+    const tone =
+      state === 'invalid'
+        ? 'bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/45 focus:bg-white focus:ring-2 focus:ring-[#f75142]/60 pr-10'
+        : state === 'valid'
+        ? 'bg-[#F2F2F7] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06] pr-10'
+        : 'bg-[#F2F2F7] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06]';
+    return `${VF_BASE_INPUT} ${tone} ${extra}`.trim();
+  }
   const tone =
     state === 'invalid'
       ? 'bg-[#E05A4F]/[0.04] ring-2 ring-[#E05A4F]/40 focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/60 max-md:border-2 max-md:border-[#E05A4F] max-md:ring-0 max-md:focus:ring-0 max-md:focus:border-[#E05A4F] pr-10'
       : state === 'valid'
       ? 'bg-[#F3F5F8] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06] max-md:bg-[#FFFFFF] max-md:border max-md:border-[#C4C7C5] max-md:focus:border-2 max-md:focus:border-[#E05A4F] max-md:focus:ring-0 pr-10'
       : 'bg-[#F3F5F8] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06] max-md:bg-[#FFFFFF] max-md:border max-md:border-[#C4C7C5] max-md:focus:border-2 max-md:focus:border-[#E05A4F] max-md:focus:ring-0';
-  return `${VF_BASE_INPUT} ${tone} ${extra}`.trim();
+  return `${VF_BASE_INPUT_NATIVE} ${tone} ${extra}`.trim();
 }
 
 export function validatedTextareaClass(
   state: 'idle' | 'invalid' | 'valid' = 'idle',
-  extra: string = ''
+  extra: string = '',
+  isNativeAppShell?: boolean
 ): string {
+  const isNative = resolveNativeFieldMode(isNativeAppShell);
+  if (!isNative) {
+    const tone =
+      state === 'invalid'
+        ? 'bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/45 focus:bg-white focus:ring-2 focus:ring-[#f75142]/60 pr-10'
+        : 'bg-[#F2F2F7] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06]';
+    return `w-full px-3.5 py-2.5 rounded-[14px] text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 border-0 focus:outline-none transition resize-none ${tone} ${extra}`.trim();
+  }
   const tone =
     state === 'invalid'
       ? 'bg-[#E05A4F]/[0.04] ring-2 ring-[#E05A4F]/40 focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/60 max-md:border-2 max-md:border-[#E05A4F] max-md:ring-0 max-md:focus:ring-0 max-md:focus:border-[#E05A4F] pr-10'
@@ -38,8 +71,17 @@ export function validatedTextareaClass(
 
 export function validatedSelectClass(
   state: 'idle' | 'invalid' | 'valid' = 'idle',
-  extra: string = ''
+  extra: string = '',
+  isNativeAppShell?: boolean
 ): string {
+  const isNative = resolveNativeFieldMode(isNativeAppShell);
+  if (!isNative) {
+    const tone =
+      state === 'invalid'
+        ? 'bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/45 focus:bg-white focus:ring-2 focus:ring-[#f75142]/60'
+        : 'bg-[#F2F2F7] focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06]';
+    return `no-soft-select appearance-none cursor-pointer w-full h-11 pl-3.5 pr-10 rounded-[14px] text-[14px] text-[#232529] border-0 focus:outline-none transition ${tone} ${extra}`.trim();
+  }
   const tone =
     state === 'invalid'
       ? 'bg-[#E05A4F]/[0.04] ring-2 ring-[#E05A4F]/40 focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/60 max-md:border-2 max-md:border-[#E05A4F] max-md:ring-0 max-md:focus:ring-0 max-md:focus:border-[#E05A4F]'
@@ -113,9 +155,11 @@ export const ValidatedField: React.FC<ValidatedFieldProps> = ({
   className = '',
   children,
 }) => {
+  const { isNativeAppShell } = useAppEnvironment();
   const hasError = Boolean(error);
   const showValid = !hasError && valid;
   const suppressTrailingOverlay = isSelect || isDatePicker || hasCustomChevron;
+  const errorColorClass = isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]';
 
   return (
     <div className={className}>
@@ -127,7 +171,7 @@ export const ValidatedField: React.FC<ValidatedFieldProps> = ({
         {required && (
           <span
             aria-hidden="true"
-            className="text-[#E05A4F] text-xs font-semibold ml-0.5"
+            className={`${errorColorClass} text-xs font-semibold ml-0.5`}
           >
             *
           </span>
@@ -143,7 +187,7 @@ export const ValidatedField: React.FC<ValidatedFieldProps> = ({
             size={18}
             hoverEffect="none"
             className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 ${
-              hasError ? 'text-[#E05A4F]' : 'text-[#6E6E73]'
+              hasError ? errorColorClass : 'text-[#6E6E73]'
             }`}
           />
         )}
@@ -151,7 +195,7 @@ export const ValidatedField: React.FC<ValidatedFieldProps> = ({
         {!suppressTrailingOverlay && hasError && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#E05A4F] flex items-center"
+            className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 ${errorColorClass} flex items-center`}
           >
             <SigreIcon name="error" size={18} hoverEffect="none" />
           </span>
@@ -168,7 +212,7 @@ export const ValidatedField: React.FC<ValidatedFieldProps> = ({
       </div>
 
       {hasError ? (
-        <p role="alert" className="mt-1 text-[12px] text-[#E05A4F] font-medium leading-snug">
+        <p role="alert" className={`mt-1 text-[12px] ${errorColorClass} font-medium leading-snug`}>
           {error}
         </p>
       ) : hint ? (

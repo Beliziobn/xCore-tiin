@@ -17,11 +17,14 @@ export const SIGRE_EXE_ENTRY_URL = `${SIGRE_PRODUCTION_ORIGIN}/?platform=exe`;
 
 const STORAGE_KEY_NATIVE_MODE = 'sigre_native_app_mode';
 const STORAGE_KEY_PLATFORM_TYPE = 'sigre_platform_type';
+const ENV_CHANGE_EVENT = 'sigre-app-env-change';
 
 interface NativeWindow extends Window {
   __SIGRE_STANDALONE_PLATFORM__?: AppPlatformType;
   sigreDesktop?: unknown;
-  Capacitor?: unknown;
+  Capacitor?: {
+    isNativePlatform?: () => boolean;
+  };
   AndroidInterface?: unknown;
   __TAURI__?: unknown;
   __TAURI_INTERNALS__?: unknown;
@@ -41,7 +44,7 @@ function buildEnv(platformType: AppPlatformType, isNativeAppShell: boolean): App
   };
 }
 
-function inferNativePlatformFromDevice(): AppPlatformType {
+function inferNativePlatformFromDevice(): Exclude<AppPlatformType, 'web'> {
   if (typeof window === 'undefined') return 'exe';
   const ua = window.navigator?.userAgent || '';
   if (/android/i.test(ua) || (window.innerWidth > 0 && window.innerWidth < 768)) {
@@ -59,7 +62,7 @@ function persistNativeMode(platformType: Exclude<AppPlatformType, 'web'>): void 
   }
 }
 
-function clearNativeMode(): void {
+export function clearNativeMode(): void {
   try {
     window.sessionStorage.removeItem(STORAGE_KEY_NATIVE_MODE);
     window.sessionStorage.removeItem(STORAGE_KEY_PLATFORM_TYPE);
@@ -68,19 +71,73 @@ function clearNativeMode(): void {
   }
 }
 
-function readPersistedPlatform(): Exclude<AppPlatformType, 'web'> | null {
+function isInsideIframe(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
-    if (window.sessionStorage.getItem(STORAGE_KEY_NATIVE_MODE) !== '1') {
-      return null;
-    }
-    const saved = window.sessionStorage.getItem(STORAGE_KEY_PLATFORM_TYPE);
-    if (saved === 'apk' || saved === 'exe' || saved === 'pwa') {
-      return saved;
-    }
-    return inferNativePlatformFromDevice() as Exclude<AppPlatformType, 'web'>;
+    return window.self !== window.top;
   } catch {
-    return null;
+    return true;
   }
+}
+
+/**
+ * Returns true strictly in local dev, preview hosts, iframes, or when `?debug=1` is passed.
+ * Always returns false on production `sigredmedoquessua.com` unless `?debug=1` is explicitly present.
+ */
+export function isPreviewOrDevEnvironment(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  const host = (window.location?.hostname || '').toLowerCase();
+  const params = new URLSearchParams(window.location?.search || '');
+  const hasDebug = params.get('debug') === '1';
+
+  if (hasDebug) return true;
+  if (host === 'sigredmedoquessua.com' || host === 'www.sigredmedoquessua.com') {
+    return false;
+  }
+
+  if (isInsideIframe()) return true;
+
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '0.0.0.0' ||
+    host.endsWith('.run.app') ||
+    host.endsWith('.web.app') ||
+    host.endsWith('.firebaseapp.com') ||
+    host.includes('ai.studio') ||
+    host.endsWith('.stackblitz.io') ||
+    host.endsWith('.codesandbox.io')
+  );
+}
+
+function hasExplicitNativeUrlParam(): Exclude<AppPlatformType, 'web'> | 'explicit-web' | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const modeParam = (params.get('mode') || '').trim().toLowerCase();
+    const platformParam = (params.get('platform') || '').trim().toLowerCase();
+    const appParam = (params.get('app') || '').trim().toLowerCase();
+
+    if (modeParam === 'web' || platformParam === 'web') {
+      return 'explicit-web';
+    }
+    if (platformParam === 'apk' || platformParam === 'android') {
+      return 'apk';
+    }
+    if (platformParam === 'exe' || platformParam === 'windows' || platformParam === 'desktop') {
+      return 'exe';
+    }
+    if (platformParam === 'pwa') {
+      return 'pwa';
+    }
+    if (modeParam === 'app' || appParam === '1' || appParam === 'true') {
+      return inferNativePlatformFromDevice();
+    }
+  } catch {
+    // ignore malformed URL errors
+  }
+  return null;
 }
 
 function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
@@ -90,41 +147,50 @@ function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
   const ua = window.navigator?.userAgent || '';
   const hostname = window.location?.hostname || '';
   const protocol = window.location?.protocol || '';
+  const inPreview = isPreviewOrDevEnvironment();
+  const inIframe = isInsideIframe();
 
   // 0. Embedded standalone native bundle marker (APK / EXE)
   if (win.__SIGRE_STANDALONE_PLATFORM__ === 'apk') return 'apk';
   if (win.__SIGRE_STANDALONE_PLATFORM__ === 'exe') return 'exe';
 
-  // 1. Android APK / WebViewAssetLoader (never match generic Android browsers with Version/)
+  // 1. Real Android Native Injection / WebViewAssetLoader
+  const isCapacitorNative =
+    typeof win.Capacitor?.isNativePlatform === 'function' &&
+    win.Capacitor.isNativePlatform() === true;
+
   if (
     hostname === 'appassets.androidplatform.net' ||
-    Boolean(win.Capacitor) ||
+    isCapacitorNative ||
     Boolean(win.AndroidInterface) ||
-    /;\s*wv\)/i.test(ua)
+    (!inIframe && /;\s*wv\)/i.test(ua))
   ) {
     return 'apk';
   }
 
-  // 2. Windows EXE / Desktop Wrapper (Electron custom protocol, Tauri, WebView2)
+  // 2. Real Windows EXE / Desktop Wrapper (Electron custom protocol, Tauri, WebView2)
   if (
     protocol === 'sigre-app:' ||
     Boolean(win.sigreDesktop) ||
     Boolean(win.__TAURI__) ||
     Boolean(win.__TAURI_INTERNALS__) ||
     Boolean(win.chrome?.webview) ||
-    /Electron|Tauri|WebView2/i.test(ua)
+    (!inIframe && /Electron|Tauri|WebView2/i.test(ua))
   ) {
     return 'exe';
   }
 
-  // 3. PWA Standalone Display Mode
-  const isStandaloneMedia =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(display-mode: standalone)').matches;
-  const isIosStandalone = (window.navigator as { standalone?: boolean } | undefined)?.standalone === true;
+  // 3. PWA Standalone Display Mode (disabled inside dev/preview iframes & preview domains)
+  if (!inPreview && !inIframe) {
+    const isStandaloneMedia =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(display-mode: standalone)').matches;
+    const isIosStandalone =
+      (window.navigator as { standalone?: boolean } | undefined)?.standalone === true;
 
-  if (isStandaloneMedia || isIosStandalone) {
-    return 'pwa';
+    if (isStandaloneMedia || isIosStandalone) {
+      return 'pwa';
+    }
   }
 
   return null;
@@ -134,11 +200,10 @@ function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
  * Determines whether SIGRE is running as the institutional web site (`web`)
  * or as a packaged native shell (`apk`, `exe`, `pwa`).
  *
- * Priority:
- * 1. Explicit URL parameters (`?mode=web`, `?platform=apk`, `?platform=exe`, `?platform=pwa`, `?mode=app`, `?app=1`)
- * 2. Persisted sessionStorage from the initial entry URL
- * 3. Automatic native runtime detection (WebView/Capacitor, Electron/Tauri/WebView2, PWA standalone)
- * 4. Default fallback: `'web'` (`isNativeAppShell: false`)
+ * Strict rules:
+ * 1. Explicit URL parameters (`?mode=web`, `?platform=apk`, `?platform=exe`, `?mode=app`, `?app=1`)
+ * 2. Real native runtime injection (Capacitor.isNativePlatform(), AndroidInterface, Tauri, WebView2, Electron, standalone APK/EXE bundles)
+ * 3. Default fallback: ALWAYS `'web'` (`isNativeAppShell: false`), clearing any stale `sigre_native_app_mode` from `sessionStorage`.
  */
 export function getAppEnvironment(): AppEnvironment {
   if (typeof window === 'undefined') {
@@ -146,55 +211,55 @@ export function getAppEnvironment(): AppEnvironment {
   }
 
   // 1. Explicit URL query parameters (highest priority)
-  try {
-    const params = new URLSearchParams(window.location.search || '');
-    const modeParam = (params.get('mode') || '').trim().toLowerCase();
-    const platformParam = (params.get('platform') || '').trim().toLowerCase();
-    const appParam = (params.get('app') || '').trim().toLowerCase();
-
-    if (modeParam === 'web' || platformParam === 'web') {
-      clearNativeMode();
-      return buildEnv('web', false);
-    }
-
-    if (platformParam === 'apk' || platformParam === 'android') {
-      persistNativeMode('apk');
-      return buildEnv('apk', true);
-    }
-
-    if (platformParam === 'exe' || platformParam === 'windows' || platformParam === 'desktop') {
-      persistNativeMode('exe');
-      return buildEnv('exe', true);
-    }
-
-    if (platformParam === 'pwa') {
-      persistNativeMode('pwa');
-      return buildEnv('pwa', true);
-    }
-
-    if (modeParam === 'app' || appParam === '1' || appParam === 'true') {
-      const inferred = inferNativePlatformFromDevice() as Exclude<AppPlatformType, 'web'>;
-      persistNativeMode(inferred);
-      return buildEnv(inferred, true);
-    }
-  } catch {
-    // ignore malformed URL errors
+  const urlMode = hasExplicitNativeUrlParam();
+  if (urlMode === 'explicit-web') {
+    clearNativeMode();
+    return buildEnv('web', false);
+  }
+  if (urlMode === 'apk' || urlMode === 'exe' || urlMode === 'pwa') {
+    persistNativeMode(urlMode);
+    return buildEnv(urlMode, true);
   }
 
-  // 2. Persisted sessionStorage flag from initial entry
-  const persisted = readPersistedPlatform();
-  if (persisted) {
-    return buildEnv(persisted, true);
-  }
-
-  // 3. Automatic native runtime detection
+  // 2. Real native runtime injection (never triggered by generic UA / iframe / preview hosts)
   const detected = detectRuntimePlatform();
   if (detected) {
     return buildEnv(detected, true);
   }
 
-  // 4. Default fallback: institutional Web Site
+  // 3. No explicit param & no real native injection: clear any stale sessionStorage and always open Site Web
+  clearNativeMode();
   return buildEnv('web', false);
+}
+
+/**
+ * Switches between Web Site, simulated APK, and simulated EXE modes cleanly in preview/dev.
+ * Clears sessionStorage when returning to `'web'`.
+ */
+export function switchAppEnvironment(mode: 'web' | 'apk' | 'exe'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('app');
+    url.searchParams.delete('mode');
+    if (mode === 'web') {
+      url.searchParams.delete('platform');
+      clearNativeMode();
+    } else {
+      url.searchParams.set('platform', mode);
+      persistNativeMode(mode);
+    }
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } catch {
+    if (mode === 'web') {
+      clearNativeMode();
+    } else {
+      persistNativeMode(mode);
+    }
+  }
+  const next = getAppEnvironment();
+  applyAppEnvironmentClasses(next);
+  window.dispatchEvent(new CustomEvent(ENV_CHANGE_EVENT, { detail: next }));
 }
 
 export function applyAppEnvironmentClasses(env: AppEnvironment): void {
@@ -235,6 +300,7 @@ export function useAppEnvironment(): AppEnvironment {
     };
 
     window.addEventListener('popstate', syncEnv);
+    window.addEventListener(ENV_CHANGE_EVENT, syncEnv);
 
     let mediaQuery: MediaQueryList | null = null;
     if (typeof window.matchMedia === 'function') {
@@ -248,6 +314,7 @@ export function useAppEnvironment(): AppEnvironment {
 
     return () => {
       window.removeEventListener('popstate', syncEnv);
+      window.removeEventListener(ENV_CHANGE_EVENT, syncEnv);
       if (mediaQuery) {
         if (typeof mediaQuery.removeEventListener === 'function') {
           mediaQuery.removeEventListener('change', syncEnv);

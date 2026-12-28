@@ -887,7 +887,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const displayCurrentNum = currentIndex >= 0 ? currentIndex + 1 : 1;
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-20 font-sans bg-[#FFFFFF]">
+    <div id="student-profile-page" className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-20 font-sans bg-[#FFFFFF]">
       {/* -------------------------------------------------------------
           1. Linha de Retorno e Navegação Superior
           ------------------------------------------------------------- */}

@@ -393,39 +393,113 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
 
   const isNativeBottomBar = Boolean(forceVisible || isNativeAppShell);
 
+  const handleFabClick = () => {
+    if (quickActions.length === 1) {
+      quickActions[0].onClick();
+    } else {
+      setFabOpen((prev) => {
+        const next = !prev;
+        if (next) {
+          window.dispatchEvent(new CustomEvent('sigre-close-mobile-menu'));
+        }
+        return next;
+      });
+    }
+  };
+
+  /* =====================================================================
+   * 1. VERSÃO APP NATIVO (Material Design 3 Bottom Navigation Bar)
+   * ===================================================================== */
+  if (isNativeBottomBar) {
+    return (
+      <div
+        data-ui-mode="native-md3"
+        className={`${forceVisible ? 'block' : 'md:hidden'} no-print print:hidden`}
+      >
+        {quickActions.length > 0 && (
+          <button
+            id="mobile-floating-fab"
+            type="button"
+            aria-label={fabOpen ? 'Fechar acções rápidas' : 'Abrir acções rápidas'}
+            aria-expanded={fabOpen}
+            onClick={handleFabClick}
+            className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-14 h-14 rounded-2xl bg-[#E05A4F] text-white shadow-md hover:brightness-95 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+          >
+            <Plus className="w-6 h-6" strokeWidth={2.25} />
+          </button>
+        )}
+
+        <NativeBottomSheet
+          isOpen={fabOpen && quickActions.length > 1}
+          onClose={() => setFabOpen(false)}
+          title="Acções rápidas"
+          subtitle="Atalhos imediatos para o seu perfil"
+        >
+          <GroupedActionList items={fabSheetItems} />
+        </NativeBottomSheet>
+
+        <nav
+          id="mobile-floating-bottom-bar"
+          aria-label="Navegação principal móvel"
+          className="fixed bottom-0 inset-x-0 bg-[#F8F9FA] border-t border-[#E8EAED] pb-[env(safe-area-inset-bottom,0px)] z-40 select-none"
+        >
+          <div className="h-[72px] px-2 flex items-center justify-around gap-1">
+            {tabs.map((tab) => {
+              const TabIcon = tab.icon;
+              const prefetchProps = tab.viewKey && tab.viewKey !== 'login' ? getPrefetchHandlers(tab.viewKey) : {};
+              return (
+                <button
+                  key={tab.id}
+                  id={tab.id}
+                  type="button"
+                  {...prefetchProps}
+                  onClick={tab.onClick}
+                  aria-current={tab.isActive ? 'page' : undefined}
+                  className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 cursor-pointer focus:outline-none active:opacity-80"
+                >
+                  <span
+                    className={`inline-flex items-center justify-center rounded-full px-5 py-1 transition-colors ${
+                      tab.isActive
+                        ? 'bg-[#FDECEB] text-[#C94237]'
+                        : 'bg-transparent text-[#5F6368]'
+                    }`}
+                  >
+                    <TabIcon className="w-[20px] h-[20px] shrink-0" />
+                  </span>
+                  <span
+                    className={`text-[12px] font-medium leading-none truncate max-w-full tracking-tight ${
+                      tab.isActive ? 'text-[#1F1F1F] font-semibold' : 'text-[#5F6368]'
+                    }`}
+                  >
+                    {tab.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      </div>
+    );
+  }
+
+  /* =====================================================================
+   * 2. VERSÃO SITE WEB CLÁSSICO (Cápsula flutuante branca + coral #f75142)
+   * ===================================================================== */
   return (
-    <div className={`${forceVisible ? 'block' : 'md:hidden'} no-print print:hidden`}>
-      {/* Contextual Floating Action Button (+) above Bottom Bar */}
+    <div data-ui-mode="classic-web" className="md:hidden no-print print:hidden">
       {quickActions.length > 0 && (
         <button
           id="mobile-floating-fab"
           type="button"
           aria-label={fabOpen ? 'Fechar acções rápidas' : 'Abrir acções rápidas'}
           aria-expanded={fabOpen}
-          onClick={() => {
-            if (quickActions.length === 1) {
-              quickActions[0].onClick();
-            } else {
-              setFabOpen((prev) => {
-                const next = !prev;
-                if (next) {
-                  window.dispatchEvent(new CustomEvent('sigre-close-mobile-menu'));
-                }
-                return next;
-              });
-            }
-          }}
-          className={
-            isNativeBottomBar
-              ? 'fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-14 h-14 rounded-2xl bg-[var(--md-accent-primary,#E05A4F)] text-white shadow-md hover:brightness-95 active:scale-95 flex items-center justify-center transition-all cursor-pointer'
-              : 'fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-[52px] h-[52px] rounded-full bg-[#f75142] text-white shadow-[0_10px_24px_rgba(247,81,66,0.34)] hover:brightness-95 active:scale-95 flex items-center justify-center transition-all cursor-pointer'
-          }
+          onClick={handleFabClick}
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-[52px] h-[52px] rounded-full bg-[#f75142] text-white shadow-[0_10px_24px_rgba(247,81,66,0.34)] hover:brightness-95 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
         >
           <Plus className="w-6 h-6" strokeWidth={2.25} />
         </button>
       )}
 
-      {/* Quick Actions Native Bottom Sheet */}
       <NativeBottomSheet
         isOpen={fabOpen && quickActions.length > 1}
         onClose={() => setFabOpen(false)}
@@ -435,17 +509,12 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
         <GroupedActionList items={fabSheetItems} />
       </NativeBottomSheet>
 
-      {/* Bottom Navigation: classic floating capsule dock on Web Site, fixed MD3 bar on Native App / APK */}
       <nav
         id="mobile-floating-bottom-bar"
         aria-label="Navegação principal móvel"
-        className={
-          isNativeBottomBar
-            ? 'fixed bottom-0 inset-x-0 bg-[var(--md-surface-2,#F8F9FA)] border-t border-[#E8EAED] pb-[env(safe-area-inset-bottom,0px)] z-40 select-none'
-            : 'fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] inset-x-3 rounded-[28px] bg-white/95 backdrop-blur-md border border-[#E5E5EA] shadow-[0_12px_32px_rgba(35,37,41,0.14)] z-40 select-none'
-        }
+        className="fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] inset-x-3 rounded-[28px] bg-white/95 backdrop-blur-md border border-[#E5E5EA] shadow-[0_12px_32px_rgba(35,37,41,0.14)] z-40 select-none"
       >
-        <div className={isNativeBottomBar ? 'h-[72px] px-2 flex items-center justify-around gap-1' : 'h-[64px] px-2 flex items-center justify-around gap-1'}>
+        <div className="h-[64px] px-2 flex items-center justify-around gap-1">
           {tabs.map((tab) => {
             const TabIcon = tab.icon;
             const prefetchProps = tab.viewKey && tab.viewKey !== 'login' ? getPrefetchHandlers(tab.viewKey) : {};
@@ -460,36 +529,16 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
                 className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 cursor-pointer focus:outline-none active:opacity-80"
               >
                 <span
-                  className={
-                    isNativeBottomBar
-                      ? `inline-flex items-center justify-center rounded-full px-5 py-1 transition-colors ${
-                          tab.isActive
-                            ? 'bg-[var(--md-pill-active,#FDECEB)] text-[var(--md-pill-ink,#C94237)]'
-                            : 'bg-transparent text-[var(--md-ink-secondary,#5F6368)]'
-                        }`
-                      : `inline-flex items-center justify-center rounded-full px-3.5 py-1 transition-colors ${
-                          tab.isActive
-                            ? 'bg-[#f75142]/12 text-[#f75142]'
-                            : 'bg-transparent text-[#6E6E73]'
-                        }`
-                  }
+                  className={`inline-flex items-center justify-center rounded-full px-3.5 py-1 transition-colors ${
+                    tab.isActive ? 'bg-[#f75142]/12 text-[#f75142]' : 'bg-transparent text-[#6E6E73]'
+                  }`}
                 >
                   <TabIcon className="w-[20px] h-[20px] shrink-0" />
                 </span>
                 <span
-                  className={
-                    isNativeBottomBar
-                      ? `text-[12px] font-medium leading-none truncate max-w-full tracking-tight ${
-                          tab.isActive
-                            ? 'text-[var(--md-ink-primary,#1F1F1F)] font-semibold'
-                            : 'text-[var(--md-ink-secondary,#5F6368)]'
-                        }`
-                      : `text-[11px] leading-none truncate max-w-full tracking-tight ${
-                          tab.isActive
-                            ? 'text-[#f75142] font-semibold'
-                            : 'text-[#6E6E73] font-medium'
-                        }`
-                  }
+                  className={`text-[11px] leading-none truncate max-w-full tracking-tight ${
+                    tab.isActive ? 'text-[#f75142] font-semibold' : 'text-[#6E6E73] font-medium'
+                  }`}
                 >
                   {tab.label}
                 </span>

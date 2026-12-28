@@ -1,17 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ShieldAlert, Lock, Settings, Download, ExternalLink, CheckCircle2 } from 'lucide-react';
 import type { UserAccount } from '../../../types';
 import { BrandFlameIcon } from '../../ui/BrandFlameIcon';
 import { SigreIcon } from '../../ui/SigreIcon';
 import {
-  GroupedActionList,
   NativeActionButton,
   NativeActionButtons,
   NativeBottomSheet,
   NativeOutlinedInput,
   NativeOutlinedTextarea,
   NativeSnackbar,
-  type GroupedActionItem,
 } from '../../mobile-native';
 import {
   SIGRE_APK_ENTRY_URL,
@@ -23,6 +21,7 @@ import { safeArray } from '../../../utils/gradeDataSanitizer';
 import { isSupabaseConfigured, supabaseGetDoc, supabaseSetDoc } from '../../../utils/supabaseSync';
 
 export const EXCLUSIVE_APPS_ADMIN_EMAIL = 'dmedoquessua@gmail.com';
+const DOWNLOAD_ACCESS_CODE = '4116';
 const STORAGE_KEY_PACKAGES = 'sigre_native_app_packages_v1';
 const SUPABASE_CONFIG_COLLECTION = 'stats';
 const SUPABASE_CONFIG_DOC_ID = 'native_apps_config';
@@ -40,28 +39,20 @@ const DEFAULT_CONFIG: NativeAppsConfig = {
   apkUrl: '',
   exeUrl: '',
   version: '2.4.0',
-  releaseNotes:
-    'Experiência nativa Material Design 3 com arranque rápido, acesso offline resiliente e sincronização direta ao portal do Quêssua.',
+  releaseNotes: 'Aplicação oficial SIGRE com sincronização direta ao portal do Quêssua.',
 };
 
-interface AppMetricItem {
-  id: string;
-  value: string;
-  label: string;
-}
-
-interface AppStoreCardSpec {
+interface AppCardSpec {
   id: 'apk' | 'exe';
   name: string;
-  subtitle: string;
-  badgeLabel: string;
-  badgeClassName: string;
+  meta: string;
+  platformLabel: string;
   platformIcon: string;
   entryUrl: string;
   previewQuery: string;
-  downloadLabel: string;
+  buttonLabel: string;
   downloadUrl: string;
-  metrics: ReadonlyArray<AppMetricItem>;
+  fileName: string;
 }
 
 export function isExclusiveAppsAdmin(user?: UserAccount | null): boolean {
@@ -144,12 +135,20 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
   onGoHome,
 }) => {
   const env = useAppEnvironment();
+  const isNative = env.isNativeAppShell;
   const isAdmin = isExclusiveAppsAdmin(currentUser);
 
   const [config, setConfig] = useState<NativeAppsConfig>(() => readLocalConfig());
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [configSheetOpen, setConfigSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Download PIN verification state
+  const [pinTargetCard, setPinTargetCard] = useState<AppCardSpec | null>(null);
+  const [pinValue, setPinValue] = useState('');
+  const [pinError, setPinError] = useState('');
+  const pinInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Config draft state
   const [draftApkUrl, setDraftApkUrl] = useState(config.apkUrl);
   const [draftExeUrl, setDraftExeUrl] = useState(config.exeUrl);
   const [draftVersion, setDraftVersion] = useState(config.version);
@@ -197,7 +196,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
         writeLocalConfig(merged);
       })
       .catch(() => {
-        // Fallback silencioso para localStorage quando indisponível
+        // Fallback silencioso para localStorage
       });
 
     return () => {
@@ -206,92 +205,44 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!pinTargetCard) return;
+    const timer = window.setTimeout(() => {
+      pinInputRef.current?.focus();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [pinTargetCard]);
+
   const versionBadge = `v${normalizeVersionLabel(config.version)}`;
 
-  const appCards = useMemo<ReadonlyArray<AppStoreCardSpec>>(
+  const appCards = useMemo<ReadonlyArray<AppCardSpec>>(
     () => [
       {
         id: 'apk',
-        name: 'SIGRE Mobile (Android)',
-        subtitle: 'Direcção Municipal da Educação do Quêssua • Sigre Tech',
-        badgeLabel: 'Android APK',
-        badgeClassName: 'bg-[#FDECEB] text-[#C94237]',
+        name: 'SIGRE Android',
+        meta: `${versionBadge} · Android 8.0+`,
+        platformLabel: 'APK',
         platformIcon: 'android',
         entryUrl: SIGRE_APK_ENTRY_URL,
         previewQuery: '?platform=apk',
-        downloadLabel: 'Transferir APK (.apk)',
+        buttonLabel: 'Transferir (.apk)',
         downloadUrl: String(config.apkUrl || '').trim(),
-        metrics: [
-          { id: 'ver', value: versionBadge, label: 'Versão' },
-          { id: 'os', value: 'Android 8.0+', label: 'Sistema' },
-          { id: 'ui', value: 'Autónomo', label: 'Execução' },
-        ],
+        fileName: `SIGRE-Quessua-${versionBadge}.apk`,
       },
       {
         id: 'exe',
-        name: 'SIGRE Desktop (Windows)',
-        subtitle: 'Direcção Municipal da Educação do Quêssua • Sigre Tech',
-        badgeLabel: 'Windows EXE',
-        badgeClassName: 'bg-[#F3F5F8] text-[#1F1F1F]',
+        name: 'SIGRE Windows',
+        meta: `${versionBadge} · Win 10 / 11 (64-bit)`,
+        platformLabel: 'EXE',
         platformIcon: 'desktop_windows',
         entryUrl: SIGRE_EXE_ENTRY_URL,
         previewQuery: '?platform=exe',
-        downloadLabel: 'Transferir Instalador (.exe)',
+        buttonLabel: 'Transferir (.exe)',
         downloadUrl: String(config.exeUrl || '').trim(),
-        metrics: [
-          { id: 'ver', value: versionBadge, label: 'Versão' },
-          { id: 'os', value: 'Win 10 / 11', label: 'Sistema' },
-          { id: 'arch', value: 'Autónomo', label: '64-bit' },
-        ],
+        fileName: `SIGRE-Quessua-Setup-${versionBadge}.exe`,
       },
     ],
     [config.apkUrl, config.exeUrl, versionBadge]
-  );
-
-  const installGuideItems = useMemo<ReadonlyArray<GroupedActionItem>>(
-    () => [
-      {
-        id: 'guide-android',
-        icon: 'android',
-        tone: 'accent',
-        showChevron: false,
-        title: 'Como instalar no Android (.apk)',
-        subtitle: (
-          <span className="whitespace-normal break-words block">
-            Descarregue o ficheiro .apk, toque para abrir e permita a instalação de fontes
-            desconhecidas nas definições.
-          </span>
-        ),
-      },
-      {
-        id: 'guide-windows',
-        icon: 'desktop_windows',
-        showChevron: false,
-        title: 'Como instalar no Windows (.exe)',
-        subtitle: (
-          <span className="whitespace-normal break-words block">
-            Execute o instalador transferido no computador para criar automaticamente o atalho no
-            Ambiente de Trabalho.
-          </span>
-        ),
-      },
-      {
-        id: 'guide-sync',
-        icon: 'sync',
-        showChevron: false,
-        title: 'Sincronização Automática',
-        subtitle: (
-          <span className="whitespace-normal break-words block">
-            Todas as pautas, notas, declarações e aprovações sincronizam em tempo real com{' '}
-            <strong className="font-semibold text-[#1F1F1F]">
-              {SIGRE_PRODUCTION_ORIGIN.replace(/^https?:\/\//, '')}
-            </strong>
-            .
-          </span>
-        ),
-      },
-    ],
-    []
   );
 
   const openConfigSheet = () => {
@@ -300,7 +251,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     setDraftVersion(config.version);
     setDraftNotes(config.releaseNotes);
     setFormErrors({});
-    setSheetOpen(true);
+    setConfigSheetOpen(true);
   };
 
   const handleSaveConfig = async (e?: React.FormEvent) => {
@@ -313,13 +264,13 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     const cleanNotes = String(draftNotes || '').trim() || DEFAULT_CONFIG.releaseNotes;
 
     if (!isValidHttpUrl(cleanApk)) {
-      nextErrors.apkUrl = 'Introduza um link válido iniciado por https:// ou http://.';
+      nextErrors.apkUrl = 'Introduza um link válido (https:// ou http://).';
     }
     if (!isValidHttpUrl(cleanExe)) {
-      nextErrors.exeUrl = 'Introduza um link válido iniciado por https:// ou http://.';
+      nextErrors.exeUrl = 'Introduza um link válido (https:// ou http://).';
     }
     if (!cleanVersion) {
-      nextErrors.version = 'Indique a versão atual (ex: 2.4.0).';
+      nextErrors.version = 'Indique a versão (ex: 2.4.0).';
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -355,69 +306,83 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     }
 
     setSaving(false);
-    setSheetOpen(false);
-    showSnackbar(
-      syncedRemote
-        ? 'Pacotes e links guardados e sincronizados com sucesso.'
-        : 'Pacotes e links guardados neste dispositivo.'
-    );
+    setConfigSheetOpen(false);
+    showSnackbar(syncedRemote ? 'Links guardados e sincronizados.' : 'Links guardados neste dispositivo.');
   };
 
-  const handleDownloadPackage = (card: AppStoreCardSpec) => {
+  const executeDownload = (card: AppCardSpec) => {
     if (card.downloadUrl && isValidHttpUrl(card.downloadUrl)) {
-      const fileName =
-        card.id === 'apk'
-          ? `SIGRE-Quessua-${versionBadge}.apk`
-          : `SIGRE-Quessua-Setup-${versionBadge}.exe`;
-      triggerDirectDownload(card.downloadUrl, fileName);
+      triggerDirectDownload(card.downloadUrl, card.fileName);
       showSnackbar(`A iniciar transferência de ${card.name}...`);
       return;
     }
 
     showSnackbar(
-      `O ficheiro ${card.id === 'apk' ? '.apk' : '.exe'} ainda está pendente de upload pelo administrador.`,
+      `O ficheiro .${card.id} ainda não tem link configurado.`,
       isAdmin ? { label: 'Configurar', onClick: openConfigSheet } : undefined
     );
   };
 
-  const handlePreviewAppMode = (card: AppStoreCardSpec) => {
-    if (typeof window === 'undefined') return;
-    const targetUrl = `${window.location.origin}/${card.previewQuery}`;
-    window.location.assign(targetUrl);
+  const requestDownloadWithCode = (card: AppCardSpec) => {
+    setPinValue('');
+    setPinError('');
+    setPinTargetCard(card);
   };
 
-  const handleCopyOfficialUrl = async (card: AppStoreCardSpec) => {
-    try {
-      if (navigator?.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(card.entryUrl);
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = card.entryUrl;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        textarea.remove();
-      }
-      showSnackbar(`URL oficial copiado: ${card.entryUrl}`);
-    } catch {
-      showSnackbar('Não foi possível copiar o URL neste navegador.');
+  const closePinSheet = () => {
+    setPinTargetCard(null);
+    setPinValue('');
+    setPinError('');
+  };
+
+  const verifyAndDownload = (rawCode: string) => {
+    if (!pinTargetCard) return;
+    const digits = rawCode.replace(/\D/g, '').slice(0, 4);
+    if (digits.length < 4) {
+      setPinError('Introduza os 4 dígitos do código.');
+      return;
     }
+    if (digits !== DOWNLOAD_ACCESS_CODE) {
+      setPinError('Código incorreto. Tente novamente.');
+      setPinValue('');
+      window.setTimeout(() => pinInputRef.current?.focus(), 40);
+      return;
+    }
+    const target = pinTargetCard;
+    closePinSheet();
+    executeDownload(target);
+  };
+
+  const handlePinChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+    setPinValue(digits);
+    if (pinError) setPinError('');
+    if (digits.length === 4) {
+      window.setTimeout(() => verifyAndDownload(digits), 80);
+    }
+  };
+
+  const handlePinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    verifyAndDownload(pinValue);
+  };
+
+  const handlePreviewAppMode = (card: AppCardSpec) => {
+    if (typeof window === 'undefined') return;
+    window.location.assign(`${window.location.origin}/${card.previewQuery}`);
   };
 
   if (!isAdmin) {
     return (
-      <div className="min-h-[70vh] bg-[#FFFFFF] flex items-center justify-center px-4 py-12 pb-24">
-        <div className="w-full max-w-md rounded-[24px] border border-[#E1E3E8] bg-[#F3F5F8] p-6 sm:p-8 text-center space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center">
-            <ShieldAlert className="w-7 h-7" />
+      <div className={`min-h-[70vh] flex items-center justify-center px-4 py-12 pb-24 ${isNative ? 'bg-[#FFFFFF]' : 'bg-[#F2F2F7]'}`}>
+        <div className="w-full max-w-sm rounded-[24px] border border-[#E1E3E8] bg-white p-7 text-center space-y-4 shadow-[var(--shadow-soft-card)]">
+          <div className="w-12 h-12 mx-auto rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center">
+            <ShieldAlert className="w-6 h-6" />
           </div>
-          <div className="space-y-1.5">
-            <h1 className="text-[20px] font-semibold text-[#1F1F1F]">Acesso Exclusivo</h1>
-            <p className="text-[14px] text-[#5F6368] leading-relaxed">
-              A página Aplicações é exclusiva da conta administrativa principal{' '}
-              <strong className="text-[#1F1F1F]">{EXCLUSIVE_APPS_ADMIN_EMAIL}</strong>.
+          <div className="space-y-1">
+            <h1 className="text-[19px] font-semibold text-[#1F1F1F]">Acesso Restrito</h1>
+            <p className="text-[13.5px] text-[#5F6368] leading-relaxed">
+              Exclusivo para <strong className="text-[#1F1F1F]">{EXCLUSIVE_APPS_ADMIN_EMAIL}</strong>.
             </p>
           </div>
           {onGoHome && (
@@ -430,192 +395,215 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     );
   }
 
+  const accentColor = isNative ? '#E05A4F' : '#f75142';
+
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#1F1F1F] pb-24 md:pb-12">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6 sm:space-y-7">
-        {/* 1. Cabeçalho Limpo estilo Google Play Store (MD3 Light) */}
-        <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <div className="rounded-[14px] bg-[#FDECEB] p-2 flex items-center justify-center shrink-0">
-              <BrandFlameIcon size={40} />
+    <div
+      className={`min-h-[calc(100vh-72px)] pb-24 md:pb-16 ${
+        isNative ? 'bg-[#FFFFFF] text-[#1F1F1F]' : 'bg-[#F2F2F7] text-[#232529]'
+      }`}
+    >
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 space-y-8">
+        {/* Cabeçalho limpo e focado */}
+        <header className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-[16px] bg-[#FDECEB] flex items-center justify-center shrink-0">
+              <BrandFlameIcon size={30} flameColor={accentColor} />
             </div>
-            <div className="min-w-0 space-y-1">
-              <h1 className="text-[22px] sm:text-[26px] font-semibold tracking-tight text-[#1F1F1F] leading-tight">
-                Aplicações Oficiais SIGRE
+            <div className="min-w-0">
+              <h1 className="text-[22px] sm:text-[26px] font-semibold tracking-tight leading-tight truncate">
+                Aplicações SIGRE
               </h1>
-              <p className="text-[14px] text-[#5F6368] leading-relaxed max-w-2xl">
-                Instale a experiência nativa no seu telemóvel Android ou computador Windows com
-                sincronização direta ao portal do Quêssua.
+              <p className="text-[14px] text-[#5F6368] mt-0.5 truncate">
+                Escolha a plataforma para transferir.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+          <div className="flex items-center gap-2 shrink-0">
             {env.isNativeAppShell && (
               <button
                 type="button"
                 onClick={() => window.location.assign(`${window.location.origin}/?mode=web`)}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full border border-[#E1E3E8] bg-[#FFFFFF] hover:bg-[#F3F5F8] text-[13px] font-medium text-[#1F1F1F] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[13px] font-medium text-[#1F1F1F] transition-colors cursor-pointer"
               >
-                <SigreIcon name="public" size={18} hoverEffect="none" />
-                <span>Site Normal</span>
+                <SigreIcon name="public" size={16} hoverEffect="none" />
+                <span className="hidden sm:inline">Site</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={openConfigSheet}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-full border border-[#E1E3E8] bg-[#FFFFFF] hover:bg-[#F3F5F8] active:bg-[#E1E3E8]/60 text-[13.5px] font-semibold text-[#1F1F1F] transition-colors cursor-pointer whitespace-nowrap"
+              aria-label="Configurar links de transferência"
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[13px] font-medium text-[#1F1F1F] transition-colors cursor-pointer"
             >
-              <SigreIcon name="edit" size={18} hoverEffect="none" className="text-[#E05A4F]" />
-              <span>Configurar Pacotes / Links</span>
+              <Settings className="w-4 h-4 text-[#5F6368]" />
+              <span className="hidden sm:inline">Configurar</span>
             </button>
           </div>
         </header>
 
-        {/* 2. Cartões de Aplicação estilo "Ficha de App" */}
+        {/* Cartões limpos e minimalistas (2 colunas desktop / empilhado mobile) */}
         <section
-          aria-label="Aplicações disponíveis para transferência"
-          className="grid grid-cols-1 lg:grid-cols-2 gap-5"
+          aria-label="Aplicações disponíveis"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-5"
         >
-          {safeArray(appCards).map((card) => (
-            <article
-              key={card.id}
-              className="rounded-[24px] bg-[#FFFFFF] border border-[#E1E3E8] p-5 sm:p-6 flex flex-col gap-5"
-            >
-              {/* Cabeçalho da Ficha */}
-              <div className="flex items-start gap-4">
-                <div className="w-16 h-16 rounded-[18px] bg-[#FDECEB] border border-[#F5D2CE] flex items-center justify-center shrink-0">
-                  <BrandFlameIcon size={36} />
+          {safeArray(appCards).map((card) => {
+            const hasLink = Boolean(card.downloadUrl && isValidHttpUrl(card.downloadUrl));
+            return (
+              <article
+                key={card.id}
+                className={`rounded-[24px] p-6 flex flex-col gap-6 transition-all ${
+                  isNative
+                    ? 'bg-[#F8F9FA] border border-[#E1E3E8]'
+                    : 'bg-white border border-black/[0.04] shadow-[var(--shadow-soft-card)]'
+                }`}
+              >
+                {/* Identidade */}
+                <div className="flex items-center gap-3.5">
+                  <div
+                    className={`w-12 h-12 rounded-[14px] flex items-center justify-center shrink-0 ${
+                      card.id === 'apk'
+                        ? 'bg-[#FDECEB] text-[#C94237]'
+                        : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                    }`}
+                  >
+                    <SigreIcon name={card.platformIcon} size={24} hoverEffect="none" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[18px] font-semibold leading-snug tracking-tight truncate">
+                      {card.name}
+                    </h2>
+                    <p className="text-[13px] text-[#5F6368] mt-0.5 truncate">{card.meta}</p>
+                  </div>
                 </div>
 
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${card.badgeClassName}`}
+                {/* Ação única de download + link discreto */}
+                <div className="space-y-3 mt-auto">
+                  <button
+                    type="button"
+                    onClick={() => requestDownloadWithCode(card)}
+                    className={`w-full h-12 rounded-full text-white font-semibold text-[14.5px] inline-flex items-center justify-center gap-2 hover:brightness-95 active:scale-[0.98] transition-all cursor-pointer shadow-sm ${
+                      isNative ? 'bg-[#E05A4F]' : 'bg-[#f75142]'
+                    }`}
+                  >
+                    <Download className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                    <span>{card.buttonLabel}</span>
+                  </button>
+
+                  <div className="flex items-center justify-between px-1 text-[12.5px]">
+                    <span className="inline-flex items-center gap-1.5 text-[#5F6368]">
+                      {hasLink ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Pronto</span>
+                        </>
+                      ) : (
+                        <span>Link pendente</span>
+                      )}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewAppMode(card)}
+                      className="inline-flex items-center gap-1 text-[#5F6368] hover:text-[#1F1F1F] font-medium transition-colors cursor-pointer"
                     >
-                      <SigreIcon name={card.platformIcon} size={14} hoverEffect="none" />
-                      {card.badgeLabel}
-                    </span>
-                    <span className="text-[11.5px] font-medium text-[#5F6368]">
-                      {card.downloadUrl ? 'Link ativo' : 'Link pendente'}
-                    </span>
+                      <span>Testar app</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-
-                  <h2 className="text-[19px] sm:text-[20px] font-semibold text-[#1F1F1F] leading-snug tracking-tight">
-                    {card.name}
-                  </h2>
-
-                  <p className="text-[12.5px] text-[#5F6368] leading-snug">{card.subtitle}</p>
                 </div>
-              </div>
-
-              {/* Faixa de Métricas Horizontais com Divisórias Verticais */}
-              <div className="grid grid-cols-3 divide-x divide-[#E1E3E8] py-3 border-y border-[#E1E3E8]">
-                {safeArray(card.metrics).map((metric) => (
-                  <div key={metric.id} className="px-2 first:pl-0 last:pr-0 text-center">
-                    <div className="text-[14px] sm:text-[15px] font-semibold text-[#1F1F1F] leading-snug truncate">
-                      {metric.value}
-                    </div>
-                    <div className="text-[11.5px] text-[#5F6368] mt-0.5 truncate">
-                      {metric.label}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Notas da Versão / Endpoint Oficial */}
-              <div className="rounded-[14px] bg-[#F3F5F8] px-3.5 py-2.5 flex items-center justify-between gap-2 min-w-0">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5F6368]">
-                    Endpoint Oficial
-                  </p>
-                  <p className="text-[12.5px] font-mono text-[#1F1F1F] truncate mt-0.5">
-                    {card.entryUrl}
-                  </p>
-                </div>
-                <SigreIcon
-                  name="verified_user"
-                  size={18}
-                  hoverEffect="none"
-                  className="text-[#E05A4F] shrink-0"
-                />
-              </div>
-
-              {/* Ações Principais (Botões Pílula NativeActionButtons min-h-[46px]) */}
-              <div className="mt-auto space-y-2.5">
-                <NativeActionButtons direction="column">
-                  <NativeActionButton
-                    variant="primary"
-                    fullWidth
-                    icon="download"
-                    onClick={() => handleDownloadPackage(card)}
-                  >
-                    {card.downloadLabel}
-                  </NativeActionButton>
-                </NativeActionButtons>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <NativeActionButton
-                    variant="outlined"
-                    fullWidth
-                    icon="open_in_new"
-                    onClick={() => handlePreviewAppMode(card)}
-                    className="px-3 text-[13px] sm:text-[13.5px]"
-                  >
-                    Pré-visualizar Modo App
-                  </NativeActionButton>
-
-                  <NativeActionButton
-                    variant="outlined"
-                    fullWidth
-                    icon="content_copy"
-                    onClick={() => handleCopyOfficialUrl(card)}
-                    className="px-3 text-[13px] sm:text-[13.5px]"
-                  >
-                    Copiar URL Oficial
-                  </NativeActionButton>
-                </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </section>
 
-        {/* Novidades desta versão (quando configuradas) */}
-        {config.releaseNotes && (
-          <section className="rounded-[20px] bg-[#F3F5F8] border border-[#E1E3E8] px-4 py-3.5 sm:px-5 sm:py-4 flex items-start gap-3">
-            <span className="w-9 h-9 rounded-full bg-[#FFFFFF] border border-[#E1E3E8] flex items-center justify-center shrink-0 text-[#E05A4F]">
-              <SigreIcon name="wand_stars" size={18} hoverEffect="none" />
-            </span>
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-[13px] font-semibold text-[#1F1F1F]">
-                Novidades da versão {versionBadge}
-              </p>
-              <p className="text-[13px] text-[#5F6368] leading-relaxed">{config.releaseNotes}</p>
-            </div>
-          </section>
-        )}
-
-        {/* 4. Secção Inferior: Guia Rápido de Instalação (GroupedActionList) */}
-        <section aria-label="Guia rápido de instalação" className="pt-1">
-          <GroupedActionList heading="Guia Rápido de Instalação" items={installGuideItems} />
-        </section>
+        {/* Rodapé discreto */}
+        <p className="text-center text-[12.5px] text-[#5F6368] pt-2">
+          Protegido por código de acesso · Sincronizado com{' '}
+          <span className="font-medium text-[#1F1F1F]">
+            {SIGRE_PRODUCTION_ORIGIN.replace(/^https?:\/\//, '')}
+          </span>
+        </p>
       </div>
 
-      {/* 3. Gestão de Links & Versões (NativeBottomSheet exclusivo do Admin) */}
+      {/* Modal/Sheet simples do Código de 4 Dígitos (4116) */}
+      <NativeBottomSheet
+        id="sigre-apps-pin-sheet"
+        isOpen={Boolean(pinTargetCard)}
+        onClose={closePinSheet}
+        title={pinTargetCard ? `Transferir ${pinTargetCard.name}` : 'Código de acesso'}
+        subtitle="Introduza o código de 4 dígitos para iniciar a transferência."
+        desktopMaxWidth="md:max-w-sm"
+      >
+        <form onSubmit={handlePinSubmit} className="space-y-5 py-1">
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-12 h-12 rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center">
+              <Lock className="w-5 h-5" />
+            </div>
+
+            <input
+              ref={pinInputRef}
+              id="sigre-download-pin-input"
+              type="password"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={4}
+              value={pinValue}
+              onChange={handlePinChange}
+              placeholder="••••"
+              aria-label="Código de acesso de 4 dígitos"
+              className={`w-48 h-14 text-center text-[26px] font-semibold tracking-[0.55em] pl-[0.55em] rounded-[18px] border bg-[#F8F9FA] text-[#1F1F1F] focus:outline-none focus:ring-2 transition-all ${
+                pinError
+                  ? 'border-[#C94237] focus:ring-[#C94237]/25'
+                  : 'border-[#E1E3E8] focus:border-[#E05A4F] focus:ring-[#E05A4F]/20'
+              }`}
+            />
+
+            {pinError && (
+              <p role="alert" className="text-[13px] font-medium text-[#C94237] text-center">
+                {pinError}
+              </p>
+            )}
+          </div>
+
+          <NativeActionButtons direction="row">
+            <NativeActionButton
+              type="button"
+              variant="outlined"
+              fullWidth
+              onClick={closePinSheet}
+            >
+              Cancelar
+            </NativeActionButton>
+            <NativeActionButton
+              type="submit"
+              variant="primary"
+              fullWidth
+              disabled={pinValue.length < 4}
+              icon="download"
+            >
+              Transferir
+            </NativeActionButton>
+          </NativeActionButtons>
+        </form>
+      </NativeBottomSheet>
+
+      {/* Sheet de Configuração dos Links & Versão */}
       <NativeBottomSheet
         id="sigre-apps-config-sheet"
-        isOpen={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        title="Configurar Pacotes / Links"
-        subtitle="Defina os links diretos de transferência e a versão oficial"
-        desktopMaxWidth="md:max-w-xl"
+        isOpen={configSheetOpen}
+        onClose={() => setConfigSheetOpen(false)}
+        title="Configurar Links"
+        subtitle="Defina os links diretos do .apk e do .exe"
+        desktopMaxWidth="md:max-w-lg"
         footer={
           <NativeActionButtons direction="responsive">
             <NativeActionButton
               variant="outlined"
               disabled={saving}
-              onClick={() => setSheetOpen(false)}
+              onClick={() => setConfigSheetOpen(false)}
               className="sm:w-auto"
             >
               Cancelar
@@ -628,14 +616,14 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               icon="save"
               className="sm:w-auto"
             >
-              Guardar Alterações
+              Guardar
             </NativeActionButton>
           </NativeActionButtons>
         }
       >
         <form onSubmit={handleSaveConfig} className="space-y-4">
           <NativeOutlinedInput
-            label="Link de Download direto do .apk"
+            label="Link direto do .apk (Android)"
             type="url"
             inputMode="url"
             value={draftApkUrl}
@@ -644,13 +632,12 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               if (formErrors.apkUrl) setFormErrors((prev) => ({ ...prev, apkUrl: undefined }));
             }}
             placeholder="https://github.com/.../SIGRE-Quessua.apk"
-            helperText="Google Drive, GitHub Releases ou Storage direto."
             error={formErrors.apkUrl}
             leftIcon={<SigreIcon name="android" size={20} hoverEffect="none" />}
           />
 
           <NativeOutlinedInput
-            label="Link de Download direto do .exe"
+            label="Link direto do .exe (Windows)"
             type="url"
             inputMode="url"
             value={draftExeUrl}
@@ -659,13 +646,12 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               if (formErrors.exeUrl) setFormErrors((prev) => ({ ...prev, exeUrl: undefined }));
             }}
             placeholder="https://github.com/.../SIGRE-Quessua-Setup.exe"
-            helperText="Instalador NSIS ou versão portável Windows 64-bit."
             error={formErrors.exeUrl}
             leftIcon={<SigreIcon name="desktop_windows" size={20} hoverEffect="none" />}
           />
 
           <NativeOutlinedInput
-            label="Versão Atual"
+            label="Versão"
             type="text"
             value={draftVersion}
             onChange={(e) => {
@@ -673,20 +659,18 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               if (formErrors.version) setFormErrors((prev) => ({ ...prev, version: undefined }));
             }}
             placeholder="2.4.0"
-            helperText="Exibida na ficha das duas aplicações (ex: v2.4.0)."
             error={formErrors.version}
             required
             leftIcon={<SigreIcon name="tag" size={20} hoverEffect="none" />}
           />
 
           <NativeOutlinedTextarea
-            label="Notas da Atualização"
-            rows={3}
-            maxLength={320}
-            showCounter
+            label="Notas (opcional)"
+            rows={2}
+            maxLength={240}
             value={draftNotes}
             onChange={(e) => setDraftNotes(e.target.value)}
-            placeholder="Descreva as melhorias e correções desta versão..."
+            placeholder="Resumo breve da versão..."
           />
         </form>
       </NativeBottomSheet>

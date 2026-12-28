@@ -7,6 +7,7 @@ import {
   suppressGhostClickAfterTouchDismiss,
   useModalStackEntry,
 } from '../../utils/modalStack';
+import { useAppEnvironment } from '../../utils/appEnvironment';
 
 export interface NativeBottomSheetProps {
   id?: string;
@@ -75,6 +76,7 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
   ariaLabel,
   printClean = false,
 }) => {
+  const { isNativeAppShell } = useAppEnvironment();
   const titleId = useId();
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -154,7 +156,7 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
 
   const startDrag = useCallback(
     (clientY: number) => {
-      if (!enableSwipeToDismiss || !isMobileViewport()) return;
+      if (!isNativeAppShell || !enableSwipeToDismiss || !isMobileViewport()) return;
       dragStateRef.current = {
         eligible: true,
         active: true,
@@ -164,7 +166,7 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
       };
       setIsDragging(true);
     },
-    [enableSwipeToDismiss, isMobileViewport]
+    [isNativeAppShell, enableSwipeToDismiss, isMobileViewport]
   );
 
   const moveDrag = useCallback((clientY: number) => {
@@ -198,12 +200,12 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
   }, [onClose]);
 
   const handleHeaderTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
+    if (!isNativeAppShell || e.touches.length !== 1) return;
     startDrag(e.touches[0].clientY);
   };
 
   const handleHeaderTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!dragStateRef.current.active || e.touches.length !== 1) return;
+    if (!isNativeAppShell || !dragStateRef.current.active || e.touches.length !== 1) return;
     const delta = e.touches[0].clientY - dragStateRef.current.startY;
     if (delta > 0 && e.cancelable) {
       e.preventDefault();
@@ -216,7 +218,7 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
   };
 
   const handleBodyTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!enableSwipeToDismiss || !isMobileViewport() || e.touches.length !== 1) {
+    if (!isNativeAppShell || !enableSwipeToDismiss || !isMobileViewport() || e.touches.length !== 1) {
       dragStateRef.current.eligible = false;
       return;
     }
@@ -242,7 +244,7 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
   };
 
   const handleBodyTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!enableSwipeToDismiss || !isMobileViewport() || e.touches.length !== 1) return;
+    if (!isNativeAppShell || !enableSwipeToDismiss || !isMobileViewport() || e.touches.length !== 1) return;
     const bodyEl = scrollBodyRef.current;
     if (!bodyEl) return;
     const currentY = e.touches[0].clientY;
@@ -283,7 +285,7 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
     ? desktopMaxWidth
     : `md:${desktopMaxWidth}`;
 
-  const sheetNode = (
+  const sheetNode = isNativeAppShell ? (
     <div
       id={id}
       data-native-sheet="true"
@@ -395,6 +397,92 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
         {footer && (
           <div
             className={`px-5 pt-3.5 pb-[calc(16px+env(safe-area-inset-bottom,0px))] md:px-6 md:py-4 bg-[var(--md-bg-base,#FFFFFF)] border-t border-[var(--md-outline-variant,#E1E3E8)] shrink-0 ${
+              printClean ? 'print:hidden no-print' : ''
+            }`.trim()}
+          >
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  ) : (
+    <div
+      id={id}
+      data-no-sheet="true"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={!title ? ariaLabel || 'Painel' : undefined}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-[#232529]/50 backdrop-blur-[2px] p-4 md:p-6 overflow-hidden transition-opacity duration-200 ${
+        printClean
+          ? 'print:static print:inset-auto print:block print:p-0 print:bg-white print:overflow-visible print:!pb-0'
+          : 'print:hidden no-print'
+      }`.trim()}
+      style={{
+        zIndex: stackZIndex,
+        paddingBottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+      }}
+      onClick={closeOnBackdrop ? onClose : undefined}
+    >
+      <div
+        ref={sheetRef}
+        onClick={(e) => e.stopPropagation()}
+        className={`relative w-full ${resolvedDesktopWidth} max-h-[90dvh] flex flex-col overflow-hidden bg-white text-[#232529] rounded-[24px] md:rounded-[28px] shadow-[var(--shadow-soft-modal,0_24px_64px_rgba(35,37,41,0.20))] ring-1 ring-[#232529]/[0.08] ${
+          printClean
+            ? 'print:w-full print:max-w-none print:!max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible print:!transform-none print:block'
+            : ''
+        } ${contentClassName}`.trim()}
+      >
+        {hasHeaderContent && (
+          <div
+            className={`px-5 py-4 md:px-6 md:py-4 bg-white border-b border-[#E8E8ED] flex items-center justify-between gap-3 shrink-0 ${
+              printClean ? 'print:hidden no-print' : ''
+            }`.trim()}
+          >
+            <div className="min-w-0 flex-1">
+              {title && (
+                <h2
+                  id={titleId}
+                  className="text-[18px] font-bold text-[#232529] leading-snug tracking-tight truncate"
+                >
+                  {title}
+                </h2>
+              )}
+              {subtitle && (
+                <p className="text-[13px] text-[#6E6E73] leading-snug mt-0.5 truncate">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+
+            {(headerRight || showCloseButton) && (
+              <div className="flex items-center gap-2 shrink-0">
+                {headerRight}
+                {showCloseButton && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Fechar"
+                    className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E5E5EA] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  >
+                    <SigreIcon name="close" size={18} />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div
+          ref={scrollBodyRef}
+          className={`${bodyClassName} ${printClean ? 'print:overflow-visible print:p-0 print:block' : ''}`.trim()}
+        >
+          {children}
+        </div>
+
+        {footer && (
+          <div
+            className={`px-5 py-4 md:px-6 md:py-4 bg-[#F8F9FA] border-t border-[#E8E8ED] shrink-0 ${
               printClean ? 'print:hidden no-print' : ''
             }`.trim()}
           >

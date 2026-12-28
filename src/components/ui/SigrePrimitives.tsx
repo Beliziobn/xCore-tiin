@@ -7,6 +7,7 @@ import {
   suppressGhostClickAfterTouchDismiss,
   useModalStackEntry,
 } from '../../utils/modalStack';
+import { useAppEnvironment } from '../../utils/appEnvironment';
 
 let openModalScrollLockCount = 0;
 let savedBodyOverflow = '';
@@ -111,6 +112,8 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   printClean = false,
   mobileFullScreen = false,
 }) => {
+  const { isNativeAppShell } = useAppEnvironment();
+  const effectiveMobileFullScreen = isNativeAppShell ? mobileFullScreen : false;
   const resolvedWidth = maxWidthClass || MODAL_SIZE_MAP[size] || MODAL_SIZE_MAP.md;
   const resolvedZIndex = resolveModalZIndex(zIndexClass);
   const { zIndex: stackZIndex } = useModalStackEntry({
@@ -120,7 +123,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     baseZIndex: resolveNumericZIndex(zIndexClass, 100),
   });
   const resolvedBodyClassName = `${bodyClassName} min-h-0 overscroll-contain${
-    !footer ? ' max-md:pb-[calc(16px+env(safe-area-inset-bottom,0px))]' : ''
+    isNativeAppShell && !footer ? ' max-md:pb-[calc(16px+env(safe-area-inset-bottom,0px))]' : ''
   }${printClean ? ' print:overflow-visible print:p-0' : ''}`.trim();
 
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
@@ -194,7 +197,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     typeof window !== 'undefined' && window.innerWidth < 768;
 
   const startDrag = (clientY: number) => {
-    if (!isMobileViewport() || mobileFullScreen) return;
+    if (!isNativeAppShell || !isMobileViewport() || effectiveMobileFullScreen) return;
     dragStateRef.current = {
       eligible: true,
       active: true,
@@ -236,19 +239,19 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   };
 
   const handleHeaderTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1) return;
+    if (!isNativeAppShell || e.touches.length !== 1) return;
     startDrag(e.touches[0].clientY);
   };
 
   const handleHeaderTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!dragStateRef.current.active || e.touches.length !== 1) return;
+    if (!isNativeAppShell || !dragStateRef.current.active || e.touches.length !== 1) return;
     const delta = e.touches[0].clientY - dragStateRef.current.startY;
     if (delta > 0 && e.cancelable) e.preventDefault();
     moveDrag(e.touches[0].clientY);
   };
 
   const handleBodyTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!isMobileViewport() || mobileFullScreen || e.touches.length !== 1) {
+    if (!isNativeAppShell || !isMobileViewport() || effectiveMobileFullScreen || e.touches.length !== 1) {
       dragStateRef.current.eligible = false;
       return;
     }
@@ -274,7 +277,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   };
 
   const handleBodyTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!isMobileViewport() || mobileFullScreen || e.touches.length !== 1) return;
+    if (!isNativeAppShell || !isMobileViewport() || effectiveMobileFullScreen || e.touches.length !== 1) return;
     const bodyEl = scrollBodyRef.current;
     if (!bodyEl) return;
     const currentY = e.touches[0].clientY;
@@ -306,14 +309,16 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
   if (!isOpen) return null;
 
-  const modalNode = (
+  const modalNode = isNativeAppShell ? (
     <div
       id={id}
       data-modal-shell="true"
       data-native-sheet="true"
       data-no-sheet="true"
       className={`fixed inset-0 ${resolvedZIndex} flex ${
-        mobileFullScreen ? 'items-stretch md:items-center bg-[#FFFFFF] md:bg-[#232529]/50' : 'items-end md:items-center bg-black/45 md:bg-[#232529]/50'
+        effectiveMobileFullScreen
+          ? 'items-stretch md:items-center bg-[#FFFFFF] md:bg-[#232529]/50'
+          : 'items-end md:items-center bg-black/45 md:bg-[#232529]/50'
       } justify-center md:p-5 overflow-hidden sigre-modal-backdrop-in${
         printClean ? ' print:static print:inset-auto print:p-0 print:bg-white print:overflow-visible print:block' : ''
       }`}
@@ -326,9 +331,9 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        data-native-sheet={mobileFullScreen ? undefined : 'true'}
+        data-native-sheet={effectiveMobileFullScreen ? undefined : 'true'}
         className={`relative w-full md:w-[94vw] ${resolvedWidth} ${
-          mobileFullScreen
+          effectiveMobileFullScreen
             ? 'max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none max-md:shadow-none max-md:ring-0 md:max-h-[90dvh] md:rounded-[28px] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] md:ring-1 md:ring-[#232529]/[0.08]'
             : 'max-md:max-h-[var(--modal-sheet-max-h,92dvh)] md:max-h-[90dvh] rounded-t-[28px] md:rounded-[28px] shadow-[0_-8px_32px_rgba(31,31,31,0.16)] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] ring-1 ring-[var(--md-outline-variant,#E1E3E8)] md:ring-[#232529]/[0.08]'
         } bg-[var(--md-bg-base,#FFFFFF)] md:bg-white text-[var(--md-ink-primary,#1F1F1F)] md:text-[#232529] flex flex-col overflow-hidden ${
@@ -354,7 +359,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           onTouchCancel={endDrag}
           className={`shrink-0 select-none touch-pan-x${printClean ? ' no-print print:hidden' : ''}`}
         >
-          {!mobileFullScreen && (
+          {!effectiveMobileFullScreen && (
             <div className="md:hidden flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing">
               <span
                 aria-hidden="true"
@@ -365,13 +370,13 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
           <div
             className={`${
-              mobileFullScreen
+              effectiveMobileFullScreen
                 ? 'px-3 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-2.5 md:px-7 md:py-5 md:pt-5'
                 : 'px-5 pt-2 pb-3.5 md:px-7 md:py-5'
             } bg-[var(--md-bg-base,#FFFFFF)] md:bg-white border-b border-[var(--md-outline-variant,#E1E3E8)] md:border-[#E8E8ED] flex items-center justify-between gap-2.5 md:gap-4`}
           >
             <div className="flex items-center gap-2 md:gap-3.5 min-w-0">
-              {mobileFullScreen && (
+              {effectiveMobileFullScreen && (
                 <button
                   type="button"
                   onClick={onClose}
@@ -381,7 +386,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
                   <SigreIcon name="arrow_back" size={22} />
                 </button>
               )}
-              <div className={`${mobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-11 md:h-11 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] items-center justify-center shrink-0`}>
+              <div className={`${effectiveMobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-11 md:h-11 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] items-center justify-center shrink-0`}>
                 {typeof icon === 'string' ? <SigreIcon name={icon} size={22} filled /> : icon}
               </div>
               <div className="min-w-0">
@@ -402,7 +407,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Fechar janela"
-                className={`${mobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-9 md:h-9 rounded-full bg-[var(--md-surface-1,#F3F5F8)] md:bg-[#F3F5F8] text-[var(--md-ink-primary,#1F1F1F)] md:text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] items-center justify-center transition-colors cursor-pointer shrink-0`}
+                className={`${effectiveMobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-9 md:h-9 rounded-full bg-[var(--md-surface-1,#F3F5F8)] md:bg-[#F3F5F8] text-[var(--md-ink-primary,#1F1F1F)] md:text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] items-center justify-center transition-colors cursor-pointer shrink-0`}
               >
                 <SigreIcon name="close" size={18} />
               </button>
@@ -434,6 +439,82 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         )}
       </div>
     </div>
+  ) : (
+    <div
+      id={id}
+      data-modal-shell="true"
+      data-no-sheet="true"
+      className={`fixed inset-0 ${resolvedZIndex} flex items-center justify-center bg-[#232529]/50 backdrop-blur-[2px] p-4 sm:p-5 overflow-hidden sigre-modal-backdrop-in${
+        printClean ? ' print:static print:inset-auto print:p-0 print:bg-white print:overflow-visible print:block' : ''
+      }`}
+      style={{
+        zIndex: stackZIndex,
+        paddingBottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+      }}
+      role="dialog"
+      aria-modal="true"
+      onClick={closeOnBackdrop ? onClose : undefined}
+    >
+      <div
+        className={`relative w-full sm:w-[94vw] ${resolvedWidth} max-h-[90dvh] rounded-[24px] md:rounded-[28px] bg-[#FFFFFF] text-[#232529] shadow-[var(--shadow-soft-modal,0_24px_64px_rgba(35,37,41,0.20))] ring-1 ring-[#232529]/[0.08] flex flex-col overflow-hidden sigre-modal-panel-in${
+          printClean
+            ? ' print:w-full print:max-w-none print:!max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible print:!transform-none'
+            : ''
+        }`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Classic Centered Site Dialog Header */}
+        <div
+          className={`px-5 py-4 sm:px-7 sm:py-5 bg-[#FFFFFF] border-b border-[#E8E8ED] flex items-center justify-between gap-3 shrink-0${
+            printClean ? ' no-print print:hidden' : ''
+          }`}
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+              {typeof icon === 'string' ? <SigreIcon name={icon} size={22} filled /> : icon}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-[17px] sm:text-[18px] font-bold text-[#232529] leading-snug tracking-tight truncate">
+                {title}
+              </h2>
+              {subtitle && (
+                <p className="text-[12.5px] text-[#6E6E73] leading-snug mt-0.5 truncate">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {headerRight}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar janela"
+              className="w-9 h-9 rounded-full bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <SigreIcon name="close" size={18} />
+            </button>
+          </div>
+        </div>
+
+        {/* Classic Scrollable Body */}
+        <div ref={scrollBodyRef} className={resolvedBodyClassName}>
+          {children}
+        </div>
+
+        {/* Classic Light Footer */}
+        {footer && (
+          <div
+            className={`px-5 py-4 sm:px-7 sm:py-4 bg-[#F8F9FA] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0${
+              printClean ? ' no-print print:hidden' : ''
+            }`}
+          >
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
   );
 
   if (typeof document !== 'undefined' && document.body) {
@@ -457,6 +538,7 @@ export const SoftCard: React.FC<SoftCardProps> = ({
   children,
   ...rest
 }) => {
+  const { isNativeAppShell } = useAppEnvironment();
   const padClass =
     padding === 'none'
       ? ''
@@ -468,8 +550,12 @@ export const SoftCard: React.FC<SoftCardProps> = ({
 
   const surfaceClass =
     variant === 'inset'
-      ? 'bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#232529]/[0.04]'
-      : 'bg-white rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04]';
+      ? isNativeAppShell
+        ? 'bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#232529]/[0.04]'
+        : 'bg-[#FBFBFD] rounded-[18px] ring-1 ring-black/[0.04]'
+      : isNativeAppShell
+      ? 'bg-white rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04]'
+      : 'bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] border border-black/[0.04]';
 
   return (
     <div className={`${surfaceClass} ${padClass} ${className}`.trim()} {...rest}>
@@ -508,10 +594,18 @@ export function SoftTabs<T extends string = string>({
   size = 'md',
   fullWidth = false,
 }: SoftTabsProps<T>) {
+  const { isNativeAppShell } = useAppEnvironment();
+  const accentTextClass = isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]';
+  const accentBadgeClass = isNativeAppShell
+    ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
+    : 'bg-[#f75142]/10 text-[#f75142]';
+
   return (
     <div
       role="tablist"
-      className={`inline-flex items-center gap-1 p-1 rounded-full bg-[#F3F5F8] overflow-x-auto max-w-full ${
+      className={`inline-flex items-center gap-1 p-1 rounded-full ${
+        isNativeAppShell ? 'bg-[#F3F5F8]' : 'bg-[#F2F2F7]'
+      } overflow-x-auto max-w-full ${
         fullWidth ? 'w-full' : ''
       } ${className}`.trim()}
     >
@@ -538,7 +632,7 @@ export function SoftTabs<T extends string = string>({
                   name={item.icon}
                   size={16}
                   filled={isActive}
-                  className={isActive ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}
+                  className={isActive ? accentTextClass : 'text-[#6E6E73]'}
                 />
               ) : (
                 item.icon
@@ -548,7 +642,7 @@ export function SoftTabs<T extends string = string>({
               <span
                 className={`ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-bold tabular-nums ${
                   isActive
-                    ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
+                    ? accentBadgeClass
                     : 'bg-white/80 text-[#383B42]'
                 }`}
               >
@@ -666,6 +760,13 @@ const STATUS_PILL_TONE_CLASSES: Record<StatusPillTone, string> = {
   'alert-soft': 'bg-[#E05A4F]/15 text-[#E05A4F]',
 };
 
+const WEB_STATUS_PILL_TONE_CLASSES: Record<StatusPillTone, string> = {
+  neutral: 'bg-[#F2F2F7] text-[#232529]',
+  warning: 'bg-[#f75142]/10 text-[#f75142]',
+  alert: 'bg-[#f75142] text-white',
+  'alert-soft': 'bg-[#f75142]/15 text-[#f75142]',
+};
+
 export const StatusPill: React.FC<StatusPillProps> = ({
   tone,
   variant,
@@ -673,12 +774,14 @@ export const StatusPill: React.FC<StatusPillProps> = ({
   children,
   className = '',
 }) => {
+  const { isNativeAppShell } = useAppEnvironment();
   const resolvedTone: StatusPillTone =
     tone ?? (variant === 'coral' ? 'warning' : variant) ?? 'neutral';
+  const toneMap = isNativeAppShell ? STATUS_PILL_TONE_CLASSES : WEB_STATUS_PILL_TONE_CLASSES;
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap shrink-0 tabular-nums ${STATUS_PILL_TONE_CLASSES[resolvedTone]} ${className}`.trim()}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold leading-none whitespace-nowrap shrink-0 tabular-nums ${toneMap[resolvedTone]} ${className}`.trim()}
     >
       {icon && (typeof icon === 'string' ? <SigreIcon name={icon} size={14} /> : icon)}
       <span>{children}</span>
@@ -762,6 +865,7 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
   type = 'button',
   ...rest
 }) => {
+  const { isNativeAppShell } = useAppEnvironment();
   const [internalBusy, setInternalBusy] = useState(false);
   const [internalProgress, setInternalProgress] = useState(0);
   const lockRef = useRef(false);
@@ -784,10 +888,16 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
       : 0;
 
   const variantClasses: Record<NonNullable<ActionProgressButtonProps['variant']>, string> = {
-    primary: 'bg-[#E05A4F] text-white hover:brightness-95 active:scale-[0.97] shadow-[0_4px_14px_rgba(247,81,66,0.22)]',
-    secondary: 'bg-[#F3F5F8] text-[#232529] hover:bg-[#E8E8ED]',
+    primary: isNativeAppShell
+      ? 'bg-[#E05A4F] text-white hover:brightness-95 active:scale-[0.97] shadow-[0_4px_14px_rgba(247,81,66,0.22)]'
+      : 'bg-[#f75142] text-white hover:brightness-95 active:scale-[0.97] shadow-[var(--shadow-soft-cta,0_6px_18px_rgba(247,81,66,0.24))]',
+    secondary: isNativeAppShell
+      ? 'bg-[#F3F5F8] text-[#232529] hover:bg-[#E8E8ED]'
+      : 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E5E5EA]',
     ghost: 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]',
-    danger: 'bg-[#E05A4F]/10 text-[#E05A4F] hover:bg-[#E05A4F]/15',
+    danger: isNativeAppShell
+      ? 'bg-[#E05A4F]/10 text-[#E05A4F] hover:bg-[#E05A4F]/15'
+      : 'bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/15',
   };
 
   const sizeClasses: Record<NonNullable<ActionProgressButtonProps['size']>, string> = {

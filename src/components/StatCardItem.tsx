@@ -25,11 +25,6 @@ export interface StatCardItemProps {
   isNativeAppShell?: boolean;
 }
 
-/**
- * StatCardItem — Clickable Bento KPI surface:
- * - Native App (`isNative === true`): flat MD3 (#F3F5F8 / #FDECEB / #E05A4F)
- * - Web Site (`isNative === false`): original elevated white card with soft shadow & coral #f75142
- */
 export const StatCardItem: React.FC<StatCardItemProps> = ({
   card,
   onSelect,
@@ -97,9 +92,94 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
     onSelect?.(card);
   };
 
+  const sizeClass = compact
+    ? 'min-h-[92px]'
+    : isSmall
+    ? 'min-h-[118px]'
+    : isLarge
+    ? 'min-h-[152px]'
+    : 'min-h-[128px]';
+
+  /* =====================================================================
+   * 1. VERSÃO APP NATIVO (Material Design 3 Light plano)
+   * ===================================================================== */
+  if (isNative) {
+    return (
+      <div
+        id={elementId}
+        data-ui-mode="native-md3"
+        role={isClickable ? 'button' : 'article'}
+        tabIndex={isClickable ? 0 : undefined}
+        onMouseEnter={isClickable ? handleCardPrefetch : undefined}
+        onTouchStart={isClickable ? handleCardPrefetch : undefined}
+        onClick={isClickable ? handleCardClick : undefined}
+        onKeyDown={(e) => {
+          if (isClickable && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            handleCardClick();
+          }
+        }}
+        aria-label={`${card.title}: ${card.value}`}
+        className={`group select-none w-full h-full min-w-0 overflow-hidden flex flex-col justify-between rounded-[20px] border transition-colors duration-150 ${
+          compact ? 'px-4 py-3.5' : 'p-4 sm:p-5'
+        } ${
+          featured && !isZeroValue
+            ? 'bg-[#FDECEB] border-[#E05A4F]/25'
+            : 'bg-[#F3F5F8] border-[#E1E3E8]'
+        } ${
+          isClickable
+            ? featured && !isZeroValue
+              ? 'cursor-pointer hover:bg-[#FADFD9] active:scale-[0.99]'
+              : 'cursor-pointer hover:bg-[#EAECEF] active:scale-[0.99]'
+            : ''
+        } ${sizeClass} ${className}`}
+      >
+        <div className="flex items-start justify-between gap-2 min-w-0">
+          <span
+            className={`text-[13px] font-medium leading-snug line-clamp-2 ${
+              featured && !isZeroValue ? 'text-[#8E2B23]' : 'text-[#5F6368]'
+            }`}
+            title={card.title}
+          >
+            {card.title}
+          </span>
+          {isClickable && (
+            <span
+              className={`shrink-0 w-10 h-10 -mr-1 -mt-1 rounded-full flex items-center justify-center transition-colors duration-150 ${
+                featured && !isZeroValue
+                  ? 'bg-[#FFFFFF]/80 text-[#C94237] group-hover:bg-[#FFFFFF]'
+                  : 'bg-[#FFFFFF] text-[#5F6368] group-hover:text-[#1F1F1F]'
+              }`}
+            >
+              <SigreIcon name="arrow_outward" size={18} hoverEffect="nudge" />
+            </span>
+          )}
+        </div>
+        <div className={compact ? 'mt-2 min-w-0' : 'mt-3 min-w-0'}>
+          <span
+            className={`tabular-nums font-semibold tracking-[-0.03em] leading-[1.08] block break-words ${
+              isZeroValue ? 'text-[#5F6368]' : 'text-[#1F1F1F]'
+            } ${getValueFontSize(card.value)}`}
+          >
+            {card.value}
+          </span>
+          {card.subtitle && (
+            <span className="mt-1.5 block text-[12px] font-medium text-[#5F6368] truncate">
+              {card.subtitle}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* =====================================================================
+   * 2. VERSÃO SITE WEB CLÁSSICO (branco elevado, shadow-soft-card, #f75142)
+   * ===================================================================== */
   return (
     <div
       id={elementId}
+      data-ui-mode="classic-web"
       role={isClickable ? 'button' : 'article'}
       tabIndex={isClickable ? 0 : undefined}
       onMouseEnter={isClickable ? handleCardPrefetch : undefined}
@@ -112,66 +192,33 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
         }
       }}
       aria-label={`${card.title}: ${card.value}`}
-      className={`group select-none w-full h-full min-w-0 overflow-hidden flex flex-col justify-between ${
+      className={`group select-none w-full h-full min-w-0 overflow-hidden flex flex-col justify-between rounded-[24px] bg-white border shadow-[var(--shadow-soft-card)] transition-all duration-150 ${
         compact ? 'px-4 py-3.5' : 'p-4 sm:p-5'
       } ${
-        isNative
-          ? `rounded-[20px] border transition-colors duration-150 ${
-              featured && !isZeroValue
-                ? 'bg-[#FDECEB] border-[#E05A4F]/25'
-                : 'bg-[#F3F5F8] border-[#E1E3E8]'
-            } ${
-              isClickable
-                ? featured && !isZeroValue
-                  ? 'cursor-pointer hover:bg-[#FADFD9] active:scale-[0.99]'
-                  : 'cursor-pointer hover:bg-[#EAECEF] active:scale-[0.99]'
-                : ''
-            }`
-          : `rounded-[24px] border shadow-[var(--shadow-soft-card)] transition-all duration-150 ${
-              featured && !isZeroValue
-                ? 'bg-white border-[#f75142]/25'
-                : 'bg-white border-black/[0.04]'
-            } ${
-              isClickable
-                ? featured && !isZeroValue
-                  ? 'cursor-pointer hover:shadow-[var(--shadow-soft-hover)] hover:border-[#f75142]/40 active:scale-[0.99]'
-                  : 'cursor-pointer hover:shadow-[var(--shadow-soft-hover)] active:scale-[0.99]'
-                : ''
-            }`
+        featured && !isZeroValue ? 'border-[#f75142]/25' : 'border-black/[0.04]'
       } ${
-        compact
-          ? 'min-h-[92px]'
-          : isSmall
-          ? 'min-h-[118px]'
-          : isLarge
-          ? 'min-h-[152px]'
-          : 'min-h-[128px]'
-      } ${className}`}
+        isClickable
+          ? featured && !isZeroValue
+            ? 'cursor-pointer hover:shadow-[var(--shadow-soft-hover)] hover:border-[#f75142]/45 active:scale-[0.99]'
+            : 'cursor-pointer hover:shadow-[var(--shadow-soft-hover)] active:scale-[0.99]'
+          : ''
+      } ${sizeClass} ${className}`}
     >
       <div className="flex items-start justify-between gap-2 min-w-0">
         <span
-          className={`text-[13px] font-medium leading-snug line-clamp-2 ${
+          className={`text-[13px] leading-snug line-clamp-2 ${
             featured && !isZeroValue
-              ? isNative
-                ? 'text-[#8E2B23]'
-                : 'text-[#f75142] font-semibold'
-              : isNative
-              ? 'text-[#5F6368]'
-              : 'text-[#6E6E73]'
+              ? 'text-[#f75142] font-semibold'
+              : 'text-[#6E6E73] font-medium'
           }`}
           title={card.title}
         >
           {card.title}
         </span>
-
         {isClickable && (
           <span
             className={`shrink-0 w-10 h-10 -mr-1 -mt-1 rounded-full flex items-center justify-center transition-colors duration-150 ${
-              isNative
-                ? featured && !isZeroValue
-                  ? 'bg-[#FFFFFF]/80 text-[#C94237] group-hover:bg-[#FFFFFF]'
-                  : 'bg-[#FFFFFF] text-[#5F6368] group-hover:text-[#1F1F1F]'
-                : featured && !isZeroValue
+              featured && !isZeroValue
                 ? 'bg-[#f75142]/10 text-[#f75142] group-hover:bg-[#f75142] group-hover:text-white'
                 : 'bg-[#F2F2F7] text-[#6E6E73] group-hover:text-[#f75142]'
             }`}
@@ -180,23 +227,16 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
           </span>
         )}
       </div>
-
       <div className={compact ? 'mt-2 min-w-0' : 'mt-3 min-w-0'}>
         <span
           className={`tabular-nums font-semibold tracking-[-0.03em] leading-[1.08] block break-words ${
-            isZeroValue
-              ? isNative
-                ? 'text-[#5F6368]'
-                : 'text-[#6E6E73]'
-              : isNative
-              ? 'text-[#1F1F1F]'
-              : 'text-[#232529]'
+            isZeroValue ? 'text-[#6E6E73]' : 'text-[#232529]'
           } ${getValueFontSize(card.value)}`}
         >
           {card.value}
         </span>
         {card.subtitle && (
-          <span className={`mt-1.5 block text-[12px] font-medium truncate ${isNative ? 'text-[#5F6368]' : 'text-[#6E6E73]'}`}>
+          <span className="mt-1.5 block text-[12px] font-medium text-[#6E6E73] truncate">
             {card.subtitle}
           </span>
         )}

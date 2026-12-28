@@ -558,7 +558,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#1F1F1F] pb-24 md:pb-20 pt-6 sm:pt-8">
+    <div id="maps-routes-page" className="min-h-screen bg-[#FFFFFF] text-[#1F1F1F] pb-24 md:pb-20 pt-6 sm:pt-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">

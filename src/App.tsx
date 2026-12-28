@@ -192,6 +192,7 @@ import { MobileFloatingNav } from './components/MobileFloatingNav';
 import { MobileAppShell, PullToRefresh } from './components/mobile-native';
 import { DesktopAppShell } from './components/layout/DesktopAppShell';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
+import { PreviewEnvironmentSwitcher } from './components/common/PreviewEnvironmentSwitcher';
 import { BrandFlameIcon } from './components/ui/BrandFlameIcon';
 import { CLOSE_ALL_OVERLAYS_EVENT, closeAllOverlays } from './utils/modalStack';
 import { applyAppEnvironmentClasses, useAppEnvironment } from './utils/appEnvironment';
@@ -6665,6 +6666,9 @@ export default function App() {
           isNativeAppShell={isNativeAppShell}
         />
       )}
+
+      {/* Discrete Dev/Preview Mode Switcher (Site Web | APK | EXE — never shown on production unless ?debug=1) */}
+      <PreviewEnvironmentSwitcher />
     </>
   );
 

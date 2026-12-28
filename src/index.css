@@ -22,6 +22,7 @@
   --shadow-soft-hover: 0 8px 26px rgba(35, 37, 41, 0.07), 0 2px 6px rgba(35, 37, 41, 0.03);
   --shadow-soft-cta: 0 6px 18px rgba(247, 81, 66, 0.24);
   --shadow-soft-pill: 0 2px 8px rgba(35, 37, 41, 0.06);
+  --shadow-soft-modal: 0 24px 64px rgba(35, 37, 41, 0.20);
 
   /* Unified Concentric Geometry Scale */
   --radius-control: 9999px;
@@ -118,10 +119,19 @@ html.sigre-web-site {
   --color-accent: #f75142;
   --color-accent-600: #f75142;
   --md-bg-base: #F2F2F7;
+  --md-surface-1: #FFFFFF;
+  --md-surface-2: #FBFBFD;
   --md-accent-primary: #f75142;
+  --md-pill-active: rgba(247, 81, 66, 0.12);
+  --md-pill-ink: #f75142;
+  --md-outline: rgba(35, 37, 41, 0.12);
+  --md-outline-variant: #E5E5EA;
+  --md-ink-primary: #232529;
+  --md-ink-secondary: #6E6E73;
   --shadow-soft-card: 0 4px 16px rgba(35, 37, 41, 0.06), 0 1px 3px rgba(35, 37, 41, 0.03);
   --shadow-soft-hover: 0 10px 28px rgba(35, 37, 41, 0.09), 0 3px 8px rgba(35, 37, 41, 0.04);
   --shadow-soft-cta: 0 8px 22px rgba(247, 81, 66, 0.28);
+  --shadow-soft-modal: 0 24px 64px rgba(35, 37, 41, 0.20);
 }
 
 @media screen {
@@ -130,6 +140,277 @@ html.sigre-web-site {
   html.sigre-web-site #root,
   html.sigre-web-site #main-content {
     background-color: #F2F2F7;
+  }
+
+  /* ========================================================================
+     Camada 2: Restauração do Visual Clássico nas Páginas Internas do Site Web
+     Aplica-se apenas em @media screen + html.sigre-web-site (nunca em .apk/.exe
+     nem em folhas de impressão A4 / @media print).
+     ======================================================================== */
+  html.sigre-web-site :is(
+    #admin-announcements-page,
+    #admin-teachers-page,
+    #admin-approvals-page,
+    #admin-statistics-page,
+    #admin-profile-page,
+    #admin-directors-page,
+    #admin-schools-page,
+    #admin-students-page,
+    #director-approvals-page,
+    #director-profile-page,
+    #director-attendance-page,
+    #director-statistics-page,
+    #director-teachers-page,
+    #director-rooms-page,
+    #director-pautas-page,
+    #director-students-page,
+    #director-classes-page,
+    #teacher-attendance-page,
+    #teacher-profile-page,
+    #meetings-hub-page,
+    #sigre-cases-page,
+    #declaracao-efectividade-page,
+    #student-profile-page,
+    #quick-services-page,
+    #maps-routes-page,
+    #faq-page
+  ) {
+    background-color: #F2F2F7 !important;
+    color: #232529;
+  }
+
+  /* Cartões internos: remove aspeto plano MD3 e restaura cartões brancos com sombra suave */
+  html.sigre-web-site :is(
+    #admin-announcements-page,
+    #admin-teachers-page,
+    #admin-approvals-page,
+    #admin-statistics-page,
+    #admin-profile-page,
+    #admin-directors-page,
+    #admin-schools-page,
+    #admin-students-page,
+    #director-approvals-page,
+    #director-profile-page,
+    #director-attendance-page,
+    #director-statistics-page,
+    #director-teachers-page,
+    #director-rooms-page,
+    #director-pautas-page,
+    #director-students-page,
+    #director-classes-page,
+    #teacher-attendance-page,
+    #teacher-profile-page,
+    #meetings-hub-page,
+    #sigre-cases-page,
+    #declaracao-efectividade-page,
+    #student-profile-page,
+    #quick-services-page,
+    #maps-routes-page,
+    #faq-page
+  ) :is([class*="bg-[#FFFFFF]"], [class*="bg-white"]):is([class*="border-[#E1E3E8]"], [class*="border-[#E8E8ED]"]):not(#oficial-a4-sheet):not(#oficial-a4-sheet *):not(#declaracao-servico-a4-sheet):not(#declaracao-servico-a4-sheet *):not(#guia-ferias-a4-sheet):not(#guia-ferias-a4-sheet *):not(#guia-colocacao-a4-sheet):not(#guia-colocacao-a4-sheet *):not(#cadastro-docente-a4-sheet):not(#cadastro-docente-a4-sheet *):not(#ficha-avaliacao-a4-sheet):not(#ficha-avaliacao-a4-sheet *):not(#quick-service-official-receipt):not(#quick-service-official-receipt *) {
+    background-color: #FFFFFF;
+    border-color: rgba(35, 37, 41, 0.05) !important;
+    box-shadow: var(--shadow-soft-card);
+  }
+
+  /* Sub-superfícies neutras (#F3F5F8 / #F8F9FA) -> tom clássico do site (#F2F2F7 / #FBFBFD) */
+  html.sigre-web-site :is(
+    #admin-announcements-page,
+    #admin-teachers-page,
+    #admin-approvals-page,
+    #admin-statistics-page,
+    #admin-profile-page,
+    #admin-directors-page,
+    #admin-schools-page,
+    #admin-students-page,
+    #director-approvals-page,
+    #director-profile-page,
+    #director-attendance-page,
+    #director-statistics-page,
+    #director-teachers-page,
+    #director-rooms-page,
+    #director-pautas-page,
+    #director-students-page,
+    #director-classes-page,
+    #teacher-attendance-page,
+    #teacher-profile-page,
+    #meetings-hub-page,
+    #sigre-cases-page,
+    #declaracao-efectividade-page,
+    #student-profile-page,
+    #quick-services-page,
+    #maps-routes-page,
+    #faq-page,
+    [role="dialog"]
+  ) [class*="bg-[#F8F9FA]"]:not([class*="bg-[#F8F9FA]/"]):not(input):not(select):not(textarea) {
+    background-color: #FBFBFD;
+  }
+
+  /* Inputs / Selects com borda Outlined MD3 (#C4C7C5) -> campos clássicos #F2F2F7 no Web */
+  html.sigre-web-site :is(
+    #admin-announcements-page,
+    #admin-teachers-page,
+    #admin-approvals-page,
+    #admin-statistics-page,
+    #admin-profile-page,
+    #admin-directors-page,
+    #admin-schools-page,
+    #admin-students-page,
+    #director-approvals-page,
+    #director-profile-page,
+    #director-attendance-page,
+    #director-statistics-page,
+    #director-teachers-page,
+    #director-rooms-page,
+    #director-pautas-page,
+    #director-students-page,
+    #director-classes-page,
+    #teacher-attendance-page,
+    #teacher-profile-page,
+    #meetings-hub-page,
+    #sigre-cases-page,
+    #declaracao-efectividade-page,
+    #student-profile-page,
+    #quick-services-page,
+    #maps-routes-page,
+    #faq-page,
+    [role="dialog"]
+  ) :is(input, select, textarea)[class*="border-[#C4C7C5]"] {
+    background-color: #F2F2F7 !important;
+    border-color: transparent !important;
+    border-radius: 14px !important;
+    font-size: 14px !important;
+    color: #232529 !important;
+  }
+
+  html.sigre-web-site :is(
+    #admin-announcements-page,
+    #admin-teachers-page,
+    #admin-approvals-page,
+    #admin-statistics-page,
+    #admin-profile-page,
+    #admin-directors-page,
+    #admin-schools-page,
+    #admin-students-page,
+    #director-approvals-page,
+    #director-profile-page,
+    #director-attendance-page,
+    #director-statistics-page,
+    #director-teachers-page,
+    #director-rooms-page,
+    #director-pautas-page,
+    #director-students-page,
+    #director-classes-page,
+    #teacher-attendance-page,
+    #teacher-profile-page,
+    #meetings-hub-page,
+    #sigre-cases-page,
+    #declaracao-efectividade-page,
+    #student-profile-page,
+    #quick-services-page,
+    #maps-routes-page,
+    #faq-page,
+    [role="dialog"]
+  ) :is(input, select, textarea)[class*="border-[#C4C7C5]"]:focus {
+    background-color: #FFFFFF !important;
+    box-shadow: 0 0 0 4px rgba(35, 37, 41, 0.06) !important;
+  }
+
+  /* Coral clássico do site (#f75142) nos acentos e estados ativos internos do Web */
+  html.sigre-web-site :is(
+    #admin-announcements-page,
+    #admin-teachers-page,
+    #admin-approvals-page,
+    #admin-statistics-page,
+    #admin-profile-page,
+    #admin-directors-page,
+    #admin-schools-page,
+    #admin-students-page,
+    #director-approvals-page,
+    #director-profile-page,
+    #director-attendance-page,
+    #director-statistics-page,
+    #director-teachers-page,
+    #director-rooms-page,
+    #director-pautas-page,
+    #director-students-page,
+    #director-classes-page,
+    #teacher-attendance-page,
+    #teacher-profile-page,
+    #meetings-hub-page,
+    #sigre-cases-page,
+    #declaracao-efectividade-page,
+    #student-profile-page,
+    #quick-services-page,
+    #maps-routes-page,
+    #faq-page,
+    [role="dialog"]
+  ) [class*="bg-[#E05A4F]"]:not([class*="bg-[#E05A4F]/"]) {
+    background-color: #f75142;
+  }
+
+  html.sigre-web-site :is(
+    #admin-announcements-page,
+    #admin-teachers-page,
+    #admin-approvals-page,
+    #admin-statistics-page,
+    #admin-profile-page,
+    #admin-directors-page,
+    #admin-schools-page,
+    #admin-students-page,
+    #director-approvals-page,
+    #director-profile-page,
+    #director-attendance-page,
+    #director-statistics-page,
+    #director-teachers-page,
+    #director-rooms-page,
+    #director-pautas-page,
+    #director-students-page,
+    #director-classes-page,
+    #teacher-attendance-page,
+    #teacher-profile-page,
+    #meetings-hub-page,
+    #sigre-cases-page,
+    #declaracao-efectividade-page,
+    #student-profile-page,
+    #quick-services-page,
+    #maps-routes-page,
+    #faq-page,
+    [role="dialog"]
+  ) [class*="text-[#E05A4F]"]:not([class*="hover:text-"]) {
+    color: #f75142;
+  }
+
+  html.sigre-web-site :is(
+    #admin-announcements-page,
+    #admin-teachers-page,
+    #admin-approvals-page,
+    #admin-statistics-page,
+    #admin-profile-page,
+    #admin-directors-page,
+    #admin-schools-page,
+    #admin-students-page,
+    #director-approvals-page,
+    #director-profile-page,
+    #director-attendance-page,
+    #director-statistics-page,
+    #director-teachers-page,
+    #director-rooms-page,
+    #director-pautas-page,
+    #director-students-page,
+    #director-classes-page,
+    #teacher-attendance-page,
+    #teacher-profile-page,
+    #meetings-hub-page,
+    #sigre-cases-page,
+    #declaracao-efectividade-page,
+    #student-profile-page,
+    #quick-services-page,
+    #maps-routes-page,
+    #faq-page,
+    [role="dialog"]
+  ) [class*="bg-[#FDECEB]"]:not([class*="bg-[#FDECEB]/"]) {
+    background-color: rgba(247, 81, 66, 0.10);
   }
 }
 

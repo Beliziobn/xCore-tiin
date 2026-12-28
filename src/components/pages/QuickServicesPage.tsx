@@ -1480,7 +1480,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
   const totalSavedCount = drafts.length + myRequests.length;
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#1F1F1F] pb-24 md:pb-16">
+    <div id="quick-services-page" className="min-h-screen bg-[#FFFFFF] text-[#1F1F1F] pb-24 md:pb-16">
       {/* Formal SIGRE A4 Document CSS for Comprovativo Oficial */}
       <style>{`
         #quick-service-official-receipt,

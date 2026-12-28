@@ -150,7 +150,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#232529] pb-20 pt-8 sm:pt-12">
+    <div id="faq-page" className="min-h-screen bg-[#FFFFFF] text-[#232529] pb-20 pt-8 sm:pt-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">

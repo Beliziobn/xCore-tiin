@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAppEnvironment } from '../../utils/appEnvironment';
 
 interface SkProps {
   className?: string;
@@ -2030,38 +2031,77 @@ export const ModalLoadingSkeleton: React.FC<{
   label = 'A carregar janela...',
   size = 'md',
   mobileFullScreen = false,
-}) => (
-  <div
-    role="status"
-    aria-label={label}
-    className={`fixed inset-0 z-[100] flex ${
-      mobileFullScreen
-        ? 'items-stretch md:items-center bg-[#FFFFFF] md:bg-[#232529]/50'
-        : 'items-end md:items-center bg-black/45 md:bg-[#232529]/50'
-    } justify-center md:p-5 overflow-hidden`}
-  >
-    <div
-      className={`relative w-full md:w-[94vw] ${MODAL_SIZE_MAP[size] || MODAL_SIZE_MAP.md} ${
-        mobileFullScreen
-          ? 'max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none md:max-h-[90dvh] md:rounded-[28px] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] md:ring-1 md:ring-[#232529]/[0.08]'
-          : 'max-md:max-h-[92dvh] md:max-h-[90dvh] rounded-t-[28px] md:rounded-[28px] shadow-[0_-8px_32px_rgba(31,31,31,0.16)] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] ring-1 ring-[#E1E3E8] md:ring-[#232529]/[0.08]'
-      } bg-[#FFFFFF] flex flex-col overflow-hidden`}
-    >
-      {/* Mobile drag handle */}
-      {!mobileFullScreen && (
-        <div className="md:hidden flex justify-center pt-3 pb-1 shrink-0">
-          <span aria-hidden="true" className="w-8 h-1 rounded-full bg-[#C4C7C5]" />
-        </div>
-      )}
+}) => {
+  const { isNativeAppShell } = useAppEnvironment();
+  const effectiveMobileFullScreen = isNativeAppShell ? mobileFullScreen : false;
 
-      {/* Modal Header */}
+  if (!isNativeAppShell) {
+    return (
       <div
-        className={`${
-          mobileFullScreen
-            ? 'px-4 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-3 md:px-7 md:py-5 md:pt-5'
-            : 'px-5 pt-2 pb-3.5 md:px-7 md:py-5'
-        } border-b border-[#E1E3E8] md:border-[#E8E8ED] flex items-center justify-between gap-3 shrink-0`}
+        role="status"
+        aria-label={label}
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-[#232529]/50 backdrop-blur-[2px] p-4 sm:p-5 overflow-hidden"
       >
+        <div
+          className={`relative w-full sm:w-[94vw] ${MODAL_SIZE_MAP[size] || MODAL_SIZE_MAP.md} max-h-[90dvh] rounded-[24px] md:rounded-[28px] shadow-[var(--shadow-soft-modal,0_24px_64px_rgba(35,37,41,0.20))] ring-1 ring-[#232529]/[0.08] bg-[#FFFFFF] flex flex-col overflow-hidden`}
+        >
+          <div className="px-5 py-4 sm:px-7 sm:py-5 border-b border-[#E8E8ED] flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <Sk className="w-10 h-10 sm:w-11 sm:h-11 rounded-full shrink-0" />
+              <div className="space-y-1.5 min-w-0">
+                <Sk className="h-4 w-40 sm:w-52 rounded-md" tone="strong" />
+                <Sk className="h-3 w-28 sm:w-40 rounded-md" tone="soft" delay={1} />
+              </div>
+            </div>
+            <Sk className="w-9 h-9 rounded-full shrink-0" tone="soft" />
+          </div>
+          <div className="p-5 sm:p-7 space-y-4 overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="space-y-1.5">
+                  <Sk className="h-3 w-24 rounded" tone="soft" delay={((i % 4) as 0 | 1 | 2 | 3)} />
+                  <Sk className="h-10 w-full rounded-[14px]" delay={(((i + 1) % 4) as 0 | 1 | 2 | 3)} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="status"
+      aria-label={label}
+      className={`fixed inset-0 z-[100] flex ${
+        effectiveMobileFullScreen
+          ? 'items-stretch md:items-center bg-[#FFFFFF] md:bg-[#232529]/50'
+          : 'items-end md:items-center bg-black/45 md:bg-[#232529]/50'
+      } justify-center md:p-5 overflow-hidden`}
+    >
+      <div
+        className={`relative w-full md:w-[94vw] ${MODAL_SIZE_MAP[size] || MODAL_SIZE_MAP.md} ${
+          effectiveMobileFullScreen
+            ? 'max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none md:max-h-[90dvh] md:rounded-[28px] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] md:ring-1 md:ring-[#232529]/[0.08]'
+            : 'max-md:max-h-[92dvh] md:max-h-[90dvh] rounded-t-[28px] md:rounded-[28px] shadow-[0_-8px_32px_rgba(31,31,31,0.16)] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] ring-1 ring-[#E1E3E8] md:ring-[#232529]/[0.08]'
+        } bg-[#FFFFFF] flex flex-col overflow-hidden`}
+      >
+        {/* Mobile drag handle */}
+        {!effectiveMobileFullScreen && (
+          <div className="md:hidden flex justify-center pt-3 pb-1 shrink-0">
+            <span aria-hidden="true" className="w-8 h-1 rounded-full bg-[#C4C7C5]" />
+          </div>
+        )}
+
+        {/* Modal Header */}
+        <div
+          className={`${
+            effectiveMobileFullScreen
+              ? 'px-4 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-3 md:px-7 md:py-5 md:pt-5'
+              : 'px-5 pt-2 pb-3.5 md:px-7 md:py-5'
+          } border-b border-[#E1E3E8] md:border-[#E8E8ED] flex items-center justify-between gap-3 shrink-0`}
+        >
         <div className="flex items-center gap-3 min-w-0">
           <Sk className="w-10 h-10 md:w-11 md:h-11 rounded-full shrink-0" />
           <div className="space-y-1.5 min-w-0">
@@ -2092,7 +2132,8 @@ export const ModalLoadingSkeleton: React.FC<{
       </div>
     </div>
   </div>
-);
+  );
+};
 
 /* ---------- Smart Route-Aware Skeleton Dispatcher ---------- */
 
