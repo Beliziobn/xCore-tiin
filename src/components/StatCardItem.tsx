@@ -1,6 +1,7 @@
 import React from 'react';
 import { SigreIcon } from './ui/SigreIcon';
 import { prefetchRoute } from '../utils/routePrefetch';
+import { useAppEnvironment } from '../utils/appEnvironment';
 
 export interface StatCardData {
   id: string;
@@ -21,10 +22,13 @@ export interface StatCardItemProps {
   showPercentages?: boolean;
   featured?: boolean;
   compact?: boolean;
+  isNativeAppShell?: boolean;
 }
 
 /**
- * StatCardItem — Clean clickable Bento KPI surface with neutral zero handling.
+ * StatCardItem — Clickable Bento KPI surface:
+ * - Native App (`isNative === true`): flat MD3 (#F3F5F8 / #FDECEB / #E05A4F)
+ * - Web Site (`isNative === false`): original elevated white card with soft shadow & coral #f75142
  */
 export const StatCardItem: React.FC<StatCardItemProps> = ({
   card,
@@ -34,7 +38,11 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
   size = 'md',
   featured = false,
   compact = false,
+  isNativeAppShell,
 }) => {
+  const appEnv = useAppEnvironment();
+  const isNative = isNativeAppShell ?? appEnv.isNativeAppShell;
+
   const isClickable = card.isClickable !== false;
   const elementId = id || `stat-card-${card.id}`;
   const isSmall = size === 'sm' || compact;
@@ -104,18 +112,32 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
         }
       }}
       aria-label={`${card.title}: ${card.value}`}
-      className={`group select-none w-full h-full min-w-0 overflow-hidden flex flex-col justify-between rounded-[20px] border ${
+      className={`group select-none w-full h-full min-w-0 overflow-hidden flex flex-col justify-between ${
         compact ? 'px-4 py-3.5' : 'p-4 sm:p-5'
-      } transition-colors duration-150 ${
-        featured && !isZeroValue
-          ? 'bg-[#FDECEB] border-[#E05A4F]/25'
-          : 'bg-[#F3F5F8] border-[#E1E3E8]'
       } ${
-        isClickable
-          ? featured && !isZeroValue
-            ? 'cursor-pointer hover:bg-[#FADFD9] active:scale-[0.99]'
-            : 'cursor-pointer hover:bg-[#EAECEF] active:scale-[0.99]'
-          : ''
+        isNative
+          ? `rounded-[20px] border transition-colors duration-150 ${
+              featured && !isZeroValue
+                ? 'bg-[#FDECEB] border-[#E05A4F]/25'
+                : 'bg-[#F3F5F8] border-[#E1E3E8]'
+            } ${
+              isClickable
+                ? featured && !isZeroValue
+                  ? 'cursor-pointer hover:bg-[#FADFD9] active:scale-[0.99]'
+                  : 'cursor-pointer hover:bg-[#EAECEF] active:scale-[0.99]'
+                : ''
+            }`
+          : `rounded-[24px] border shadow-[var(--shadow-soft-card)] transition-all duration-150 ${
+              featured && !isZeroValue
+                ? 'bg-white border-[#f75142]/25'
+                : 'bg-white border-black/[0.04]'
+            } ${
+              isClickable
+                ? featured && !isZeroValue
+                  ? 'cursor-pointer hover:shadow-[var(--shadow-soft-hover)] hover:border-[#f75142]/40 active:scale-[0.99]'
+                  : 'cursor-pointer hover:shadow-[var(--shadow-soft-hover)] active:scale-[0.99]'
+                : ''
+            }`
       } ${
         compact
           ? 'min-h-[92px]'
@@ -129,7 +151,13 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
       <div className="flex items-start justify-between gap-2 min-w-0">
         <span
           className={`text-[13px] font-medium leading-snug line-clamp-2 ${
-            featured && !isZeroValue ? 'text-[#8E2B23]' : 'text-[#5F6368]'
+            featured && !isZeroValue
+              ? isNative
+                ? 'text-[#8E2B23]'
+                : 'text-[#f75142] font-semibold'
+              : isNative
+              ? 'text-[#5F6368]'
+              : 'text-[#6E6E73]'
           }`}
           title={card.title}
         >
@@ -138,10 +166,14 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
 
         {isClickable && (
           <span
-            className={`shrink-0 w-11 h-11 -mr-1.5 -mt-1.5 rounded-full flex items-center justify-center transition-colors duration-150 ${
-              featured && !isZeroValue
-                ? 'bg-[#FFFFFF]/80 text-[#C94237] group-hover:bg-[#FFFFFF]'
-                : 'bg-[#FFFFFF] text-[#5F6368] group-hover:text-[#1F1F1F]'
+            className={`shrink-0 w-10 h-10 -mr-1 -mt-1 rounded-full flex items-center justify-center transition-colors duration-150 ${
+              isNative
+                ? featured && !isZeroValue
+                  ? 'bg-[#FFFFFF]/80 text-[#C94237] group-hover:bg-[#FFFFFF]'
+                  : 'bg-[#FFFFFF] text-[#5F6368] group-hover:text-[#1F1F1F]'
+                : featured && !isZeroValue
+                ? 'bg-[#f75142]/10 text-[#f75142] group-hover:bg-[#f75142] group-hover:text-white'
+                : 'bg-[#F2F2F7] text-[#6E6E73] group-hover:text-[#f75142]'
             }`}
           >
             <SigreIcon name="arrow_outward" size={18} hoverEffect="nudge" />
@@ -153,16 +185,18 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
         <span
           className={`tabular-nums font-semibold tracking-[-0.03em] leading-[1.08] block break-words ${
             isZeroValue
-              ? 'text-[#5F6368]'
-              : featured
+              ? isNative
+                ? 'text-[#5F6368]'
+                : 'text-[#6E6E73]'
+              : isNative
               ? 'text-[#1F1F1F]'
-              : 'text-[#1F1F1F]'
+              : 'text-[#232529]'
           } ${getValueFontSize(card.value)}`}
         >
           {card.value}
         </span>
         {card.subtitle && (
-          <span className="mt-1.5 block text-[12px] font-medium text-[#5F6368] truncate">
+          <span className={`mt-1.5 block text-[12px] font-medium truncate ${isNative ? 'text-[#5F6368]' : 'text-[#6E6E73]'}`}>
             {card.subtitle}
           </span>
         )}

@@ -6013,6 +6013,7 @@ export default function App() {
           roleLabel={activeRolePillLabel}
           unitLabel={activeUnitPillLabel}
           isLoggedIn={isSessionStarted}
+          isNativeAppShell={isNativeAppShell}
         />
 
         {/* Main Content Area — original #F2F2F7 on Web Site, pure white MD3 on Native App */}
@@ -6033,6 +6034,7 @@ export default function App() {
             session={activeSession}
             quickTiles={quickTiles}
             onNavigateTile={handleSelectPage}
+            isNativeAppShell={isNativeAppShell}
             onSelectCard={(card) => {
               if (card.isClickable === false) {
                 return;
@@ -6144,55 +6146,61 @@ export default function App() {
   const showBottomNav = !isAuthRoute && !isExeMode;
   const showSiteFooter = !isNativeAppShell && !isAuthRoute;
 
-  const mainRoutedContent = (
+  const mainContentInner = (
+    <div
+      id="main-content"
+      tabIndex={-1}
+      className="w-full flex-1 flex flex-col focus:outline-none pb-0"
+    >
+      <GlobalErrorBoundary onResetToHome={stableNavigateHome}>
+        <Suspense
+          fallback={
+            <PageRouteSkeleton
+              view={currentView}
+              page={currentPage}
+              isSessionStarted={isSessionStarted}
+              isNativeAppShell={isNativeAppShell}
+            />
+          }
+        >
+          <div key={`${currentPage}::${currentView}`} className="sigre-view-enter w-full flex-1 flex flex-col">
+            {renderCurrentView()}
+          </div>
+        </Suspense>
+      </GlobalErrorBoundary>
+
+      {/* Institutional Web Footer — rendered exclusively in Site Web mode */}
+      {showSiteFooter && (
+        <Suspense fallback={null}>
+          <CloudFooter
+            onOpenAbout={() => navigateInstant('sobre', 'home')}
+            onOpenTerms={() => navigateInstant('termos', 'home')}
+            onOpenPrivacy={() => navigateInstant('privacidade', 'home')}
+            onOpenSecurity={() => navigateInstant('seguranca', 'home')}
+            onOpenFAQ={() => navigateInstant('faq', 'home')}
+            onOpenMaps={() => navigateInstant('mapas', 'home')}
+            onOpenQuickServices={stableOpenQuickServices}
+            onOpenSupport={stableOpenSupportModal}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+
+  const mainRoutedContent = isNativeAppShell ? (
     <PullToRefresh
       onRefresh={stableForceCloudSync}
       isRefreshing={isForceSyncing}
       disabled={isAuthRoute || !isSessionStarted}
     >
-      <div
-        id="main-content"
-        tabIndex={-1}
-        className="w-full flex-1 flex flex-col focus:outline-none pb-0"
-      >
-        <GlobalErrorBoundary onResetToHome={stableNavigateHome}>
-          <Suspense
-            fallback={
-              <PageRouteSkeleton
-                view={currentView}
-                page={currentPage}
-                isSessionStarted={isSessionStarted}
-                isNativeAppShell={isNativeAppShell}
-              />
-            }
-          >
-            <div key={`${currentPage}::${currentView}`} className="sigre-view-enter w-full flex-1 flex flex-col">
-              {renderCurrentView()}
-            </div>
-          </Suspense>
-        </GlobalErrorBoundary>
-
-        {/* Institutional Web Footer — rendered exclusively in Site Web mode */}
-        {showSiteFooter && (
-          <Suspense fallback={null}>
-            <CloudFooter
-              onOpenAbout={() => navigateInstant('sobre', 'home')}
-              onOpenTerms={() => navigateInstant('termos', 'home')}
-              onOpenPrivacy={() => navigateInstant('privacidade', 'home')}
-              onOpenSecurity={() => navigateInstant('seguranca', 'home')}
-              onOpenFAQ={() => navigateInstant('faq', 'home')}
-              onOpenMaps={() => navigateInstant('mapas', 'home')}
-              onOpenQuickServices={stableOpenQuickServices}
-              onOpenSupport={stableOpenSupportModal}
-            />
-          </Suspense>
-        )}
-      </div>
+      {mainContentInner}
     </PullToRefresh>
+  ) : (
+    mainContentInner
   );
 
-  return (
-    <MobileAppShell bare={isAuthRoute || isExeMode} isNativeAppShell={isNativeAppShell}>
+  const appShellChildren = (
+    <>
       {gmpQuotaExceeded && (
         <div className="bg-[#E05A4F]/10 border-b border-[#E05A4F]/20 text-[#232529] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50">
           <span>
@@ -6657,6 +6665,23 @@ export default function App() {
           isNativeAppShell={isNativeAppShell}
         />
       )}
-    </MobileAppShell>
+    </>
+  );
+
+  if (isNativeAppShell) {
+    return (
+      <MobileAppShell bare={isAuthRoute || isExeMode} isNativeAppShell={true}>
+        {appShellChildren}
+      </MobileAppShell>
+    );
+  }
+
+  return (
+    <div
+      data-web-site-shell="true"
+      className="min-h-screen flex flex-col font-sans selection:bg-[#f75142] selection:text-white relative bg-[#F2F2F7] text-[#232529] max-md:pb-[calc(92px+env(safe-area-inset-bottom,0px))]"
+    >
+      {appShellChildren}
+    </div>
   );
 }

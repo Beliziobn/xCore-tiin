@@ -95,13 +95,12 @@ function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
   if (win.__SIGRE_STANDALONE_PLATFORM__ === 'apk') return 'apk';
   if (win.__SIGRE_STANDALONE_PLATFORM__ === 'exe') return 'exe';
 
-  // 1. Android APK / WebViewAssetLoader
+  // 1. Android APK / WebViewAssetLoader (never match generic Android browsers with Version/)
   if (
     hostname === 'appassets.androidplatform.net' ||
     Boolean(win.Capacitor) ||
     Boolean(win.AndroidInterface) ||
-    /;\s*wv\)/i.test(ua) ||
-    /Android.*Version\/[.0-9]+/i.test(ua)
+    /;\s*wv\)/i.test(ua)
   ) {
     return 'apk';
   }

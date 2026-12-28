@@ -2,6 +2,7 @@ import React from 'react';
 import type { SessionCard, SessionProfile } from '../types';
 import { StatCardItem } from './StatCardItem';
 import { SigreIcon } from './ui/SigreIcon';
+import { useAppEnvironment } from '../utils/appEnvironment';
 
 export interface QuickAccessTile {
   view: string;
@@ -15,6 +16,7 @@ interface StatCardsProps {
   onSelectCard: (card: SessionCard) => void;
   quickTiles?: QuickAccessTile[];
   onNavigateTile?: (view: string) => void;
+  isNativeAppShell?: boolean;
 }
 
 export const StatCards: React.FC<StatCardsProps> = ({
@@ -22,7 +24,11 @@ export const StatCards: React.FC<StatCardsProps> = ({
   onSelectCard,
   quickTiles = [],
   onNavigateTile,
+  isNativeAppShell,
 }) => {
+  const appEnv = useAppEnvironment();
+  const isNative = isNativeAppShell ?? appEnv.isNativeAppShell;
+
   const handleCardClick = (card: SessionCard) => {
     onSelectCard(card);
   };
@@ -46,6 +52,7 @@ export const StatCards: React.FC<StatCardsProps> = ({
                 featured={index === 0}
                 onSelect={handleCardClick}
                 showPercentages={session.settings?.showPercentages !== false}
+                isNativeAppShell={isNative}
               />
             ))}
           </div>
@@ -59,6 +66,7 @@ export const StatCards: React.FC<StatCardsProps> = ({
                   compact
                   onSelect={handleCardClick}
                   showPercentages={session.settings?.showPercentages !== false}
+                  isNativeAppShell={isNative}
                 />
               ))}
             </div>
@@ -66,9 +74,15 @@ export const StatCards: React.FC<StatCardsProps> = ({
         </div>
 
         {hasQuickTiles && onNavigateTile && (
-          <div className="lg:col-span-5 bg-[#FFFFFF] rounded-none md:rounded-[24px] md:border md:border-[#E1E3E8] p-0 md:p-6 text-left flex flex-col justify-between">
+          <div
+            className={
+              isNative
+                ? 'lg:col-span-5 bg-[#FFFFFF] rounded-none md:rounded-[24px] md:border md:border-[#E1E3E8] p-0 md:p-6 text-left flex flex-col justify-between'
+                : 'lg:col-span-5 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] border border-black/[0.04] p-5 md:p-6 text-left flex flex-col justify-between'
+            }
+          >
             <div className="flex items-center justify-between gap-2 mb-3 md:mb-4">
-              <h2 className="text-[17px] sm:text-[18px] font-semibold tracking-[-0.015em] text-[#1F1F1F] m-0">
+              <h2 className={`text-[17px] sm:text-[18px] font-semibold tracking-[-0.015em] m-0 ${isNative ? 'text-[#1F1F1F]' : 'text-[#232529]'}`}>
                 Acesso Rápido
               </h2>
             </div>
@@ -79,25 +93,47 @@ export const StatCards: React.FC<StatCardsProps> = ({
                   key={tile.view}
                   type="button"
                   onClick={() => onNavigateTile(tile.view)}
-                  className={`group min-h-[56px] md:min-h-[72px] rounded-[16px] px-3.5 py-3 md:p-4 text-left transition-colors cursor-pointer border flex items-center justify-between gap-2.5 active:scale-[0.98] ${
-                    tile.primary
-                      ? 'bg-[#FDECEB] border-[#E05A4F]/25 text-[#1F1F1F] hover:bg-[#FADFD9]'
-                      : 'bg-[#F3F5F8] border-[#E1E3E8] text-[#1F1F1F] hover:bg-[#EAECEF]'
-                  }`}
+                  className={
+                    isNative
+                      ? `group min-h-[56px] md:min-h-[72px] rounded-[16px] px-3.5 py-3 md:p-4 text-left transition-colors cursor-pointer border flex items-center justify-between gap-2.5 active:scale-[0.98] ${
+                          tile.primary
+                            ? 'bg-[#FDECEB] border-[#E05A4F]/25 text-[#1F1F1F] hover:bg-[#FADFD9]'
+                            : 'bg-[#F3F5F8] border-[#E1E3E8] text-[#1F1F1F] hover:bg-[#EAECEF]'
+                        }`
+                      : `group min-h-[56px] md:min-h-[72px] rounded-[18px] px-3.5 py-3 md:p-4 text-left transition-all cursor-pointer border flex items-center justify-between gap-2.5 active:scale-[0.98] ${
+                          tile.primary
+                            ? 'bg-[#f75142]/10 border-[#f75142]/20 text-[#232529] hover:bg-[#f75142]/15'
+                            : 'bg-[#F2F2F7] border-black/[0.04] text-[#232529] hover:bg-[#E8E8ED]'
+                        }`
+                  }
                 >
                   <span
                     className={`text-[13.5px] md:text-[14px] font-semibold leading-tight line-clamp-2 min-w-0 ${
-                      tile.primary ? 'text-[#8E2B23]' : 'text-[#1F1F1F]'
+                      tile.primary
+                        ? isNative
+                          ? 'text-[#8E2B23]'
+                          : 'text-[#f75142]'
+                        : isNative
+                        ? 'text-[#1F1F1F]'
+                        : 'text-[#232529]'
                     }`}
                   >
                     {tile.label}
                   </span>
                   <span
-                    className={`w-9 h-9 md:w-10 md:h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                      tile.primary
-                        ? 'bg-[#FFFFFF] text-[#C94237]'
-                        : 'bg-[#FFFFFF] text-[#E05A4F]'
-                    }`}
+                    className={
+                      isNative
+                        ? `w-9 h-9 md:w-10 md:h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                            tile.primary
+                              ? 'bg-[#FFFFFF] text-[#C94237]'
+                              : 'bg-[#FFFFFF] text-[#E05A4F]'
+                          }`
+                        : `w-9 h-9 md:w-10 md:h-10 rounded-full flex items-center justify-center shrink-0 transition-colors shadow-[0_2px_6px_rgba(35,37,41,0.06)] ${
+                            tile.primary
+                              ? 'bg-[#f75142] text-white'
+                              : 'bg-white text-[#f75142]'
+                          }`
+                    }
                   >
                     <SigreIcon name={tile.icon} size={20} hoverEffect="pop" />
                   </span>
