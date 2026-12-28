@@ -236,6 +236,19 @@ export interface TeacherTurmaAssignment {
   isClassRegent?: boolean; // Diretor de Turma / Professor Regente
 }
 
+export interface TeacherScheduleItem {
+  id?: string;
+  day: string; // e.g. "Segunda", "Terça", ...
+  period: string; // e.g. "07h30 - 09h10"
+  subject: string; // e.g. "Matemática"
+  room: string; // e.g. "Sala 03"
+  gradeClass?: string; // e.g. "4ª Classe"
+  turma?: string; // e.g. "Turma A"
+  turmaId?: string;
+  shift?: 'Manhã' | 'Tarde' | 'Noite' | 'Integral';
+  durationHours?: number;
+}
+
 export interface DirectorTeacher {
   id: string;
   name: string;
@@ -255,6 +268,7 @@ export interface DirectorTeacher {
   assignedTurmas?: TeacherTurmaAssignment[];
   _assignmentsUpdatedAt?: number;
   _clearAssignments?: boolean;
+  _scheduleUpdatedAt?: number;
   _updatedAt?: number;
   userId?: string;
   hasAccount?: boolean;
@@ -262,12 +276,7 @@ export interface DirectorTeacher {
   profileStatus?: TeacherProfileStatus;
   profileCompleteness?: number;
   registrationData?: TeacherRegistrationData;
-  schedule: {
-    day: string;
-    period: string;
-    subject: string;
-    room: string;
-  }[];
+  schedule: TeacherScheduleItem[];
 }
 
 export type StudentDocumentType = 'BI' | 'Cedula pessoal' | 'Cédula' | 'Passaporte' | 'Assento' | 'sem Documento';
@@ -635,6 +644,11 @@ export interface AdminTeacher {
   id: string;
   name: string;
   phone: string;
+  secondaryPhone?: string;
+  email?: string;
+  avatar?: string;
+  avatarUrl?: string;
+  foto?: string;
   gradeClass: string;
   room: string;
   turma: string;
@@ -650,7 +664,9 @@ export interface AdminTeacher {
   assignedTurmas?: TeacherTurmaAssignment[];
   _assignmentsUpdatedAt?: number;
   _clearAssignments?: boolean;
+  _scheduleUpdatedAt?: number;
   _updatedAt?: number;
+  schedule?: TeacherScheduleItem[];
   userId?: string;
   hasAccount?: boolean;
   numeroAgente?: string;
@@ -974,7 +990,11 @@ export interface TeacherRegistrationData {
   dataNascimento: string; // YYYY-MM-DD
   faixaEtaria: TeacherFaixaEtaria;
   telefone: string;
+  telefoneAlternativo?: string;
   email: string;
+  foto?: string;
+  avatar?: string;
+  avatarUrl?: string;
   morada: string;
   provinciaResidencia: string;
   municipioResidencia: string;
@@ -1028,7 +1048,9 @@ export interface TeacherRegistrationData {
   assignedTurmas?: TeacherTurmaAssignment[];
   _assignmentsUpdatedAt?: number;
   _clearAssignments?: boolean;
+  _scheduleUpdatedAt?: number;
   _updatedAt?: number;
+  schedule?: TeacherScheduleItem[];
   primaryGradeClass?: string;
   primaryTurma?: string;
   primaryRoom?: string;

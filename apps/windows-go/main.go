@@ -450,7 +450,7 @@ func buildNativeInitScript() string {
     if (!document.getElementById('sigre-native-hide-preview')) {
       var st = document.createElement('style');
       st.id = 'sigre-native-hide-preview';
-      st.textContent = '#preview-env-switcher,#preview-env-switcher-expand{display:none!important;}';
+      st.textContent = '#preview-env-switcher,#preview-env-switcher-expand,#navbar-admin-aplicativos-btn,#rail-admin-aplicativos,#m-admin-aplicativos{display:none!important;}';
       (document.head || document.documentElement).appendChild(st);
     }
 

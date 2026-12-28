@@ -4863,6 +4863,51 @@ export function syncUpdatedUserProfileAcrossSystem(
   }
 
   // 7. Update Teacher stores (ucore_admin_teachers, ucore_director_teachers_v1, ucore_registered_teachers_v2)
+  const normTargetBi = normalizeBi(updates.biNumber || currentUser?.biNumber);
+  const normTargetName = fullName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  const normTargetSchool = (updates.schoolName || currentUser?.schoolName || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  const matchesTeacherRecord = (t: any): boolean => {
+    if (!t || typeof t !== 'object') return false;
+    if (
+      matchesRecord(t.id, t.email) ||
+      matchesRecord(t.userId, t.email) ||
+      matchesRecord(t.id, t.registrationData?.email) ||
+      matchesRecord(t.userId, t.registrationData?.email)
+    ) {
+      return true;
+    }
+    const tBi = normalizeBi(t.biNif || t.bi || t.registrationData?.biNif);
+    if (normTargetBi.length >= 5 && tBi.length >= 5 && tBi === normTargetBi) {
+      return true;
+    }
+    if (currentUser?.role === 'professor' && normTargetName.length >= 4) {
+      const tName = String(t.name || t.nomeCompleto || t.registrationData?.nomeCompleto || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+      if (tName === normTargetName) {
+        const tSchool = String(t.schoolName || t.nomeEscola || t.registrationData?.nomeEscola || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim()
+          .toLowerCase();
+        if (!normTargetSchool || !tSchool || tSchool === normTargetSchool) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  let anyTeacherStoreUpdated = false;
   for (const tKey of ['ucore_admin_teachers', 'ucore_director_teachers_v1', 'ucore_registered_teachers_v2']) {
     try {
       const rawTeachers = localStorage.getItem(tKey);
@@ -4871,10 +4916,13 @@ export function syncUpdatedUserProfileAcrossSystem(
         if (Array.isArray(teachers)) {
           let teacherChanged = false;
           const nextTeachers = teachers.map((t: any) => {
-            if (t && (matchesRecord(t.id, t.email) || matchesRecord(t.id, t.registrationData?.email))) {
+            if (matchesTeacherRecord(t)) {
               teacherChanged = true;
+              anyTeacherStoreUpdated = true;
+              const nextAvatarVal = updates.avatar !== undefined ? (updates.avatar || '') : undefined;
               const nextT = {
                 ...t,
+                ...(targetUserId && !t.userId ? { userId: targetUserId } : {}),
                 ...(fullName ? { name: fullName, nomeCompleto: fullName } : {}),
                 ...(newEmail ? { email: newEmail } : {}),
                 ...(updates.phone !== undefined
@@ -4887,7 +4935,7 @@ export function syncUpdatedUserProfileAcrossSystem(
                 ...(updates.schoolName !== undefined
                   ? { schoolName: updates.schoolName, escola: updates.schoolName, nomeEscola: updates.schoolName }
                   : {}),
-                ...(updates.avatar !== undefined ? { avatar: updates.avatar } : {}),
+                ...(nextAvatarVal !== undefined ? { avatar: nextAvatarVal, foto: nextAvatarVal } : {}),
                 ...(updates.turma !== undefined ? { turma: updates.turma } : {}),
                 ...(updates.classe !== undefined
                   ? { classe: updates.classe, gradeClass: updates.classe }
@@ -4899,10 +4947,11 @@ export function syncUpdatedUserProfileAcrossSystem(
                   ...(t.registrationData || {}),
                   ...(fullName ? { nomeCompleto: fullName } : {}),
                   ...(newEmail ? { email: newEmail } : {}),
-                  ...(updates.phone !== undefined ? { telefonePrincipal: updates.phone } : {}),
+                  ...(updates.phone !== undefined ? { telefone: updates.phone, telefonePrincipal: updates.phone } : {}),
                   ...(updates.biNumber !== undefined ? { biNif: updates.biNumber } : {}),
                   ...(updates.agentNumber !== undefined ? { numeroAgente: updates.agentNumber } : {}),
                   ...(updates.schoolName !== undefined ? { nomeEscola: updates.schoolName } : {}),
+                  ...(nextAvatarVal !== undefined ? { avatar: nextAvatarVal, foto: nextAvatarVal } : {}),
                   ...(updates.birthDate !== undefined ? { dataNascimento: updates.birthDate } : {}),
                   ...(updates.gender !== undefined ? { genero: updates.gender } : {}),
                   ...(updates.address !== undefined ? { morada: updates.address } : {}),
@@ -5061,6 +5110,9 @@ export function syncUpdatedUserProfileAcrossSystem(
   }
 
   if (typeof window !== 'undefined') {
+    if (anyTeacherStoreUpdated) {
+      window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+    }
     window.dispatchEvent(new CustomEvent('sigre-data-synced'));
   }
 

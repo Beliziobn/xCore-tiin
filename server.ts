@@ -70,7 +70,7 @@ function getClientIp(req: express.Request): string {
 async function startServer() {
   const app = express();
   app.set("trust proxy", true);
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // SSD: High-Capacity Request Payload Limit (100MB for large batches of alunos, professores & outros funcionários)
   app.use(express.json({ limit: "100mb" }));
@@ -1047,15 +1047,19 @@ async function startServer() {
         if (oldNorm && oldNorm !== normalizeAscii(resolvedName)) {
           schoolByNormName.delete(oldNorm);
         }
+        const incomingDirectorName = String(normalizedSc.directorName || "").trim();
+        const existingDirectorName = String(existing.directorName || "").trim();
+        const isValidDirectorName = (n: string) =>
+          Boolean(n) && n !== "Diretor a Designar" && n !== "Director a Designar" && n !== "Fert Horlan";
+        const resolvedDirectorName = preferIncomingMeta
+          ? (isValidDirectorName(incomingDirectorName) ? incomingDirectorName : (existingDirectorName || incomingDirectorName))
+          : (isValidDirectorName(existingDirectorName) ? existingDirectorName : (incomingDirectorName || existingDirectorName));
         const merged = {
           ...(preferIncomingMeta ? existing : normalizedSc),
           ...(preferIncomingMeta ? normalizedSc : existing),
           id: resolvedId,
           name: resolvedName,
-          directorName:
-            normalizedSc.directorName && normalizedSc.directorName !== "Diretor a Designar" && normalizedSc.directorName !== "Fert Horlan"
-              ? normalizedSc.directorName
-              : existing.directorName,
+          directorName: resolvedDirectorName,
           teachersCount:
             preferIncomingMeta && normalizedSc.teachersCount !== undefined
               ? Number(normalizedSc.teachersCount || 0)
@@ -1243,6 +1247,48 @@ async function startServer() {
       };
     };
 
+    const resolveServerSchedule = (prev: any, next: any) => {
+      const getSchedTs = (rec: any): number => {
+        if (!rec || typeof rec !== "object") return 0;
+        const directTs = Math.max(
+          Number(rec._scheduleUpdatedAt || 0),
+          Number(rec.registrationData?._scheduleUpdatedAt || 0)
+        );
+        return Number.isFinite(directTs) && directTs > 0 ? directTs : 0;
+      };
+      const getSchedArr = (rec: any): any[] | undefined => {
+        if (Array.isArray(rec?.schedule)) return rec.schedule;
+        if (Array.isArray(rec?.registrationData?.schedule)) return rec.registrationData.schedule;
+        return undefined;
+      };
+      const prevTs = getSchedTs(prev);
+      const nextTs = getSchedTs(next);
+      const prevArr = getSchedArr(prev);
+      const nextArr = getSchedArr(next);
+      if (nextTs > prevTs && nextArr !== undefined) {
+        return { schedule: nextArr, _scheduleUpdatedAt: nextTs };
+      }
+      if (prevTs > nextTs && prevArr !== undefined) {
+        return { schedule: prevArr, _scheduleUpdatedAt: prevTs };
+      }
+      if (nextTs > 0 && nextArr !== undefined) {
+        return { schedule: nextArr, _scheduleUpdatedAt: nextTs };
+      }
+      if (prevTs > 0 && prevArr !== undefined) {
+        return { schedule: prevArr, _scheduleUpdatedAt: prevTs };
+      }
+      if (Array.isArray(nextArr) && nextArr.length > 0) {
+        return { schedule: nextArr, _scheduleUpdatedAt: 0 };
+      }
+      if (Array.isArray(prevArr) && prevArr.length > 0) {
+        return { schedule: prevArr, _scheduleUpdatedAt: 0 };
+      }
+      return {
+        schedule: Array.isArray(nextArr) ? nextArr : Array.isArray(prevArr) ? prevArr : [],
+        _scheduleUpdatedAt: Math.max(prevTs, nextTs),
+      };
+    };
+
     const deduplicateRosterList = (list: any[], colName: string) => {
       const result: any[] = [];
       (list || []).forEach((t) => {
@@ -1321,11 +1367,27 @@ async function startServer() {
           );
         } else {
           const prev = result[idx];
-          const prevTs = Number(prev._updatedAt || Date.parse(prev.updatedAt || prev.atualizadoEm || "") || 0);
-          const nextTs = Number(t._updatedAt || Date.parse(t.updatedAt || t.atualizadoEm || "") || 0);
+          const prevTs = Math.max(
+            Number(prev._cargoUpdatedAt || 0),
+            Number(prev._assignmentsUpdatedAt || 0),
+            Number(prev._scheduleUpdatedAt || 0),
+            Number(prev._updatedAt || 0),
+            Number(prev.registrationData?._updatedAt || 0),
+            Date.parse(prev.updatedAt || prev.atualizadoEm || prev.actualizadoEm || "") || 0
+          );
+          const nextTs = Math.max(
+            Number(t._cargoUpdatedAt || 0),
+            Number(t._assignmentsUpdatedAt || 0),
+            Number(t._scheduleUpdatedAt || 0),
+            Number(t._updatedAt || 0),
+            Number(t.registrationData?._updatedAt || 0),
+            Date.parse(t.updatedAt || t.atualizadoEm || t.actualizadoEm || "") || 0
+          );
           const resolvedAsg = resolveServerAssignedTurmas(prev, t);
+          const resolvedSched = resolveServerSchedule(prev, t);
           const mergedAssigned = resolvedAsg.assignedTurmas;
           const winnerAsgTs = resolvedAsg._assignmentsUpdatedAt;
+          const winnerSchedTs = resolvedSched._scheduleUpdatedAt;
           const primaryAsg = mergedAssigned[0];
 
           const prevSchoolName = cleanSchoolNameSpaces(prev.schoolName || prev.nomeEscola || "");
@@ -1368,10 +1430,12 @@ async function startServer() {
                   nomeEscola: bestSchoolName || newerReg.nomeEscola || baseReg.nomeEscola,
                   assignedTurmas: mergedAssigned,
                   _clearAssignments: resolvedAsg._clearAssignments,
-                  ...(winnerAsgTs > 0 || Math.max(prevTs, nextTs) > 0
+                  ...(colName === "teachers" ? { schedule: resolvedSched.schedule } : {}),
+                  ...(winnerSchedTs > 0 && colName === "teachers" ? { _scheduleUpdatedAt: winnerSchedTs } : {}),
+                  ...(winnerAsgTs > 0 || winnerSchedTs > 0 || Math.max(prevTs, nextTs) > 0
                     ? {
                         ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs } : {}),
-                        _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs),
+                        _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs, winnerSchedTs),
                       }
                     : {}),
                   status: mergedStatus,
@@ -1381,10 +1445,12 @@ async function startServer() {
                     ...(prev.registrationData || t.registrationData),
                     assignedTurmas: mergedAssigned,
                     _clearAssignments: resolvedAsg._clearAssignments,
-                    ...(winnerAsgTs > 0 || Math.max(prevTs, nextTs) > 0
+                    ...(colName === "teachers" ? { schedule: resolvedSched.schedule } : {}),
+                    ...(winnerSchedTs > 0 && colName === "teachers" ? { _scheduleUpdatedAt: winnerSchedTs } : {}),
+                    ...(winnerAsgTs > 0 || winnerSchedTs > 0 || Math.max(prevTs, nextTs) > 0
                       ? {
                           ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs } : {}),
-                          _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs),
+                          _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs, winnerSchedTs),
                         }
                       : {}),
                   }
@@ -1421,10 +1487,12 @@ async function startServer() {
             status: mergedStatus,
             assignedTurmas: mergedAssigned,
             _clearAssignments: resolvedAsg._clearAssignments,
-            ...(winnerAsgTs > 0 || Math.max(prevTs, nextTs) > 0
+            ...(colName === "teachers" ? { schedule: resolvedSched.schedule } : {}),
+            ...(winnerSchedTs > 0 && colName === "teachers" ? { _scheduleUpdatedAt: winnerSchedTs } : {}),
+            ...(winnerAsgTs > 0 || winnerSchedTs > 0 || Math.max(prevTs, nextTs) > 0
               ? {
                   ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs } : {}),
-                  _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs),
+                  _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs, winnerSchedTs),
                 }
               : {}),
             subject:
@@ -1921,8 +1989,20 @@ async function startServer() {
         });
       } else {
         const prev = dedupUsers[idx];
-        const prevTs = Math.max(Number(prev._cargoUpdatedAt || 0), Number(prev._updatedAt || 0), Date.parse(prev.updatedAt || "") || 0);
-        const uTs = Math.max(Number(u._cargoUpdatedAt || 0), Number(u._updatedAt || 0), Date.parse(u.updatedAt || "") || 0);
+        const prevTs = Math.max(
+          Number(prev._cargoUpdatedAt || 0),
+          Number(prev._assignmentsUpdatedAt || 0),
+          Number(prev._scheduleUpdatedAt || 0),
+          Number(prev._updatedAt || 0),
+          Date.parse(prev.updatedAt || prev.atualizadoEm || prev.actualizadoEm || "") || 0
+        );
+        const uTs = Math.max(
+          Number(u._cargoUpdatedAt || 0),
+          Number(u._assignmentsUpdatedAt || 0),
+          Number(u._scheduleUpdatedAt || 0),
+          Number(u._updatedAt || 0),
+          Date.parse(u.updatedAt || u.atualizadoEm || u.actualizadoEm || "") || 0
+        );
         const preferU = uTs >= prevTs;
         const primary = preferU ? u : prev;
         const secondary = preferU ? prev : u;
@@ -2008,8 +2088,18 @@ async function startServer() {
         });
       } else {
         const prev = dedupDirectors[idx];
-        const prevTs = Math.max(Number(prev._cargoUpdatedAt || 0), Number(prev._updatedAt || 0), Date.parse(prev.updatedAt || "") || 0);
-        const dTs = Math.max(Number(d._cargoUpdatedAt || 0), Number(d._updatedAt || 0), Date.parse(d.updatedAt || "") || 0);
+        const prevTs = Math.max(
+          Number(prev._cargoUpdatedAt || 0),
+          Number(prev._updatedAt || 0),
+          Number(prev.registrationData?._updatedAt || 0),
+          Date.parse(prev.updatedAt || prev.atualizadoEm || prev.actualizadoEm || "") || 0
+        );
+        const dTs = Math.max(
+          Number(d._cargoUpdatedAt || 0),
+          Number(d._updatedAt || 0),
+          Number(d.registrationData?._updatedAt || 0),
+          Date.parse(d.updatedAt || d.atualizadoEm || d.actualizadoEm || "") || 0
+        );
         const preferD = dTs >= prevTs;
         const primary = preferD ? d : prev;
         const secondary = preferD ? prev : d;
@@ -2637,10 +2727,22 @@ async function startServer() {
             const directMax = Math.max(
               Number(rec?._cargoUpdatedAt || 0),
               Number(rec?._assignmentsUpdatedAt || 0),
-              Number(rec?._updatedAt || 0)
+              Number(rec?._scheduleUpdatedAt || 0),
+              Number(rec?._updatedAt || 0),
+              Number(rec?.registrationData?._assignmentsUpdatedAt || 0),
+              Number(rec?.registrationData?._scheduleUpdatedAt || 0),
+              Number(rec?.registrationData?._updatedAt || 0)
             );
             if (Number.isFinite(directMax) && directMax > 0) return directMax;
-            const raw = String(rec?.updatedAt || "").trim();
+            const raw = String(
+              rec?.updatedAt ||
+                rec?.atualizadoEm ||
+                rec?.actualizadoEm ||
+                rec?.registrationData?.updatedAt ||
+                rec?.registrationData?.atualizadoEm ||
+                rec?.registrationData?.actualizadoEm ||
+                ""
+            ).trim();
             if (!raw) return 0;
             const parsed = Date.parse(raw);
             if (Number.isFinite(parsed) && parsed > 0) return parsed;
@@ -2779,6 +2881,50 @@ async function startServer() {
               merged.room = "A definir";
             }
           }
+          const getUpsertSchedTs = (rec: any): number => {
+            if (!rec || typeof rec !== "object") return 0;
+            const directSchedTs = Math.max(
+              Number(rec._scheduleUpdatedAt || 0),
+              Number(rec.registrationData?._scheduleUpdatedAt || 0)
+            );
+            return Number.isFinite(directSchedTs) && directSchedTs > 0 ? directSchedTs : 0;
+          };
+          const existingSchedTs = getUpsertSchedTs(existing);
+          const incomingSchedTs = getUpsertSchedTs(item);
+          const existingSchedArr = Array.isArray(existing.schedule)
+            ? existing.schedule
+            : Array.isArray(existing.registrationData?.schedule)
+              ? existing.registrationData.schedule
+              : undefined;
+          const incomingSchedArr = Array.isArray(item.schedule)
+            ? item.schedule
+            : Array.isArray(item.registrationData?.schedule)
+              ? item.registrationData.schedule
+              : undefined;
+          let resolvedSchedArr: any[] | undefined;
+          let resolvedSchedTs = Math.max(existingSchedTs, incomingSchedTs);
+          if (incomingSchedTs > existingSchedTs && incomingSchedArr !== undefined) {
+            resolvedSchedArr = incomingSchedArr;
+            resolvedSchedTs = incomingSchedTs;
+          } else if (existingSchedTs > incomingSchedTs && existingSchedArr !== undefined) {
+            resolvedSchedArr = existingSchedArr;
+            resolvedSchedTs = existingSchedTs;
+          } else if (preferIncoming && incomingSchedArr !== undefined) {
+            resolvedSchedArr = incomingSchedArr;
+          } else if (Array.isArray(incomingSchedArr) && incomingSchedArr.length > 0) {
+            resolvedSchedArr = incomingSchedArr;
+          } else if (Array.isArray(existingSchedArr) && existingSchedArr.length > 0) {
+            resolvedSchedArr = existingSchedArr;
+          } else if (incomingSchedArr !== undefined || existingSchedArr !== undefined) {
+            resolvedSchedArr = incomingSchedArr ?? existingSchedArr;
+          }
+          if (resolvedSchedArr !== undefined) {
+            merged.schedule = resolvedSchedArr;
+          }
+          if (resolvedSchedTs > 0) {
+            merged._scheduleUpdatedAt = resolvedSchedTs;
+          }
+
           if (existing.registrationData && item.registrationData && typeof existing.registrationData === "object" && typeof item.registrationData === "object") {
             const primaryReg = isIncomingOlder ? existing.registrationData : item.registrationData;
             const secondaryReg = isIncomingOlder ? item.registrationData : existing.registrationData;
@@ -2787,6 +2933,8 @@ async function startServer() {
               ...primaryReg,
               ...(Array.isArray(merged.assignedTurmas) ? { assignedTurmas: merged.assignedTurmas, _clearAssignments: merged.assignedTurmas.length === 0 } : {}),
               ...(merged._assignmentsUpdatedAt ? { _assignmentsUpdatedAt: merged._assignmentsUpdatedAt } : {}),
+              ...(resolvedSchedArr !== undefined ? { schedule: resolvedSchedArr } : {}),
+              ...(resolvedSchedTs > 0 ? { _scheduleUpdatedAt: resolvedSchedTs } : {}),
             };
           }
 
@@ -3356,7 +3504,7 @@ async function startServer() {
 
     networkStore.rooms = Array.from(byId.values());
     networkStore.updatedAt = nowIso;
-    persistNetworkStore();
+    persistNetworkStore(isExplicitRoomEdit);
 
     res.json({
       success: true,
@@ -3418,7 +3566,7 @@ async function startServer() {
 
     networkStore.turmas = Array.from(byId.values());
     networkStore.updatedAt = nowIso;
-    persistNetworkStore();
+    persistNetworkStore(isExplicitTurmaEdit);
 
     res.json({
       success: true,
@@ -3496,7 +3644,7 @@ async function startServer() {
       networkStore.schools = deduplicateSchoolsCanonical(nextList);
       // Cascade canonical schoolId/schoolName to all linked collections on rename/edit
       reconcileNetworkStore();
-      persistNetworkStore();
+      persistNetworkStore(Boolean(school && !Array.isArray(schools)));
     }
 
     res.json({
@@ -4360,7 +4508,10 @@ async function startServer() {
         const parsedTs = Math.max(
           Number(t._updatedAt || 0),
           Number(t._assignmentsUpdatedAt || 0),
-          Date.parse(String(t.updatedAt || t.atualizadoEm || "")) || 0
+          Number(t._scheduleUpdatedAt || 0),
+          Number(t.registrationData?._updatedAt || 0),
+          Number(t.registrationData?._scheduleUpdatedAt || 0),
+          Date.parse(String(t.updatedAt || t.atualizadoEm || t.actualizadoEm || "")) || 0
         );
         return {
           ...t,
@@ -4785,7 +4936,7 @@ async function startServer() {
     }
 
     if (changed) {
-      persistNetworkStore(false, { skipReconcile: true });
+      persistNetworkStore(preferIncoming || Boolean(req.body?.syncImmediate), { skipReconcile: true });
     }
 
     const compactAck = Boolean(req.body?.compact) || String(req.query.compact || "") === "1";
@@ -4846,7 +4997,7 @@ async function startServer() {
         (rec) => String(rec.id || `${rec.bi || ""}::${rec.agente || ""}::${rec.nome || ""}`).trim().toLowerCase(),
         true
       );
-      persistNetworkStore();
+      persistNetworkStore(Boolean(record));
     }
 
     res.json({
@@ -4972,7 +5123,7 @@ async function startServer() {
         (rec) => String(rec.id || rec.ref || `${rec.bi || ""}::${rec.agente || ""}::${rec.nome || ""}`).trim().toLowerCase(),
         true
       );
-      persistNetworkStore();
+      persistNetworkStore(Boolean(record));
     }
 
     res.json({
@@ -5053,7 +5204,7 @@ async function startServer() {
         (rec) => String(rec.id || rec.bi || rec.agente || rec.nomeCompleto || rec.name || "").trim().toLowerCase(),
         true
       );
-      persistNetworkStore();
+      persistNetworkStore(Boolean(record));
     }
 
     res.json({
@@ -6104,8 +6255,7 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         allowedHosts: true,
-        middlewareMode: hmrDisabled ? true : { server: httpServer },
-        ws: hmrDisabled ? false : { server: httpServer },
+        middlewareMode: true,
         hmr: hmrDisabled ? false : { server: httpServer },
       },
       appType: "spa",

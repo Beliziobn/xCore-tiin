@@ -782,8 +782,8 @@ export async function exportStandaloneSigeHtml(
 
 /**
  * ============================================================================
- * DEFINIÇÕES DE FOLHAS PARA O GOOGLE SHEETS
- * Permite exportar o Instrumento Oficial SIGE 100% numérico para o Google Sheets
+ * DEFINIÇÕES DE FOLHAS PARA EXPORTAÇÃO DE MAPAS OFICIAIS
+ * Permite exportar o Instrumento Oficial SIGE 100% numérico em formato tabular
  * ============================================================================
  */
 export function buildOfficialSigeSheetDefinitions(dataset: SystemDataset) {

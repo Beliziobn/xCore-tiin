@@ -214,12 +214,16 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
       });
       if (existingIdx >= 0) {
         const prev = unifiedTeachers[existingIdx];
+        const mergedPhoto = dt.avatar || dt.avatarUrl || dt.foto || prev.avatar || prev.avatarUrl || prev.foto;
         const merged: AdminTeacher = {
           ...prev,
           name: dt.nomeCompleto || prev.name,
           schoolName: tSchool || prev.schoolName,
           schoolId: dt.escolaId || prev.schoolId,
           phone: dt.telefone || prev.phone,
+          secondaryPhone: dt.telefoneAlternativo || prev.secondaryPhone,
+          email: dt.email || prev.email,
+          ...(mergedPhoto ? { avatar: mergedPhoto, foto: mergedPhoto } : {}),
           subject: dt.disciplinas || prev.subject,
           category: dt.funcaoCategoria || prev.category,
           status: dt.status || prev.status || 'Ativo',
@@ -227,15 +231,21 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
             Array.isArray(dt.assignedTurmas) && dt.assignedTurmas.length > 0
               ? dt.assignedTurmas
               : prev.assignedTurmas,
+          schedule: Array.isArray(dt.schedule) ? dt.schedule : prev.schedule,
+          _scheduleUpdatedAt: dt._scheduleUpdatedAt || prev._scheduleUpdatedAt,
           registrationData: dt,
         };
         unifiedTeachers[existingIdx] = merged;
         registerTeacherIndex(merged, existingIdx);
       } else {
+        const dtPhoto = dt.avatar || dt.avatarUrl || dt.foto;
         const added: AdminTeacher = {
           id: dt.id,
           name: dt.nomeCompleto,
           phone: dt.telefone || '',
+          secondaryPhone: dt.telefoneAlternativo,
+          email: dt.email,
+          ...(dtPhoto ? { avatar: dtPhoto, foto: dtPhoto } : {}),
           subject: dt.disciplinas || 'Ensino Geral',
           gradeClass: dt.primaryGradeClass || dt.niveisLecciona?.[0]?.detalhe || dt.niveisLecciona?.[0]?.nome || 'Ensino Primário',
           room: dt.primaryRoom || 'Sala 01',
@@ -247,6 +257,8 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
           category: dt.funcaoCategoria || 'Professor Efectivo',
           presenceRate: 98.5,
           assignedTurmas: dt.assignedTurmas,
+          schedule: Array.isArray(dt.schedule) ? dt.schedule : undefined,
+          _scheduleUpdatedAt: dt._scheduleUpdatedAt,
           registrationData: dt,
         };
         const newIdx = unifiedTeachers.push(added) - 1;
@@ -288,16 +300,29 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
               category: 'Professor Primário Efetivo',
               presenceRate: dt.presenceRate ?? 98.5,
               assignedTurmas: dt.assignedTurmas,
+              schedule: Array.isArray(dt.schedule) ? dt.schedule : undefined,
+              _scheduleUpdatedAt: dt._scheduleUpdatedAt,
               registrationData: dt.registrationData,
             };
             const newIdx = unifiedTeachers.push(added) - 1;
             registerTeacherIndex(added, newIdx);
-          } else if (Array.isArray(dt.assignedTurmas) && dt.assignedTurmas.length > 0 && !unifiedTeachers[existingIdx].assignedTurmas?.length) {
-            unifiedTeachers[existingIdx] = {
-              ...unifiedTeachers[existingIdx],
-              assignedTurmas: dt.assignedTurmas,
-              schoolId: unifiedTeachers[existingIdx].schoolId || dt.schoolId || dt.escolaId,
-            };
+          } else {
+            const existing = unifiedTeachers[existingIdx];
+            const dirSchedTs = Number(dt._scheduleUpdatedAt || 0);
+            const exSchedTs = Number(existing._scheduleUpdatedAt || 0);
+            const shouldTakeSchedule =
+              Array.isArray(dt.schedule) &&
+              (dirSchedTs > exSchedTs || (!Array.isArray(existing.schedule) || existing.schedule.length === 0));
+            const shouldTakeAsg =
+              Array.isArray(dt.assignedTurmas) && dt.assignedTurmas.length > 0 && !existing.assignedTurmas?.length;
+            if (shouldTakeAsg || shouldTakeSchedule) {
+              unifiedTeachers[existingIdx] = {
+                ...existing,
+                ...(shouldTakeAsg ? { assignedTurmas: dt.assignedTurmas } : {}),
+                ...(shouldTakeSchedule ? { schedule: dt.schedule, _scheduleUpdatedAt: dirSchedTs || existing._scheduleUpdatedAt } : {}),
+                schoolId: existing.schoolId || dt.schoolId || dt.escolaId,
+              };
+            }
           }
         });
       }

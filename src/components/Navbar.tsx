@@ -8,6 +8,7 @@ import { CLOSE_ALL_OVERLAYS_EVENT, useModalStackEntry } from '../utils/modalStac
 import type { NotificationItem, PendingApplication, UserAccount } from '../types';
 import { getPendingApplications, isSchoolDirectorApproval, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
 import { canUserAccessView } from '../utils/authGuard';
+import { isAplicativosPageEnabled, useAppEnvironment } from '../utils/appEnvironment';
 import { getMobileDockPinnedViews } from './MobileFloatingNav';
 import { getCachedQuickRequests } from '../utils/quickServicesStorage';
 import { fetchDashboardStats, type DashboardStats } from '../utils/firestoreSync';
@@ -60,7 +61,6 @@ interface NavbarProps {
   authLoadingAction?: 'login' | 'register' | null;
   onOpenSettings?: () => void;
   onOpenDemoModal?: () => void;
-  onOpenGoogleSheets?: () => void;
   onOpenBackupManager?: () => void;
   onOpenQuickServices?: () => void;
   onForceCloudSync?: () => void;
@@ -93,7 +93,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   authLoadingAction = null,
   onOpenSettings,
   onOpenDemoModal,
-  onOpenGoogleSheets,
   onOpenBackupManager,
   onOpenQuickServices,
   onForceCloudSync,
@@ -102,6 +101,8 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   forceMobileBar = false,
   isNativeAppShell = false,
 }) => {
+  const appEnv = useAppEnvironment();
+  const showAplicativosPage = isAplicativosPageEnabled(appEnv);
   const isNativeMobileBar = forceMobileBar || isNativeAppShell;
   const [showPagesDropdown, setShowPagesDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -1231,7 +1232,8 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                         </span>
                       </button>
                     )}
-                    {String(currentUser.email || '').trim().toLowerCase() === 'dmedoquessua@gmail.com' &&
+                    {showAplicativosPage &&
+                      String(currentUser.email || '').trim().toLowerCase() === 'dmedoquessua@gmail.com' &&
                       canUserAccessView(currentUser, 'admin-aplicativos').allowed && (
                         <button
                           id="navbar-admin-aplicativos-btn"
@@ -2034,6 +2036,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 });
               }
               if (
+                showAplicativosPage &&
                 String(currentUser.email || '').trim().toLowerCase() === 'dmedoquessua@gmail.com' &&
                 !dockPinnedViews.has('admin-aplicativos') &&
                 canUserAccessView(currentUser, 'admin-aplicativos').allowed

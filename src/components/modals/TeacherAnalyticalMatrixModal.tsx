@@ -104,7 +104,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
           <span className="text-[12.5px] text-[#6E6E73]">
-            Exportação padronizada compatível com Excel, Google Planilhas e SIGE.
+            Exportação padronizada compatível com Excel e SIGE.
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <ActionProgressButton

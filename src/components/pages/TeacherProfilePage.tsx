@@ -10,6 +10,13 @@ import { TeacherCompleteProfileCard } from '../profile/TeacherCompleteProfileCar
 import { VerifiedBadge, getVerificationStatus } from '../ui/VerifiedBadge';
 import { GroupedActionList, NativeActionButton } from '../mobile-native';
 import { safeArray } from '../../utils/gradeDataSanitizer';
+import {
+  computeTotalWeeklyHours,
+  deriveScheduleShiftSummary,
+  formatWeeklyHours,
+  groupScheduleByDay,
+  normalizeTeacherSchedule,
+} from '../../utils/teacherSchedule';
 import type { UserAccount } from '../../types';
 
 interface TeacherProfilePageProps {
@@ -61,7 +68,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
   }
 
   const [activeTab, setActiveTab] = useState<'visao-geral' | 'configuracoes'>(initialTab || 'visao-geral');
-  const [selectedDay, setSelectedDay] = useState('Segunda-feira');
+  const [selectedDay, setSelectedDay] = useState('Todas');
   const [activeModal, setActiveModal] = useState<ProfileModalType>(null);
   const [verificationTick, setVerificationTick] = useState(0);
 
@@ -221,9 +228,9 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
       // ignore
     }
     const syncedPatch = syncUpdatedUserProfileAcrossSystem(currentUser, {
-      avatar: newPhoto || undefined,
+      avatar: newPhoto ?? '',
     });
-    onUpdateCurrentUser?.({ ...syncedPatch, avatarUrl: newPhoto || undefined });
+    onUpdateCurrentUser?.({ ...syncedPatch, avatar: newPhoto || undefined, avatarUrl: newPhoto || undefined });
   };
 
   // Dynamic calculations from students if available
@@ -240,13 +247,32 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
     : 0;
   const averageAssiduidade = averageAssiduidadeNum.toFixed(1).replace('.', ',');
 
-  const currentSchedule = teacher.horario.find((h) => h.dia === selectedDay) || teacher.horario[0];
-  const scheduleSlots = [
-    { tempo: '1º Tempo (07:30 - 08:15)', disc: currentSchedule.tempo1, sala: teacher.sala },
-    { tempo: '2º Tempo (08:20 - 09:05)', disc: currentSchedule.tempo2, sala: teacher.sala },
-    { tempo: '3º Tempo (09:20 - 10:05)', disc: currentSchedule.tempo3, sala: teacher.sala },
-    { tempo: '4º Tempo (10:10 - 10:55)', disc: currentSchedule.tempo4, sala: teacher.sala },
-  ];
+  const liveSchedule = React.useMemo(
+    () => normalizeTeacherSchedule(teacher.schedule),
+    [teacher.schedule, verificationTick]
+  );
+  const groupedSchedule = React.useMemo(
+    () => groupScheduleByDay(liveSchedule),
+    [liveSchedule]
+  );
+  const totalWeeklyHours = React.useMemo(
+    () => computeTotalWeeklyHours(liveSchedule),
+    [liveSchedule]
+  );
+  const shiftSummary = React.useMemo(
+    () => deriveScheduleShiftSummary(liveSchedule, teacher.periodo),
+    [liveSchedule, teacher.periodo]
+  );
+  const visibleScheduleSlots = React.useMemo(() => {
+    if (selectedDay === 'Todas') return liveSchedule;
+    return groupedSchedule.find((g) => g.day === selectedDay)?.items || [];
+  }, [selectedDay, liveSchedule, groupedSchedule]);
+
+  useEffect(() => {
+    if (selectedDay !== 'Todas' && !groupedSchedule.some((g) => g.day === selectedDay)) {
+      setSelectedDay('Todas');
+    }
+  }, [selectedDay, groupedSchedule]);
 
   return (
     <main id="teacher-profile-page" className="teacher-profile w-full min-h-screen bg-[#FFFFFF] pb-24 font-sans">
@@ -464,55 +490,104 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                         <Clock className="w-5 h-5 text-[#E05A4F] shrink-0" />
                         <span className="truncate">Horário de aulas</span>
                       </h2>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#5F6368] font-medium mt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5F6368] font-medium mt-0.5">
                         <span className="break-words">{teacher.escola}</span>
-                        <span>Período Matinal (07h30 às 12h30)</span>
+                        <span>·</span>
+                        <span>{shiftSummary}</span>
+                        {liveSchedule.length > 0 && (
+                          <>
+                            <span>·</span>
+                            <span className="tabular-nums font-semibold text-[#1F1F1F]">
+                              {formatWeeklyHours(totalWeeklyHours)}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
 
-                    {/* Day Tabs */}
-                    <div className="flex items-center gap-1 bg-[#F3F5F8] p-1 rounded-full text-xs font-semibold overflow-x-auto max-w-full min-w-0">
-                      {safeArray(teacher.horario).map((h, idx) => {
-                        const isDayActive = selectedDay === h.dia;
-                        const shortDay = h.dia.split('-')[0];
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => setSelectedDay(h.dia)}
-                            className={`day-tab px-3.5 py-1.5 min-h-[38px] md:min-h-[34px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
-                              isDayActive
-                                ? 'is-active bg-[#FDECEB] text-[#C94237]'
-                                : 'text-[#5F6368] hover:text-[#1F1F1F]'
-                            }`}
-                          >
-                            {shortDay}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    {/* Day Tabs (populated strictly from assigned days) */}
+                    {groupedSchedule.length > 0 && (
+                      <div className="flex items-center gap-1 bg-[#F3F5F8] p-1 rounded-full text-xs font-semibold overflow-x-auto max-w-full min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDay('Todas')}
+                          className={`day-tab px-3.5 py-1.5 min-h-[38px] md:min-h-[34px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                            selectedDay === 'Todas'
+                              ? 'is-active bg-[#FDECEB] text-[#C94237]'
+                              : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                          }`}
+                        >
+                          Todas
+                        </button>
+                        {groupedSchedule.map((group) => {
+                          const isDayActive = selectedDay === group.day;
+                          return (
+                            <button
+                              key={group.day}
+                              type="button"
+                              onClick={() => setSelectedDay(group.day)}
+                              className={`day-tab px-3.5 py-1.5 min-h-[38px] md:min-h-[34px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                                isDayActive
+                                  ? 'is-active bg-[#FDECEB] text-[#C94237]'
+                                  : 'text-[#5F6368] hover:text-[#1F1F1F]'
+                              }`}
+                            >
+                              {group.day}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
-                  {/* 4 Class Slots */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {safeArray(scheduleSlots).map((slot, idx) => (
-                      <div
-                        key={idx}
-                        className="bg-[#F3F5F8] rounded-[16px] p-4 flex flex-col justify-between transition-colors min-w-0 overflow-hidden"
-                      >
-                        <span className="text-[11px] font-semibold text-[#5F6368] mb-1.5 truncate">
-                          {slot.tempo}
-                        </span>
-                        <strong className="text-sm font-bold text-[#1F1F1F] leading-snug break-words">
-                          {slot.disc}
-                        </strong>
-                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-[#5F6368] mt-3 pt-2 border-t border-[#E1E3E8]">
-                          <span className="truncate">{slot.sala}</span>
-                          <span className="text-[#C94237] shrink-0">Presencial</span>
+                  {liveSchedule.length === 0 ? (
+                    <div className="rounded-[16px] border border-dashed border-[#E1E3E8] bg-[#F8F9FA] p-6 sm:p-8 text-center space-y-1.5">
+                      <p className="text-sm font-semibold text-[#1F1F1F]">
+                        Ainda não tem horário atribuído pela Direcção.
+                      </p>
+                      <p className="text-xs text-[#5F6368] max-w-md mx-auto">
+                        Assim que a direcção da escola ou a administração adicionar as suas aulas, dias e salas, elas aparecerão aqui automaticamente.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {safeArray(visibleScheduleSlots).map((slot, idx) => (
+                        <div
+                          key={slot.id || `${slot.day}-${slot.period}-${idx}`}
+                          className="bg-[#F3F5F8] rounded-[16px] p-4 flex flex-col justify-between transition-colors min-w-0 overflow-hidden"
+                        >
+                          <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                            <span className="text-xs font-bold text-[#C94237] truncate">
+                              {slot.day}
+                            </span>
+                            <span className="text-[11px] font-mono font-semibold text-[#5F6368] tabular-nums shrink-0">
+                              {slot.period}
+                            </span>
+                          </div>
+                          <strong className="text-sm font-bold text-[#1F1F1F] leading-snug break-words">
+                            {slot.subject}
+                          </strong>
+                          <div className="flex flex-wrap items-center gap-x-2 text-[11px] font-semibold text-[#5F6368] mt-3 pt-2 border-t border-[#E1E3E8]">
+                            {slot.gradeClass && slot.turma && (
+                              <>
+                                <span className="text-[#1F1F1F]/80">
+                                  {slot.gradeClass} · {slot.turma}
+                                </span>
+                                <span>·</span>
+                              </>
+                            )}
+                            <span className="truncate">{slot.room}</span>
+                            {slot.shift && (
+                              <>
+                                <span>·</span>
+                                <span className="shrink-0">{slot.shift}</span>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </section>
 
                 {/* About the Teacher Card */}

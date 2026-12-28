@@ -322,7 +322,7 @@ export const ADMIN_CARGO_PROFILES: Record<AdminStaffRole, AdminCargoProfile> = {
     allowedActions: [
       'Consolidação de indicadores do Censo Escolar municipal',
       'Análise de taxas de aprovação, matrículas, turmas e salas',
-      'Exportação oficial de mapas estatísticos para Excel e Google Sheets',
+      'Exportação oficial de mapas estatísticos para Excel',
       'Consulta da rede de escolas, alunos e efectivo docente para planeamento',
       'Emissão de Declarações de Efectividade, Declarações de Serviço, Guias de Férias e Guias de Colocação',
       'Gestão de Fichas de Avaliação, Registo Docente e atendimento a Serviços Rápidos',

@@ -18,7 +18,7 @@ import {
   NativeOutlinedTextarea,
   NativeSnackbar,
 } from '../../mobile-native';
-import { useAppEnvironment } from '../../../utils/appEnvironment';
+import { isAplicativosPageEnabled, useAppEnvironment } from '../../../utils/appEnvironment';
 import { isExpressApiAvailable, resolveApiUrl } from '../../../utils/apiAvailability';
 import { buildSigreAuthHeaders } from '../../../utils/authHeaders';
 import {
@@ -90,7 +90,6 @@ export function isExclusiveAppsAdmin(user?: UserAccount | null): boolean {
 export interface AdminAplicativosPageProps {
   currentUser: UserAccount | null;
   onNavigateView: (viewId: string) => void;
-  onOpenGoogleSheets?: () => void;
   onOpenBackupManager?: () => void;
   onOpenChat?: () => void;
   onOpenSettings?: () => void;
@@ -199,8 +198,15 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
 }) => {
   const env = useAppEnvironment();
   const isNative = env.isNativeAppShell;
+  const pageEnabled = isAplicativosPageEnabled(env);
   const isAdmin = isExclusiveAppsAdmin(currentUser);
   const expressAvailable = isExpressApiAvailable();
+
+  useEffect(() => {
+    if (!pageEnabled) {
+      onGoHome?.();
+    }
+  }, [pageEnabled, onGoHome]);
 
   const [config, setConfig] = useState<NativeAppsConfig>(() => readLocalConfig());
   const [serverCatalog, setServerCatalog] = useState<PackagesCatalogResponse | null>(null);
@@ -603,6 +609,10 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     },
     [currentUser?.email, fetchServerCatalog, showSnackbar]
   );
+
+  if (!pageEnabled) {
+    return null;
+  }
 
   if (!isAdmin) {
     return (

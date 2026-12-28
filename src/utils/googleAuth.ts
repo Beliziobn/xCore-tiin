@@ -15,20 +15,6 @@ googleProvider.setCustomParameters({
   prompt: 'select_account',
 });
 
-/**
- * Creates a GoogleAuthProvider configured with Google Workspace scopes (Drive/Sheets),
- * used strictly for on-demand Sheets export/sync operations.
- */
-export const getWorkspaceProvider = (): GoogleAuthProvider => {
-  const provider = new GoogleAuthProvider();
-  provider.addScope('https://www.googleapis.com/auth/spreadsheets');
-  provider.addScope('https://www.googleapis.com/auth/drive.file');
-  provider.setCustomParameters({
-    prompt: 'consent',
-  });
-  return provider;
-};
-
 // Keep the OAuth access token strictly in memory (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
 let isSigningIn = false;
@@ -84,27 +70,20 @@ export interface GoogleSignInResult {
   error?: string;
 }
 
-export interface GoogleSignInOptions {
-  requireWorkspaceScopes?: boolean;
-}
-
 /**
  * Perform real Sign in with Google using Firebase Auth popup.
  * Never calls Supabase signInWithOAuth({ provider: 'google' }) because that redirects
  * the browser to /auth/v1/authorize?provider=google and returns HTTP 400
  * ("Unsupported provider: provider is not enabled") whenever Google OAuth is not enabled in Supabase.
  */
-export const googleSignIn = async (
-  options?: GoogleSignInOptions
-): Promise<GoogleSignInResult | null> => {
+export const googleSignIn = async (): Promise<GoogleSignInResult | null> => {
   try {
     isSigningIn = true;
-    const provider = options?.requireWorkspaceScopes ? getWorkspaceProvider() : googleProvider;
-    const result = await signInWithPopup(auth, provider);
+    const result = await signInWithPopup(auth, googleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
 
     let token = credential?.accessToken || '';
-    if (!token && !options?.requireWorkspaceScopes && result.user) {
+    if (!token && result.user) {
       token = await result.user.getIdToken();
     }
 

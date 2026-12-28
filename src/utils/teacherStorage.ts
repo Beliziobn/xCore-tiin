@@ -4,6 +4,7 @@ import type {
   DirectorClass,
   DirectorTeacher,
   TeacherRegistrationData,
+  TeacherScheduleItem,
   TeacherTurmaAssignment,
   TurmaDetail,
   TeacherFaixaEtaria,
@@ -16,6 +17,7 @@ import type {
   TeacherTeachingLevel,
   TeacherAuditLog,
 } from '../types';
+import { normalizeTeacherSchedule } from './teacherSchedule';
 import {
   saveTeacherToFirestore,
   deleteTeacherFromFirestore,
@@ -1462,11 +1464,27 @@ export function saveTeacher(
         prevDir?.shift ||
         (savedRecord.turnos?.[0] === 'Tarde' ? 'Tarde' : 'Manhã');
       const resolvedStatus = savedRecord.status || prevAdmin?.status || prevDir?.status || 'Ativo';
+      const resolvedSchedule: TeacherScheduleItem[] = Array.isArray(savedRecord.schedule)
+        ? normalizeTeacherSchedule(savedRecord.schedule)
+        : Array.isArray(prevDir?.schedule)
+          ? normalizeTeacherSchedule(prevDir.schedule)
+          : Array.isArray(prevAdmin?.schedule)
+            ? normalizeTeacherSchedule(prevAdmin.schedule)
+            : [];
+      const resolvedScheduleUpdatedAt =
+        savedRecord._scheduleUpdatedAt ||
+        prevDir?._scheduleUpdatedAt ||
+        prevAdmin?._scheduleUpdatedAt ||
+        nowSyncTs;
+
+      savedRecord.schedule = resolvedSchedule;
+      savedRecord._scheduleUpdatedAt = resolvedScheduleUpdatedAt;
 
       const adminEntry: AdminTeacher & { updatedAt?: string } = {
         id: savedRecord.id,
         name: savedRecord.nomeCompleto,
         phone: savedRecord.telefone || '',
+        ...(savedRecord.email ? { email: savedRecord.email } : {}),
         gradeClass: resolvedGradeClass,
         room: resolvedRoom,
         turma: resolvedTurma,
@@ -1484,6 +1502,8 @@ export function saveTeacher(
         gender: savedRecord.sexo === 'Feminino' ? 'F' : 'M',
         qualification: savedRecord.nivelAcademico,
         assignedTurmas,
+        schedule: resolvedSchedule,
+        _scheduleUpdatedAt: resolvedScheduleUpdatedAt,
         _assignmentsUpdatedAt: assignUpdatedAt,
         _clearAssignments: assignedTurmas.length === 0,
         _updatedAt: nowSyncTs,
@@ -1521,28 +1541,11 @@ export function saveTeacher(
         assignedTurmas,
         _assignmentsUpdatedAt: assignUpdatedAt,
         _clearAssignments: assignedTurmas.length === 0,
+        _scheduleUpdatedAt: resolvedScheduleUpdatedAt,
         _updatedAt: nowSyncTs,
         updatedAt: nowSyncIso,
         registrationData: savedRecord,
-        schedule: roleProfile.isNonTeaching
-          ? [
-              {
-                day: 'Segunda a Sexta',
-                period: '07h30 - 15h30',
-                subject: roleProfile.areaAtuacao,
-                room: resolvedRoom,
-              },
-            ]
-          : prevDir?.schedule || (firstAssigned
-              ? [
-                  {
-                    day: 'Segunda',
-                    period: resolvedShift === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
-                    subject: savedRecord.disciplinas || 'Língua Portuguesa & Matemática',
-                    room: resolvedRoom,
-                  },
-                ]
-              : []),
+        schedule: resolvedSchedule,
       };
       if (existingDirIdx >= 0) {
         dirTeachers[existingDirIdx] = {
@@ -1580,6 +1583,8 @@ export function saveTeacher(
                 shift: resolvedShift,
                 subject: adminEntry.subject,
                 assignedTurmas,
+                schedule: resolvedSchedule,
+                _scheduleUpdatedAt: resolvedScheduleUpdatedAt,
                 _assignmentsUpdatedAt: assignUpdatedAt,
                 _clearAssignments: assignedTurmas.length === 0,
                 _updatedAt: nowSyncTs,
@@ -1600,6 +1605,8 @@ export function saveTeacher(
         turma: resolvedTurma,
         shift: resolvedShift,
         assignedTurmas,
+        schedule: resolvedSchedule,
+        _scheduleUpdatedAt: resolvedScheduleUpdatedAt,
         _assignmentsUpdatedAt: assignUpdatedAt,
         _clearAssignments: assignedTurmas.length === 0,
         _updatedAt: nowSyncTs,
@@ -1611,7 +1618,7 @@ export function saveTeacher(
           ? window.setTimeout.bind(window)
           : globalThis.setTimeout;
       scheduleTeacherDeferred(() => {
-        let syncedUsersPayload: any[] | undefined;
+        const changedUsersPayload: any[] = [];
         try {
           const rawUsers = localStorage.getItem('ucore_registered_users');
           if (rawUsers) {
@@ -1640,22 +1647,25 @@ export function saveTeacher(
                   shift: resolvedShift,
                   subject: adminEntry.subject,
                   assignedTurmas,
+                  schedule: resolvedSchedule,
+                  _scheduleUpdatedAt: resolvedScheduleUpdatedAt,
                   _assignmentsUpdatedAt: assignUpdatedAt,
                   _clearAssignments: assignedTurmas.length === 0,
                   _updatedAt: nowSyncTs,
+                  updatedAt: nowSyncIso,
                 };
+                changedUsersPayload.push(nextUser);
                 saveUserToFirestore(nextUser).catch(() => {});
                 return nextUser;
               });
               if (usersChanged) {
                 localStorage.setItem('ucore_registered_users', JSON.stringify(updatedUsers));
-                syncedUsersPayload = updatedUsers;
               }
             }
           }
         } catch {}
 
-        let syncedAppsPayload: any[] | undefined;
+        const changedAppsPayload: any[] = [];
         try {
           const rawApps = localStorage.getItem('ucore_pending_applications');
           if (rawApps) {
@@ -1683,10 +1693,14 @@ export function saveTeacher(
                   room: resolvedRoom,
                   subject: adminEntry.subject,
                   assignedTurmas,
+                  schedule: resolvedSchedule,
+                  _scheduleUpdatedAt: resolvedScheduleUpdatedAt,
                   _assignmentsUpdatedAt: assignUpdatedAt,
                   _clearAssignments: assignedTurmas.length === 0,
                   _updatedAt: nowSyncTs,
+                  updatedAt: nowSyncIso,
                 };
+                changedAppsPayload.push(nextApp);
                 if (a.id) {
                   updateApplicationInFirestore(a.id, {
                     gradeClass: resolvedGradeClass,
@@ -1694,6 +1708,8 @@ export function saveTeacher(
                     room: resolvedRoom,
                     subject: adminEntry.subject,
                     assignedTurmas,
+                    schedule: resolvedSchedule,
+                    _scheduleUpdatedAt: resolvedScheduleUpdatedAt,
                     _assignmentsUpdatedAt: assignUpdatedAt,
                     _clearAssignments: assignedTurmas.length === 0,
                     _updatedAt: nowSyncTs,
@@ -1703,7 +1719,6 @@ export function saveTeacher(
               });
               if (appsChanged) {
                 localStorage.setItem('ucore_pending_applications', JSON.stringify(updatedApps));
-                syncedAppsPayload = updatedApps;
               }
             }
           }
@@ -1719,8 +1734,9 @@ export function saveTeacher(
             body: JSON.stringify({
               teachers: [adminEntry],
               preferIncoming: true,
-              ...(syncedUsersPayload ? { users: syncedUsersPayload } : {}),
-              ...(syncedAppsPayload ? { applications: syncedAppsPayload } : {}),
+              syncImmediate: true,
+              ...(changedUsersPayload.length > 0 ? { users: changedUsersPayload } : {}),
+              ...(changedAppsPayload.length > 0 ? { applications: changedAppsPayload } : {}),
             }),
           }).catch(() => {});
         }
@@ -3114,6 +3130,9 @@ export function distributeTeacherTurmas(
     ...cleanUpdatedTeacher
   } = updatedTeacher;
 
+  const normalizedSchedule = normalizeTeacherSchedule(cleanUpdatedTeacher.schedule);
+  const scheduleUpdatedAt = cleanUpdatedTeacher._scheduleUpdatedAt || nowTs;
+
   const finalTeacher: DirectorTeacher = isSubdirector
     ? {
         ...cleanUpdatedTeacher,
@@ -3123,8 +3142,10 @@ export function distributeTeacherTurmas(
         shift: cleanUpdatedTeacher.shift || 'Manhã',
         subject: roleProfile.cargoLabel,
         assignedTurmas: [],
+        schedule: normalizedSchedule,
         _assignmentsUpdatedAt: nowTs,
         _clearAssignments: true,
+        _scheduleUpdatedAt: scheduleUpdatedAt,
         _updatedAt: nowTs,
       }
     : normalizedAssignments.length === 0
@@ -3135,8 +3156,10 @@ export function distributeTeacherTurmas(
           room: 'A definir',
           shift: cleanUpdatedTeacher.shift || 'Manhã',
           assignedTurmas: [],
+          schedule: normalizedSchedule,
           _assignmentsUpdatedAt: nowTs,
           _clearAssignments: true,
+          _scheduleUpdatedAt: scheduleUpdatedAt,
           _updatedAt: nowTs,
         }
       : {
@@ -3150,8 +3173,10 @@ export function distributeTeacherTurmas(
             cleanUpdatedTeacher.subject ||
             primaryAssignment.subject,
           assignedTurmas: normalizedAssignments,
+          schedule: normalizedSchedule,
           _assignmentsUpdatedAt: nowTs,
           _clearAssignments: false,
+          _scheduleUpdatedAt: scheduleUpdatedAt,
           _updatedAt: nowTs,
         };
 
@@ -3275,8 +3300,10 @@ export function distributeTeacherTurmas(
       numeroAlunosAproximado: isSubdirector ? 0 : normalizedAssignments.length > 0 ? normalizedAssignments.length * 42 : 0,
       turnos: uniqueTurnos.length > 0 ? uniqueTurnos : ['Manhã'],
       assignedTurmas: isSubdirector ? [] : normalizedAssignments,
+      schedule: normalizedSchedule,
       _assignmentsUpdatedAt: nowTs,
       _clearAssignments: isSubdirector || normalizedAssignments.length === 0,
+      _scheduleUpdatedAt: scheduleUpdatedAt,
       _updatedAt: nowTs,
       primaryGradeClass: isSubdirector ? roleProfile.areaAtuacao : primaryAssignment?.gradeClass || '',
       primaryTurma: isSubdirector ? roleProfile.turmaLabel : primaryAssignment?.turma || '',

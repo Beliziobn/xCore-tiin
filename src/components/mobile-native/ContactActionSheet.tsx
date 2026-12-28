@@ -10,6 +10,7 @@ export interface ContactActionSheetProps {
   phone?: string | null;
   secondaryPhone?: string | null;
   email?: string | null;
+  zIndexClass?: string;
 }
 
 interface NormalizedAngolaPhone {
@@ -59,6 +60,7 @@ export const ContactActionSheet: React.FC<ContactActionSheetProps> = ({
   phone,
   secondaryPhone,
   email,
+  zIndexClass = 'z-[150]',
 }) => {
   const [copiedKey, setCopiedKey] = useState<'primary' | 'secondary' | 'email' | null>(null);
 
@@ -83,7 +85,8 @@ export const ContactActionSheet: React.FC<ContactActionSheetProps> = ({
       onClose={onClose}
       title="Contactar"
       subtitle={subtitle ? `${name} · ${subtitle}` : name}
-      desktopMaxWidthClass="max-w-md"
+      desktopMaxWidth="md:max-w-md"
+      zIndexClass={zIndexClass}
     >
       <div className="space-y-3 py-1">
         {activePhone ? (

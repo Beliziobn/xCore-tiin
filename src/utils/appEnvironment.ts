@@ -111,6 +111,16 @@ export function isRealNativeRuntime(): boolean {
 }
 
 /**
+ * Returns true ONLY in the web browser / creation ecosystem (Site Web mode, outside native APK/EXE containers).
+ * Inside Android APK and Windows EXE apps (installed or simulated), the Aplicativos page is completely hidden and blocked.
+ */
+export function isAplicativosPageEnabled(env?: AppEnvironment): boolean {
+  if (isRealNativeRuntime()) return false;
+  const resolved = env ?? getAppEnvironment();
+  return resolved.isWeb && !resolved.isNativeAppShell && !resolved.isApk && !resolved.isExe;
+}
+
+/**
  * Returns true strictly in local dev, preview hosts, iframes, or when `?debug=1` is passed.
  * NEVER returns true inside real native APK/EXE containers or on production `sigredmedoquessua.com` (unless `?debug=1`).
  */

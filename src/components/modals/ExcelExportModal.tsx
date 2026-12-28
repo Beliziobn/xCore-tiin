@@ -42,7 +42,6 @@ interface ExcelExportModalProps {
   directors?: AdminDirector[];
   students?: AdminStudent[];
   currentUser?: UserAccount | null;
-  onOpenGoogleSheets?: () => void;
   activeRole?: 'admin' | 'diretor' | 'professor';
   isSchoolScoped?: boolean;
 }
@@ -55,7 +54,6 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
   directors,
   students,
   currentUser,
-  onOpenGoogleSheets,
   activeRole,
   isSchoolScoped,
 }) => {
@@ -239,21 +237,6 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
-            {onOpenGoogleSheets && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenGoogleSheets();
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] font-semibold text-xs transition-colors cursor-pointer"
-                title="Sincronizar com a sua conta Google Sheets"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[#232529]" />
-                <span>Abrir no Google Sheets</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={onClose}
@@ -544,7 +527,6 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
         directors={dataset.directors}
         students={dataset.students}
         currentUser={currentUser}
-        onOpenGoogleSheets={onOpenGoogleSheets}
         isSchoolScoped={isSchoolDirector}
         activeRole={activeRole}
       />

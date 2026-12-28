@@ -17,7 +17,7 @@ import {
   Sunset,
   Layers,
 } from 'lucide-react';
-import type { DirectorTeacher, TeacherTurmaAssignment } from '../../types';
+import type { DirectorTeacher, TeacherScheduleItem, TeacherTurmaAssignment } from '../../types';
 import {
   getAssignableDisciplinasForClass,
   getAssignedDisciplinasForTeacherTurma,
@@ -30,6 +30,19 @@ import {
   getEffectiveTeacherAssignments,
   findTurmaAssignmentConflict,
 } from '../../utils/teacherStorage';
+import {
+  SCHEDULE_DAYS,
+  SCHEDULE_PERIOD_PRESETS,
+  computeTotalWeeklyHours,
+  createScheduleItemId,
+  findScheduleConflict,
+  formatWeeklyHours,
+  inferShiftFromPeriod,
+  normalizeScheduleDay,
+  normalizeTeacherSchedule,
+  parsePeriodMinutes,
+  sortScheduleItems,
+} from '../../utils/teacherSchedule';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { computeTeacherProfileCompleteness } from '../../utils/teacherIdentity';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
@@ -37,6 +50,7 @@ import { ModalShell, StatusPill } from '../ui/SigrePrimitives';
 import {
   DEFAULT_ANO_LECTIVO,
   fetchRealRoomsAndTurmas,
+  getCachedRealRooms,
   getCachedRealTurmas,
   saveRealTurmaConfirmed,
   type RealSchoolTurma,
@@ -151,13 +165,18 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
   const [justAddedNotice, setJustAddedNotice] = useState<string | null>(null);
 
   // Schedule State
-  const [schedule, setSchedule] = useState<
-    { day: string; period: string; subject: string; room: string }[]
-  >(teacher?.schedule ? [...teacher.schedule] : []);
-  const [newDay, setNewDay] = useState('Segunda');
-  const [newPeriod, setNewPeriod] = useState('07h30 - 09h10');
-  const [newSubject, setNewSubject] = useState(teacher?.subject || 'Língua Portuguesa');
-  const [newRoom, setNewRoom] = useState(teacher?.room || 'Sala 01');
+  const [schedule, setSchedule] = useState<TeacherScheduleItem[]>(
+    () => normalizeTeacherSchedule(teacher?.schedule)
+  );
+  const [newDay, setNewDay] = useState<string>('Segunda');
+  const [newPeriod, setNewPeriod] = useState<string>('07h30 - 09h10');
+  const [isCustomPeriod, setIsCustomPeriod] = useState<boolean>(false);
+  const [customPeriodInput, setCustomPeriodInput] = useState<string>('07h30 - 09h10');
+  const [newSubject, setNewSubject] = useState<string>(teacher?.subject || 'Língua Portuguesa');
+  const [isCustomSubject, setIsCustomSubject] = useState<boolean>(false);
+  const [newRoom, setNewRoom] = useState<string>(teacher?.room || 'Sala 01');
+  const [newTurmaKey, setNewTurmaKey] = useState<string>('');
+  const [editingScheduleIdx, setEditingScheduleIdx] = useState<number | null>(null);
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [realTurmasTick, setRealTurmasTick] = useState(0);
@@ -194,6 +213,148 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       (t) => t.status !== 'Inativa'
     );
   }, [resolvedSchoolId, resolvedSchoolName, realTurmasTick, isOpen]);
+
+  const realSchoolRooms = useMemo(() => {
+    if (!resolvedSchoolName) return [];
+    return getCachedRealRooms(resolvedSchoolId, resolvedSchoolName).filter(
+      (r) => r.estado !== 'inactiva'
+    );
+  }, [resolvedSchoolId, resolvedSchoolName, realTurmasTick, isOpen]);
+
+  const scheduleRoomOptions = useMemo(() => {
+    const unique = new Set<string>();
+    realSchoolRooms.forEach((r) => {
+      if (r.nome && r.nome.trim()) unique.add(r.nome.trim());
+    });
+    realSchoolTurmas.forEach((rt) => {
+      if (rt.salaNome && rt.salaNome.trim()) unique.add(rt.salaNome.trim());
+    });
+    assignedTurmas.forEach((a) => {
+      if (a.room && a.room.trim() && a.room !== 'A definir' && a.room !== 'Sala por confirmar') {
+        unique.add(a.room.trim());
+      }
+    });
+    if (unique.size === 0) {
+      ROOM_PRESETS.forEach((r) => unique.add(r));
+    }
+    if (newRoom && newRoom.trim() && newRoom !== 'A definir') {
+      unique.add(newRoom.trim());
+    }
+    return Array.from(unique);
+  }, [realSchoolRooms, realSchoolTurmas, assignedTurmas, newRoom]);
+
+  const scheduleTurmaOptions = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; label: string; gradeClass: string; turma: string; room: string; shift: 'Manhã' | 'Tarde' | 'Noite' | 'Integral'; subject: string; isAssigned: boolean; turmaId?: string }
+    >();
+    assignedTurmas.forEach((a) => {
+      const g = normalizeClasseName(a.gradeClass);
+      const t = normalizeTurmaName(a.turma);
+      if (!g || !t || t === '---') return;
+      const key = `${g}::${t}`;
+      map.set(key, {
+        key,
+        label: `${g} · ${t} (Atribuída)`,
+        gradeClass: g,
+        turma: t,
+        room: a.room && a.room !== 'A definir' ? a.room : '',
+        shift: a.shift || 'Manhã',
+        subject: a.subject || '',
+        isAssigned: true,
+        turmaId: (a as any).turmaId,
+      });
+    });
+    realSchoolTurmas.forEach((rt) => {
+      const g = normalizeClasseName(rt.classe);
+      const t = normalizeTurmaName(rt.nome);
+      const key = `${g}::${t}`;
+      if (map.has(key)) return;
+      map.set(key, {
+        key,
+        label: `${g} · ${t}`,
+        gradeClass: g,
+        turma: t,
+        room: rt.salaNome || '',
+        shift: rt.turno === 'Tarde' ? 'Tarde' : rt.turno === 'Noite' ? 'Noite' : 'Manhã',
+        subject: '',
+        isAssigned: false,
+        turmaId: rt.id,
+      });
+    });
+    return Array.from(map.values());
+  }, [assignedTurmas, realSchoolTurmas]);
+
+  const selectedScheduleTurmaOption = useMemo(
+    () => scheduleTurmaOptions.find((o) => o.key === newTurmaKey) || null,
+    [scheduleTurmaOptions, newTurmaKey]
+  );
+
+  const scheduleSubjectOptions = useMemo(() => {
+    const unique = new Set<string>();
+    const addClean = (raw?: string) => {
+      if (!raw || isZeroDisciplinesMarker(raw)) return;
+      getAssignedDisciplinasForTeacherTurma(
+        raw,
+        undefined,
+        selectedScheduleTurmaOption?.gradeClass || selectedGrade
+      ).forEach((d) => {
+        if (d && !isZeroDisciplinesMarker(d)) unique.add(d);
+      });
+    };
+    if (selectedScheduleTurmaOption) {
+      addClean(selectedScheduleTurmaOption.subject);
+      getAssignableDisciplinasForClass(selectedScheduleTurmaOption.gradeClass).forEach((d) =>
+        unique.add(d)
+      );
+    }
+    assignedTurmas.forEach((a) => addClean(a.subject));
+    addClean(teacher?.subject);
+    addClean(teacher?.registrationData?.disciplinas);
+    if (unique.size === 0) {
+      getAssignableDisciplinasForClass(selectedGrade || '1ª Classe').forEach((d) => unique.add(d));
+    }
+    return Array.from(unique);
+  }, [selectedScheduleTurmaOption, assignedTurmas, teacher, selectedGrade]);
+
+  const effectiveSchedulePeriod = (isCustomPeriod ? customPeriodInput : newPeriod).trim();
+
+  const liveScheduleConflict = useMemo(() => {
+    if (activeTab !== 'horario') return null;
+    if (!newDay || !effectiveSchedulePeriod) return null;
+    const candidate: TeacherScheduleItem = {
+      id: editingScheduleIdx !== null ? schedule[editingScheduleIdx]?.id : undefined,
+      day: normalizeScheduleDay(newDay),
+      period: effectiveSchedulePeriod,
+      subject: newSubject.trim() || 'Aula',
+      room: newRoom.trim() || 'A definir',
+      gradeClass: selectedScheduleTurmaOption?.gradeClass,
+      turma: selectedScheduleTurmaOption?.turma,
+      turmaId: selectedScheduleTurmaOption?.turmaId,
+      shift: inferShiftFromPeriod(effectiveSchedulePeriod, selectedScheduleTurmaOption?.shift),
+    };
+    return findScheduleConflict({
+      candidate,
+      teacherId: teacher?.id,
+      teacherSchedule: schedule,
+      otherSchoolTeachers: allSchoolTeachers,
+      excludeIndex: editingScheduleIdx,
+      excludeId: editingScheduleIdx !== null ? schedule[editingScheduleIdx]?.id : null,
+    });
+  }, [
+    activeTab,
+    newDay,
+    effectiveSchedulePeriod,
+    newSubject,
+    newRoom,
+    selectedScheduleTurmaOption,
+    editingScheduleIdx,
+    schedule,
+    teacher?.id,
+    allSchoolTeachers,
+  ]);
+
+  const totalWeeklyHours = useMemo(() => computeTotalWeeklyHours(schedule), [schedule]);
 
   const selectedRealTurmaObj = useMemo(
     () => realSchoolTurmas.find((t) => t.id === selectedRealTurmaId) || null,
@@ -312,9 +473,27 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       setSubject(primaryAsg?.subject || teacher.subject || 'Língua Portuguesa');
       setLocation(teacher.location || 'Pavilhão 1');
       setPresenceRate(teacher.presenceRate ?? 98.5);
-      setSchedule(teacher.schedule ? [...teacher.schedule] : []);
-      setNewSubject(teacher.subject || 'Língua Portuguesa');
+      setSchedule(normalizeTeacherSchedule(teacher.schedule));
+      setEditingScheduleIdx(null);
+      const defaultDisc =
+        primaryAsg?.subject && !isZeroDisciplinesMarker(primaryAsg.subject)
+          ? primaryAsg.subject.split(',')[0].trim()
+          : teacher.subject && !isZeroDisciplinesMarker(teacher.subject)
+            ? teacher.subject.split(',')[0].trim()
+            : 'Língua Portuguesa';
+      setNewSubject(defaultDisc);
+      setIsCustomSubject(false);
+      setIsCustomPeriod(false);
+      const defaultPeriod =
+        (primaryAsg?.shift || teacher.shift) === 'Tarde' ? '13h00 - 14h40' : '07h30 - 09h10';
+      setNewPeriod(defaultPeriod);
+      setCustomPeriodInput(defaultPeriod);
       setNewRoom(primaryAsg?.room && primaryAsg.room !== 'A definir' ? primaryAsg.room : 'Sala 01');
+      setNewTurmaKey(
+        primaryAsg?.gradeClass && primaryAsg?.turma && primaryAsg.turma !== '---'
+          ? `${normalizeClasseName(primaryAsg.gradeClass)}::${normalizeTurmaName(primaryAsg.turma)}`
+          : ''
+      );
       setAssignedTurmas(initialAssignments);
 
       const preferredGrade =
@@ -627,25 +806,132 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     setAssignedTurmas([chosen, ...rest]);
   };
 
-  const handleAddScheduleItem = () => {
-    if (!newDay || !newPeriod || !newSubject) {
-      setErrorMsg('Informe o Dia, Horário e Disciplina antes de adicionar.');
+  const handleSelectScheduleTurma = (key: string) => {
+    setNewTurmaKey(key);
+    const chosen = scheduleTurmaOptions.find((o) => o.key === key);
+    if (!chosen) return;
+    if (chosen.room) setNewRoom(chosen.room);
+    if (chosen.shift === 'Tarde') {
+      if (!isCustomPeriod && newPeriod.startsWith('07h')) setNewPeriod('13h00 - 14h40');
+    } else if (chosen.shift === 'Noite') {
+      if (!isCustomPeriod && (newPeriod.startsWith('07h') || newPeriod.startsWith('13h'))) {
+        setNewPeriod('18h30 - 20h10');
+      }
+    }
+    if (chosen.subject && !isZeroDisciplinesMarker(chosen.subject)) {
+      const firstSub = getAssignedDisciplinasForTeacherTurma(
+        chosen.subject,
+        undefined,
+        chosen.gradeClass
+      )[0];
+      if (firstSub) {
+        setNewSubject(firstSub);
+        setIsCustomSubject(false);
+      }
+    }
+  };
+
+  const handleEditScheduleItem = (index: number) => {
+    const item = schedule[index];
+    if (!item) return;
+    setErrorMsg(null);
+    setEditingScheduleIdx(index);
+    setNewDay(normalizeScheduleDay(item.day) || 'Segunda');
+    const isPreset = SCHEDULE_PERIOD_PRESETS.some((p) => p.value === item.period);
+    if (isPreset) {
+      setIsCustomPeriod(false);
+      setNewPeriod(item.period);
+    } else {
+      setIsCustomPeriod(true);
+      setCustomPeriodInput(item.period);
+    }
+    setNewSubject(item.subject || '');
+    setIsCustomSubject(!scheduleSubjectOptions.includes(item.subject));
+    setNewRoom(item.room || 'Sala 01');
+    if (item.gradeClass && item.turma) {
+      setNewTurmaKey(`${normalizeClasseName(item.gradeClass)}::${normalizeTurmaName(item.turma)}`);
+    } else {
+      setNewTurmaKey('');
+    }
+  };
+
+  const handleCancelScheduleEdit = () => {
+    setEditingScheduleIdx(null);
+    setErrorMsg(null);
+  };
+
+  const handleAddOrUpdateScheduleItem = () => {
+    const cleanDay = normalizeScheduleDay(newDay);
+    const cleanPeriod = effectiveSchedulePeriod;
+    const cleanSubject = newSubject.trim();
+    const cleanRoom = newRoom.trim() || selectedRoom || 'Sala 01';
+
+    if (!cleanDay || !cleanPeriod || !cleanSubject) {
+      setErrorMsg('Informe o Dia, Horário e Disciplina antes de guardar a aula.');
       return;
     }
+    if (!parsePeriodMinutes(cleanPeriod)) {
+      setErrorMsg('Use um intervalo de horário válido (ex.: 07h30 - 09h10 ou 07:30 - 09:10).');
+      return;
+    }
+
+    const candidate: TeacherScheduleItem = {
+      id:
+        editingScheduleIdx !== null && schedule[editingScheduleIdx]?.id
+          ? schedule[editingScheduleIdx].id
+          : createScheduleItemId({
+              day: cleanDay,
+              period: cleanPeriod,
+              subject: cleanSubject,
+              room: cleanRoom,
+              gradeClass: selectedScheduleTurmaOption?.gradeClass,
+              turma: selectedScheduleTurmaOption?.turma,
+            }),
+      day: cleanDay,
+      period: cleanPeriod,
+      subject: cleanSubject,
+      room: cleanRoom,
+      ...(selectedScheduleTurmaOption
+        ? {
+            gradeClass: selectedScheduleTurmaOption.gradeClass,
+            turma: selectedScheduleTurmaOption.turma,
+            ...(selectedScheduleTurmaOption.turmaId ? { turmaId: selectedScheduleTurmaOption.turmaId } : {}),
+          }
+        : {}),
+      shift: inferShiftFromPeriod(cleanPeriod, selectedScheduleTurmaOption?.shift),
+    };
+
+    const conflict = findScheduleConflict({
+      candidate,
+      teacherId: teacher?.id,
+      teacherSchedule: schedule,
+      otherSchoolTeachers: allSchoolTeachers,
+      excludeIndex: editingScheduleIdx,
+      excludeId: editingScheduleIdx !== null ? schedule[editingScheduleIdx]?.id : null,
+    });
+    if (conflict) {
+      setErrorMsg(conflict.message);
+      return;
+    }
+
     setErrorMsg(null);
-    setSchedule((prev) => [
-      ...prev,
-      {
-        day: newDay,
-        period: newPeriod,
-        subject: newSubject,
-        room: newRoom || selectedRoom || 'Sala 01',
-      },
-    ]);
+    setSchedule((prev) => {
+      const next =
+        editingScheduleIdx !== null
+          ? prev.map((it, i) => (i === editingScheduleIdx ? candidate : it))
+          : [...prev, candidate];
+      return sortScheduleItems(normalizeTeacherSchedule(next));
+    });
+    setEditingScheduleIdx(null);
   };
 
   const handleRemoveScheduleItem = (index: number) => {
     setSchedule((prev) => prev.filter((_, idx) => idx !== index));
+    if (editingScheduleIdx === index) {
+      setEditingScheduleIdx(null);
+    } else if (editingScheduleIdx !== null && index < editingScheduleIdx) {
+      setEditingScheduleIdx(editingScheduleIdx - 1);
+    }
   };
 
   const handleSave = (e?: React.FormEvent) => {
@@ -676,8 +962,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         assignedTurmas: [],
         _clearAssignments: true,
         _assignmentsUpdatedAt: nowTs,
+        _scheduleUpdatedAt: nowTs,
         _updatedAt: nowTs,
-        schedule,
+        schedule: sortScheduleItems(normalizeTeacherSchedule(schedule)),
       };
       onSave(updatedSubdirector);
       onClose();
@@ -767,8 +1054,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       assignedTurmas: finalAssignments,
       _clearAssignments: finalAssignments.length === 0,
       _assignmentsUpdatedAt: nowTs,
+      _scheduleUpdatedAt: nowTs,
       _updatedAt: nowTs,
-      schedule,
+      schedule: sortScheduleItems(normalizeTeacherSchedule(schedule)),
     };
 
     // Sincronizar docente nas turmas reais associadas em Minhas Salas
@@ -1342,22 +1630,32 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         {/* TAB 2: HORÁRIO SEMANAL */}
         {activeTab === 'horario' && (
           <div className="space-y-5">
-            <div className="p-4 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-3">
-              <h4 className="font-bold text-[#232529] text-sm">
-                Adicionar aula ao horário semanal
-              </h4>
+            <div className="p-4 sm:p-5 bg-[#F8F9FA] rounded-[20px] border border-[#E1E3E8] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-bold text-[#1F1F1F] text-sm">
+                  {editingScheduleIdx !== null
+                    ? 'Editar aula no horário semanal'
+                    : 'Adicionar aula ao horário semanal'}
+                </h4>
+                {realSchoolRooms.length > 0 && (
+                  <span className="text-xs text-[#5F6368] tabular-nums">
+                    {realSchoolRooms.length} sala{realSchoolRooms.length === 1 ? '' : 's'} reais disponíveis
+                  </span>
+                )}
+              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {/* Dia da Semana */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#6E6E73] mb-1">
+                  <label className="block text-xs font-semibold text-[#5F6368] mb-1">
                     Dia da Semana
                   </label>
                   <select
                     value={newDay}
                     onChange={(e) => setNewDay(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
+                    className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E1E3E8] rounded-[12px] text-xs sm:text-sm font-semibold text-[#1F1F1F] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                   >
-                    {COMMON_DAYS.map((d) => (
+                    {SCHEDULE_DAYS.map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>
@@ -1365,45 +1663,143 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   </select>
                 </div>
 
+                {/* Turma / Classe */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#6E6E73] mb-1">
-                    Horário
+                  <label className="block text-xs font-semibold text-[#5F6368] mb-1">
+                    Classe e Turma
                   </label>
                   <select
-                    value={newPeriod}
-                    onChange={(e) => setNewPeriod(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
+                    value={newTurmaKey}
+                    onChange={(e) => handleSelectScheduleTurma(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E1E3E8] rounded-[12px] text-xs sm:text-sm font-semibold text-[#1F1F1F] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                   >
-                    {PERIOD_PRESETS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
+                    <option value="">Opcional / Sem turma específica</option>
+                    {scheduleTurmaOptions.map((opt) => (
+                      <option key={opt.key} value={opt.key}>
+                        {opt.label}
                       </option>
                     ))}
                   </select>
                 </div>
 
+                {/* Horário */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#6E6E73] mb-1">
-                    Disciplina
+                  <label className="block text-xs font-semibold text-[#5F6368] mb-1">
+                    Turno / Horário
                   </label>
-                  <input
-                    type="text"
-                    value={newSubject}
-                    onChange={(e) => setNewSubject(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
-                  />
+                  <select
+                    value={isCustomPeriod ? '__custom__' : newPeriod}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setIsCustomPeriod(true);
+                        setCustomPeriodInput(newPeriod);
+                      } else {
+                        setIsCustomPeriod(false);
+                        setNewPeriod(e.target.value);
+                      }
+                    }}
+                    className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E1E3E8] rounded-[12px] text-xs sm:text-sm font-semibold text-[#1F1F1F] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
+                  >
+                    <optgroup label="Manhã">
+                      {SCHEDULE_PERIOD_PRESETS.filter((p) => p.shift === 'Manhã').map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.value}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Tarde">
+                      {SCHEDULE_PERIOD_PRESETS.filter((p) => p.shift === 'Tarde').map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.value}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Noite">
+                      {SCHEDULE_PERIOD_PRESETS.filter((p) => p.shift === 'Noite').map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.value}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <option value="__custom__">Outro horário personalizado…</option>
+                  </select>
                 </div>
 
+                {/* Custom Period input when selected */}
+                {isCustomPeriod && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5F6368] mb-1">
+                      Intervalo Personalizado
+                    </label>
+                    <input
+                      type="text"
+                      value={customPeriodInput}
+                      onChange={(e) => setCustomPeriodInput(e.target.value)}
+                      placeholder="Ex.: 07h30 - 09h00"
+                      className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E1E3E8] rounded-[12px] text-xs sm:text-sm font-mono tabular-nums text-[#1F1F1F] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
+                    />
+                  </div>
+                )}
+
+                {/* Disciplina */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#6E6E73] mb-1">
+                  <label className="block text-xs font-semibold text-[#5F6368] mb-1">
+                    Disciplina
+                  </label>
+                  {isCustomSubject ? (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={newSubject}
+                        onChange={(e) => setNewSubject(e.target.value)}
+                        placeholder="Nome da disciplina"
+                        className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E1E3E8] rounded-[12px] text-xs sm:text-sm text-[#1F1F1F] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCustomSubject(false);
+                          setNewSubject(scheduleSubjectOptions[0] || 'Língua Portuguesa');
+                        }}
+                        className="min-h-[42px] px-3 rounded-[12px] border border-[#E1E3E8] bg-white text-xs font-semibold text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer whitespace-nowrap"
+                      >
+                        Lista
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={scheduleSubjectOptions.includes(newSubject) ? newSubject : '__custom__'}
+                      onChange={(e) => {
+                        if (e.target.value === '__custom__') {
+                          setIsCustomSubject(true);
+                          setNewSubject('');
+                        } else {
+                          setNewSubject(e.target.value);
+                        }
+                      }}
+                      className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E1E3E8] rounded-[12px] text-xs sm:text-sm font-semibold text-[#1F1F1F] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
+                    >
+                      {scheduleSubjectOptions.map((subj) => (
+                        <option key={subj} value={subj}>
+                          {subj}
+                        </option>
+                      ))}
+                      <option value="__custom__">Outra disciplina…</option>
+                    </select>
+                  )}
+                </div>
+
+                {/* Sala */}
+                <div>
+                  <label className="block text-xs font-semibold text-[#5F6368] mb-1">
                     Sala
                   </label>
                   <select
                     value={newRoom}
                     onChange={(e) => setNewRoom(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
+                    className="w-full min-h-[42px] px-3 py-2 bg-white border border-[#E1E3E8] rounded-[12px] text-xs sm:text-sm font-semibold text-[#1F1F1F] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                   >
-                    {ROOM_PRESETS.map((r) => (
+                    {scheduleRoomOptions.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>
@@ -1412,58 +1808,138 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                 </div>
               </div>
 
-              <div className="flex justify-end pt-1">
+              {/* Real-time Conflict Warning */}
+              {liveScheduleConflict && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 p-3 rounded-[12px] bg-[#FDECEB] border border-[#E05A4F]/30 text-[#C94237] text-xs sm:text-sm font-medium"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>
+                      {liveScheduleConflict.type === 'teacher'
+                        ? 'Conflito de docente: '
+                        : liveScheduleConflict.type === 'room'
+                          ? 'Conflito de sala: '
+                          : 'Conflito de turma: '}
+                    </strong>
+                    {liveScheduleConflict.message}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                {editingScheduleIdx !== null && (
+                  <button
+                    type="button"
+                    onClick={handleCancelScheduleEdit}
+                    className="min-h-[40px] px-4 py-2 bg-white border border-[#E1E3E8] hover:bg-[#F3F5F8] text-[#1F1F1F] rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Cancelar edição
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleAddScheduleItem}
-                  className="min-h-[40px] px-5 py-2 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
+                  onClick={handleAddOrUpdateScheduleItem}
+                  disabled={Boolean(liveScheduleConflict)}
+                  className="min-h-[40px] px-5 py-2 bg-[#E05A4F] hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Adicionar Aula</span>
+                  {editingScheduleIdx !== null ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Guardar Alteração</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" />
+                      <span>Adicionar Aula</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-2.5">
-                <h4 className="text-sm font-bold text-[#232529]">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <h4 className="text-sm font-bold text-[#1F1F1F]">
                   Aulas registadas ({schedule.length})
                 </h4>
-                <span className="text-xs text-[#6E6E73] tabular-nums">
-                  Estimativa: <strong className="text-[#232529]">{schedule.length * 2} horas/semana</strong>
+                <span className="text-xs text-[#5F6368] tabular-nums">
+                  Carga horária real:{' '}
+                  <strong className="text-[#1F1F1F]">
+                    {formatWeeklyHours(totalWeeklyHours)}
+                  </strong>
                 </span>
               </div>
 
               {schedule.length === 0 ? (
-                <div className="p-6 text-center bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] text-[#6E6E73] text-xs sm:text-sm">
-                  Nenhuma aula registada no horário semanal.
+                <div className="p-6 text-center bg-[#F8F9FA] rounded-[20px] border border-[#E1E3E8] text-[#5F6368] text-xs sm:text-sm">
+                  Nenhuma aula atribuída no horário semanal. Selecione o dia, horário, turma e sala acima para adicionar.
                 </div>
               ) : (
-                <div className="divide-y divide-[#E8E8ED] rounded-[20px] ring-1 ring-[#E8E8ED] overflow-hidden bg-white">
-                  {schedule.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3.5 flex items-center justify-between gap-3 hover:bg-[#F8F9FA]"
-                    >
-                      <div className="flex items-center gap-3 flex-wrap text-xs sm:text-sm">
-                        <span className="font-bold text-[#E05A4F] min-w-[76px]">{item.day}</span>
-                        <span className="font-mono font-semibold text-[#383B42] tabular-nums">
-                          {item.period}
-                        </span>
-                        <span className="font-bold text-[#232529]">{item.subject}</span>
-                        <span className="text-[#6E6E73]">{item.room}</span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveScheduleItem(idx)}
-                        className="w-9 h-9 flex items-center justify-center text-[#6E6E73] hover:text-[#E05A4F] rounded-full hover:bg-[#E05A4F]/10 transition-colors cursor-pointer"
-                        title="Remover aula"
+                <div className="divide-y divide-[#E1E3E8] rounded-[20px] border border-[#E1E3E8] overflow-hidden bg-white">
+                  {schedule.map((item, idx) => {
+                    const isEditingThis = editingScheduleIdx === idx;
+                    return (
+                      <div
+                        key={item.id || `${item.day}-${item.period}-${idx}`}
+                        className={`p-3.5 flex items-center justify-between gap-3 transition-colors ${
+                          isEditingThis ? 'bg-[#FDECEB]/40' : 'hover:bg-[#F8F9FA]'
+                        }`}
                       >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs sm:text-sm">
+                            <span className="font-bold text-[#C94237] min-w-[68px]">
+                              {item.day}
+                            </span>
+                            <span className="font-mono font-semibold text-[#1F1F1F] tabular-nums">
+                              {item.period}
+                            </span>
+                            <span className="text-[#5F6368]">·</span>
+                            <span className="font-bold text-[#1F1F1F]">{item.subject}</span>
+                          </div>
+                          <div className="text-xs text-[#5F6368] flex flex-wrap items-center gap-x-2">
+                            {item.gradeClass && item.turma && (
+                              <>
+                                <span>
+                                  {item.gradeClass} · {item.turma}
+                                </span>
+                                <span>·</span>
+                              </>
+                            )}
+                            <span>{item.room}</span>
+                            {item.shift && (
+                              <>
+                                <span>·</span>
+                                <span>{item.shift}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleEditScheduleItem(idx)}
+                            className="w-10 h-10 flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] rounded-full hover:bg-[#F3F5F8] transition-colors cursor-pointer"
+                            title="Editar aula"
+                            aria-label="Editar aula"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveScheduleItem(idx)}
+                            className="w-10 h-10 flex items-center justify-center text-[#5F6368] hover:text-[#C94237] rounded-full hover:bg-[#FDECEB] transition-colors cursor-pointer"
+                            title="Remover aula"
+                            aria-label="Remover aula"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

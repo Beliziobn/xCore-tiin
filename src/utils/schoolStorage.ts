@@ -1328,7 +1328,7 @@ function scheduleDirtyFlush(): void {
     } else {
       runFlush();
     }
-  }, 3000);
+  }, 800);
 }
 
 let realtimeBroadcastChannelInstalled = false;
@@ -1662,7 +1662,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
           ? `?since=${encodeURIComponent(lastKnownServerUpdatedAt)}`
           : '';
       const getController = new AbortController();
-      const getTimer = setTimeout(() => getController.abort(), 7000);
+      const getTimer = setTimeout(() => getController.abort(), 15000);
       try {
         res = await fetch(`/api/network/sync${sinceParam}`, {
           method: 'GET',
@@ -1930,10 +1930,54 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
               if (!rec || typeof rec !== 'object') return 0;
               return Math.max(
                 Number(rec._updatedAt || 0),
+                Number(rec._cargoUpdatedAt || 0),
+                Number(rec._scheduleUpdatedAt || 0),
                 Number(rec.registrationData?._updatedAt || 0),
-                Date.parse(String(rec.updatedAt || rec.atualizadoEm || rec.registrationData?.updatedAt || rec.registrationData?.atualizadoEm || '')) || 0
+                Number(rec.registrationData?._scheduleUpdatedAt || 0),
+                Date.parse(
+                  String(
+                    rec.updatedAt ||
+                      rec.atualizadoEm ||
+                      rec.actualizadoEm ||
+                      rec.registrationData?.updatedAt ||
+                      rec.registrationData?.atualizadoEm ||
+                      rec.registrationData?.actualizadoEm ||
+                      ''
+                  )
+                ) || 0
               );
             };
+            const getSchedTs = (rec: any): number =>
+              Math.max(
+                Number(rec?._scheduleUpdatedAt || 0),
+                Number(rec?.registrationData?._scheduleUpdatedAt || 0)
+              );
+            const prevSchedTs = getSchedTs(prev);
+            const nextSchedTs = getSchedTs(t);
+            const prevSchedArr = Array.isArray(prev.schedule)
+              ? prev.schedule
+              : Array.isArray(prev.registrationData?.schedule)
+                ? prev.registrationData.schedule
+                : undefined;
+            const nextSchedArr = Array.isArray(t.schedule)
+              ? t.schedule
+              : Array.isArray(t.registrationData?.schedule)
+                ? t.registrationData.schedule
+                : undefined;
+            let mergedSchedule: any[] | undefined;
+            const winnerSchedTs = Math.max(prevSchedTs, nextSchedTs);
+            if (nextSchedTs > prevSchedTs && nextSchedArr !== undefined) {
+              mergedSchedule = nextSchedArr;
+            } else if (prevSchedTs > nextSchedTs && prevSchedArr !== undefined) {
+              mergedSchedule = prevSchedArr;
+            } else if (Array.isArray(nextSchedArr) && nextSchedArr.length > 0) {
+              mergedSchedule = nextSchedArr;
+            } else if (Array.isArray(prevSchedArr) && prevSchedArr.length > 0) {
+              mergedSchedule = prevSchedArr;
+            } else if (nextSchedArr !== undefined || prevSchedArr !== undefined) {
+              mergedSchedule = nextSchedArr ?? prevSchedArr;
+            }
+
             const prevGenTs = getGeneralTs(prev);
             const nextGenTs = getGeneralTs(t);
             const olderBase = nextGenTs >= prevGenTs ? prev : t;
@@ -1941,7 +1985,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             const olderReg = nextGenTs >= prevGenTs ? (prev.registrationData || {}) : (t.registrationData || {});
             const newerReg = nextGenTs >= prevGenTs ? (t.registrationData || {}) : (prev.registrationData || {});
             const winnerTs = Math.max(prevAsgTs, nextAsgTs);
-            const winnerGenTs = Math.max(prevGenTs, nextGenTs, winnerTs);
+            const winnerGenTs = Math.max(prevGenTs, nextGenTs, winnerTs, winnerSchedTs);
             const primaryAsg = mergedAssigned[0];
             const mergedReg =
               prev.registrationData || t.registrationData
@@ -1953,6 +1997,8 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
                     status: newerBase.status || cleanStatus,
                     assignedTurmas: mergedAssigned,
                     _clearAssignments: mergedAssigned.length === 0,
+                    ...(mergedSchedule !== undefined ? { schedule: mergedSchedule } : {}),
+                    ...(winnerSchedTs > 0 ? { _scheduleUpdatedAt: winnerSchedTs } : {}),
                     ...(winnerTs > 0 ? { _assignmentsUpdatedAt: winnerTs } : {}),
                     ...(winnerGenTs > 0 ? { _updatedAt: winnerGenTs } : {}),
                   }
@@ -1980,6 +2026,8 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
               turma: primaryAsg ? primaryAsg.turma : (nextAsgTs >= prevAsgTs ? (t.turma || '---') : (prev.turma || '---')),
               assignedTurmas: mergedAssigned,
               _clearAssignments: mergedAssigned.length === 0,
+              ...(mergedSchedule !== undefined ? { schedule: mergedSchedule } : {}),
+              ...(winnerSchedTs > 0 ? { _scheduleUpdatedAt: winnerSchedTs } : {}),
               ...(winnerTs > 0 ? { _assignmentsUpdatedAt: winnerTs } : {}),
               ...(winnerGenTs > 0 ? { _updatedAt: winnerGenTs } : {}),
               ...(mergedReg ? { registrationData: mergedReg } : {}),
@@ -2051,27 +2099,31 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
       if (dirtyCollections.has('chatChannels')) payload.chatChannels = readLatestDirty('chatChannels', localChatChannels);
       if (dirtyCollections.has('chatMessages')) payload.chatMessages = readLatestDirty('chatMessages', localChatMessages);
 
+      const flushedKvEntries: Record<string, { value: string; updatedAt: number }> = {};
       if (Object.keys(dirtyKvStore).length > 0) {
         payload.kvStore = { ...dirtyKvStore };
-        for (const k of Object.keys(dirtyKvStore)) {
-          delete dirtyKvStore[k];
-        }
+        Object.assign(flushedKvEntries, dirtyKvStore);
       }
-      payload.preferIncoming = true;
+      // Bulk dirty sync MUST use timestamp-based merge (preferIncoming: false) so stale tabs
+      // never overwrite newer server edits or bump untouched records' _updatedAt to Date.now().
+      payload.preferIncoming = false;
 
-      dirtyCollections.clear();
-      dirtyStorageKeys.clear();
+      const flushedCollections = Array.from(dirtyCollections);
+      const flushedStorageKeyEntries = Array.from(dirtyStorageKeys.entries());
 
       if (!isExpressApiAvailable()) {
         return localSchools;
       }
 
       const postController = new AbortController();
-      const postTimer = setTimeout(() => postController.abort(), 7000);
+      const postTimer = setTimeout(() => postController.abort(), 20000);
       try {
         res = await fetch('/api/network/sync', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Sigre-Client-Request': 'sigre-quessua-2026',
+          },
           body: JSON.stringify(payload),
           signal: postController.signal,
         });
@@ -2079,8 +2131,24 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
         clearTimeout(postTimer);
       }
 
-      if (!checkExpressApiResponse(res)) {
+      if (!checkExpressApiResponse(res) || !res.ok) {
+        // Keep dirtyCollections / dirtyKvStore intact so edits are retried on the next flush
         return localSchools;
+      }
+
+      // Only clear dirty flags AFTER the server confirmed the write succeeded!
+      for (const col of flushedCollections) {
+        dirtyCollections.delete(col);
+      }
+      for (const [col, keyVal] of flushedStorageKeyEntries) {
+        if (dirtyStorageKeys.get(col) === keyVal) {
+          dirtyStorageKeys.delete(col);
+        }
+      }
+      for (const [kvKey, kvEntry] of Object.entries(flushedKvEntries)) {
+        if (dirtyKvStore[kvKey]?.updatedAt === kvEntry.updatedAt) {
+          delete dirtyKvStore[kvKey];
+        }
       }
 
       const responseEtag = res.headers.get('etag');
@@ -2146,10 +2214,22 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
               const directMax = Math.max(
                 Number(item?._cargoUpdatedAt || 0),
                 Number(item?._assignmentsUpdatedAt || 0),
-                Number(item?._updatedAt || 0)
+                Number(item?._scheduleUpdatedAt || 0),
+                Number(item?._updatedAt || 0),
+                Number(item?.registrationData?._assignmentsUpdatedAt || 0),
+                Number(item?.registrationData?._scheduleUpdatedAt || 0),
+                Number(item?.registrationData?._updatedAt || 0)
               );
               if (Number.isFinite(directMax) && directMax > 0) return directMax;
-              const raw = String(item?.updatedAt || '').trim();
+              const raw = String(
+                item?.updatedAt ||
+                  item?.atualizadoEm ||
+                  item?.actualizadoEm ||
+                  item?.registrationData?.updatedAt ||
+                  item?.registrationData?.atualizadoEm ||
+                  item?.registrationData?.actualizadoEm ||
+                  ''
+              ).trim();
               if (!raw) return 0;
               const parsed = Date.parse(raw);
               if (Number.isFinite(parsed) && parsed > 0) return parsed;
@@ -2176,6 +2256,10 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             const maxCargoTs = Math.max(Number(lItem?._cargoUpdatedAt || 0), Number(sItem?._cargoUpdatedAt || 0));
             if (maxCargoTs > 0) {
               merged._cargoUpdatedAt = maxCargoTs;
+            }
+            const maxSchedTs = Math.max(Number(lItem?._scheduleUpdatedAt || 0), Number(sItem?._scheduleUpdatedAt || 0));
+            if (maxSchedTs > 0) {
+              merged._scheduleUpdatedAt = maxSchedTs;
             }
             const isRosterStatus =
               lItem.status === 'Ativo' ||
@@ -2391,7 +2475,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             Number(rec?._cargoUpdatedAt || 0),
             Number(rec?._updatedAt || 0),
             Number(rec?.registrationData?._updatedAt || 0),
-            Date.parse(String(rec?.updatedAt || '')) || 0
+            Date.parse(String(rec?.updatedAt || rec?.atualizadoEm || rec?.actualizadoEm || '')) || 0
           );
         const ingestDir = (rawDir: any) => {
           if (!rawDir || isBannedSchoolOrEntity(rawDir)) return;
@@ -2645,14 +2729,19 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
 
           const itemGenTs = Math.max(
             Number(item._cargoUpdatedAt || 0),
+            Number(item._scheduleUpdatedAt || 0),
             Number(item._updatedAt || 0),
             Number(flatReg?._updatedAt || 0),
-            Date.parse(String(item.updatedAt || '')) || 0
+            Number(flatReg?._scheduleUpdatedAt || 0),
+            Date.parse(String(item.updatedAt || item.atualizadoEm || item.actualizadoEm || '')) || 0
           );
           const existingGenTs = Math.max(
             Number(existingAdmin?._cargoUpdatedAt || 0),
+            Number(existingAdmin?._scheduleUpdatedAt || 0),
             Number(existingAdmin?._updatedAt || 0),
+            Number(existingDir?._scheduleUpdatedAt || 0),
             Number(existingDir?._updatedAt || 0),
+            Number(existingReg?._scheduleUpdatedAt || 0),
             Number(existingReg?._updatedAt || 0)
           );
           const preferExistingGen = existingGenTs > itemGenTs && Boolean(existingAdmin || existingDir || existingReg);
@@ -2744,6 +2833,29 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             existingReg?.escolaId ||
             schoolId;
 
+          const resolvedScheduleMeta = (() => {
+            const cands = [
+              { arr: Array.isArray(item.schedule) ? item.schedule : undefined, ts: Number(item._scheduleUpdatedAt || 0) },
+              { arr: Array.isArray(flatReg?.schedule) ? flatReg.schedule : undefined, ts: Number(flatReg?._scheduleUpdatedAt || 0) },
+              { arr: Array.isArray(existingDir?.schedule) ? existingDir.schedule : undefined, ts: Number(existingDir?._scheduleUpdatedAt || 0) },
+              { arr: Array.isArray(existingAdmin?.schedule) ? existingAdmin.schedule : undefined, ts: Number(existingAdmin?._scheduleUpdatedAt || 0) },
+              { arr: Array.isArray(existingReg?.schedule) ? existingReg.schedule : undefined, ts: Number(existingReg?._scheduleUpdatedAt || 0) },
+            ];
+            let bestArr: any[] | undefined;
+            let bestTs = 0;
+            for (const c of cands) {
+              if (c.arr !== undefined && c.ts > bestTs) {
+                bestTs = c.ts;
+                bestArr = c.arr;
+              }
+            }
+            if (bestArr === undefined) {
+              bestArr = cands.find((c) => Array.isArray(c.arr) && c.arr.length > 0)?.arr || [];
+            }
+            return { schedule: bestArr, _scheduleUpdatedAt: bestTs };
+          })();
+          const resolvedSchedule = isSubdirectorOrSec ? [] : resolvedScheduleMeta.schedule;
+          const resolvedScheduleTs = isSubdirectorOrSec ? Math.max(resolvedScheduleMeta._scheduleUpdatedAt, 0) : resolvedScheduleMeta._scheduleUpdatedAt;
           const firstAssigned = Array.isArray(resolvedAssigned) && resolvedAssigned.length > 0 ? resolvedAssigned[0] : undefined;
 
           if (flatReg && flatReg.nomeCompleto) {
@@ -2780,8 +2892,10 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
                   numeroTurmas: resolvedAssigned.length,
                   assignedTurmas: resolvedAssigned,
                   _clearAssignments: resolvedClearAssignments,
+                  schedule: resolvedSchedule,
+                  ...(resolvedScheduleTs > 0 ? { _scheduleUpdatedAt: resolvedScheduleTs } : {}),
                   ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs } : {}),
-                  ...(resolvedUpdatedTs > 0 ? { _updatedAt: resolvedUpdatedTs } : {}),
+                  ...(resolvedUpdatedTs > 0 ? { _updatedAt: Math.max(resolvedUpdatedTs, resolvedScheduleTs) } : {}),
                   primaryGradeClass: firstAssigned ? firstAssigned.gradeClass : '',
                   primaryRoom: firstAssigned ? firstAssigned.room : '',
                   primaryTurma: firstAssigned ? firstAssigned.turma : '',
@@ -2792,13 +2906,17 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
                   ...existingReg,
                   assignedTurmas: resolvedAssigned,
                   _clearAssignments: resolvedClearAssignments,
+                  schedule: resolvedSchedule,
+                  ...(resolvedScheduleTs > 0 ? { _scheduleUpdatedAt: resolvedScheduleTs } : {}),
                   ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs } : {}),
-                  ...(resolvedUpdatedTs > 0 ? { _updatedAt: resolvedUpdatedTs } : {}),
+                  ...(resolvedUpdatedTs > 0 ? { _updatedAt: Math.max(resolvedUpdatedTs, resolvedScheduleTs) } : {}),
                   id: existingReg.id || sanitizedFlatReg.id || id || `prof-${Date.now()}`,
                 }
               : {
                   ...(existingReg || {}),
                   ...sanitizedFlatReg,
+                  schedule: resolvedSchedule,
+                  ...(resolvedScheduleTs > 0 ? { _scheduleUpdatedAt: resolvedScheduleTs } : {}),
                   id: existingReg?.id || sanitizedFlatReg.id || id || `prof-${Date.now()}`,
                 };
             regIdxStore.setAt(regIdx, mergedRegObj);
@@ -2820,12 +2938,17 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             ...baseAdminSpread,
             id: stableId,
             name: (preferExistingGen ? existingAdmin?.name : '') || name || existingAdmin?.name || 'Docente',
-            phone: item.phone || item.telefone || mergedReg?.telefone || existingAdmin?.phone || '',
-            email: !isGenericTPEmail(item.email) ? item.email : existingAdmin?.email || mergedReg?.email || item.email || '',
-            biNif:
-              item.biNif && item.biNif !== '004928172ME041'
+            phone: preferExistingGen
+              ? (existingAdmin?.phone || item.phone || item.telefone || mergedReg?.telefone || '')
+              : (item.phone || item.telefone || mergedReg?.telefone || existingAdmin?.phone || ''),
+            email: preferExistingGen
+              ? (!isGenericTPEmail(existingAdmin?.email) ? existingAdmin?.email : (!isGenericTPEmail(item.email) ? item.email : mergedReg?.email || existingAdmin?.email || item.email || ''))
+              : (!isGenericTPEmail(item.email) ? item.email : existingAdmin?.email || mergedReg?.email || item.email || ''),
+            biNif: preferExistingGen && existingAdmin?.biNif && existingAdmin.biNif !== '004928172ME041'
+              ? existingAdmin.biNif
+              : (item.biNif && item.biNif !== '004928172ME041'
                 ? item.biNif
-                : existingAdmin?.biNif || mergedReg?.biNif || '',
+                : existingAdmin?.biNif || mergedReg?.biNif || ''),
             gradeClass: isSubdirectorOrSec
               ? subAreaLabel
               : firstAssigned?.gradeClass || 'Sem turma atribuída',
@@ -2838,21 +2961,37 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             category: isSubdirectorOrSec
               ? subCargoLabel
               : (preferExistingGen ? existingAdmin?.category : '') || item.category || item.funcaoCategoria || mergedReg?.funcaoCategoria || existingAdmin?.category || 'Docente / Professor',
-            location: item.location || existingAdmin?.location || 'Quêssua',
+            location: preferExistingGen
+              ? (existingAdmin?.location || item.location || 'Quêssua')
+              : (item.location || existingAdmin?.location || 'Quêssua'),
             schoolName: resolvedSchoolName,
             schoolId: resolvedSchoolId,
             status: resolvedStatus,
-            presenceRate: typeof item.presenceRate === 'number' ? item.presenceRate : (existingAdmin?.presenceRate ?? 100),
+            presenceRate: preferExistingGen && typeof existingAdmin?.presenceRate === 'number'
+              ? existingAdmin.presenceRate
+              : (typeof item.presenceRate === 'number' ? item.presenceRate : (existingAdmin?.presenceRate ?? 100)),
             subject: isSubdirectorOrSec
               ? subCargoLabel
-              : firstAssigned?.subject || item.subject || item.disciplinas || mergedReg?.disciplinas || existingAdmin?.subject || 'Língua Portuguesa',
-            gender: item.gender || (item.sexo === 'Feminino' || mergedReg?.sexo === 'Feminino' ? 'F' : 'M'),
-            qualification: item.qualification || item.nivelAcademico || mergedReg?.nivelAcademico || existingAdmin?.qualification,
+              : firstAssigned?.subject || (preferExistingGen ? existingAdmin?.subject : '') || item.subject || item.disciplinas || mergedReg?.disciplinas || existingAdmin?.subject || 'Língua Portuguesa',
+            gender: preferExistingGen
+              ? (existingAdmin?.gender || item.gender || (item.sexo === 'Feminino' || mergedReg?.sexo === 'Feminino' ? 'F' : 'M'))
+              : (item.gender || (item.sexo === 'Feminino' || mergedReg?.sexo === 'Feminino' ? 'F' : 'M')),
+            qualification: preferExistingGen
+              ? (existingAdmin?.qualification || item.qualification || item.nivelAcademico || mergedReg?.nivelAcademico)
+              : (item.qualification || item.nivelAcademico || mergedReg?.nivelAcademico || existingAdmin?.qualification),
             assignedTurmas: resolvedAssigned,
+            schedule: resolvedSchedule,
+            ...(resolvedScheduleTs > 0 ? { _scheduleUpdatedAt: resolvedScheduleTs } : {}),
             _clearAssignments: resolvedClearAssignments,
             ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs } : {}),
-            ...(resolvedUpdatedTs > 0 ? { _updatedAt: resolvedUpdatedTs } : {}),
-            registrationData: mergedReg,
+            ...(resolvedUpdatedTs > 0 ? { _updatedAt: Math.max(resolvedUpdatedTs, resolvedScheduleTs) } : {}),
+            registrationData: mergedReg
+              ? {
+                  ...mergedReg,
+                  schedule: resolvedSchedule,
+                  ...(resolvedScheduleTs > 0 ? { _scheduleUpdatedAt: resolvedScheduleTs } : {}),
+                }
+              : mergedReg,
           };
           adminIdxStore.setAt(adminIdx, adminEntry);
 
@@ -2865,19 +3004,22 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             gradeClass: adminEntry.gradeClass,
             room: adminEntry.room,
             turma: adminEntry.turma,
-            directorName: item.directorName || existingDir?.directorName || 'Direção Escolar',
+            directorName: preferExistingGen
+              ? (existingDir?.directorName || item.directorName || 'Direção Escolar')
+              : (item.directorName || existingDir?.directorName || 'Direção Escolar'),
             location: adminEntry.location,
             subject: adminEntry.subject,
             presenceRate: adminEntry.presenceRate,
-            shift: firstAssigned?.shift || item.shift || item.primaryShift || mergedReg?.primaryShift || existingDir?.shift || 'Manhã',
+            shift: firstAssigned?.shift || (preferExistingGen ? existingDir?.shift : '') || item.shift || item.primaryShift || mergedReg?.primaryShift || existingDir?.shift || 'Manhã',
             status: resolvedStatus,
             phone: adminEntry.phone,
             email: adminEntry.email || mergedReg?.email,
             assignedTurmas: adminEntry.assignedTurmas,
             _clearAssignments: resolvedClearAssignments,
+            ...(resolvedScheduleTs > 0 ? { _scheduleUpdatedAt: resolvedScheduleTs } : {}),
             ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs } : {}),
-            ...(resolvedUpdatedTs > 0 ? { _updatedAt: resolvedUpdatedTs } : {}),
-            registrationData: mergedReg,
+            ...(resolvedUpdatedTs > 0 ? { _updatedAt: Math.max(resolvedUpdatedTs, resolvedScheduleTs) } : {}),
+            registrationData: adminEntry.registrationData,
             schedule: isSubdirectorOrSec
               ? [
                   {
@@ -2887,9 +3029,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
                     room: subGabinete,
                   },
                 ]
-              : item.schedule || existingDir?.schedule || [
-                  { day: 'Segunda', period: '07h30 - 12h00', subject: adminEntry.subject, room: adminEntry.room },
-                ],
+              : resolvedSchedule,
           };
           dirIdxStore.setAt(dirIdx, dirEntry);
         };
@@ -2931,16 +3071,28 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
                   const matchedTeacher = adminTList[matchIdx];
                   const tAsgTs = Number(matchedTeacher._assignmentsUpdatedAt || 0);
                   const uAsgTs = Number(activeUser._assignmentsUpdatedAt || 0);
-                  if (tAsgTs >= uAsgTs) {
+                  const tSchedTs = Number(matchedTeacher._scheduleUpdatedAt || 0);
+                  const uSchedTs = Number(activeUser._scheduleUpdatedAt || 0);
+                  if (tAsgTs >= uAsgTs || tSchedTs >= uSchedTs) {
                     const updatedActive = {
                       ...activeUser,
-                      assignedTurmas: Array.isArray(matchedTeacher.assignedTurmas) ? matchedTeacher.assignedTurmas : [],
-                      _clearAssignments: Boolean(matchedTeacher._clearAssignments),
-                      ...(tAsgTs > 0 ? { _assignmentsUpdatedAt: tAsgTs } : {}),
-                      gradeClass: matchedTeacher.gradeClass || 'Sem turma atribuída',
-                      turma: matchedTeacher.turma || '---',
-                      room: matchedTeacher.room || 'A definir',
-                      subject: matchedTeacher.subject || activeUser.subject,
+                      ...(tAsgTs >= uAsgTs
+                        ? {
+                            assignedTurmas: Array.isArray(matchedTeacher.assignedTurmas) ? matchedTeacher.assignedTurmas : [],
+                            _clearAssignments: Boolean(matchedTeacher._clearAssignments),
+                            ...(tAsgTs > 0 ? { _assignmentsUpdatedAt: tAsgTs } : {}),
+                            gradeClass: matchedTeacher.gradeClass || 'Sem turma atribuída',
+                            turma: matchedTeacher.turma || '---',
+                            room: matchedTeacher.room || 'A definir',
+                            subject: matchedTeacher.subject || activeUser.subject,
+                          }
+                        : {}),
+                      ...(tSchedTs >= uSchedTs && Array.isArray(matchedTeacher.schedule)
+                        ? {
+                            schedule: matchedTeacher.schedule,
+                            ...(tSchedTs > 0 ? { _scheduleUpdatedAt: tSchedTs } : {}),
+                          }
+                        : {}),
                     };
                     if (JSON.stringify(updatedActive) !== JSON.stringify(activeUser)) {
                       setLocalStorageFromServer('ucore_active_user', JSON.stringify(updatedActive));
@@ -2991,12 +3143,12 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
           const prevTs = Math.max(
             Number(prevAdmin?._updatedAt || 0),
             Number(prevReg?._updatedAt || 0),
-            Date.parse(String(prevAdmin?.updatedAt || prevReg?.updatedAt || '')) || 0
+            Date.parse(String(prevAdmin?.updatedAt || prevReg?.updatedAt || prevReg?.atualizadoEm || prevReg?.actualizadoEm || '')) || 0
           );
           const itemTs = Math.max(
             Number(item._updatedAt || 0),
             Number(item.registrationData?._updatedAt || 0),
-            Date.parse(String(item.updatedAt || '')) || 0
+            Date.parse(String(item.updatedAt || item.atualizadoEm || item.actualizadoEm || '')) || 0
           );
           // Never allow an older student record to overwrite an already-ingested newer student record
           if ((prevAdmin || prevReg) && prevTs > 0 && prevTs > itemTs) {

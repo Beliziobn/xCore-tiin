@@ -53,7 +53,6 @@ interface AdminStatisticsPageProps {
   dashboardStats?: DashboardStats | null;
   onOpenRegisterModal?: () => void;
   onOpenExcelExport?: () => void;
-  onOpenGoogleSheets?: () => void;
   onOpenAuditLogs?: () => void;
   isLoggedIn?: boolean;
 }
@@ -117,7 +116,6 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
   students,
   directors = [],
   onOpenExcelExport,
-  onOpenGoogleSheets,
   onOpenAuditLogs,
   isLoggedIn,
 }) => {
@@ -1099,7 +1097,6 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
             teachers={filterStats.filteredTeachers}
             directors={filterStats.filteredDirectors}
             students={filterStats.filteredStudents}
-            onOpenGoogleSheets={onOpenGoogleSheets}
           />
         </Suspense>
       )}

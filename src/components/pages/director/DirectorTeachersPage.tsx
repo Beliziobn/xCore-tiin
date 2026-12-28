@@ -16,6 +16,11 @@ import { getApplicationsForDirector, approveApplicationAsync, rejectApplicationA
 import { getStoredTeachers, getRegistrationDataFromDirectorTeacher, deleteTeacher, distributeTeacherTurmas, assignResponsibleTeacherToClassTurma, getOrInitializeSchoolClasses, isSameCanonicalTeacher, isSubdirectorOrNonTeachingRole, getSubdirectorRoleProfile, getEffectiveTeacherAssignments, getTeacherAssignmentTimestamp, resolveLatestAssignedTurmas } from '../../../utils/teacherStorage';
 import { getAssignedDisciplinasForTeacherTurma, isZeroDisciplinesMarker } from '../../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
+import {
+  computeTotalWeeklyHours,
+  formatWeeklyHours,
+  normalizeTeacherSchedule,
+} from '../../../utils/teacherSchedule';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import {
   loadDirectorRegistrationModalWrapper,
@@ -666,6 +671,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
         category: syncedTeacher.registrationData?.funcaoCategoria || 'Professor Primário Efetivo',
         presenceRate: syncedTeacher.presenceRate,
         assignedTurmas: syncedTeacher.assignedTurmas,
+        schedule: syncedTeacher.schedule,
+        _scheduleUpdatedAt: syncedTeacher._scheduleUpdatedAt,
         _clearAssignments: syncedTeacher._clearAssignments,
         _assignmentsUpdatedAt: syncedTeacher._assignmentsUpdatedAt,
         _updatedAt: syncedTeacher._updatedAt,
@@ -674,12 +681,17 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
     }
 
     const turmasCount = syncedTeacher.assignedTurmas?.length || 0;
+    const scheduleCount = syncedTeacher.schedule?.length || 0;
+    const scheduleSummary =
+      scheduleCount > 0
+        ? ` e ${scheduleCount} ${scheduleCount === 1 ? 'aula no horário' : 'aulas no horário'}`
+        : '';
     setEditToast(
       turmasCount === 0
-        ? `Atribuição atualizada: "${syncedTeacher.name}" ficou sem turma atribuída e a alteração foi sincronizada imediatamente.`
+        ? `Atribuição atualizada: "${syncedTeacher.name}" ficou sem turma atribuída${scheduleSummary} e a alteração foi sincronizada imediatamente.`
         : `Turmas e alocação do(a) Professor(a) "${syncedTeacher.name}" (${turmasCount} ${
             turmasCount === 1 ? 'turma sob responsabilidade' : 'turmas sob responsabilidade'
-          }) atualizadas com sucesso pela Direção!`
+          }${scheduleSummary}) atualizadas com sucesso!`
     );
     setTimeout(() => setEditToast(null), 4500);
   };
@@ -2154,73 +2166,101 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
           </div>
 
           {/* Horário das Aulas */}
-          <div className="lg:col-span-8 bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 flex flex-col justify-between min-h-[300px] overflow-hidden min-w-0">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E8E8ED] min-w-0">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-[#F3F5F8] text-[#E05A4F] flex items-center justify-center shrink-0">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-bold text-[#232529] truncate">
-                      Horário das Aulas
-                    </h4>
-                    <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-[#6E6E73] min-w-0">
-                      <span className="truncate">{currentTeacher.name}</span>
-                      <span>{currentTeacher.gradeClass}</span>
+          {(() => {
+            const liveSchedule = normalizeTeacherSchedule(currentTeacher.schedule);
+            const weeklyHours = computeTotalWeeklyHours(liveSchedule);
+            return (
+              <div className="lg:col-span-8 bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 flex flex-col justify-between min-h-[300px] overflow-hidden min-w-0">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E8E8ED] min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-full bg-[#F3F5F8] text-[#E05A4F] flex items-center justify-center shrink-0">
+                        <Clock className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-bold text-[#1F1F1F] truncate">
+                          Horário das Aulas
+                        </h4>
+                        <div className="flex flex-wrap items-center gap-x-2 text-xs text-[#5F6368] min-w-0">
+                          <span className="truncate">{currentTeacher.name}</span>
+                          <span>·</span>
+                          <span>{currentTeacher.gradeClass}</span>
+                          {currentTeacher.room && currentTeacher.room !== 'A definir' && (
+                            <>
+                              <span>·</span>
+                              <span>{currentTeacher.room}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => currentTeacher && handleOpenEditModal(currentTeacher, 'horario')}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1F1F1F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      title="Editar Grade Semanal e Tempos Lectivos"
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-[#5F6368] shrink-0" />
+                      <span>{liveSchedule.length > 0 ? 'Editar Horário' : 'Atribuir Horário'}</span>
+                    </button>
                   </div>
+
+                  {liveSchedule.length === 0 ? (
+                    <div className="rounded-[20px] border border-dashed border-[#E1E3E8] bg-[#F8F9FA] p-6 sm:p-8 text-center space-y-2">
+                      <p className="text-sm font-semibold text-[#1F1F1F]">
+                        Ainda sem horário atribuído
+                      </p>
+                      <p className="text-xs text-[#5F6368] max-w-md mx-auto">
+                        Adicione dias, turnos, turmas e salas reais para que este docente veja o horário em tempo real no seu perfil.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                      {liveSchedule.map((item, idx) => (
+                        <div
+                          key={item.id || `${item.day}-${item.period}-${idx}`}
+                          className="bg-[#F8F9FA] hover:bg-[#F3F5F8] rounded-[16px] p-3.5 border border-[#E1E3E8] transition-colors overflow-hidden min-w-0 flex flex-col justify-between gap-2"
+                        >
+                          <div>
+                            <div className="flex items-baseline justify-between gap-2 text-xs mb-1 min-w-0">
+                              <span className="font-bold text-[#C94237] truncate">{item.day}</span>
+                              <span className="text-[#1F1F1F] text-[11px] font-mono font-semibold tabular-nums shrink-0">
+                                {item.period}
+                              </span>
+                            </div>
+                            <div className="font-bold text-xs text-[#1F1F1F] leading-snug break-words">
+                              {item.subject}
+                            </div>
+                          </div>
+                          <div className="text-[11px] text-[#5F6368] flex flex-wrap items-center gap-x-1.5 pt-2 border-t border-[#E1E3E8]/80">
+                            {item.gradeClass && item.turma && (
+                              <>
+                                <span className="font-medium text-[#1F1F1F]/80">
+                                  {item.gradeClass} · {item.turma}
+                                </span>
+                                <span>·</span>
+                              </>
+                            )}
+                            <span>{item.room}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-[#E05A4F] bg-[#F3F5F8] px-3 py-1 rounded-full">
-                    {currentTeacher.room}
+
+                <div className="mt-5 pt-3.5 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between text-xs text-[#5F6368] gap-2 tabular-nums">
+                  <span className="font-medium">
+                    Carga horária: <strong className="text-[#1F1F1F]">{formatWeeklyHours(weeklyHours)}</strong>
+                    {liveSchedule.length > 0 && ` · ${liveSchedule.length} ${liveSchedule.length === 1 ? 'aula' : 'aulas'}`}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => currentTeacher && handleOpenEditModal(currentTeacher, 'horario')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
-                    title="Editar Grade Semanal e Tempos Lectivos"
-                  >
-                    <Edit3 className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
-                    <span>Editar Horário</span>
-                  </button>
+                  <span className="font-medium text-[#1F1F1F]">
+                    Disciplina principal: <strong className="text-[#C94237]">{currentTeacher.subject}</strong>
+                  </span>
                 </div>
               </div>
-
-              {/* Schedule Table/Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                {currentTeacher.schedule?.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-[#F8F9FA] hover:bg-[#F3F5F8]/70 rounded-[20px] p-3.5 ring-1 ring-[#232529]/[0.04] transition-colors overflow-hidden min-w-0"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-bold text-[#E05A4F] mb-1.5 min-w-0">
-                      <span className="font-bold truncate">{item.day}</span>
-                      <span className="text-[#383B42] text-[11px] font-semibold bg-white px-2.5 py-0.5 rounded-full ring-1 ring-[#E8E8ED] shrink-0">
-                        {item.period}
-                      </span>
-                    </div>
-                    <div className="font-bold text-xs text-[#232529] leading-snug break-words">
-                      {item.subject}
-                    </div>
-                    <div className="text-[11px] text-[#6E6E73] mt-1.5 flex items-center gap-1.5">
-                      <span>Local:</span>
-                      <span className="font-semibold text-[#383B42]">{item.room}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-5 pt-3.5 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between text-xs text-[#6E6E73] gap-2">
-              <span className="font-medium">
-                Carga Horária: <strong className="text-[#232529]">{(currentTeacher.schedule?.length || 0) * 2} horas/semana</strong>
-              </span>
-              <span className="font-semibold text-[#232529]">
-                Disciplina Principal: <strong className="text-[#E05A4F]">{currentTeacher.subject}</strong>
-              </span>
-            </div>
-          </div>
+            );
+          })()}
         </div>
           </>
         )}

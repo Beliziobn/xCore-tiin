@@ -5,6 +5,7 @@ import {
   inferSchoolStaffRole,
   isMasterMunicipalAdmin,
 } from './roleCargoService';
+import { isAplicativosPageEnabled } from './appEnvironment';
 
 export type UserRole = 'admin' | 'diretor' | 'professor';
 
@@ -468,8 +469,18 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
   const role = roleRaw as UserRole;
   const userOwnProfile = getOwnProfileViewForUser(user);
 
-  // Strict exclusivity: Aplicativos page is ONLY for dmedoquessua@gmail.com (admin)
+  // Strict exclusivity: Aplicativos page is ONLY available on Site Web (never inside APK/EXE apps)
+  // and ONLY for dmedoquessua@gmail.com (admin)
   if (view === 'admin-aplicativos' || view === 'aplicativos') {
+    if (!isAplicativosPageEnabled()) {
+      return {
+        allowed: false,
+        reason: 'A página Aplicativos está disponível apenas no site web no navegador.',
+        targetRole: 'admin',
+        targetViewTitle: 'Aplicativos',
+        userOwnProfileView: userOwnProfile,
+      };
+    }
     const emailNorm = String(user.email || '').trim().toLowerCase();
     if (role === 'admin' && emailNorm === 'dmedoquessua@gmail.com') {
       return { allowed: true, userOwnProfileView: userOwnProfile };

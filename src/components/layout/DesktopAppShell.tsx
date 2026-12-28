@@ -6,12 +6,10 @@ import {
   ClipboardCheck,
   Database,
   DoorOpen,
-  FileSpreadsheet,
   FileText,
   GraduationCap,
   HelpCircle,
   LayoutDashboard,
-  LayoutGrid,
   LogOut,
   MapPin,
   Megaphone,
@@ -70,7 +68,6 @@ export interface DesktopAppShellProps {
   onOpenAbout?: () => void;
   onOpenChat?: () => void;
   unreadChatCount?: number;
-  onOpenGoogleSheets?: () => void;
   onOpenBackupManager?: () => void;
   onOpenQuickServices?: () => void;
   onForceCloudSync?: () => void;
@@ -158,7 +155,6 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
   onOpenAbout,
   onOpenChat,
   unreadChatCount = 0,
-  onOpenGoogleSheets,
   onOpenBackupManager,
   onForceCloudSync,
   isForceSyncing = false,
@@ -294,19 +290,6 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
           matchViews: ['admin-anuncios'],
           label: 'Demandas e Editais',
           icon: Megaphone,
-        });
-      }
-      if (
-        String(currentUser.email || '').trim().toLowerCase() === 'dmedoquessua@gmail.com' &&
-        canUserAccessView(currentUser, 'admin-aplicativos').allowed
-      ) {
-        core.push({
-          id: 'rail-admin-aplicativos',
-          viewId: 'admin-aplicativos',
-          matchViews: ['admin-aplicativos', 'aplicativos'],
-          label: 'Aplicativos',
-          icon: LayoutGrid,
-          title: 'Central Exclusiva de Aplicativos (dmedoquessua@gmail.com)',
         });
       }
       groups.push({ label: 'Gestão da Rede', items: core });
@@ -699,19 +682,6 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
 
         {/* Bottom Utility Actions */}
         <div className="border-t border-[#E1E3E8] px-2.5 py-2.5 space-y-0.5 shrink-0">
-          {roleKey === 'admin' && onOpenGoogleSheets && (
-            <button
-              type="button"
-              onClick={onOpenGoogleSheets}
-              title="Google Sheets"
-              className={`w-full h-9 rounded-full flex items-center text-[#383B42] hover:bg-[#F3F5F8] hover:text-[#1F1F1F] transition-colors cursor-pointer whitespace-nowrap ${
-                collapsed ? 'justify-center px-0' : 'px-3 gap-3'
-              }`}
-            >
-              <FileSpreadsheet className="w-[17px] h-[17px] text-[#5F6368] shrink-0" strokeWidth={1.9} />
-              {!collapsed && <span className="text-[13px] font-medium truncate">Google Sheets</span>}
-            </button>
-          )}
           {roleKey === 'admin' && onOpenBackupManager && (
             <button
               type="button"

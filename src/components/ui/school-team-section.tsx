@@ -3,9 +3,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Phone } from "lucide-react";
 import { SigreIcon } from "./SigreIcon";
 import { acquireModalBodyScrollLock } from "./SigrePrimitives";
 import { useModalStackEntry } from "../../utils/modalStack";
+import { ContactActionSheet } from "../mobile-native";
 
 export interface SchoolMember {
   id: string;
@@ -18,6 +20,7 @@ export interface SchoolMember {
   profileUrl?: string;
   email?: string;
   phone?: string;
+  secondaryPhone?: string;
   schoolName?: string;
   room?: string;
   gradeClass?: string;
@@ -43,10 +46,20 @@ export default function SchoolTeamSection({
   onSelectMember,
 }: SchoolTeamSectionProps) {
   const [selected, setSelected] = useState<SchoolMember | null>(null);
+  const [contactMember, setContactMember] = useState<SchoolMember | null>(null);
 
   const activeMembers = useMemo(() => {
     return members !== undefined ? members : defaultSchoolMembers;
   }, [members]);
+
+  // Keep selected member synchronized when live members data updates (e.g. new photo or contact info)
+  useEffect(() => {
+    if (!selected) return;
+    const latest = activeMembers.find((m) => m.id === selected.id);
+    if (latest && latest !== selected) {
+      setSelected(latest);
+    }
+  }, [activeMembers, selected]);
 
   // Showcase up to 24 cards in the marquee so mobile devices don't animate 150+ duplicated nodes,
   // while keeping the real total count badge intact above.
@@ -60,7 +73,10 @@ export default function SchoolTeamSection({
 
   const { zIndex: modalStackZ } = useModalStackEntry({
     isOpen: Boolean(selected),
-    onClose: () => setSelected(null),
+    onClose: () => {
+      setContactMember(null);
+      setSelected(null);
+    },
     baseZIndex: 110,
   });
 
@@ -73,6 +89,7 @@ export default function SchoolTeamSection({
   }, [selected]);
 
   const handleSelect = (member: SchoolMember) => {
+    setContactMember(null);
     setSelected(member);
     if (onSelectMember) {
       onSelectMember(member);
@@ -118,7 +135,7 @@ export default function SchoolTeamSection({
             </button>
 
             <div className="flex items-center gap-4 mb-5 pr-8">
-              <div className="w-16 h-16 rounded-full overflow-hidden border-0 bg-[#F3F5F8] shrink-0">
+              <div className="w-16 h-16 rounded-full overflow-hidden border border-[#E1E3E8] bg-[#F3F5F8] shrink-0">
                 <MemberImage
                   src={selected.photo}
                   alt={selected.name}
@@ -178,38 +195,47 @@ export default function SchoolTeamSection({
               </p>
             )}
 
-            {(selected.email || selected.phone) && (
+            {(selected.email || selected.phone || selected.secondaryPhone) && (
               <div className="space-y-2 mb-5 text-xs text-[#383B42]">
-                {selected.email && (
-                  <a
-                    href={`mailto:${selected.email}`}
-                    className="block hover:text-[#232529] transition-colors truncate"
-                  >
-                    {selected.email}
-                  </a>
-                )}
                 {selected.phone && (
-                  <a
-                    href={`tel:${selected.phone.replace(/\s+/g, "")}`}
-                    className="block hover:text-[#232529] transition-colors tabular-nums"
+                  <button
+                    type="button"
+                    onClick={() => setContactMember(selected)}
+                    className="block w-full text-left hover:text-[#232529] transition-colors tabular-nums cursor-pointer"
                   >
                     {selected.phone}
-                  </a>
+                  </button>
+                )}
+                {selected.secondaryPhone && (
+                  <button
+                    type="button"
+                    onClick={() => setContactMember(selected)}
+                    className="block w-full text-left hover:text-[#232529] transition-colors tabular-nums cursor-pointer"
+                  >
+                    {selected.secondaryPhone}
+                  </button>
+                )}
+                {selected.email && (
+                  <button
+                    type="button"
+                    onClick={() => setContactMember(selected)}
+                    className="block w-full text-left hover:text-[#232529] transition-colors truncate cursor-pointer"
+                  >
+                    {selected.email}
+                  </button>
                 )}
               </div>
             )}
 
-            {selected.email && (
-              <button
-                type="button"
-                onClick={() => {
-                  window.location.href = `mailto:${selected.email}`;
-                }}
-                className="w-full bg-[#E05A4F] hover:brightness-95 text-white border-0 rounded-full py-3 text-sm font-semibold cursor-pointer transition-all active:scale-[0.97]"
-              >
-                Contactar Docente
-              </button>
-            )}
+            <button
+              type="button"
+              id="school-team-contact-teacher-btn"
+              onClick={() => setContactMember(selected)}
+              className="w-full bg-[#E05A4F] hover:brightness-95 text-white border-0 rounded-full py-3 px-4 text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.97]"
+            >
+              <Phone className="w-4 h-4" strokeWidth={2.2} />
+              <span>Contactar Docente</span>
+            </button>
           </motion.div>
         </div>
       )}
@@ -315,6 +341,23 @@ export default function SchoolTeamSection({
       {typeof document !== "undefined" && document.body
         ? createPortal(memberModalNode, document.body)
         : memberModalNode}
+
+      <ContactActionSheet
+        isOpen={Boolean(contactMember)}
+        onClose={() => setContactMember(null)}
+        name={contactMember?.name || "Docente"}
+        subtitle={
+          contactMember
+            ? [contactMember.subject || contactMember.role, contactMember.schoolName]
+                .filter(Boolean)
+                .join(" · ") || undefined
+            : undefined
+        }
+        phone={contactMember?.phone}
+        secondaryPhone={contactMember?.secondaryPhone}
+        email={contactMember?.email}
+        zIndexClass="z-[150]"
+      />
     </section>
   );
 }
@@ -426,11 +469,15 @@ function MemberImage({
   name: string;
   className?: string;
 }) {
-  const [imgSrc] = useState<string>(src || "");
+  const normalizedSrc = typeof src === "string" ? src.trim() : "";
   const [hasError, setHasError] = useState(false);
 
+  useEffect(() => {
+    setHasError(false);
+  }, [normalizedSrc]);
+
   const initials = useMemo(() => {
-    const parts = name.trim().split(/\s+/);
+    const parts = name.trim().split(/\s+/).filter(Boolean);
     if (parts.length >= 2) {
       return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
     }
@@ -441,20 +488,23 @@ function MemberImage({
     setHasError(true);
   };
 
-  if (hasError || !imgSrc) {
+  if (hasError || !normalizedSrc) {
     return (
-      <div className={`flex items-center justify-center bg-[#E05A4F]/10 text-[#E05A4F] font-semibold text-sm ${className}`}>
+      <div className={`flex items-center justify-center bg-[#E05A4F]/10 text-[#E05A4F] font-semibold text-sm ${className || ""}`}>
         <span>{initials}</span>
       </div>
     );
   }
 
+  const isExternalHttp = /^https?:\/\//i.test(normalizedSrc);
+
   return (
     <img
-      src={imgSrc}
+      src={normalizedSrc}
       alt={alt}
       loading="lazy"
-      referrerPolicy="no-referrer"
+      decoding="async"
+      referrerPolicy={isExternalHttp ? "no-referrer" : undefined}
       onError={handleError}
       className={className}
     />

@@ -1,24 +1,30 @@
 import React, { useState, useEffect, useMemo, useDeferredValue, Suspense } from 'react';
-import { Search, Plus, User as UserIcon, ShieldCheck, FileText, Edit3, CheckCircle2, Trash2 } from 'lucide-react';
+import { Search, Plus, User as UserIcon, ShieldCheck, FileText, Edit3, CheckCircle2, Trash2, Clock } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
-import type { AdminSchool, AdminTeacher, TeacherRegistrationData } from '../../../types';
+import type { AdminSchool, AdminTeacher, DirectorTeacher, TeacherRegistrationData } from '../../../types';
 import {
   getStoredTeachers,
   deleteTeacher,
+  distributeTeacherTurmas,
+  getEffectiveTeacherAssignments,
   getSchoolTeacherQuotaStatus,
   mergeUnifiedDetailedTeachers,
+  isSameCanonicalTeacher,
   isSubdirectorOrNonTeachingRole
 } from '../../../utils/teacherStorage';
+import { normalizeTeacherSchedule } from '../../../utils/teacherSchedule';
 import { initialAdminSchools } from '../../../data/adminData';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import {
+  loadDirectorTeacherEditModal,
   loadTeacherRegistrationModal,
   loadTeacherDetailModal,
   loadTeacherAnalyticalMatrixModal,
 } from '../../../utils/routePrefetch';
 import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 
+const DirectorTeacherEditModal = lazyWithChunkRetry(loadDirectorTeacherEditModal);
 const TeacherRegistrationModal = lazyWithChunkRetry(loadTeacherRegistrationModal);
 const TeacherDetailModal = lazyWithChunkRetry(loadTeacherDetailModal);
 const TeacherAnalyticalMatrixModal = lazyWithChunkRetry(loadTeacherAnalyticalMatrixModal);
@@ -82,6 +88,8 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   const [detailModalTeacher, setDetailModalTeacher] = useState<TeacherRegistrationData | null>(null);
   const [isMatrixModalOpen, setIsMatrixModalOpen] = useState(false);
   const [teacherToDelete, setTeacherToDelete] = useState<TeacherRegistrationData | null>(null);
+  const [scheduleModalTeacher, setScheduleModalTeacher] = useState<DirectorTeacher | null>(null);
+  const [scheduleSchoolTeachers, setScheduleSchoolTeachers] = useState<DirectorTeacher[]>([]);
   const [deleteToast, setDeleteToast] = useState<string | null>(null);
   const [showSchoolQuotas, setShowSchoolQuotas] = useState(false);
   const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
@@ -229,6 +237,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         id: saved.id,
         name: saved.nomeCompleto,
         phone: saved.telefone,
+        ...(saved.email ? { email: saved.email } : {}),
         gradeClass: primaryAsg?.gradeClass || 'Sem turma atribuída',
         room: primaryAsg?.room || 'A definir',
         turma: primaryAsg?.turma || '---',
@@ -240,6 +249,8 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         presenceRate: 99.0,
         subject: saved.disciplinas || 'Língua Portuguesa & Matemática',
         assignedTurmas: existingAssignments,
+        ...(Array.isArray(saved.schedule) ? { schedule: saved.schedule } : {}),
+        ...(saved._scheduleUpdatedAt ? { _scheduleUpdatedAt: saved._scheduleUpdatedAt } : {}),
         _clearAssignments: existingAssignments.length === 0,
         registrationData: {
           ...saved,
@@ -253,6 +264,115 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
     }
     setDeleteToast(
       `Professor(a) "${saved.nomeCompleto}" registado(a) com sucesso na escola "${resolvedSchoolName}".`
+    );
+    setTimeout(() => setDeleteToast(null), 5000);
+  };
+
+  const handleOpenScheduleModal = (regTeacher: TeacherRegistrationData) => {
+    let dirList: DirectorTeacher[] = [];
+    try {
+      const raw = localStorage.getItem('ucore_director_teachers_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) dirList = parsed;
+    } catch {}
+
+    const matchedSchool = resolveCanonicalSchool(canonicalSchoolsList, {
+      schoolId: regTeacher.escolaId,
+      schoolName: regTeacher.nomeEscola,
+    });
+    const resolvedSchoolName = matchedSchool?.name || regTeacher.nomeEscola || 'Unidade Escolar';
+    const resolvedSchoolId = matchedSchool?.id || regTeacher.escolaId;
+
+    const existingDir = dirList.find((d) =>
+      isSameCanonicalTeacher(d, {
+        id: regTeacher.id,
+        name: regTeacher.nomeCompleto,
+        biNif: regTeacher.biNif,
+        email: regTeacher.email,
+        schoolName: resolvedSchoolName,
+        schoolId: resolvedSchoolId,
+      })
+    );
+
+    const effAssignments = getEffectiveTeacherAssignments(regTeacher);
+    const primaryAsg = effAssignments[0];
+    const resolvedShift: 'Manhã' | 'Tarde' | 'Integral' =
+      primaryAsg?.shift ||
+      regTeacher.primaryShift ||
+      existingDir?.shift ||
+      (regTeacher.turnos?.[0] === 'Tarde' ? 'Tarde' : 'Manhã');
+
+    const targetDirTeacher: DirectorTeacher = {
+      id: existingDir?.id || regTeacher.id,
+      name: regTeacher.nomeCompleto || existingDir?.name || 'Docente',
+      schoolName: resolvedSchoolName,
+      schoolId: resolvedSchoolId,
+      gradeClass: primaryAsg?.gradeClass || existingDir?.gradeClass || 'Sem turma atribuída',
+      room: primaryAsg?.room || existingDir?.room || 'A definir',
+      turma: primaryAsg?.turma || existingDir?.turma || '---',
+      directorName: existingDir?.directorName || 'Administrador Geral',
+      location: existingDir?.location || regTeacher.municipioEscola || 'Quêssua',
+      subject: regTeacher.disciplinas || existingDir?.subject || 'Língua Portuguesa',
+      presenceRate: existingDir?.presenceRate ?? 98.5,
+      shift: resolvedShift,
+      status: regTeacher.status || existingDir?.status || 'Ativo',
+      phone: regTeacher.telefone || existingDir?.phone || '',
+      email: regTeacher.email || existingDir?.email || '',
+      assignedTurmas: effAssignments.length > 0 ? effAssignments : existingDir?.assignedTurmas || [],
+      _scheduleUpdatedAt: regTeacher._scheduleUpdatedAt || existingDir?._scheduleUpdatedAt,
+      schedule: normalizeTeacherSchedule(
+        Array.isArray(regTeacher.schedule)
+          ? regTeacher.schedule
+          : existingDir?.schedule || []
+      ),
+      registrationData: regTeacher,
+    };
+
+    const sameSchoolPeers = dirList.filter(
+      (d) =>
+        d &&
+        !isSubdirectorOrNonTeachingRole(d) &&
+        areSameCanonicalSchool(
+          { id: d.schoolId, name: d.schoolName || d.registrationData?.nomeEscola || '' },
+          { id: resolvedSchoolId, name: resolvedSchoolName }
+        )
+    );
+
+    setScheduleSchoolTeachers(sameSchoolPeers);
+    setScheduleModalTeacher(targetDirTeacher);
+  };
+
+  const handleSaveScheduleTeacher = (updatedTeacher: DirectorTeacher) => {
+    const syncedTeacher = distributeTeacherTurmas(updatedTeacher, 'Administrador Geral');
+    setDetailedTeachers(getStoredTeachers());
+    setSelectedTeacherId(syncedTeacher.id);
+    if (onAddTeacherGlobal) {
+      onAddTeacherGlobal({
+        id: syncedTeacher.id,
+        name: syncedTeacher.name,
+        phone: syncedTeacher.phone || '',
+        subject: syncedTeacher.subject,
+        gradeClass: syncedTeacher.gradeClass,
+        room: syncedTeacher.room,
+        turma: syncedTeacher.turma,
+        category: syncedTeacher.registrationData?.funcaoCategoria || 'Docente / Professor',
+        location: syncedTeacher.location || 'Quêssua',
+        schoolName: syncedTeacher.schoolName,
+        schoolId: syncedTeacher.schoolId,
+        status: syncedTeacher.status || 'Ativo',
+        presenceRate: syncedTeacher.presenceRate ?? 98.5,
+        assignedTurmas: syncedTeacher.assignedTurmas,
+        schedule: syncedTeacher.schedule,
+        _scheduleUpdatedAt: syncedTeacher._scheduleUpdatedAt,
+        _clearAssignments: syncedTeacher._clearAssignments,
+        _assignmentsUpdatedAt: syncedTeacher._assignmentsUpdatedAt,
+        _updatedAt: syncedTeacher._updatedAt,
+        registrationData: syncedTeacher.registrationData,
+      });
+    }
+    const count = syncedTeacher.schedule?.length || 0;
+    setDeleteToast(
+      `Horário de "${syncedTeacher.name}" actualizado (${count} ${count === 1 ? 'aula' : 'aulas'}) e sincronizado em tempo real.`
     );
     setTimeout(() => setDeleteToast(null), 5000);
   };
@@ -566,6 +686,14 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
+                onClick={() => handleOpenScheduleModal(activeTeacher)}
+                className="px-4 py-2 min-h-[38px] rounded-full text-xs font-semibold border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Clock className="w-3.5 h-3.5 text-[#E05A4F]" />
+                <span>Horário</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setEditingTeacherData(activeTeacher);
                   setIsRegisterModalOpen(true);
@@ -662,6 +790,15 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                     >
                       <FileText className="w-4 h-4" />
                       <span>Ver ficha</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenScheduleModal(t)}
+                      className="min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      aria-label={`Horário de ${t?.nomeCompleto}`}
+                    >
+                      <Clock className="w-4 h-4 text-[#E05A4F]" />
+                      <span>Horário</span>
                     </button>
                     <button
                       type="button"
@@ -806,6 +943,18 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                             title="Ver Ficha Completa"
                           >
                             <FileText className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenScheduleModal(t);
+                            }}
+                            className="w-8 h-8 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
+                            title="Atribuir ou Editar Horário"
+                            aria-label={`Horário de ${t.nomeCompleto}`}
+                          >
+                            <Clock className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
@@ -988,7 +1137,23 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         </Suspense>
       )}
 
-      {/* 4. Modal: Confirmação de Eliminação de Professor */}
+      {/* 4. Modal: Atribuição de Turmas e Horário Semanal (Admin) */}
+      {scheduleModalTeacher && (
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir horário docente..." />}>
+          <DirectorTeacherEditModal
+            isOpen={Boolean(scheduleModalTeacher)}
+            onClose={() => setScheduleModalTeacher(null)}
+            teacher={scheduleModalTeacher}
+            schoolName={scheduleModalTeacher.schoolName}
+            directorName="Administrador Geral"
+            initialTab="horario"
+            allSchoolTeachers={scheduleSchoolTeachers}
+            onSave={handleSaveScheduleTeacher}
+          />
+        </Suspense>
+      )}
+
+      {/* 5. Modal: Confirmação de Eliminação de Professor */}
       <ConfirmDestructiveAction
         isOpen={Boolean(teacherToDelete)}
         onClose={() => setTeacherToDelete(null)}

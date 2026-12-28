@@ -103,7 +103,7 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
           <span className="text-[12.5px] text-[#6E6E73]">
-            Exportação compatível com Microsoft Excel, Google Planilhas e LibreOffice Calc.
+            Exportação compatível com Microsoft Excel e LibreOffice Calc.
           </span>
           <div className="flex items-center gap-2">
             <ActionProgressButton

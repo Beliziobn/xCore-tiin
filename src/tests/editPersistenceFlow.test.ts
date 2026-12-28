@@ -299,4 +299,46 @@ describe('Edit & Update Persistence Flow (Express + Cloud)', () => {
     assert.match(serverSrc, /preferIncoming:\s*boolean\s*=\s*false/);
     assert.match(serverSrc, /preferIncoming\s*=\s*Boolean\(req\.body\?\.preferIncoming\)/);
   });
+
+  test('Regression guards: no premature dirty clear, no bulk preferIncoming, no save suppression, and synchronous teacher saves', () => {
+    const schoolStorageSrc = fs.readFileSync(path.resolve('src/utils/schoolStorage.ts'), 'utf8');
+    // Bulk sync must NOT send preferIncoming: true
+    assert.match(schoolStorageSrc, /preferIncoming\s*=\s*false/);
+    assert.doesNotMatch(schoolStorageSrc, /payload\.preferIncoming\s*=\s*true/);
+    // Dirty queue snapshots must be cleared only after POST succeeds
+    assert.match(schoolStorageSrc, /flushedCollections/);
+    assert.match(schoolStorageSrc, /flushedStorageKeyEntries/);
+    assert.match(schoolStorageSrc, /flushedKvEntries/);
+    // Must not resurrect fake Monday slot when schedule is empty
+    assert.doesNotMatch(schoolStorageSrc, /day:\s*'Segunda',\s*startTime:\s*'08:00'/);
+    assert.match(schoolStorageSrc, /_scheduleUpdatedAt/);
+
+    const serverSrc = fs.readFileSync(path.resolve('server.ts'), 'utf8');
+    assert.match(serverSrc, /resolveServerSchedule/);
+    assert.match(serverSrc, /actualizadoEm/);
+    assert.match(serverSrc, /persistNetworkStore\(isExplicitRoomEdit\)/);
+    assert.match(serverSrc, /persistNetworkStore\(isExplicitTurmaEdit\)/);
+    assert.match(serverSrc, /persistNetworkStore\(Boolean\(school && !Array\.isArray\(schools\)\)\)/);
+    assert.match(serverSrc, /persistNetworkStore\(Boolean\(record\)\)/);
+    assert.match(serverSrc, /persistNetworkStore\(preferIncoming \|\| Boolean\(req\.body\?\.syncImmediate\)/);
+
+    const teacherStorageSrc = fs.readFileSync(path.resolve('src/utils/teacherStorage.ts'), 'utf8');
+    assert.match(teacherStorageSrc, /changedUsersPayload/);
+    assert.match(teacherStorageSrc, /changedAppsPayload/);
+    assert.doesNotMatch(teacherStorageSrc, /syncedUsersPayload/);
+    assert.doesNotMatch(teacherStorageSrc, /syncedAppsPayload/);
+    assert.match(teacherStorageSrc, /syncImmediate:\s*true/);
+
+    const firestoreSyncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
+    assert.match(firestoreSyncSrc, /schedCandidates/);
+    assert.match(firestoreSyncSrc, /incomingTs > existingTs/);
+
+    const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+    // Explicit user save handlers must never be suppressed by the 12s realtime self-echo guard
+    assert.doesNotMatch(appSrc, /if\s*\(\s*wasEntityRecentlyCloudSynced\(/);
+    assert.doesNotMatch(appSrc, /!wasEntityRecentlyCloudSynced\('teachers'/);
+    // Teacher handlers must compute mergedForSync synchronously before setAdminTeachers
+    assert.doesNotMatch(appSrc, /let\s+mergedForSync\s*:\s*any\s*=\s*null/);
+    assert.match(appSrc, /const\s+mergedForSync\s*:\s*any\s*=\s*\{/);
+  });
 });

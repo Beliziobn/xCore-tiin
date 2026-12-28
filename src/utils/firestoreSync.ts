@@ -25,6 +25,7 @@ import type {
 import { defaultDisciplinasList } from '../data/teacherData';
 import { extractFlatRegistrationData, stripNestedRegistrationData } from './svgSanitizer';
 import { normalizeMiniPautaRecord } from './gradeDataSanitizer';
+import { normalizeTeacherSchedule } from './teacherSchedule';
 import { checkExpressApiResponse, isExpressApiAvailable } from './apiAvailability';
 import {
   areSameCanonicalSchool,
@@ -5153,6 +5154,28 @@ export function initViewScopedRealtimeSync(
                 existingReg?.escolaId ||
                 schoolId;
 
+              const schedCandidates = [
+                { sched: item.schedule, ts: Number(item._scheduleUpdatedAt || 0) },
+                { sched: regData?.schedule, ts: Number(regData?._scheduleUpdatedAt || 0) },
+                { sched: existingReg?.schedule, ts: Number(existingReg?._scheduleUpdatedAt || 0) },
+                { sched: existingDir?.schedule, ts: Number(existingDir?._scheduleUpdatedAt || 0) },
+                { sched: existingAdmin?.schedule, ts: Number(existingAdmin?._scheduleUpdatedAt || 0) },
+                { sched: existingAdmin?.registrationData?.schedule, ts: Number(existingAdmin?.registrationData?._scheduleUpdatedAt || 0) },
+              ].filter((c) => Array.isArray(c.sched));
+              let resolvedSchedule: any[] = [];
+              let resolvedScheduleUpdatedAt = 0;
+              if (schedCandidates.length > 0) {
+                const maxSchedTs = Math.max(...schedCandidates.map((c) => c.ts));
+                if (maxSchedTs > 0) {
+                  const winner = schedCandidates.find((c) => c.ts === maxSchedTs)!;
+                  resolvedSchedule = normalizeTeacherSchedule(winner.sched);
+                  resolvedScheduleUpdatedAt = maxSchedTs;
+                } else {
+                  const firstNonEmpty = schedCandidates.find((c) => c.sched.length > 0) || schedCandidates[0];
+                  resolvedSchedule = normalizeTeacherSchedule(firstNonEmpty.sched);
+                }
+              }
+
               if (regData && regData.nomeCompleto) {
                 const updatedReg: TeacherRegistrationData = {
                   ...(existingReg || {}),
@@ -5163,6 +5186,8 @@ export function initViewScopedRealtimeSync(
                   status: resolvedStatus,
                   numeroTurmas: assignedTurmas.length,
                   assignedTurmas,
+                  schedule: resolvedSchedule,
+                  ...(resolvedScheduleUpdatedAt > 0 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt } : {}),
                   _clearAssignments: resolvedClearAssignments,
                   ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
                   primaryGradeClass: primaryTurmaEntry ? primaryTurmaEntry.gradeClass : '',
@@ -5198,12 +5223,26 @@ export function initViewScopedRealtimeSync(
               const room = String(primaryTurmaEntry?.room || 'A definir');
               const turma = String(primaryTurmaEntry?.turma || '---');
 
+              const resolvedAvatar = String(
+                item.avatar ||
+                  item.avatarUrl ||
+                  item.foto ||
+                  latestReg?.avatar ||
+                  latestReg?.foto ||
+                  existingAdmin?.avatar ||
+                  existingAdmin?.foto ||
+                  (existingDir as any)?.avatar ||
+                  ''
+              ).trim();
+
               const stableId = existingAdmin?.id || existingReg?.id || id || `prof-${Date.now()}`;
               const adminObj: AdminTeacher = {
                 ...(existingAdmin || {}),
                 id: stableId,
                 name: name || existingAdmin?.name || 'Docente',
                 phone,
+                ...(email ? { email } : {}),
+                ...(resolvedAvatar ? { avatar: resolvedAvatar, foto: resolvedAvatar } : {}),
                 gradeClass,
                 room,
                 turma,
@@ -5217,9 +5256,18 @@ export function initViewScopedRealtimeSync(
                 gender: (item.gender || (item.sexo === 'Feminino' || latestReg?.sexo === 'Feminino' ? 'F' : 'M')) as 'M' | 'F',
                 qualification: item.qualification || item.nivelAcademico || latestReg?.nivelAcademico || existingAdmin?.qualification,
                 assignedTurmas,
+                schedule: resolvedSchedule,
+                ...(resolvedScheduleUpdatedAt > 0 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt } : {}),
                 _clearAssignments: resolvedClearAssignments,
                 ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
-                registrationData: latestReg,
+                registrationData: latestReg
+                  ? {
+                      ...latestReg,
+                      schedule: resolvedSchedule,
+                      ...(resolvedScheduleUpdatedAt > 0 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt } : {}),
+                      ...(resolvedAvatar ? { avatar: resolvedAvatar, foto: resolvedAvatar } : {}),
+                    }
+                  : latestReg,
               };
               if (adminIdx >= 0) {
                 adminList[adminIdx] = adminObj;
@@ -5255,16 +5303,10 @@ export function initViewScopedRealtimeSync(
                 email: email || undefined,
                 assignedTurmas,
                 _clearAssignments: resolvedClearAssignments,
+                ...(resolvedScheduleUpdatedAt > 0 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt } : {}),
                 ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
                 registrationData: adminObj.registrationData,
-                schedule: item.schedule || existingDir?.schedule || [
-                  {
-                    day: 'Segunda',
-                    period: shiftVal === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
-                    subject: adminObj.subject,
-                    room: adminObj.room,
-                  },
-                ],
+                schedule: resolvedSchedule,
               };
               if (dirIdx >= 0) {
                 dirList[dirIdx] = dirObj;
@@ -5308,6 +5350,8 @@ export function initViewScopedRealtimeSync(
                         room: matchedAdmin.room,
                         subject: matchedAdmin.subject,
                         assignedTurmas: matchedAdmin.assignedTurmas || [],
+                        schedule: matchedAdmin.schedule || [],
+                        _scheduleUpdatedAt: (matchedAdmin as any)._scheduleUpdatedAt,
                         _assignmentsUpdatedAt: (matchedAdmin as any)._assignmentsUpdatedAt,
                         _clearAssignments: (matchedAdmin as any)._clearAssignments,
                       };
@@ -6427,10 +6471,29 @@ function mergeByIdNonDestructive<T = any>(
       map.set(key, raw as T);
       return;
     }
-    const existingTs = Number(existing._updatedAt || Date.parse(existing.updatedAt || existing.criadoEm || existing.criado || '') || 0);
-    const incomingTs = Number(raw._updatedAt || Date.parse(raw.updatedAt || raw.criadoEm || raw.criado || '') || 0);
-    if (incomingTs >= existingTs) {
+    const getTs = (obj: any): number => {
+      if (!obj || typeof obj !== 'object') return 0;
+      return Math.max(
+        Number(obj._cargoUpdatedAt || 0),
+        Number(obj._assignmentsUpdatedAt || 0),
+        Number(obj._scheduleUpdatedAt || 0),
+        Number(obj._updatedAt || 0),
+        Number(obj.registrationData?._updatedAt || 0),
+        Number(obj.registrationData?._assignmentsUpdatedAt || 0),
+        Number(obj.registrationData?._scheduleUpdatedAt || 0),
+        Number(
+          Date.parse(
+            obj.updatedAt || obj.atualizadoEm || obj.actualizadoEm || obj.criadoEm || obj.criado || ''
+          ) || 0
+        )
+      );
+    };
+    const existingTs = getTs(existing);
+    const incomingTs = getTs(raw);
+    if (incomingTs > existingTs) {
       map.set(key, { ...existing, ...raw } as T);
+    } else {
+      map.set(key, { ...raw, ...existing } as T);
     }
   };
   (Array.isArray(localItems) ? localItems : []).forEach(addItem);

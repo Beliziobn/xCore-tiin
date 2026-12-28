@@ -33,7 +33,6 @@ interface SigeOfficialViewerModalProps {
   directors?: AdminDirector[];
   students?: AdminStudent[];
   currentUser?: UserAccount | null;
-  onOpenGoogleSheets?: () => void;
   isSchoolScoped?: boolean;
   activeRole?: 'admin' | 'diretor' | 'professor';
 }
@@ -164,7 +163,6 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
   directors,
   students,
   currentUser,
-  onOpenGoogleSheets,
   isSchoolScoped,
   activeRole,
 }) => {

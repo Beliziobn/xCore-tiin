@@ -1,3 +1,5 @@
+import type { TeacherScheduleItem } from '../types';
+
 export interface StudentGrade {
   subject: string;
   p1: number;
@@ -61,6 +63,7 @@ export interface TeacherData {
   disciplinas: string[];
   bio: string;
   avatar?: string;
+  schedule?: TeacherScheduleItem[];
   horario: {
     dia: string;
     tempo1: string;
@@ -91,6 +94,7 @@ export const initialTeacherData: TeacherData = {
   totalAlunos: 0,
   disciplinas: defaultDisciplinasList,
   bio: 'Docente titular do Ensino Geral.',
+  schedule: [],
   horario: [
     { dia: 'Segunda-feira', tempo1: '---', tempo2: '---', tempo3: '---', tempo4: '---' },
     { dia: 'Terça-feira', tempo1: '---', tempo2: '---', tempo3: '---', tempo4: '---' },

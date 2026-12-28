@@ -4,13 +4,16 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const rootDir = import.meta.dirname;
+  const hmrDisabled = process.env.DISABLE_HMR === 'true';
+
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, './src'),
-        'lucide-react': path.resolve(__dirname, './src/components/ui/googleIconsCompat.tsx'),
+        '@': path.resolve(rootDir, './src'),
+        'lucide-react': path.resolve(rootDir, './src/components/ui/googleIconsCompat.tsx'),
       },
     },
     optimizeDeps: {
@@ -48,10 +51,18 @@ export default defineConfig(() => {
       allowedHosts: true,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify — file watching is disabled to prevent flickering during agent edits.
-      hmr: process.env.DISABLE_HMR !== 'true',
-      ws: process.env.DISABLE_HMR === 'true' ? false : undefined,
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      hmr: hmrDisabled ? false : undefined,
+      watch: hmrDisabled
+        ? null
+        : {
+            ignored: [
+              '**/data/**',
+              '**/apps/**',
+              '**/public/downloads/**',
+              '**/.git/**',
+              '**/*.sql',
+            ],
+          },
     },
   };
 });

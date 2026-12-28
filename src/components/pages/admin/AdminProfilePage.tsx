@@ -71,7 +71,6 @@ interface AdminProfilePageProps {
   onLogout?: () => void;
   onOpenSettings?: () => void;
   onOpenExcelExport?: () => void;
-  onOpenGoogleSheets?: () => void;
   onOpenBackupManager?: () => void;
   onOpenAuditLogs?: () => void;
   onOpenRegisterModal?: (type: AdminModalType) => void;

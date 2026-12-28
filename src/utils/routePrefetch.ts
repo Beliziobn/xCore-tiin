@@ -115,8 +115,6 @@ export const loadExcelExportModal = () =>
   import('../components/modals/ExcelExportModal').then((m) => ({ default: m.ExcelExportModal }));
 export const loadBackupManagerModal = () =>
   import('../components/modals/BackupManagerModal').then((m) => ({ default: m.BackupManagerModal }));
-export const loadGoogleSheetsModal = () =>
-  import('../components/modals/GoogleSheetsModal').then((m) => ({ default: m.GoogleSheetsModal }));
 export const loadAdminAuditLogsModal = () =>
   import('../components/pages/admin/AdminAuditLogsModal').then((m) => ({ default: m.AdminAuditLogsModal }));
 export const loadAdminRegistrationModal = () =>
@@ -261,7 +259,6 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   // Modals & Drawers
   'modal-excel': loadExcelExportModal,
   'modal-backup': loadBackupManagerModal,
-  'modal-sheets': loadGoogleSheetsModal,
   'modal-audit': loadAdminAuditLogsModal,
   'modal-admin-registration': loadAdminRegistrationModal,
   'modal-director-registration-wrapper': loadDirectorRegistrationModalWrapper,

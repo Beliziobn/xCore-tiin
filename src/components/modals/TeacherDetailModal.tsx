@@ -15,6 +15,7 @@ import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { Phone } from 'lucide-react';
 import { ContactActionSheet } from '../mobile-native';
 import { formatAngolaPhoneDisplay, formatDateTimeNoSeconds } from '../ui/ValidatedField';
+import { resolveTeacherPhoto } from '../../utils/teacherMedia';
 
 interface TeacherDetailModalProps {
   isOpen: boolean;
@@ -117,11 +118,13 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
   const [contactSheetOpen, setContactSheetOpen] = useState(false);
   const [hydratedTeacher, setHydratedTeacher] = useState<TeacherRegistrationData | null>(null);
   const [isHydrating, setIsHydrating] = useState(false);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
 
   useEffect(() => {
     setHydratedTeacher(null);
     setActiveSubTab('ficha');
     setContactSheetOpen(false);
+    setAvatarLoadError(false);
     if (!isOpen || !teacher?.id) return;
     if (teacher.documentosAnexos?.length && teacher.historicoAlteracoes?.length) return;
 
@@ -146,6 +149,17 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
 
   const current = hydratedTeacher || teacher;
   const fullName = current.nomeCompleto || 'Docente';
+  const teacherPhoto = resolveTeacherPhoto(current, {
+    users: (() => {
+      try {
+        const raw = localStorage.getItem('ucore_registered_users');
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    })(),
+  });
   const schoolName = normalizeSchoolNamePTAO(current.nomeEscola);
   const natureza = normalizeNaturezaPTAO(current.naturezaEscola);
   const phoneFormatted = formatAngolaPhoneDisplay(current.telefone);
@@ -259,8 +273,17 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
         <div className="rounded-[20px] border border-[#E1E3E8] bg-white p-4 sm:p-5 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-14 h-14 rounded-full bg-[#FDECEB] text-[#C94237] flex items-center justify-center text-[17px] font-bold shrink-0">
-                {getInitials(fullName)}
+              <div className="w-14 h-14 rounded-full bg-[#FDECEB] text-[#C94237] flex items-center justify-center text-[17px] font-bold shrink-0 overflow-hidden border border-[#E1E3E8]">
+                {teacherPhoto && !avatarLoadError ? (
+                  <img
+                    src={teacherPhoto}
+                    alt={fullName}
+                    onError={() => setAvatarLoadError(true)}
+                    className="w-full h-full object-cover object-top"
+                  />
+                ) : (
+                  getInitials(fullName)
+                )}
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 min-w-0">

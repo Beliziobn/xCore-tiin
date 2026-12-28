@@ -96,7 +96,6 @@ import {
   loadFAQPage,
   loadAdminAuditLogsModal,
   loadExcelExportModal,
-  loadGoogleSheetsModal,
   loadBackupManagerModal,
   loadDirectorStatisticsPage,
   loadDirectorTeachersPage,
@@ -144,6 +143,10 @@ import {
   getEffectiveTeacherAssignments,
   getTeacherAssignmentTimestamp,
 } from './utils/teacherStorage';
+import {
+  areSchedulesEqual,
+  normalizeTeacherSchedule,
+} from './utils/teacherSchedule';
 import { normalizeClasseName, normalizeTurmaName } from './utils/turmaStudentsService';
 import {
   getDisciplinasForClass,
@@ -195,7 +198,8 @@ import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
 import { PreviewEnvironmentSwitcher } from './components/common/PreviewEnvironmentSwitcher';
 import { BrandFlameIcon } from './components/ui/BrandFlameIcon';
 import { CLOSE_ALL_OVERLAYS_EVENT, closeAllOverlays } from './utils/modalStack';
-import { applyAppEnvironmentClasses, useAppEnvironment } from './utils/appEnvironment';
+import { applyAppEnvironmentClasses, isAplicativosPageEnabled, useAppEnvironment } from './utils/appEnvironment';
+import { resolveTeacherContact, resolveTeacherPhoto } from './utils/teacherMedia';
 import {
   ModalLoadingSkeleton,
   PageRouteSkeleton,
@@ -252,7 +256,6 @@ const SessionSettingsModal = lazyWithChunkRetry(loadSessionSettingsModal);
 const AdminRegistrationModal = lazyWithChunkRetry(loadAdminRegistrationModal);
 const AdminAuditLogsModal = lazyWithChunkRetry(loadAdminAuditLogsModal);
 const ExcelExportModal = lazyWithChunkRetry(loadExcelExportModal);
-const GoogleSheetsModal = lazyWithChunkRetry(loadGoogleSheetsModal);
 const SupportChatModal = lazyWithChunkRetry(loadSupportChatModal);
 const DemoRequestModal = lazyWithChunkRetry(loadDemoRequestModal);
 const ZoomMeetingModal = lazyWithChunkRetry(loadZoomMeetingModal);
@@ -262,6 +265,7 @@ const BackupManagerModal = lazyWithChunkRetry(loadBackupManagerModal);
 
 import type { 
   StudentRegistrationData,
+  TeacherRegistrationData,
   UserAccount, 
   SessionProfile, 
   SessionCard, 
@@ -364,17 +368,24 @@ export default function App() {
       const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
 
       if (isSessionActive && hasUser) {
+        const allowAppsPage = isAplicativosPageEnabled(appEnv);
         if (typeof window !== 'undefined') {
           const rawHash = (window.location.hash || '').trim();
           if (rawHash.startsWith('#/') && !rawHash.includes('access_token=')) {
             const hashView = decodeURIComponent(rawHash.slice(2)).trim();
             if (hashView && hashView !== 'ucore-home' && hashView !== 'ucore-parallax') {
+              if (!allowAppsPage && (hashView === 'admin-aplicativos' || hashView === 'aplicativos')) {
+                return 'admin-dashboard';
+              }
               return hashView;
             }
           }
         }
         const savedSessionView = sessionStorage.getItem('ucore_session_view');
         if (savedSessionView && savedSessionView !== 'ucore-home' && savedSessionView !== 'ucore-parallax') {
+          if (!allowAppsPage && (savedSessionView === 'admin-aplicativos' || savedSessionView === 'aplicativos')) {
+            return 'admin-dashboard';
+          }
           return savedSessionView;
         }
         return 'home';
@@ -459,11 +470,23 @@ export default function App() {
     []
   );
 
+  // Automatically leave Aplicativos page if running in APK/EXE or switched to APK/EXE preview
+  useEffect(() => {
+    if (!isAplicativosPageEnabled(appEnv) && (currentView === 'admin-aplicativos' || currentView === 'aplicativos')) {
+      navigateInstant('admin-dashboard', 'home');
+    }
+  }, [appEnv, currentView, navigateInstant]);
+
   useEffect(() => {
     const handleCustomNavigate = (ev: Event) => {
       const detail = (ev as CustomEvent)?.detail;
       if (detail?.view && typeof detail.view === 'string') {
-        navigateInstant(detail.view, 'home');
+        const target =
+          !isAplicativosPageEnabled(appEnv) &&
+          (detail.view === 'admin-aplicativos' || detail.view === 'aplicativos')
+            ? 'admin-dashboard'
+            : detail.view;
+        navigateInstant(target, 'home');
       }
     };
     window.addEventListener('sigre-navigate-view', handleCustomNavigate);
@@ -763,7 +786,6 @@ export default function App() {
 
   const [adminModalType, setAdminModalType] = useState<AdminModalType>(null);
   const [isExcelExportModalOpen, setIsExcelExportModalOpen] = useState(false);
-  const [isGoogleSheetsModalOpen, setIsGoogleSheetsModalOpen] = useState(false);
   const [isAuditLogsModalOpen, setIsAuditLogsModalOpen] = useState(false);
   const [directorPautaTarget, setDirectorPautaTarget] = useState<{ classe: string; turma: string }>({
     classe: '4ª Classe',
@@ -886,6 +908,11 @@ export default function App() {
       const savedDirTeachers = localStorage.getItem('ucore_director_teachers_v1');
       if (savedDirTeachers !== lastRawSyncRef.current.dirTeachers) {
         lastRawSyncRef.current.dirTeachers = savedDirTeachers;
+        teacherDataChanged = true;
+      }
+      const savedRegisteredUsers = localStorage.getItem('ucore_registered_users');
+      if (savedRegisteredUsers !== lastRawSyncRef.current.registeredUsers) {
+        lastRawSyncRef.current.registeredUsers = savedRegisteredUsers;
         teacherDataChanged = true;
       }
       if (teacherDataChanged) {
@@ -2003,26 +2030,6 @@ export default function App() {
   const [profileFocusZone, setProfileFocusZone] = useState(false);
   const [settingsTriggerCount, setSettingsTriggerCount] = useState(0);
 
-  // Curated faculty portraits assigned consistently to registered teachers (compact WebP)
-  const TEACHER_PORTRAITS: string[] = [
-    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1580894732444-8ecded7900cd?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1573496799652-408c2ac9fe98?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1548142813-c348350df52b?q=70&w=180&fm=webp&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?q=70&w=180&fm=webp&auto=format&fit=crop',
-  ];
-
   // Strictly use teachers registered in the unified system dataset — computed ONLY when rendering Home to save CPU on inner pages
   const schoolMembers: SchoolMember[] = useMemo(() => {
     if (currentView !== 'home' || !currentUser) return [];
@@ -2058,16 +2065,31 @@ export default function App() {
         : []
       : unifiedDataset.teachers;
 
-    return visibleTeachers.map((t, idx) => {
-      const emailSlug = t.name
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, '.')
-        .replace(/\.+/g, '.');
+    let registeredUsers: UserAccount[] = [];
+    try {
+      const rawUsers = localStorage.getItem('ucore_registered_users');
+      const parsed = rawUsers ? JSON.parse(rawUsers) : [];
+      if (Array.isArray(parsed)) registeredUsers = parsed;
+    } catch {
+      registeredUsers = [];
+    }
 
-      const photo = TEACHER_PORTRAITS[idx % TEACHER_PORTRAITS.length];
+    let detailedTeachers: TeacherRegistrationData[] = [];
+    try {
+      detailedTeachers = getStoredTeachers();
+    } catch {
+      detailedTeachers = [];
+    }
 
+    const mediaContext = {
+      users: registeredUsers,
+      currentUser,
+      detailedTeachers,
+    };
+
+    return visibleTeachers.map((t) => {
+      const photo = resolveTeacherPhoto(t, mediaContext);
+      const contact = resolveTeacherContact(t, mediaContext);
       const roleProf = getSubdirectorRoleProfile(t);
 
       return {
@@ -2083,19 +2105,20 @@ export default function App() {
         room: roleProf.isNonTeaching ? roleProf.gabinete : t.room,
         location: t.location,
         presenceRate: t.presenceRate,
-        phone: t.phone,
-        email: `${emailSlug}@educacao.gov.ao`,
+        phone: contact.phone,
+        secondaryPhone: contact.secondaryPhone,
+        email: contact.email,
         bio: roleProf.isNonTeaching
           ? `${roleProf.cargoLabel} com registo oficial ativo na unidade orgânica ${t.schoolName} (${roleProf.gabinete}). Responsável por ${roleProf.areaAtuacao} — ${roleProf.funcoesResumo}`
           : `Professor(a) com registro oficial ativo no sistema escolar de Quêssua (${t.schoolName}). Leciona ${t.subject} (${t.gradeClass || 'Ensino Regular'} - ${t.turma || 'Turma A'}) na ${t.room || 'Sala de Aula'} (${t.location || 'Bloco Central'}), com taxa de assiduidade pedagógica registada de ${t.presenceRate}%.`,
       };
     });
-  }, [currentView, unifiedDataset, currentUser, activeRole]);
+  }, [currentView, unifiedDataset, currentUser, activeRole, teacherSyncTick]);
 
   // Resolve the freshest authoritative record & turma assignments for the logged-in professor across all live stores
   const loggedInTeacherScope = useMemo(() => {
     if (!currentUser || currentUser.role !== 'professor') {
-      return { record: null as any, assignments: [] as any[] };
+      return { record: null as any, assignments: [] as any[], schedule: [] as any[] };
     }
     const uEmail = (currentUser.email || '').trim().toLowerCase();
     const uName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim();
@@ -2146,7 +2169,7 @@ export default function App() {
     });
 
     if (candidates.length === 0) {
-      return { record: null as any, assignments: [] as any[] };
+      return { record: null as any, assignments: [] as any[], schedule: [] as any[] };
     }
 
     let bestRec = candidates[0];
@@ -2168,9 +2191,50 @@ export default function App() {
       }
     }
 
+    let bestScheduleRec: any = null;
+    let bestScheduleTs = -1;
+    for (const cand of candidates) {
+      const hasSched = Array.isArray(cand.schedule) || Array.isArray(cand.registrationData?.schedule);
+      if (!hasSched) continue;
+      const candSchedTs = Math.max(
+        Number(cand._scheduleUpdatedAt || 0),
+        Number(cand.registrationData?._scheduleUpdatedAt || 0),
+        Number(cand._updatedAt || 0)
+      );
+      const candSchedLen = Array.isArray(cand.schedule)
+        ? cand.schedule.length
+        : Array.isArray(cand.registrationData?.schedule)
+          ? cand.registrationData.schedule.length
+          : 0;
+      const bestSchedLen = bestScheduleRec
+        ? Array.isArray(bestScheduleRec.schedule)
+          ? bestScheduleRec.schedule.length
+          : Array.isArray(bestScheduleRec.registrationData?.schedule)
+            ? bestScheduleRec.registrationData.schedule.length
+            : 0
+        : 0;
+      if (
+        !bestScheduleRec ||
+        candSchedTs > bestScheduleTs ||
+        (candSchedTs === bestScheduleTs && candSchedLen > bestSchedLen)
+      ) {
+        bestScheduleRec = cand;
+        bestScheduleTs = candSchedTs;
+      }
+    }
+
+    const resolvedSchedule = bestScheduleRec
+      ? normalizeTeacherSchedule(
+          Array.isArray(bestScheduleRec.schedule)
+            ? bestScheduleRec.schedule
+            : bestScheduleRec.registrationData?.schedule
+        )
+      : [];
+
     return {
       record: bestRec,
       assignments: getEffectiveTeacherAssignments(bestRec),
+      schedule: resolvedSchedule,
     };
   }, [currentUser, adminTeachers, teacherSyncTick]);
 
@@ -2544,10 +2608,15 @@ export default function App() {
         ? mergedDisciplinas
         : teacherProfile.disciplinas;
 
+    const nextSchedule = Array.isArray((loggedInTeacherScope as any).schedule)
+      ? (loggedInTeacherScope as any).schedule
+      : [];
+
     setTeacherProfile((prev) => {
       const sameDisciplinas =
         prev.disciplinas.length === nextDisciplinas.length &&
         prev.disciplinas.every((d, i) => d === nextDisciplinas[i]);
+      const sameSchedule = areSchedulesEqual(prev.schedule, nextSchedule);
       if (
         prev.name === resolvedName &&
         prev.email === (currentUser.email || rec?.email || prev.email) &&
@@ -2557,6 +2626,7 @@ export default function App() {
         prev.sala === nextSala &&
         prev.periodo === nextPeriodo &&
         sameDisciplinas &&
+        sameSchedule &&
         prev.totalAlunos === scopedTeacherStudents.length
       ) {
         return prev;
@@ -2572,6 +2642,7 @@ export default function App() {
         sala: nextSala,
         periodo: nextPeriodo,
         disciplinas: nextDisciplinas,
+        schedule: nextSchedule,
         totalAlunos: scopedTeacherStudents.length,
       };
     });
@@ -2602,7 +2673,6 @@ export default function App() {
     setAdminModalType(null);
     setInfoModalType(null);
     setIsExcelExportModalOpen(false);
-    setIsGoogleSheetsModalOpen(false);
     setIsAuditLogsModalOpen(false);
     setIsChatOpen(false);
     setIsGlobalBackupModalOpen(false);
@@ -3631,6 +3701,13 @@ export default function App() {
       pageId === 'admin-inscricoes' ||
       pageId === 'admin-perfil'
     ) {
+      if (
+        (pageId === 'admin-aplicativos' || pageId === 'aplicativos') &&
+        !isAplicativosPageEnabled(appEnv)
+      ) {
+        navigateInstant('admin-dashboard');
+        return;
+      }
       navigateInstant(pageId === 'aplicativos' ? 'admin-aplicativos' : pageId);
       return;
     }
@@ -3644,7 +3721,8 @@ export default function App() {
         navigateInstant('admin-anuncios'); return;
       }
       if (pageId === 'aplicativos' || pageId === 'apps') {
-        navigateInstant('admin-aplicativos'); return;
+        navigateInstant(isAplicativosPageEnabled(appEnv) ? 'admin-aplicativos' : 'admin-dashboard');
+        return;
       }
       if (pageId === 'escolas') { navigateInstant('admin-escolas'); return; }
       if (pageId === 'directores' || pageId === 'diretores') { navigateInstant('admin-directores'); return; }
@@ -3814,10 +3892,6 @@ export default function App() {
   const stableOpenDemoModal = useCallback(() => {
     closeAllOverlays();
     setIsDemoModalOpen(true);
-  }, []);
-  const stableOpenGoogleSheets = useCallback(() => {
-    closeAllOverlays();
-    setIsGoogleSheetsModalOpen(true);
   }, []);
   const stableOpenBackupManager = useCallback(() => {
     closeAllOverlays();
@@ -3993,7 +4067,6 @@ export default function App() {
           directors={unifiedDataset.directors}
           dashboardStats={dashboardStats}
           onOpenExcelExport={() => setIsExcelExportModalOpen(true)}
-          onOpenGoogleSheets={() => setIsGoogleSheetsModalOpen(true)}
           onOpenAuditLogs={() => setIsAuditLogsModalOpen(true)}
           onOpenRegisterModal={() => setAdminModalType('school')}
           onNavigateToSchools={() => {
@@ -4022,21 +4095,6 @@ export default function App() {
             const nowTs = Date.now();
             const nowIso = new Date(nowTs).toISOString();
             const stampedSchool = { ...updated, updatedAt: nowIso, _updatedAt: nowTs };
-            if (wasEntityRecentlyCloudSynced('schools', stampedSchool.id)) {
-              setAdminSchools((prev) => {
-                const next = prev.some((s) => s.id === stampedSchool.id)
-                  ? prev.map((s) => (s.id === stampedSchool.id ? stampedSchool : s))
-                  : [stampedSchool, ...prev];
-                try {
-                  const nextJson = JSON.stringify(next);
-                  lastRawSyncRef.current.schools = nextJson;
-                  localStorage.setItem('ucore_admin_schools', nextJson);
-                } catch {}
-                return next;
-              });
-              showGlobalSaveToast('success', 'Alterações guardadas');
-              return;
-            }
             showGlobalSaveSpinner('A guardar alterações da escola...');
             try {
               const res = await saveRegisteredSchoolAsync(stampedSchool);
@@ -4087,22 +4145,6 @@ export default function App() {
             const nowTs = Date.now();
             const nowIso = new Date(nowTs).toISOString();
             const stampedDir = { ...updatedDir, updatedAt: nowIso, _updatedAt: nowTs };
-            if (wasEntityRecentlyCloudSynced('directors', stampedDir.id)) {
-              setAdminDirectors((prev) => {
-                const exists = prev.some((d) => d.id === stampedDir.id);
-                const next = exists
-                  ? prev.map((d) => (d.id === stampedDir.id ? stampedDir : d))
-                  : [stampedDir, ...prev];
-                try {
-                  const nextJson = JSON.stringify(next);
-                  lastRawSyncRef.current.directors = nextJson;
-                  localStorage.setItem('ucore_admin_directors', nextJson);
-                } catch {}
-                return next;
-              });
-              showGlobalSaveToast('success', 'Alterações guardadas');
-              return;
-            }
             showGlobalSaveSpinner('A guardar alterações do director...');
             try {
               const res = await saveDirectorToFirestore(stampedDir);
@@ -4135,19 +4177,6 @@ export default function App() {
             const nowTs = Date.now();
             const nowIso = new Date(nowTs).toISOString();
             const stampedDir = { ...newDir, updatedAt: nowIso, _updatedAt: nowTs };
-            if (wasEntityRecentlyCloudSynced('directors', stampedDir.id)) {
-              setAdminDirectors((prev) => {
-                const next = [stampedDir, ...prev.filter((d) => d.id !== stampedDir.id)];
-                try {
-                  const nextJson = JSON.stringify(next);
-                  lastRawSyncRef.current.directors = nextJson;
-                  localStorage.setItem('ucore_admin_directors', nextJson);
-                } catch {}
-                return next;
-              });
-              showGlobalSaveToast('success', 'Guardado com sucesso');
-              return;
-            }
             showGlobalSaveSpinner('A registar director...');
             try {
               const res = await saveDirectorToFirestore(stampedDir);
@@ -4188,37 +4217,71 @@ export default function App() {
           onAddTeacherGlobal={(newTeacher) => {
             const nowTs = Date.now();
             const nowIso = new Date(nowTs).toISOString();
-            let mergedForSync: any = null;
-            setAdminTeachers((prev) => {
-              const existing = prev.find((t) => isSameCanonicalTeacher(t, newTeacher));
-              const merged = {
-                ...(existing || {}),
-                ...newTeacher,
-                id: existing?.id || newTeacher.id,
-                schoolId: newTeacher.schoolId || existing?.schoolId,
-                schoolName: newTeacher.schoolName || existing?.schoolName,
-                _updatedAt: nowTs,
-                updatedAt: nowIso,
-              };
-              mergedForSync = merged;
-              const next = [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
-              try {
-                const nextJson = JSON.stringify(next);
-                lastRawSyncRef.current.teachers = nextJson;
-                localStorage.setItem('ucore_admin_teachers', nextJson);
-              } catch {}
-              return next;
-            });
-            setTeacherSyncTick((v) => v + 1);
-            if (mergedForSync && !wasEntityRecentlyCloudSynced('teachers', mergedForSync.id)) {
-              void saveTeacherToFirestore(mergedForSync).then((res) => {
-                if (!res.ok) {
-                  const msg = res.error || `Erro ao gravar alterações de "${newTeacher.name}" na base de dados.`;
-                  setCloudWriteErrorBanner(msg);
-                  showGlobalSaveToast('error', msg);
+            let baseList = adminTeachers;
+            try {
+              const rawLatest = localStorage.getItem('ucore_admin_teachers');
+              if (rawLatest) {
+                const parsedLatest = JSON.parse(rawLatest);
+                if (Array.isArray(parsedLatest) && parsedLatest.length > 0) {
+                  baseList = parsedLatest;
                 }
-              });
-            }
+              }
+            } catch {}
+            const existing = baseList.find((t) => isSameCanonicalTeacher(t, newTeacher));
+            const resolvedSchedule = Array.isArray(newTeacher.schedule)
+              ? newTeacher.schedule
+              : Array.isArray(existing?.schedule)
+                ? existing.schedule
+                : [];
+            const resolvedScheduleUpdatedAt = Math.max(
+              Number(newTeacher._scheduleUpdatedAt || 0),
+              Number(newTeacher.registrationData?._scheduleUpdatedAt || 0),
+              Number(existing?._scheduleUpdatedAt || 0),
+              Number(existing?.registrationData?._scheduleUpdatedAt || 0)
+            );
+            const mergedReg =
+              newTeacher.registrationData || existing?.registrationData
+                ? {
+                    ...(existing?.registrationData || {}),
+                    ...(newTeacher.registrationData || {}),
+                    schedule: resolvedSchedule,
+                    ...(resolvedScheduleUpdatedAt > 0
+                      ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
+                      : {}),
+                  }
+                : undefined;
+            const mergedForSync: any = {
+              ...(existing || {}),
+              ...newTeacher,
+              id: existing?.id || newTeacher.id,
+              schoolId: newTeacher.schoolId || existing?.schoolId,
+              schoolName: newTeacher.schoolName || existing?.schoolName,
+              schedule: resolvedSchedule,
+              ...(resolvedScheduleUpdatedAt > 0
+                ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
+                : {}),
+              ...(mergedReg ? { registrationData: mergedReg } : {}),
+              _updatedAt: newTeacher._updatedAt || nowTs,
+              updatedAt: nowIso,
+            };
+            const nextList = [
+              mergedForSync,
+              ...baseList.filter((t) => !isSameCanonicalTeacher(t, mergedForSync)),
+            ];
+            try {
+              const nextJson = JSON.stringify(nextList);
+              lastRawSyncRef.current.teachers = nextJson;
+              localStorage.setItem('ucore_admin_teachers', nextJson);
+            } catch {}
+            setAdminTeachers(nextList);
+            setTeacherSyncTick((v) => v + 1);
+            void saveTeacherToFirestore(mergedForSync).then((res) => {
+              if (!res.ok) {
+                const msg = res.error || `Erro ao gravar alterações de "${newTeacher.name}" na base de dados.`;
+                setCloudWriteErrorBanner(msg);
+                showGlobalSaveToast('error', msg);
+              }
+            });
             showToast(
               `Professor(a) "${newTeacher.name}" cadastrado(a) na escola "${newTeacher.schoolName}" com sucesso!`
             );
@@ -4252,15 +4315,6 @@ export default function App() {
                 return next;
               });
             };
-            if (wasEntityRecentlyCloudSynced('students', stampedStudent.id)) {
-              syncStudentsState(stampedStudent);
-              showToast(
-                isUpdate
-                  ? `Matrícula de "${student.name}" actualizada!`
-                  : `Aluno(a) "${student.name}" matriculado(a) em "${student.schoolName}"!`
-              );
-              return;
-            }
             showGlobalSaveSpinner(isUpdate ? 'A actualizar matrícula...' : 'A guardar aluno...');
             try {
               const res = await saveStudentToFirestore(stampedStudent);
@@ -4310,7 +4364,6 @@ export default function App() {
             setSettingsModalOpen(true);
           }}
           onOpenExcelExport={() => setIsExcelExportModalOpen(true)}
-          onOpenGoogleSheets={() => setIsGoogleSheetsModalOpen(true)}
           onOpenBackupManager={() => setIsGlobalBackupModalOpen(true)}
           onOpenAuditLogs={() => setIsAuditLogsModalOpen(true)}
           onOpenRegisterModal={(type) => setAdminModalType(type)}
@@ -4337,12 +4390,14 @@ export default function App() {
         />
       );
     }
-    if (currentView === 'admin-aplicativos' || currentView === 'aplicativos') {
+    if (
+      (currentView === 'admin-aplicativos' || currentView === 'aplicativos') &&
+      isAplicativosPageEnabled(appEnv)
+    ) {
       return (
         <AdminAplicativosPage
           currentUser={currentUser}
           onNavigateView={(viewId) => navigateInstant(viewId)}
-          onOpenGoogleSheets={stableOpenGoogleSheets}
           onOpenBackupManager={stableOpenBackupManager}
           onOpenChat={stableOpenChat}
           onOpenSettings={stableOpenSettings}
@@ -4398,36 +4453,60 @@ export default function App() {
           onAddTeacherGlobal={(teacher) => {
             const nowTs = Date.now();
             const nowIso = new Date(nowTs).toISOString();
-            setAdminTeachers((prev) => {
-              const existing = prev.find((t) => isSameCanonicalTeacher(t, teacher));
-              const merged = {
-                ...(existing || {}),
-                ...teacher,
-                id: existing?.id || teacher.id,
-                status: teacher.status || 'Ativo',
-                assignedTurmas: Array.isArray(teacher.assignedTurmas)
-                  ? teacher.assignedTurmas
-                  : teacher._clearAssignments
-                    ? []
-                    : existing?.assignedTurmas ?? [],
-                _clearAssignments:
-                  Array.isArray(teacher.assignedTurmas)
-                    ? teacher.assignedTurmas.length === 0
-                    : teacher._clearAssignments ?? existing?._clearAssignments,
-                _assignmentsUpdatedAt:
-                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || nowTs,
-                _updatedAt: teacher._updatedAt || nowTs,
-                updatedAt: nowIso,
-                registrationData: teacher.registrationData || existing?.registrationData,
-              };
-              const next = [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
-              try {
-                const nextJson = JSON.stringify(next);
-                lastRawSyncRef.current.teachers = nextJson;
-                localStorage.setItem('ucore_admin_teachers', nextJson);
-              } catch {}
-              return next;
-            });
+            let baseList = adminTeachers;
+            try {
+              const rawLatest = localStorage.getItem('ucore_admin_teachers');
+              if (rawLatest) {
+                const parsedLatest = JSON.parse(rawLatest);
+                if (Array.isArray(parsedLatest) && parsedLatest.length > 0) {
+                  baseList = parsedLatest;
+                }
+              }
+            } catch {}
+            const existing = baseList.find((t) => isSameCanonicalTeacher(t, teacher));
+            const resolvedSchedule = Array.isArray(teacher.schedule)
+              ? teacher.schedule
+              : Array.isArray(existing?.schedule)
+                ? existing.schedule
+                : [];
+            const resolvedScheduleUpdatedAt = Math.max(
+              Number(teacher._scheduleUpdatedAt || 0),
+              Number(teacher.registrationData?._scheduleUpdatedAt || 0),
+              Number(existing?._scheduleUpdatedAt || 0),
+              Number(existing?.registrationData?._scheduleUpdatedAt || 0)
+            );
+            const merged = {
+              ...(existing || {}),
+              ...teacher,
+              id: existing?.id || teacher.id,
+              status: teacher.status || 'Ativo',
+              assignedTurmas: Array.isArray(teacher.assignedTurmas)
+                ? teacher.assignedTurmas
+                : teacher._clearAssignments
+                  ? []
+                  : existing?.assignedTurmas ?? [],
+              _clearAssignments:
+                Array.isArray(teacher.assignedTurmas)
+                  ? teacher.assignedTurmas.length === 0
+                  : teacher._clearAssignments ?? existing?._clearAssignments,
+              _assignmentsUpdatedAt:
+                teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || nowTs,
+              schedule: resolvedSchedule,
+              ...(resolvedScheduleUpdatedAt > 0
+                ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
+                : {}),
+              _updatedAt: teacher._updatedAt || nowTs,
+              updatedAt: nowIso,
+              registrationData: teacher.registrationData || existing?.registrationData,
+            };
+            const next = [merged, ...baseList.filter((t) => !isSameCanonicalTeacher(t, merged))];
+            try {
+              const nextJson = JSON.stringify(next);
+              lastRawSyncRef.current.teachers = nextJson;
+              localStorage.setItem('ucore_admin_teachers', nextJson);
+            } catch {}
+            setAdminTeachers(next);
+            void saveTeacherToFirestore(merged).catch(() => {});
             showToast(`Professor(a) "${teacher.name}" homologado(a) no Sigre!`);
           }}
           showToast={showToast}
@@ -4489,38 +4568,62 @@ export default function App() {
             const targetSchoolName = teacher.schoolName || resolvedApprovalsSchoolName;
             const nowTs = Date.now();
             const nowIso = new Date(nowTs).toISOString();
-            setAdminTeachers((prev) => {
-              const existing = prev.find((t) => isSameCanonicalTeacher(t, teacher));
-              const merged = {
-                ...(existing || {}),
-                ...teacher,
-                id: existing?.id || teacher.id,
-                schoolId: targetSchoolId || existing?.schoolId,
-                schoolName: targetSchoolName || existing?.schoolName || '',
-                status: teacher.status || 'Ativo',
-                assignedTurmas: Array.isArray(teacher.assignedTurmas)
-                  ? teacher.assignedTurmas
-                  : teacher._clearAssignments
-                    ? []
-                    : existing?.assignedTurmas ?? [],
-                _clearAssignments:
-                  Array.isArray(teacher.assignedTurmas)
-                    ? teacher.assignedTurmas.length === 0
-                    : teacher._clearAssignments ?? existing?._clearAssignments,
-                _assignmentsUpdatedAt:
-                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || nowTs,
-                _updatedAt: teacher._updatedAt || nowTs,
-                updatedAt: nowIso,
-                registrationData: teacher.registrationData || existing?.registrationData,
-              };
-              const next = [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
-              try {
-                const nextJson = JSON.stringify(next);
-                lastRawSyncRef.current.teachers = nextJson;
-                localStorage.setItem('ucore_admin_teachers', nextJson);
-              } catch {}
-              return next;
-            });
+            let baseList = adminTeachers;
+            try {
+              const rawLatest = localStorage.getItem('ucore_admin_teachers');
+              if (rawLatest) {
+                const parsedLatest = JSON.parse(rawLatest);
+                if (Array.isArray(parsedLatest) && parsedLatest.length > 0) {
+                  baseList = parsedLatest;
+                }
+              }
+            } catch {}
+            const existing = baseList.find((t) => isSameCanonicalTeacher(t, teacher));
+            const resolvedSchedule = Array.isArray(teacher.schedule)
+              ? teacher.schedule
+              : Array.isArray(existing?.schedule)
+                ? existing.schedule
+                : [];
+            const resolvedScheduleUpdatedAt = Math.max(
+              Number(teacher._scheduleUpdatedAt || 0),
+              Number(teacher.registrationData?._scheduleUpdatedAt || 0),
+              Number(existing?._scheduleUpdatedAt || 0),
+              Number(existing?.registrationData?._scheduleUpdatedAt || 0)
+            );
+            const merged = {
+              ...(existing || {}),
+              ...teacher,
+              id: existing?.id || teacher.id,
+              schoolId: targetSchoolId || existing?.schoolId,
+              schoolName: targetSchoolName || existing?.schoolName || '',
+              status: teacher.status || 'Ativo',
+              assignedTurmas: Array.isArray(teacher.assignedTurmas)
+                ? teacher.assignedTurmas
+                : teacher._clearAssignments
+                  ? []
+                  : existing?.assignedTurmas ?? [],
+              _clearAssignments:
+                Array.isArray(teacher.assignedTurmas)
+                  ? teacher.assignedTurmas.length === 0
+                  : teacher._clearAssignments ?? existing?._clearAssignments,
+              _assignmentsUpdatedAt:
+                teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || nowTs,
+              schedule: resolvedSchedule,
+              ...(resolvedScheduleUpdatedAt > 0
+                ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
+                : {}),
+              _updatedAt: teacher._updatedAt || nowTs,
+              updatedAt: nowIso,
+              registrationData: teacher.registrationData || existing?.registrationData,
+            };
+            const next = [merged, ...baseList.filter((t) => !isSameCanonicalTeacher(t, merged))];
+            try {
+              const nextJson = JSON.stringify(next);
+              lastRawSyncRef.current.teachers = nextJson;
+              localStorage.setItem('ucore_admin_teachers', nextJson);
+            } catch {}
+            setAdminTeachers(next);
+            void saveTeacherToFirestore(merged).catch(() => {});
             showToast(`Professor(a) "${teacher.name}" integrado(a) no quadro docente!`);
           }}
           onAddStudentGlobal={async (student) => {
@@ -4538,11 +4641,6 @@ export default function App() {
                 return next;
               });
             };
-            if (wasEntityRecentlyCloudSynced('students', stampedStudent.id)) {
-              syncStudentsState(stampedStudent);
-              showToast(`Aluno(a) "${student.name}" matriculado(a) com sucesso!`);
-              return;
-            }
             showGlobalSaveSpinner('A guardar aluno...');
             try {
               const res = await saveStudentToFirestore(stampedStudent);
@@ -4620,63 +4718,86 @@ export default function App() {
               activeDirectorSchool?.id ||
               currentUser?.schoolId ||
               (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined);
-            let mergedForSync: any = null;
-            setAdminTeachers((prev) => {
-              let baseList = prev;
-              try {
-                const rawLatest = localStorage.getItem('ucore_admin_teachers');
-                if (rawLatest) {
-                  const parsedLatest = JSON.parse(rawLatest);
-                  if (Array.isArray(parsedLatest) && parsedLatest.length > 0) {
-                    baseList = parsedLatest;
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            let baseList = adminTeachers;
+            try {
+              const rawLatest = localStorage.getItem('ucore_admin_teachers');
+              if (rawLatest) {
+                const parsedLatest = JSON.parse(rawLatest);
+                if (Array.isArray(parsedLatest) && parsedLatest.length > 0) {
+                  baseList = parsedLatest;
+                }
+              }
+            } catch {}
+            const existing = baseList.find((t) => isSameCanonicalTeacher(t, teacher));
+            const resolvedSchedule = Array.isArray(teacher.schedule)
+              ? teacher.schedule
+              : Array.isArray(existing?.schedule)
+                ? existing.schedule
+                : [];
+            const resolvedScheduleUpdatedAt = Math.max(
+              Number(teacher._scheduleUpdatedAt || 0),
+              Number(teacher.registrationData?._scheduleUpdatedAt || 0),
+              Number(existing?._scheduleUpdatedAt || 0),
+              Number(existing?.registrationData?._scheduleUpdatedAt || 0)
+            );
+            const mergedReg =
+              teacher.registrationData || existing?.registrationData
+                ? {
+                    ...(existing?.registrationData || {}),
+                    ...(teacher.registrationData || {}),
+                    schedule: resolvedSchedule,
+                    ...(resolvedScheduleUpdatedAt > 0
+                      ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
+                      : {}),
                   }
-                }
-              } catch {}
-              const existing = baseList.find((t) => isSameCanonicalTeacher(t, teacher));
-              const enrichedTeacher = {
-                ...(existing || {}),
-                ...teacher,
-                id: existing?.id || teacher.id,
-                schoolId: targetSchoolId || existing?.schoolId,
-                school: teacher.school || existing?.school || directorSchoolName,
-                schoolName: teacher.schoolName || existing?.schoolName || directorSchoolName,
-                status: teacher.status || 'Ativo',
-                assignedTurmas: Array.isArray(teacher.assignedTurmas)
-                  ? teacher.assignedTurmas
-                  : teacher._clearAssignments
-                    ? []
-                    : existing?.assignedTurmas ?? [],
-                _clearAssignments:
-                  Array.isArray(teacher.assignedTurmas)
-                    ? teacher.assignedTurmas.length === 0
-                    : teacher._clearAssignments ?? existing?._clearAssignments,
-                _assignmentsUpdatedAt:
-                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
-                _updatedAt: teacher._updatedAt || Date.now(),
-                registrationData: teacher.registrationData || existing?.registrationData,
-              };
-              mergedForSync = enrichedTeacher;
-              const nextList = [
-                enrichedTeacher,
-                ...baseList.filter((t) => !isSameCanonicalTeacher(t, enrichedTeacher)),
-              ];
-              try {
-                const nextJson = JSON.stringify(nextList);
-                lastRawSyncRef.current.teachers = nextJson;
-                localStorage.setItem('ucore_admin_teachers', nextJson);
-              } catch {}
-              return nextList;
-            });
+                : undefined;
+            const mergedForSync: any = {
+              ...(existing || {}),
+              ...teacher,
+              id: existing?.id || teacher.id,
+              schoolId: targetSchoolId || existing?.schoolId,
+              school: teacher.school || existing?.school || directorSchoolName,
+              schoolName: teacher.schoolName || existing?.schoolName || directorSchoolName,
+              status: teacher.status || 'Ativo',
+              assignedTurmas: Array.isArray(teacher.assignedTurmas)
+                ? teacher.assignedTurmas
+                : teacher._clearAssignments
+                  ? []
+                  : existing?.assignedTurmas ?? [],
+              _clearAssignments:
+                Array.isArray(teacher.assignedTurmas)
+                  ? teacher.assignedTurmas.length === 0
+                  : teacher._clearAssignments ?? existing?._clearAssignments,
+              _assignmentsUpdatedAt:
+                teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || nowTs,
+              schedule: resolvedSchedule,
+              ...(resolvedScheduleUpdatedAt > 0
+                ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
+                : {}),
+              _updatedAt: teacher._updatedAt || nowTs,
+              updatedAt: nowIso,
+              ...(mergedReg ? { registrationData: mergedReg } : {}),
+            };
+            const nextList = [
+              mergedForSync,
+              ...baseList.filter((t) => !isSameCanonicalTeacher(t, mergedForSync)),
+            ];
+            try {
+              const nextJson = JSON.stringify(nextList);
+              lastRawSyncRef.current.teachers = nextJson;
+              localStorage.setItem('ucore_admin_teachers', nextJson);
+            } catch {}
+            setAdminTeachers(nextList);
             setTeacherSyncTick((v) => v + 1);
-            if (mergedForSync) {
-              void saveTeacherToFirestore(mergedForSync).then((res) => {
-                if (!res.ok) {
-                  const msg = res.error || `Erro ao guardar atribuição de "${teacher.name}" na base de dados.`;
-                  setCloudWriteErrorBanner(msg);
-                  showGlobalSaveToast('error', msg);
-                }
-              });
-            }
+            void saveTeacherToFirestore(mergedForSync).then((res) => {
+              if (!res.ok) {
+                const msg = res.error || `Erro ao guardar atribuição de "${teacher.name}" na base de dados.`;
+                setCloudWriteErrorBanner(msg);
+                showGlobalSaveToast('error', msg);
+              }
+            });
             showToast(
               `Professor(a) "${teacher.name}" sincronizado(a) no relatório SIGE da escola e da Direção Municipal!`
             );
@@ -4710,15 +4831,6 @@ export default function App() {
                 return next;
               });
             };
-            if (wasEntityRecentlyCloudSynced('students', stampedStudent.id)) {
-              syncStudentsState(stampedStudent);
-              showToast(
-                isUpdate
-                  ? `Matrícula de "${student.name}" actualizada pela Direção Escolar!`
-                  : `Aluno(a) "${student.name}" matriculado(a) pela Direção Escolar!`
-              );
-              return;
-            }
             showGlobalSaveSpinner(isUpdate ? 'A actualizar matrícula...' : 'A guardar aluno...');
             try {
               const res = await saveStudentToFirestore(stampedStudent);
@@ -4792,63 +4904,86 @@ export default function App() {
               activeDirectorSchool?.id ||
               currentUser?.schoolId ||
               (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined);
-            let mergedForSync: any = null;
-            setAdminTeachers((prev) => {
-              let baseList = prev;
-              try {
-                const rawLatest = localStorage.getItem('ucore_admin_teachers');
-                if (rawLatest) {
-                  const parsedLatest = JSON.parse(rawLatest);
-                  if (Array.isArray(parsedLatest) && parsedLatest.length > 0) {
-                    baseList = parsedLatest;
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            let baseList = adminTeachers;
+            try {
+              const rawLatest = localStorage.getItem('ucore_admin_teachers');
+              if (rawLatest) {
+                const parsedLatest = JSON.parse(rawLatest);
+                if (Array.isArray(parsedLatest) && parsedLatest.length > 0) {
+                  baseList = parsedLatest;
+                }
+              }
+            } catch {}
+            const existing = baseList.find((t) => isSameCanonicalTeacher(t, updatedTeacher));
+            const resolvedSchedule = Array.isArray(updatedTeacher.schedule)
+              ? updatedTeacher.schedule
+              : Array.isArray(existing?.schedule)
+                ? existing.schedule
+                : [];
+            const resolvedScheduleUpdatedAt = Math.max(
+              Number(updatedTeacher._scheduleUpdatedAt || 0),
+              Number(updatedTeacher.registrationData?._scheduleUpdatedAt || 0),
+              Number(existing?._scheduleUpdatedAt || 0),
+              Number(existing?.registrationData?._scheduleUpdatedAt || 0)
+            );
+            const mergedReg =
+              updatedTeacher.registrationData || existing?.registrationData
+                ? {
+                    ...(existing?.registrationData || {}),
+                    ...(updatedTeacher.registrationData || {}),
+                    schedule: resolvedSchedule,
+                    ...(resolvedScheduleUpdatedAt > 0
+                      ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
+                      : {}),
                   }
-                }
-              } catch {}
-              const existing = baseList.find((t) => isSameCanonicalTeacher(t, updatedTeacher));
-              const enrichedTeacher = {
-                ...(existing || {}),
-                ...updatedTeacher,
-                id: existing?.id || updatedTeacher.id,
-                schoolId: targetSchoolId || existing?.schoolId,
-                school: updatedTeacher.school || existing?.school || classesSchoolName,
-                schoolName: updatedTeacher.schoolName || existing?.schoolName || classesSchoolName,
-                status: updatedTeacher.status || existing?.status || 'Ativo',
-                assignedTurmas: Array.isArray(updatedTeacher.assignedTurmas)
-                  ? updatedTeacher.assignedTurmas
-                  : updatedTeacher._clearAssignments
-                    ? []
-                    : existing?.assignedTurmas ?? [],
-                _clearAssignments:
-                  Array.isArray(updatedTeacher.assignedTurmas)
-                    ? updatedTeacher.assignedTurmas.length === 0
-                    : updatedTeacher._clearAssignments ?? existing?._clearAssignments,
-                _assignmentsUpdatedAt:
-                  updatedTeacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
-                _updatedAt: updatedTeacher._updatedAt || Date.now(),
-                registrationData: updatedTeacher.registrationData || existing?.registrationData,
-              };
-              mergedForSync = enrichedTeacher;
-              const nextList = [
-                enrichedTeacher,
-                ...baseList.filter((t) => !isSameCanonicalTeacher(t, enrichedTeacher)),
-              ];
-              try {
-                const nextJson = JSON.stringify(nextList);
-                lastRawSyncRef.current.teachers = nextJson;
-                localStorage.setItem('ucore_admin_teachers', nextJson);
-              } catch {}
-              return nextList;
-            });
+                : undefined;
+            const mergedForSync: any = {
+              ...(existing || {}),
+              ...updatedTeacher,
+              id: existing?.id || updatedTeacher.id,
+              schoolId: targetSchoolId || existing?.schoolId,
+              school: updatedTeacher.school || existing?.school || classesSchoolName,
+              schoolName: updatedTeacher.schoolName || existing?.schoolName || classesSchoolName,
+              status: updatedTeacher.status || existing?.status || 'Ativo',
+              assignedTurmas: Array.isArray(updatedTeacher.assignedTurmas)
+                ? updatedTeacher.assignedTurmas
+                : updatedTeacher._clearAssignments
+                  ? []
+                  : existing?.assignedTurmas ?? [],
+              _clearAssignments:
+                Array.isArray(updatedTeacher.assignedTurmas)
+                  ? updatedTeacher.assignedTurmas.length === 0
+                  : updatedTeacher._clearAssignments ?? existing?._clearAssignments,
+              _assignmentsUpdatedAt:
+                updatedTeacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || nowTs,
+              schedule: resolvedSchedule,
+              ...(resolvedScheduleUpdatedAt > 0
+                ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
+                : {}),
+              _updatedAt: updatedTeacher._updatedAt || nowTs,
+              updatedAt: nowIso,
+              ...(mergedReg ? { registrationData: mergedReg } : {}),
+            };
+            const nextList = [
+              mergedForSync,
+              ...baseList.filter((t) => !isSameCanonicalTeacher(t, mergedForSync)),
+            ];
+            try {
+              const nextJson = JSON.stringify(nextList);
+              lastRawSyncRef.current.teachers = nextJson;
+              localStorage.setItem('ucore_admin_teachers', nextJson);
+            } catch {}
+            setAdminTeachers(nextList);
             setTeacherSyncTick((v) => v + 1);
-            if (mergedForSync) {
-              void saveTeacherToFirestore(mergedForSync).then((res) => {
-                if (!res.ok) {
-                  const msg = res.error || `Erro ao gravar atribuição de "${updatedTeacher.name}" na base de dados.`;
-                  setCloudWriteErrorBanner(msg);
-                  showGlobalSaveToast('error', msg);
-                }
-              });
-            }
+            void saveTeacherToFirestore(mergedForSync).then((res) => {
+              if (!res.ok) {
+                const msg = res.error || `Erro ao gravar atribuição de "${updatedTeacher.name}" na base de dados.`;
+                setCloudWriteErrorBanner(msg);
+                showGlobalSaveToast('error', msg);
+              }
+            });
           }}
           onNavigateToPautas={(classe, turma) => {
             if (classe || turma) {
@@ -5189,25 +5324,6 @@ export default function App() {
                 registrationData: savedTeacherStudent,
               };
 
-              if (wasEntityRecentlyCloudSynced('students', adminStudentPayload.id)) {
-                setTeacherStudents((prev) =>
-                  prev.some((s) => s.id === newStudent.id)
-                    ? prev.map((s) => (s.id === newStudent.id ? newStudent : s))
-                    : [newStudent, ...prev]
-                );
-                setSelectedStudent((prev) => (prev && prev.id === newStudent.id ? newStudent : prev));
-                setAdminStudents((prev) =>
-                  prev.some((s) => s.id === adminStudentPayload.id)
-                    ? prev.map((s) => (s.id === adminStudentPayload.id ? { ...s, ...adminStudentPayload } : s))
-                    : [adminStudentPayload, ...prev]
-                );
-                showToast(
-                  isUpdate
-                    ? `Matrícula de ${newStudent.name} actualizada com sucesso!`
-                    : `Aluno(a) ${newStudent.name} matriculado(a) com sucesso!`
-                );
-                return;
-              }
               showGlobalSaveSpinner(isUpdate ? 'A actualizar matrícula...' : 'A guardar aluno...');
               try {
                 const res = await saveStudentToFirestore(adminStudentPayload);
@@ -6350,7 +6466,6 @@ export default function App() {
           activeRole={activeRole}
           onOpenSettings={stableOpenSettings}
           onOpenDemoModal={stableOpenDemoModal}
-          onOpenGoogleSheets={stableOpenGoogleSheets}
           onOpenBackupManager={stableOpenBackupManager}
           onOpenQuickServices={stableOpenQuickServices}
           onForceCloudSync={stableForceCloudSync}
@@ -6376,7 +6491,6 @@ export default function App() {
           onOpenAbout={stableOpenAboutModal}
           onOpenChat={stableOpenChat}
           unreadChatCount={unreadChatCount}
-          onOpenGoogleSheets={stableOpenGoogleSheets}
           onOpenBackupManager={stableOpenBackupManager}
           onOpenQuickServices={stableOpenQuickServices}
           onForceCloudSync={stableForceCloudSync}
@@ -6443,16 +6557,6 @@ export default function App() {
             isOpen={adminModalType !== null}
             onClose={() => setAdminModalType(null)}
             onAddSchool={async (newSchool) => {
-              if (wasEntityRecentlyCloudSynced('schools', newSchool.id)) {
-                setAdminSchools((prev) => {
-                  const exists = prev.some((s) => s.id === newSchool.id);
-                  return exists
-                    ? prev.map((s) => (s.id === newSchool.id ? newSchool : s))
-                    : [newSchool, ...prev];
-                });
-                showGlobalSaveToast('success', 'Guardado com sucesso');
-                return;
-              }
               showGlobalSaveSpinner('A registar escola...');
               try {
                 const res = await saveRegisteredSchoolAsync(newSchool);
@@ -6469,39 +6573,69 @@ export default function App() {
               }
             }}
             onAddTeacher={(newTeacher) => {
-              setAdminTeachers((prev) => {
-                let storedMatch: any = null;
-                try {
-                  const rawAdmin = localStorage.getItem('ucore_admin_teachers');
-                  const parsed = rawAdmin ? JSON.parse(rawAdmin) : [];
-                  if (Array.isArray(parsed)) {
-                    storedMatch = parsed.find((t) => isSameCanonicalTeacher(t, newTeacher));
-                  }
-                } catch {}
-                const existing = prev.find((t) => isSameCanonicalTeacher(t, newTeacher));
-                const canonicalMerged = {
-                  ...(existing || {}),
-                  ...(storedMatch || {}),
-                  ...newTeacher,
-                  id: storedMatch?.id || existing?.id || newTeacher.id,
-                  status: newTeacher.status || storedMatch?.status || 'Ativo',
-                  schoolId: newTeacher.schoolId || storedMatch?.schoolId || existing?.schoolId,
-                  assignedTurmas: Array.isArray(newTeacher.assignedTurmas)
-                    ? newTeacher.assignedTurmas
-                    : newTeacher._clearAssignments
-                      ? []
-                      : storedMatch?.assignedTurmas || existing?.assignedTurmas || [],
-                  _clearAssignments:
-                    Array.isArray(newTeacher.assignedTurmas)
-                      ? newTeacher.assignedTurmas.length === 0
-                      : newTeacher._clearAssignments ?? storedMatch?._clearAssignments ?? existing?._clearAssignments,
-                  _assignmentsUpdatedAt:
-                    newTeacher._assignmentsUpdatedAt || storedMatch?._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
-                  _updatedAt: newTeacher._updatedAt || Date.now(),
-                  registrationData:
-                    newTeacher.registrationData || storedMatch?.registrationData || existing?.registrationData,
-                };
-                return [canonicalMerged, ...prev.filter((t) => !isSameCanonicalTeacher(t, canonicalMerged))];
+              const nowTs = Date.now();
+              const nowIso = new Date(nowTs).toISOString();
+              let baseList = adminTeachers;
+              try {
+                const rawAdmin = localStorage.getItem('ucore_admin_teachers');
+                const parsed = rawAdmin ? JSON.parse(rawAdmin) : [];
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                  baseList = parsed;
+                }
+              } catch {}
+              const storedMatch = baseList.find((t) => isSameCanonicalTeacher(t, newTeacher));
+              const resolvedSchedule = Array.isArray(newTeacher.schedule)
+                ? newTeacher.schedule
+                : Array.isArray(storedMatch?.schedule)
+                  ? storedMatch.schedule
+                  : [];
+              const resolvedScheduleUpdatedAt = Math.max(
+                Number(newTeacher._scheduleUpdatedAt || 0),
+                Number(newTeacher.registrationData?._scheduleUpdatedAt || 0),
+                Number(storedMatch?._scheduleUpdatedAt || 0),
+                Number(storedMatch?.registrationData?._scheduleUpdatedAt || 0)
+              );
+              const canonicalMerged: any = {
+                ...(storedMatch || {}),
+                ...newTeacher,
+                id: storedMatch?.id || newTeacher.id,
+                status: newTeacher.status || storedMatch?.status || 'Ativo',
+                schoolId: newTeacher.schoolId || storedMatch?.schoolId,
+                assignedTurmas: Array.isArray(newTeacher.assignedTurmas)
+                  ? newTeacher.assignedTurmas
+                  : newTeacher._clearAssignments
+                    ? []
+                    : storedMatch?.assignedTurmas || [],
+                _clearAssignments:
+                  Array.isArray(newTeacher.assignedTurmas)
+                    ? newTeacher.assignedTurmas.length === 0
+                    : newTeacher._clearAssignments ?? storedMatch?._clearAssignments,
+                _assignmentsUpdatedAt:
+                  newTeacher._assignmentsUpdatedAt || storedMatch?._assignmentsUpdatedAt || nowTs,
+                schedule: resolvedSchedule,
+                ...(resolvedScheduleUpdatedAt > 0
+                  ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
+                  : {}),
+                _updatedAt: newTeacher._updatedAt || nowTs,
+                updatedAt: nowIso,
+                registrationData: newTeacher.registrationData || storedMatch?.registrationData,
+              };
+              const nextList = [
+                canonicalMerged,
+                ...baseList.filter((t) => !isSameCanonicalTeacher(t, canonicalMerged)),
+              ];
+              try {
+                const nextJson = JSON.stringify(nextList);
+                lastRawSyncRef.current.teachers = nextJson;
+                localStorage.setItem('ucore_admin_teachers', nextJson);
+              } catch {}
+              setAdminTeachers(nextList);
+              void saveTeacherToFirestore(canonicalMerged).then((res) => {
+                if (!res.ok) {
+                  const msg = res.error || `Erro ao guardar docente "${newTeacher.name}" na base de dados.`;
+                  setCloudWriteErrorBanner(msg);
+                  showGlobalSaveToast('error', msg);
+                }
               });
               showToast(
                 `Docente "${newTeacher.name}" registado na escola "${newTeacher.schoolName}" com sucesso!`
@@ -6539,10 +6673,6 @@ export default function App() {
                 );
               };
 
-              if (wasEntityRecentlyCloudSynced('students', newStudent.id)) {
-                applyStudentLocally();
-                return;
-              }
               showGlobalSaveSpinner('A guardar aluno...');
               try {
                 const res = await saveStudentToFirestore(newStudent);
@@ -6558,11 +6688,6 @@ export default function App() {
               }
             }}
             onAddDirector={async (newDirector) => {
-              if (wasEntityRecentlyCloudSynced('directors', newDirector.id)) {
-                setAdminDirectors((prev) => [newDirector, ...prev.filter((d) => d.id !== newDirector.id)]);
-                showToast(`Director(a) "${newDirector.name}" homologado(a) com sucesso!`);
-                return;
-              }
               showGlobalSaveSpinner('A guardar director...');
               try {
                 const res = await saveDirectorToFirestore(newDirector);
@@ -6611,23 +6736,6 @@ export default function App() {
             students={adminStudents}
             currentUser={currentUser}
             activeRole={activeRole}
-            onOpenGoogleSheets={() => {
-              setIsExcelExportModalOpen(false);
-              setIsGoogleSheetsModalOpen(true);
-            }}
-          />
-        </Suspense>
-      )}
-
-      {isGoogleSheetsModalOpen && (
-        <Suspense fallback={<ModalLoadingSkeleton label="A preparar ligação Google Sheets..." />}>
-          <GoogleSheetsModal
-            isOpen={isGoogleSheetsModalOpen}
-            onClose={() => setIsGoogleSheetsModalOpen(false)}
-            schools={adminSchools}
-            teachers={adminTeachers}
-            directors={adminDirectors}
-            students={adminStudents}
           />
         </Suspense>
       )}
