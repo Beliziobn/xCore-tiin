@@ -39,13 +39,24 @@ const SUBDIRECTOR_ROLES = new Set([
   'secretario_escolar',
 ]);
 
+const _verifiedArrayCache = new Map<string, { raw: string; parsed: any[] }>();
+
 function readArraySafe(key: string): any[] {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return [];
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return [];
+    if (!raw) {
+      _verifiedArrayCache.delete(key);
+      return [];
+    }
+    const cached = _verifiedArrayCache.get(key);
+    if (cached && cached.raw === raw) {
+      return cached.parsed;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    _verifiedArrayCache.set(key, { raw, parsed: list });
+    return list;
   } catch {
     return [];
   }

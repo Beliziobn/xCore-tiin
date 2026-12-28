@@ -122,18 +122,8 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const next = Math.max(0, c - 1);
       if (next === 0) {
         clearLoaderTimers();
-        const elapsed = performance.now() - shownAtRef.current;
-        // Minimal 50ms anti-flicker floor so real saves close immediately with zero artificial drag
-        const remaining = Math.max(0, 50 - elapsed);
-        hideDelayTimerRef.current = window.setTimeout(() => {
-          hideDelayTimerRef.current = null;
-          setLoaderClosing(true);
-          unmountTimerRef.current = window.setTimeout(() => {
-            unmountTimerRef.current = null;
-            setLoaderMounted(false);
-            setLoaderClosing(false);
-          }, 50);
-        }, remaining);
+        setLoaderMounted(false);
+        setLoaderClosing(false);
       }
       return next;
     });
@@ -248,9 +238,7 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
           aria-busy="true"
           aria-label={savingLabel || 'A guardar'}
           data-no-sheet="true"
-          className={`fixed inset-0 z-[1200] flex items-center justify-center bg-transparent ${
-            loaderClosing ? 'sigre-save-overlay-exit pointer-events-none' : 'sigre-save-overlay-enter'
-          }`}
+          className="fixed inset-0 z-[1200] flex items-center justify-center bg-transparent pointer-events-none"
         >
           <svg
             viewBox="0 0 64 64"
@@ -286,7 +274,7 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
               <div
                 key={toast.id}
                 role={isError ? 'alert' : 'status'}
-                className="pointer-events-auto flex items-start gap-2.5 px-4 py-3 bg-white/95 backdrop-blur-sm rounded-[18px] shadow-sm border border-[#E1E3E8] text-[#1F1F1F] transition-all duration-200"
+                className="pointer-events-auto flex items-start gap-2.5 px-4 py-3 bg-white rounded-[18px] shadow-sm border border-[#E1E3E8] text-[#1F1F1F] transition-opacity duration-150"
               >
                 <span
                   className={`mt-0.5 shrink-0 ${

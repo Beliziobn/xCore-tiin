@@ -80,7 +80,9 @@ import {
 import { ActionProgressDock } from './components/common/ActionProgressDock';
 import {
   loadAuthPage,
+  loadPublicLandingPage,
   loadPendingApprovalPage,
+  loadCloudFooter,
   loadSchoolTeamSection,
   loadAboutPlatformPage,
   loadTermsOfUsePage,
@@ -170,9 +172,16 @@ import { lazyWithChunkRetry, scheduleIdleLocalStorageWrite } from './utils/runti
 import { logoutGoogle } from './utils/googleAuth';
 import { X } from 'lucide-react';
 
-// Auth & pending approval split into dedicated lazy chunks (rendered inside Suspense)
+// Auth, landing, footer & cookies split into dedicated lazy chunks (so native apps never download site-only chrome)
 const AuthPage = lazyWithChunkRetry(loadAuthPage);
+const PublicLandingPage = lazyWithChunkRetry(loadPublicLandingPage);
 const PendingApprovalPage = lazyWithChunkRetry(loadPendingApprovalPage);
+const CloudFooter = lazyWithChunkRetry(loadCloudFooter);
+const CookieConsentBanner = lazyWithChunkRetry(() =>
+  import('./components/cookies/CookieConsentBanner').then((m) => ({
+    default: m.CookieConsentBanner,
+  }))
+);
 const SchoolTeamSection = lazyWithChunkRetry(loadSchoolTeamSection);
 const TeacherCompleteProfileCard = lazyWithChunkRetry(() =>
   import('./components/profile/TeacherCompleteProfileCard').then((m) => ({
@@ -185,9 +194,11 @@ import { DesktopAppShell } from './components/layout/DesktopAppShell';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
 import { BrandFlameIcon } from './components/ui/BrandFlameIcon';
 import { CLOSE_ALL_OVERLAYS_EVENT, closeAllOverlays } from './utils/modalStack';
+import { useAppEnvironment } from './utils/appEnvironment';
 import {
   ModalLoadingSkeleton,
   PageRouteSkeleton,
+  PublicLandingSkeleton,
   TeamSectionSkeleton,
 } from './components/common/ViewSkeletons';
 
@@ -263,7 +274,47 @@ import type {
   ChatRole
 } from './types';
 
+const PUBLIC_VIEW_IDS = new Set<string>([
+  'sobre',
+  'termos',
+  'privacidade',
+  'seguranca',
+  'faq',
+  'perguntas',
+  'mapas',
+  'rotas',
+  'mapa',
+  'reunioes',
+  'reunioes-salas',
+  'cases',
+  'casos',
+  'casos-de-sucesso',
+  'sucesso',
+  'obrigado',
+  'thank-you',
+  'agradecimento',
+  'confirmacao',
+  '404',
+  'not-found',
+  'erro-404',
+  'servicos-rapidos',
+  'servicos-sem-login',
+  'servicos-cidadao',
+  'balcao-rapido',
+  'pedidos-rapidos',
+]);
+
 export default function App() {
+  const appEnv = useAppEnvironment();
+  const isNativeAppShell = appEnv.isNativeAppShell;
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.appEnvironment = appEnv.platformType;
+      document.documentElement.dataset.nativeAppShell = isNativeAppShell ? 'true' : 'false';
+    }
+  }, [appEnv.platformType, isNativeAppShell]);
+
   const [currentPage, setCurrentPage] = useState<'home' | 'login' | 'register'>(() => {
     try {
       const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
@@ -285,6 +336,7 @@ export default function App() {
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [authLoadingAction, setAuthLoadingAction] = useState<'login' | 'register' | null>(null);
   const [showBootSplash, setShowBootSplash] = useState<boolean>(() => {
+    if (!appEnv.isNativeAppShell) return false;
     try {
       const isSessionActive = sessionStorage.getItem('ucore_session_active') === 'true';
       const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
@@ -293,11 +345,14 @@ export default function App() {
       return true;
     }
   });
+
   useEffect(() => {
-    if (!showBootSplash) return;
-    const timer = window.setTimeout(() => setShowBootSplash(false), 320);
+    if (!isNativeAppShell || !showBootSplash) return;
+    const timer = window.setTimeout(() => {
+      setShowBootSplash(false);
+    }, 420);
     return () => window.clearTimeout(timer);
-  }, [showBootSplash]);
+  }, [isNativeAppShell, showBootSplash]);
   const [currentView, setCurrentView] = useState<string>(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -729,18 +784,27 @@ export default function App() {
   useEffect(() => {
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
 
+    const parseArrayFromRaw = <T,>(raw: string): T[] => {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? (parsed as T[]) : [];
+      } catch {
+        return [];
+      }
+    };
+
     const runSyncNow = () => {
       const savedStudents = localStorage.getItem('ucore_admin_students');
       if (savedStudents && savedStudents !== lastRawSyncRef.current.students) {
         lastRawSyncRef.current.students = savedStudents;
-        const parsed = safeReadLocalStorageArray<AdminStudent>('ucore_admin_students');
+        const parsed = parseArrayFromRaw<AdminStudent>(savedStudents);
         if (parsed.length > 0 || savedStudents.trim() === '[]') setAdminStudents(parsed);
       }
       let teacherDataChanged = false;
       const savedTeachers = localStorage.getItem('ucore_admin_teachers');
       if (savedTeachers && savedTeachers !== lastRawSyncRef.current.teachers) {
         lastRawSyncRef.current.teachers = savedTeachers;
-        const parsed = safeReadLocalStorageArray<AdminTeacher>('ucore_admin_teachers');
+        const parsed = parseArrayFromRaw<AdminTeacher>(savedTeachers);
         if (parsed.length > 0 || savedTeachers.trim() === '[]') setAdminTeachers(parsed);
         teacherDataChanged = true;
       }
@@ -758,15 +822,15 @@ export default function App() {
         setTeacherSyncTick((v) => v + 1);
       }
       const savedActiveUser = localStorage.getItem('ucore_active_user');
-      if (savedActiveUser && sessionStorage.getItem('ucore_session_active') === 'true') {
+      if (
+        savedActiveUser &&
+        savedActiveUser !== lastRawSyncRef.current.activeUser &&
+        sessionStorage.getItem('ucore_session_active') === 'true'
+      ) {
+        lastRawSyncRef.current.activeUser = savedActiveUser;
         try {
           const parsedActive = JSON.parse(savedActiveUser);
-          if (
-            parsedActive &&
-            currentUserRef.current &&
-            parsedActive.id === currentUserRef.current.id &&
-            JSON.stringify(parsedActive) !== JSON.stringify(currentUserRef.current)
-          ) {
+          if (parsedActive && currentUserRef.current && parsedActive.id === currentUserRef.current.id) {
             setCurrentUser(parsedActive);
             setTeacherSyncTick((v) => v + 1);
           }
@@ -774,7 +838,7 @@ export default function App() {
       }
       const savedSchools = localStorage.getItem('ucore_admin_schools');
       if (savedSchools && savedSchools !== lastRawSyncRef.current.schools) {
-        const parsed = safeReadLocalStorageArray<AdminSchool>('ucore_admin_schools');
+        const parsed = parseArrayFromRaw<AdminSchool>(savedSchools);
         if (parsed.length > 0) {
           const cleanSchools = deduplicateSchoolsCanonical(parsed);
           const cleanJson = JSON.stringify(cleanSchools);
@@ -785,25 +849,25 @@ export default function App() {
       const savedDirectors = localStorage.getItem('ucore_admin_directors');
       if (savedDirectors && savedDirectors !== lastRawSyncRef.current.directors) {
         lastRawSyncRef.current.directors = savedDirectors;
-        const parsed = safeReadLocalStorageArray<AdminDirector>('ucore_admin_directors');
+        const parsed = parseArrayFromRaw<AdminDirector>(savedDirectors);
         if (parsed.length > 0 || savedDirectors.trim() === '[]') setAdminDirectors(parsed);
       }
       const savedTeacherStudents = localStorage.getItem('ucore_teacher_students');
       if (savedTeacherStudents && savedTeacherStudents !== lastRawSyncRef.current.teacherStudents) {
         lastRawSyncRef.current.teacherStudents = savedTeacherStudents;
-        const parsed = safeReadLocalStorageArray<any>('ucore_teacher_students');
+        const parsed = parseArrayFromRaw<any>(savedTeacherStudents);
         if (parsed.length > 0 || savedTeacherStudents.trim() === '[]') setTeacherStudents(parsed);
       }
       const savedChatMessages = localStorage.getItem('ucore_chat_messages');
       if (savedChatMessages && savedChatMessages !== lastRawSyncRef.current.chatMessages) {
         lastRawSyncRef.current.chatMessages = savedChatMessages;
-        const parsed = safeReadLocalStorageArray<ChatMessage>('ucore_chat_messages');
+        const parsed = parseArrayFromRaw<ChatMessage>(savedChatMessages);
         if (parsed.length > 0) setChatMessages(parsed);
       }
       const savedChatChannels = localStorage.getItem('ucore_chat_channels_v3');
       if (savedChatChannels && savedChatChannels !== lastRawSyncRef.current.chatChannels) {
         lastRawSyncRef.current.chatChannels = savedChatChannels;
-        const parsed = safeReadLocalStorageArray<any>('ucore_chat_channels_v3');
+        const parsed = parseArrayFromRaw<any>(savedChatChannels);
         if (parsed.length > 0) setChatChannels(parsed);
       }
     };
@@ -900,7 +964,8 @@ export default function App() {
               return prev;
             });
           } else {
-            const hasLocalSchools = Boolean(localStorage.getItem('ucore_admin_schools') && JSON.parse(localStorage.getItem('ucore_admin_schools') || '[]').length > 0);
+            const rawLocalSchools = localStorage.getItem('ucore_admin_schools');
+            const hasLocalSchools = Boolean(rawLocalSchools && rawLocalSchools.length > 2 && rawLocalSchools.trim() !== '[]');
             if (!hasLocalSchools) {
               void ensureAdminDataSeedLoaded().then(() => {
                 if (initialAdminSchools.length > 0) {
@@ -3684,38 +3749,24 @@ export default function App() {
       );
     }
 
-    // 0.1 Unauthenticated Native Entry: Splash coral flame -> AuthPage (with discreet access to public services)
+    // 0.1 Unauthenticated Entry:
+    // - Site Web mode (`isNativeAppShell === false`): renders PublicLandingPage
+    // - Native App mode (`.apk` / `.exe` / `.pwa`): Splash coral flame -> AuthPage directly
     if (!currentUser) {
-      const isPublicView =
-        currentView === 'sobre' ||
-        currentView === 'termos' ||
-        currentView === 'privacidade' ||
-        currentView === 'seguranca' ||
-        currentView === 'faq' ||
-        currentView === 'perguntas' ||
-        currentView === 'mapas' ||
-        currentView === 'rotas' ||
-        currentView === 'mapa' ||
-        currentView === 'reunioes' ||
-        currentView === 'reunioes-salas' ||
-        currentView === 'cases' ||
-        currentView === 'casos' ||
-        currentView === 'casos-de-sucesso' ||
-        currentView === 'sucesso' ||
-        currentView === 'obrigado' ||
-        currentView === 'thank-you' ||
-        currentView === 'agradecimento' ||
-        currentView === 'confirmacao' ||
-        currentView === '404' ||
-        currentView === 'not-found' ||
-        currentView === 'erro-404' ||
-        currentView === 'servicos-rapidos' ||
-        currentView === 'servicos-sem-login' ||
-        currentView === 'servicos-cidadao' ||
-        currentView === 'balcao-rapido' ||
-        currentView === 'pedidos-rapidos';
+      const isPublicView = PUBLIC_VIEW_IDS.has(currentView);
 
       if (!isPublicView) {
+        if (!isNativeAppShell) {
+          return (
+            <Suspense fallback={<PublicLandingSkeleton />}>
+              <PublicLandingPage
+                onAcessarPlataforma={() => handleOpenAuth('login')}
+                onOpenQuickServices={() => navigateInstant('servicos-rapidos', 'home')}
+              />
+            </Suspense>
+          );
+        }
+
         if (showBootSplash) {
           return (
             <div
@@ -6013,8 +6064,26 @@ export default function App() {
     );
   };
 
-  const isAuthRoute = currentPage === 'login' || currentPage === 'register';
-  const useDesktopRailShell = Boolean(isSessionStarted && currentUser && !isAuthRoute);
+  const isPublicViewRoute = PUBLIC_VIEW_IDS.has(currentView);
+  const isAuthRoute =
+    currentPage === 'login' ||
+    currentPage === 'register' ||
+    (!currentUser && isNativeAppShell && !isPublicViewRoute);
+  const isApkMode = isNativeAppShell && appEnv.platformType === 'apk';
+  const isExeMode = isNativeAppShell && appEnv.platformType === 'exe';
+  // DesktopAppShell is used exclusively in Native App Mode (EXE always, PWA on >=768px).
+  // Site Web mode preserves the full institutional top Navbar + CloudFooter.
+  const useDesktopRailShell = Boolean(
+    isNativeAppShell &&
+    !isApkMode &&
+    isSessionStarted &&
+    currentUser &&
+    !isAuthRoute
+  );
+  // Hide Navbar completely on Auth screens and in EXE desktop app mode (which uses DesktopAppShell exclusively).
+  const showNavbar = !isAuthRoute && !(isExeMode && useDesktopRailShell);
+  const showBottomNav = !isAuthRoute && !isExeMode;
+  const showSiteFooter = !isNativeAppShell && !isAuthRoute;
 
   const mainRoutedContent = (
     <PullToRefresh
@@ -6034,6 +6103,7 @@ export default function App() {
                 view={currentView}
                 page={currentPage}
                 isSessionStarted={isSessionStarted}
+                isNativeAppShell={isNativeAppShell}
               />
             }
           >
@@ -6042,12 +6112,28 @@ export default function App() {
             </div>
           </Suspense>
         </GlobalErrorBoundary>
+
+        {/* Institutional Web Footer — rendered exclusively in Site Web mode */}
+        {showSiteFooter && (
+          <Suspense fallback={null}>
+            <CloudFooter
+              onOpenAbout={() => navigateInstant('sobre', 'home')}
+              onOpenTerms={() => navigateInstant('termos', 'home')}
+              onOpenPrivacy={() => navigateInstant('privacidade', 'home')}
+              onOpenSecurity={() => navigateInstant('seguranca', 'home')}
+              onOpenFAQ={() => navigateInstant('faq', 'home')}
+              onOpenMaps={() => navigateInstant('mapas', 'home')}
+              onOpenQuickServices={stableOpenQuickServices}
+              onOpenSupport={stableOpenSupportModal}
+            />
+          </Suspense>
+        )}
       </div>
     </PullToRefresh>
   );
 
   return (
-    <MobileAppShell bare={isAuthRoute}>
+    <MobileAppShell bare={isAuthRoute || isExeMode}>
       {gmpQuotaExceeded && (
         <div className="bg-[#E05A4F]/10 border-b border-[#E05A4F]/20 text-[#232529] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50">
           <span>
@@ -6105,7 +6191,7 @@ export default function App() {
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] left-3 right-3 md:left-auto md:bottom-6 md:right-6 z-50 md:max-w-sm bg-white text-[#1F1F1F] md:bg-white/95 md:backdrop-blur-md md:text-[#232529] pl-4 pr-3 py-3 rounded-[16px] md:rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] border border-[#E8E8ED] text-xs font-medium animate-in fade-in slide-in-from-bottom-5 flex items-center justify-between gap-3 pointer-events-auto"
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] left-3 right-3 md:left-auto md:bottom-6 md:right-6 z-50 md:max-w-sm bg-white text-[#1F1F1F] md:text-[#232529] pl-4 pr-3 py-3 rounded-[16px] md:rounded-[20px] shadow-[0_8px_24px_rgba(35,37,41,0.12)] border border-[#E8E8ED] text-xs font-medium flex items-center justify-between gap-3 pointer-events-auto"
         >
           <div className="flex items-center gap-2.5">
             <span className="w-2 h-2 rounded-full bg-[#E05A4F] shrink-0" aria-hidden="true" />
@@ -6124,8 +6210,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Persistent Navbar: hidden completely on Auth screens; desktop coral bar replaced by DesktopAppShell when authenticated */}
-      {!isAuthRoute && (
+      {/* Persistent Navbar:
+          - Site Web mode: full institutional top Navbar
+          - Native APK mode: minimal native Top App Bar only
+          - Native EXE mode: replaced completely by DesktopAppShell
+          - Auth screens: hidden */}
+      {showNavbar && (
         <Navbar
           onOpenGetStarted={stableOpenLogin}
           onNavigateToLogin={stableOpenLogin}
@@ -6151,11 +6241,12 @@ export default function App() {
           onOpenQuickServices={stableOpenQuickServices}
           onForceCloudSync={stableForceCloudSync}
           isForceSyncing={isForceSyncing}
-          hideDesktopBar={useDesktopRailShell}
+          hideDesktopBar={useDesktopRailShell || isApkMode}
+          forceMobileBar={isApkMode}
         />
       )}
 
-      {/* Main Routed View — wrapped in native DesktopAppShell (Rail + Utility Top Bar) when authenticated */}
+      {/* Main Routed View — wrapped in DesktopAppShell exclusively in Native App Mode (EXE / desktop PWA) */}
       {useDesktopRailShell && currentUser ? (
         <DesktopAppShell
           currentUser={currentUser}
@@ -6176,6 +6267,7 @@ export default function App() {
           onForceCloudSync={stableForceCloudSync}
           isForceSyncing={isForceSyncing}
           onLogout={stableLogout}
+          forceDesktopRail={isExeMode}
         >
           {mainRoutedContent}
         </DesktopAppShell>
@@ -6479,17 +6571,31 @@ export default function App() {
       {/* Global Action Progress Dock (live visual progress bars for emit, download, export & save actions) */}
       <ActionProgressDock />
 
-      {/* Floating Native-App Mobile Navigation & Quick Actions (memoized with stable callbacks) */}
-      <MobileFloatingNav
-        currentUser={currentUser}
-        activeRole={activeRole}
-        currentView={navHighlightView}
-        currentPage={currentPage}
-        onNavigate={handleSelectPage}
-        onOpenAuth={stableOpenAuth}
-        onOpenQuickServices={stableOpenQuickServices}
-        onOpenAdminModal={stableOpenAdminModal}
-      />
+      {/* Cookie Consent Banner — rendered exclusively in Site Web mode */}
+      {!isNativeAppShell && (
+        <Suspense fallback={null}>
+          <CookieConsentBanner
+            onNavigateToPrivacy={() => navigateInstant('privacidade', 'home')}
+            onNavigateToTerms={() => navigateInstant('termos', 'home')}
+            onNavigateToSecurity={() => navigateInstant('seguranca', 'home')}
+          />
+        </Suspense>
+      )}
+
+      {/* Floating Native-App Mobile Navigation & Quick Actions (hidden on Auth screens and Windows EXE) */}
+      {showBottomNav && (
+        <MobileFloatingNav
+          currentUser={currentUser}
+          activeRole={activeRole}
+          currentView={navHighlightView}
+          currentPage={currentPage}
+          onNavigate={handleSelectPage}
+          onOpenAuth={stableOpenAuth}
+          onOpenQuickServices={stableOpenQuickServices}
+          onOpenAdminModal={stableOpenAdminModal}
+          forceVisible={isApkMode}
+        />
+      )}
     </MobileAppShell>
   );
 }

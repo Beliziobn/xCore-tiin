@@ -12,17 +12,14 @@ const TRIGGER_THRESHOLD_PX = 68;
 const MAX_PULL_PX = 108;
 
 /**
- * Mobile Material Design 3 Pull-to-Refresh indicator.
- * - Active exclusively on mobile viewports (< 768px) when scrolled to top (scrollY <= 0).
- * - Automatically ignores touches while any modal/sheet ([role="dialog"]) is open.
- * - Uses an elevated white circular badge with coral (#E05A4F) spinner.
+ * Isolated indicator component so touchmove state updates NEVER re-render
+ * the entire active page subtree passed as PullToRefresh children.
  */
-export const PullToRefresh: React.FC<PullToRefreshProps> = ({
-  onRefresh,
-  isRefreshing = false,
-  disabled = false,
-  children,
-}) => {
+const PullToRefreshIndicator: React.FC<{
+  onRefresh: () => void | Promise<unknown>;
+  isRefreshing: boolean;
+  disabled: boolean;
+}> = ({ onRefresh, isRefreshing, disabled }) => {
   const [pullDistance, setPullDistance] = useState(0);
   const [isTriggering, setIsTriggering] = useState(false);
 
@@ -44,7 +41,7 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
         setIsTriggering(false);
         setPullDistance(0);
         pullRef.current = 0;
-      }, 280);
+      }, 220);
       return () => window.clearTimeout(timer);
     }
     return undefined;
@@ -83,8 +80,10 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
       if (!eligibleRef.current || startYRef.current === null || startXRef.current === null) return;
       if (window.scrollY > 2 || refreshingRef.current) {
         eligibleRef.current = false;
-        pullRef.current = 0;
-        setPullDistance(0);
+        if (pullRef.current !== 0) {
+          pullRef.current = 0;
+          setPullDistance(0);
+        }
         return;
       }
       const dy = e.touches[0].clientY - startYRef.current;
@@ -96,11 +95,12 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
       }
 
       if (dy > 8) {
-        // Rubber-band damping for native M3 feel
         const damped = Math.min(MAX_PULL_PX, Math.round((dy - 8) * 0.52));
-        pullRef.current = damped;
-        setPullDistance(damped);
-      } else {
+        if (damped !== pullRef.current) {
+          pullRef.current = damped;
+          setPullDistance(damped);
+        }
+      } else if (pullRef.current !== 0) {
         pullRef.current = 0;
         setPullDistance(0);
       }
@@ -128,21 +128,21 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
                 setIsTriggering(false);
                 setPullDistance(0);
                 pullRef.current = 0;
-              }, 260);
+              }, 200);
             });
           } else {
             window.setTimeout(() => {
               setIsTriggering(false);
               setPullDistance(0);
               pullRef.current = 0;
-            }, 900);
+            }, 700);
           }
         } catch {
           setIsTriggering(false);
           setPullDistance(0);
           pullRef.current = 0;
         }
-      } else {
+      } else if (pullRef.current !== 0) {
         pullRef.current = 0;
         setPullDistance(0);
       }
@@ -162,57 +162,68 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
   }, []);
 
   const showIndicator = pullDistance > 6 || isTriggering;
+  if (!showIndicator) return null;
+
   const progress = Math.min(1, pullDistance / TRIGGER_THRESHOLD_PX);
   const spinning = isTriggering || isRefreshing;
 
   return (
-    <>
-      {showIndicator && (
-        <div
-          aria-hidden="true"
-          className="md:hidden print:hidden fixed left-1/2 top-0 z-40 pointer-events-none flex items-center justify-center transition-transform duration-150 ease-out"
-          style={{
-            transform: `translate(-50%, calc(env(safe-area-inset-top, 0px) + ${Math.max(12, pullDistance)}px)) scale(${0.75 + progress * 0.25})`,
-            opacity: spinning ? 1 : Math.min(1, progress * 1.15),
-          }}
+    <div
+      aria-hidden="true"
+      className="md:hidden print:hidden fixed left-1/2 top-0 z-40 pointer-events-none flex items-center justify-center transition-transform duration-150 ease-out"
+      style={{
+        transform: `translate(-50%, calc(env(safe-area-inset-top, 0px) + ${Math.max(12, pullDistance)}px)) scale(${0.75 + progress * 0.25})`,
+        opacity: spinning ? 1 : Math.min(1, progress * 1.15),
+      }}
+    >
+      <div className="w-10 h-10 rounded-full bg-white shadow-[0_6px_20px_rgba(31,31,31,0.16)] border border-[#E1E3E8] flex items-center justify-center">
+        <svg
+          className={`w-5 h-5 text-[#E05A4F] ${spinning ? 'animate-spin' : ''}`}
+          viewBox="0 0 24 24"
+          fill="none"
+          style={
+            !spinning
+              ? { transform: `rotate(${Math.round(progress * 270 - 90)}deg)` }
+              : undefined
+          }
         >
-          <div className="w-10 h-10 rounded-full bg-white shadow-[0_6px_20px_rgba(31,31,31,0.16)] border border-[#E1E3E8] flex items-center justify-center">
-            <svg
-              className={`w-5 h-5 text-[#E05A4F] ${spinning ? 'animate-spin' : ''}`}
-              viewBox="0 0 24 24"
-              fill="none"
-              style={
-                !spinning
-                  ? { transform: `rotate(${Math.round(progress * 270 - 90)}deg)` }
-                  : undefined
-              }
-            >
-              <circle
-                cx="12"
-                cy="12"
-                r="8.5"
-                stroke="#FDECEB"
-                strokeWidth="2.6"
-              />
-              <circle
-                cx="12"
-                cy="12"
-                r="8.5"
-                stroke="#E05A4F"
-                strokeWidth="2.6"
-                strokeLinecap="round"
-                strokeDasharray="53.4"
-                strokeDashoffset={
-                  spinning ? 16 : Math.max(10, Math.round(53.4 * (1 - progress * 0.82)))
-                }
-              />
-            </svg>
-          </div>
-        </div>
-      )}
-      {children}
-    </>
+          <circle cx="12" cy="12" r="8.5" stroke="#FDECEB" strokeWidth="2.6" />
+          <circle
+            cx="12"
+            cy="12"
+            r="8.5"
+            stroke="#E05A4F"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeDasharray="53.4"
+            strokeDashoffset={
+              spinning ? 16 : Math.max(10, Math.round(53.4 * (1 - progress * 0.82)))
+            }
+          />
+        </svg>
+      </div>
+    </div>
   );
 };
+
+/**
+ * Mobile Material Design 3 Pull-to-Refresh wrapper.
+ * Gesture state is isolated inside PullToRefreshIndicator so children never re-render during pulls.
+ */
+export const PullToRefresh: React.FC<PullToRefreshProps> = ({
+  onRefresh,
+  isRefreshing = false,
+  disabled = false,
+  children,
+}) => (
+  <>
+    <PullToRefreshIndicator
+      onRefresh={onRefresh}
+      isRefreshing={isRefreshing}
+      disabled={disabled}
+    />
+    {children}
+  </>
+);
 
 export default PullToRefresh;

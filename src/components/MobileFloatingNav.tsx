@@ -34,6 +34,7 @@ interface MobileFloatingNavProps {
   onOpenQuickServices: () => void;
   onOpenAdminModal?: (type: 'school' | 'teacher' | 'student' | 'director') => void;
   onOpenStudentModal?: () => void;
+  forceVisible?: boolean;
 }
 
 interface DockTab {
@@ -114,6 +115,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
   onOpenAuth,
   onOpenQuickServices,
   onOpenAdminModal,
+  forceVisible = false,
 }) => {
   const [fabOpen, setFabOpen] = useState(false);
 
@@ -388,7 +390,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
   });
 
   return (
-    <div className="md:hidden no-print print:hidden">
+    <div className={`${forceVisible ? 'block' : 'md:hidden'} no-print print:hidden`}>
       {/* Contextual MD3 Floating Action Button (+) above Bottom Navigation Bar */}
       {quickActions.length > 0 && (
         <button

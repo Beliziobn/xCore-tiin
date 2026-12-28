@@ -824,11 +824,9 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
         window.clearInterval(timerRef.current);
         timerRef.current = null;
       }
-      window.setTimeout(() => {
-        lockRef.current = false;
-        setInternalBusy(false);
-        setInternalProgress(0);
-      }, 40);
+      lockRef.current = false;
+      setInternalBusy(false);
+      setInternalProgress(0);
     }
   };
 
@@ -844,7 +842,7 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
       {isBusy && pct > 0 && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-0 transition-all duration-200 ease-out ${
+          className={`pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-150 ease-out ${
             variant === 'primary' ? 'bg-white/20' : 'bg-[#E05A4F]/15'
           }`}
           style={{ width: `${pct}%` }}

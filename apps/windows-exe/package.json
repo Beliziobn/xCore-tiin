@@ -1,0 +1,21 @@
+{
+  "name": "sigre-quessua-desktop",
+  "productName": "SIGRE Quêssua",
+  "version": "1.0.0",
+  "description": "Aplicativo desktop Windows do SIGRE — Sistema Integrado de Gestão Escolar de Quêssua",
+  "author": "Direcção Municipal de Educação de Quêssua",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable",
+    "dist:nsis": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable",
+    "dist:dir": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}

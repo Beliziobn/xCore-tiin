@@ -119,7 +119,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
         <aside
           id="sigre-cookie-banner"
           aria-label="Consentimento de Cookies"
-          className="fixed bottom-[88px] sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-xl z-50 bg-white/98 text-[#232529] backdrop-blur-md rounded-[24px] p-5 sm:p-6 shadow-[0_16px_40px_rgba(35,37,41,0.14)] border border-[#E8E8ED] animate-in fade-in slide-in-from-bottom-5 duration-300"
+          className="fixed bottom-[88px] sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-xl z-50 bg-white text-[#232529] rounded-[24px] p-5 sm:p-6 shadow-[0_10px_28px_rgba(35,37,41,0.12)] border border-[#E8E8ED]"
         >
           <div className="flex items-start gap-3.5 sm:gap-4">
             <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] flex items-center justify-center shrink-0">

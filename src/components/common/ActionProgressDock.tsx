@@ -57,7 +57,7 @@ export const ActionProgressDock: React.FC = () => {
         return (
           <div
             key={task.id}
-            className="pointer-events-auto bg-white/95 backdrop-blur-md rounded-[22px] px-4 py-3.5 shadow-[0_12px_32px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.06] animate-in fade-in slide-in-from-bottom-3 duration-200"
+            className="pointer-events-auto bg-white rounded-[22px] px-4 py-3.5 shadow-[0_8px_24px_rgba(35,37,41,0.12)] ring-1 ring-[#232529]/[0.06]"
           >
             <div className="flex items-start justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -102,7 +102,7 @@ export const ActionProgressDock: React.FC = () => {
             {/* Smooth progress bar track */}
             <div className="mt-2.5 h-2 w-full rounded-full bg-[#F3F5F8] overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-300 ease-out ${
+                className={`h-full rounded-full transition-[width] duration-200 ease-out ${
                   task.status === 'done'
                     ? 'bg-[#232529]'
                     : 'bg-[#E05A4F]'

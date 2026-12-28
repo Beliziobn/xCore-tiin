@@ -66,6 +66,7 @@ interface NavbarProps {
   onForceCloudSync?: () => void;
   isForceSyncing?: boolean;
   hideDesktopBar?: boolean;
+  forceMobileBar?: boolean;
 }
 
 const emptyNotifications: NotificationItem[] = [];
@@ -97,6 +98,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   onForceCloudSync,
   isForceSyncing = false,
   hideDesktopBar = false,
+  forceMobileBar = false,
 }) => {
   const [showPagesDropdown, setShowPagesDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -862,21 +864,25 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       <a href="#main-content" className="skip-to-content-link">
         Saltar para o conteúdo principal
       </a>
-      {isScrolled && !hideDesktopBar && (
+      {isScrolled && !hideDesktopBar && !forceMobileBar && (
         <div className="no-print print:hidden hidden md:block w-full h-[72px]" aria-hidden="true" />
       )}
       <header
         id="siteHeader"
-        className={`no-print print:hidden site-header w-full ${hideDesktopBar ? 'md:hidden' : 'md:bg-[#E05A4F]'} transition-all duration-200 max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-[var(--md-bg-base,#FFFFFF)] max-md:border-b ${
-          isScrolled
-            ? 'max-md:border-[#E8EAED] md:fixed md:top-0 md:left-0 md:right-0 md:z-30 md:border-b md:border-white/15 md:shadow-[0_6px_24px_rgba(247,81,66,0.28)] is-scrolled'
-            : 'max-md:border-transparent md:relative md:z-30 md:border-b md:border-[#E05A4F]'
+        className={`no-print print:hidden site-header w-full ${
+          forceMobileBar
+            ? 'sticky top-0 z-30 bg-[var(--md-bg-base,#FFFFFF)] border-b ' + (isScrolled ? 'border-[#E8EAED]' : 'border-transparent')
+            : `${hideDesktopBar ? 'md:hidden' : 'md:bg-[#E05A4F]'} transition-all duration-200 max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-[var(--md-bg-base,#FFFFFF)] max-md:border-b ${
+                isScrolled
+                  ? 'max-md:border-[#E8EAED] md:fixed md:top-0 md:left-0 md:right-0 md:z-30 md:border-b md:border-white/15 md:shadow-[0_6px_24px_rgba(247,81,66,0.28)] is-scrolled'
+                  : 'max-md:border-transparent md:relative md:z-30 md:border-b md:border-[#E05A4F]'
+              }`
         }`}
       >
-        {/* Mobile Native Top App Bar (< 768px) */}
+        {/* Mobile Native Top App Bar (< 768px, or always on Android APK) */}
         <div
           id="mobile-top-app-bar"
-          className="md:hidden h-[56px] w-full px-4 flex items-center justify-between gap-3 bg-[var(--md-bg-base,#FFFFFF)]"
+          className={`${forceMobileBar ? 'flex' : 'md:hidden flex'} h-[56px] w-full px-4 items-center justify-between gap-3 bg-[var(--md-bg-base,#FFFFFF)]`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             {mobileHeaderMeta.isSubScreen ? (
@@ -987,11 +993,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           </div>
         </div>
 
-        {/* Desktop Header Bar (>= 768px — 100% preserved) */}
+        {/* Desktop Header Bar (>= 768px — hidden in APK/Native mode) */}
         <nav
           id="sigre-navbar"
           aria-label="Navegação principal"
-          className="hidden md:flex w-full max-w-7xl mx-auto px-6 lg:px-8 h-[72px] items-center justify-between gap-3"
+          className={`${forceMobileBar || hideDesktopBar ? 'hidden' : 'hidden md:flex'} w-full max-w-7xl mx-auto px-6 lg:px-8 h-[72px] items-center justify-between gap-3`}
         >
         {/* Dynamic Scroll Progress Bar (GPU scaleX via ref — zero React re-renders) */}
         <div

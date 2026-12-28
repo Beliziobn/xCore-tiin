@@ -1298,7 +1298,7 @@ html.lenis.lenis-stopped {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .profile-modal .close-btn:hover {
@@ -2246,10 +2246,25 @@ article,
     contain-intrinsic-size: auto 420px;
   }
 
-  /* Eliminate full-viewport GPU readback/blur stalls when clicking to open modals & drawers */
+  /* Eliminate GPU readback/blur stalls globally across desktop and mobile for instant clicks and scrolling */
+  [class*="backdrop-blur-md"],
+  [class*="backdrop-blur-lg"],
+  [class*="backdrop-blur-xl"],
+  [class*="backdrop-blur-sm"],
+  [class*="backdrop-blur-xs"],
+  [class*="backdrop-blur-"],
   .fixed.inset-0[class*="backdrop-blur"] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+  }
+
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
   }
 }
 
@@ -2510,9 +2525,9 @@ article,
     opacity: 0;
     visibility: hidden;
     transition:
-      grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
-      visibility 0s linear 280ms;
+      grid-template-rows 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 120ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0s linear 160ms;
   }
 
   .sigre-collapse-open {
@@ -2520,8 +2535,8 @@ article,
     opacity: 1;
     visibility: visible;
     transition:
-      grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      grid-template-rows 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 120ms cubic-bezier(0.22, 1, 0.36, 1),
       visibility 0s linear 0s;
   }
 
@@ -2584,15 +2599,15 @@ article,
   }
 
   .sigre-popover-in {
-    animation: sigre-popover-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: sigre-popover-in 110ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .sigre-calendar-view {
-    animation: sigre-calendar-view 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: sigre-calendar-view 110ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .sigre-fade-up {
-    animation: sigre-fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: sigre-fade-up 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   /* Smooth native <details> disclosure animation */
@@ -2751,18 +2766,9 @@ article,
   }
 }
 
-/* Opacity-only page transition (ZERO transform / will-change: transform so position:fixed overlays are NEVER trapped in a transformed containing block) */
-@keyframes sigreViewEnter {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
+/* Instant page transitions — zero fade-from-blank lag on open or back navigation */
 .sigre-view-enter {
-  animation: sigreViewEnter 160ms ease-out;
+  animation: none;
 }
 
 @keyframes sigreModalBackdropIn {
@@ -2777,7 +2783,7 @@ article,
 @keyframes sigreModalPanelIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.985);
+    transform: translate3d(0, 6px, 0) scale(0.99);
   }
   to {
     opacity: 1;
@@ -2786,11 +2792,11 @@ article,
 }
 
 .sigre-modal-backdrop-in {
-  animation: sigreModalBackdropIn 150ms ease-out;
+  animation: sigreModalBackdropIn 80ms ease-out;
 }
 
 .sigre-modal-panel-in {
-  animation: sigreModalPanelIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: sigreModalPanelIn 100ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

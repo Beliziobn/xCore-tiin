@@ -76,6 +76,7 @@ export interface DesktopAppShellProps {
   onForceCloudSync?: () => void;
   isForceSyncing?: boolean;
   onLogout?: () => void;
+  forceDesktopRail?: boolean;
   children: React.ReactNode;
 }
 
@@ -162,6 +163,7 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
   onForceCloudSync,
   isForceSyncing = false,
   onLogout,
+  forceDesktopRail = false,
   children,
 }) => {
   const [collapsed, setCollapsed] = useState<boolean>(readInitialCollapsed);
@@ -601,7 +603,7 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
       <aside
         id="desktop-app-rail"
         aria-label="Navegação lateral do SIGRE"
-        className={`hidden md:flex print:hidden no-print flex-col shrink-0 sticky top-0 h-screen bg-white border-r border-[#E1E3E8] z-30 transition-[width] duration-200 select-none ${
+        className={`${forceDesktopRail ? 'flex' : 'hidden md:flex'} print:hidden no-print flex-col shrink-0 sticky top-0 h-screen bg-white border-r border-[#E1E3E8] z-30 transition-[width] duration-150 select-none ${
           collapsed ? 'w-[72px]' : 'w-[252px]'
         }`}
       >
@@ -808,7 +810,7 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
       <div className="flex-1 min-w-0 flex flex-col">
         <header
           id="desktop-utility-topbar"
-          className="hidden md:flex print:hidden no-print sticky top-0 z-20 h-14 w-full bg-white border-b border-[#E1E3E8] px-5 lg:px-6 items-center justify-between gap-4 shrink-0"
+          className={`${forceDesktopRail ? 'flex' : 'hidden md:flex'} print:hidden no-print sticky top-0 z-20 h-14 w-full bg-white border-b border-[#E1E3E8] px-5 lg:px-6 items-center justify-between gap-4 shrink-0`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <button

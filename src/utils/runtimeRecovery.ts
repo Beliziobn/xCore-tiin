@@ -156,6 +156,8 @@ export function pruneOversizedLocalStorageKeys(): void {
  * Grava em localStorage de forma não-bloqueante (requestIdleCallback) e com limite de tamanho
  * para impedir que JSON.stringify congele a interface em dispositivos móveis ou produção.
  */
+const lastIdleWrittenValues = new Map<string, string>();
+
 export function scheduleIdleLocalStorageWrite(
   key: string,
   getValue: () => unknown,
@@ -176,10 +178,13 @@ export function scheduleIdleLocalStorageWrite(
       if (serialized.length > MAX_SAFE_LOCAL_STORAGE_CHARS) {
         return;
       }
-      if (localStorage.getItem(key) !== serialized) {
-        trackStorageWrite(key, serialized.length);
-        localStorage.setItem(key, serialized);
+      if (lastIdleWrittenValues.get(key) === serialized) {
+        onWritten?.(serialized);
+        return;
       }
+      trackStorageWrite(key, serialized.length);
+      localStorage.setItem(key, serialized);
+      lastIdleWrittenValues.set(key, serialized);
       onWritten?.(serialized);
     } catch {
       // Ignora quota cheia ou indisponibilidade de storage
