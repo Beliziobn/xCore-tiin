@@ -110,17 +110,32 @@ function resolveStudentAgeColumn(
 
   if (typeof numAge === 'number') {
     if (numAge < 5) return '< 5 anos';
-    if (numAge > 18) return '> 18 anos';
+    if (numAge > 36) return '> 36 anos';
     return `${numAge} anos`;
   }
 
-  const faixa = detail?.faixaEtariaSelecionada || '';
-  const m = faixa.match(/(\d{1,2})\s*anos/i);
-  if (m) {
-    const parsed = parseInt(m[1], 10);
-    if (parsed < 5) return '< 5 anos';
-    if (parsed > 18) return '> 18 anos';
-    return `${parsed} anos`;
+  const faixa = (detail?.faixaEtariaSelecionada || '').trim();
+  if (faixa) {
+    const maisDeMatch = faixa.match(/(?:mais\s+de|>)\s*(\d{1,2})/i);
+    if (maisDeMatch) {
+      const bound = parseInt(maisDeMatch[1], 10);
+      if (bound >= 36) return '> 36 anos';
+      const nextAge = bound + 1;
+      return nextAge < 5 ? '< 5 anos' : `${nextAge} anos`;
+    }
+    const menosDeMatch = faixa.match(/(?:menos\s+de|<)\s*(\d{1,2})/i);
+    if (menosDeMatch) {
+      const bound = parseInt(menosDeMatch[1], 10);
+      if (bound <= 5) return '< 5 anos';
+      return `${bound - 1} anos`;
+    }
+    const m = faixa.match(/(\d{1,2})\s*anos/i);
+    if (m) {
+      const parsed = parseInt(m[1], 10);
+      if (parsed < 5) return '< 5 anos';
+      if (parsed > 36) return '> 36 anos';
+      return `${parsed} anos`;
+    }
   }
 
   return fallbackAgeCol;

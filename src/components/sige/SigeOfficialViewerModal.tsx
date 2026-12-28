@@ -52,45 +52,28 @@ type TabType =
 
 const ALUNOS_IDADE_COLUNAS = [
   { key: '< 5 anos', short: '<5a', title: 'Menos de 5 anos' },
-  { key: '5 anos', short: '5a', title: '5 anos' },
-  { key: '6 anos', short: '6a', title: '6 anos' },
-  { key: '7 anos', short: '7a', title: '7 anos' },
-  { key: '8 anos', short: '8a', title: '8 anos' },
-  { key: '9 anos', short: '9a', title: '9 anos' },
-  { key: '10 anos', short: '10a', title: '10 anos' },
-  { key: '11 anos', short: '11a', title: '11 anos' },
-  { key: '12 anos', short: '12a', title: '12 anos' },
-  { key: '13 anos', short: '13a', title: '13 anos' },
-  { key: '14 anos', short: '14a', title: '14 anos' },
-  { key: '15 anos', short: '15a', title: '15 anos' },
-  { key: '16 anos', short: '16a', title: '16 anos' },
-  { key: '17 anos', short: '17a', title: '17 anos' },
-  { key: '18 anos', short: '18a', title: '18 anos' },
-  { key: '> 18 anos', short: '>18a', title: 'Mais de 18 anos' },
+  ...Array.from({ length: 32 }, (_, idx) => {
+    const age = idx + 5;
+    return { key: `${age} anos`, short: `${age}a`, title: `${age} anos` };
+  }),
+  { key: '> 36 anos', short: '>36a', title: 'Mais de 36 anos' },
 ];
 
 const REPETENTES_IDADE_COLUNAS = [
   { key: '< 6 anos', short: '<6a', title: 'Menos de 6 anos' },
-  { key: '6 anos', short: '6a', title: '6 anos' },
-  { key: '7 anos', short: '7a', title: '7 anos' },
-  { key: '8 anos', short: '8a', title: '8 anos' },
-  { key: '9 anos', short: '9a', title: '9 anos' },
-  { key: '10 anos', short: '10a', title: '10 anos' },
-  { key: '11 anos', short: '11a', title: '11 anos' },
-  { key: '12 anos', short: '12a', title: '12 anos' },
-  { key: '13 anos', short: '13a', title: '13 anos' },
-  { key: '14 anos', short: '14a', title: '14 anos' },
-  { key: '15 anos', short: '15a', title: '15 anos' },
-  { key: '16 anos', short: '16a', title: '16 anos' },
-  { key: '> 16 anos', short: '>16a', title: 'Mais de 16 anos' },
+  ...Array.from({ length: 31 }, (_, idx) => {
+    const age = idx + 6;
+    return { key: `${age} anos`, short: `${age}a`, title: `${age} anos` };
+  }),
+  { key: '> 36 anos', short: '>36a', title: 'Mais de 36 anos' },
 ];
 
 function getAlunoIdadeCount(row: any, colKey: string) {
   let mf = row.idades?.[colKey]?.mf || 0;
   let f = row.idades?.[colKey]?.f || 0;
-  if (colKey === '> 18 anos' && mf === 0 && (row.idades?.['> 13 anos']?.mf || 0) > 0) {
-    mf = (row.idades?.['> 18 anos']?.mf || 0) + (row.idades?.['> 13 anos']?.mf || 0);
-    f = (row.idades?.['> 18 anos']?.f || 0) + (row.idades?.['> 13 anos']?.f || 0);
+  if (colKey === '> 36 anos') {
+    mf += (row.idades?.['> 18 anos']?.mf || 0) + (row.idades?.['> 13 anos']?.mf || 0);
+    f += (row.idades?.['> 18 anos']?.f || 0) + (row.idades?.['> 13 anos']?.f || 0);
   }
   return { mf, f };
 }
@@ -101,15 +84,13 @@ function getRepetenteIdadeCount(row: any, colKey: string) {
   if (colKey === '< 6 anos') {
     mf = (row.idades?.['< 5 anos']?.mf || 0) + (row.idades?.['5 anos']?.mf || 0);
     f = (row.idades?.['< 5 anos']?.f || 0) + (row.idades?.['5 anos']?.f || 0);
-  } else if (colKey === '> 16 anos') {
+  } else if (colKey === '> 36 anos') {
     mf =
-      (row.idades?.['17 anos']?.mf || 0) +
-      (row.idades?.['18 anos']?.mf || 0) +
+      (row.idades?.['> 36 anos']?.mf || 0) +
       (row.idades?.['> 18 anos']?.mf || 0) +
       (row.idades?.['> 13 anos']?.mf || 0);
     f =
-      (row.idades?.['17 anos']?.f || 0) +
-      (row.idades?.['18 anos']?.f || 0) +
+      (row.idades?.['> 36 anos']?.f || 0) +
       (row.idades?.['> 18 anos']?.f || 0) +
       (row.idades?.['> 13 anos']?.f || 0);
   } else {
@@ -117,6 +98,39 @@ function getRepetenteIdadeCount(row: any, colKey: string) {
     f = row.idades?.[colKey]?.f || 0;
   }
   return { mf, f };
+}
+
+function normalizeFilterText(value?: string): string {
+  return (value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function matchesNaturezaFilter(selected: string, rawVal?: string): boolean {
+  if (!selected || !rawVal) return true;
+  const sel = normalizeFilterText(selected);
+  const val = normalizeFilterText(rawVal);
+
+  const isPublicoPrivadaSelected = sel === 'publico-privada' || sel === 'comparticipada';
+  const hasPublicoPrivada = val.includes('publico-privada') || val.includes('comparticipada');
+
+  if (isPublicoPrivadaSelected) {
+    return hasPublicoPrivada;
+  }
+
+  // Remove "publico-privada" token before checking standalone "publica" or "privada"
+  // so multi-natureza labels like "Pública, Público-Privada & Privada" still match cleanly
+  // while standalone "Público-Privada" rows never falsely match "Privada" or "Pública".
+  const withoutPP = val.replace(/publico-privada/g, '').replace(/comparticipada/g, '').trim();
+  if (sel === 'privada') {
+    return withoutPP.includes('privada');
+  }
+  if (sel === 'publica') {
+    return withoutPP.includes('publica');
+  }
+  return val.includes(sel);
 }
 
 function excelColLetter(index: number): string {
@@ -301,7 +315,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
     if (selectedEscola && escolaVal && escolaVal.toLowerCase() !== selectedEscola.toLowerCase()) {
       return false;
     }
-    if (selectedNatureza && naturezaVal && !naturezaVal.toLowerCase().includes(selectedNatureza.toLowerCase())) {
+    if (selectedNatureza && !matchesNaturezaFilter(selectedNatureza, naturezaVal)) {
       return false;
     }
     if (selectedNivel && nivelVal && !nivelVal.toLowerCase().includes(selectedNivel.toLowerCase())) {
@@ -635,6 +649,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             >
               <option value="">Natureza</option>
               <option value="Pública">Pública</option>
+              <option value="Público-Privada">Público-Privada</option>
               <option value="Privada">Privada</option>
             </select>
 
@@ -674,115 +689,305 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
       {/* ── SPREADSHEET GRID CANVAS ── */}
       <main className="flex-1 overflow-auto bg-white print:overflow-visible">
         {/* Print Header */}
-        <div className="hidden print:flex flex-col items-center text-center mb-4 pb-3 border-b border-[#E8E8ED]">
+        <div className="hidden print:flex flex-col items-center text-center mb-5 pb-4 border-b border-[#E8E8ED]">
           <img
             src={emblemAngolaImg}
             alt="Insígnia da República de Angola"
-            className="w-12 h-12 object-contain mb-1"
+            className="w-20 h-20 object-contain mb-2"
           />
-          <p className="text-xs font-bold uppercase text-black">REPÚBLICA DE ANGOLA</p>
-          <p className="text-[11px] font-bold uppercase text-black">
-            {report.meta.ministerio} · {report.meta.direccao}
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-black m-0">
+            REPÚBLICA DE ANGOLA
           </p>
-          <p className="text-[11px] font-semibold uppercase text-[#383B42]">
-            {report.meta.provincia} · {report.meta.municipio} · {ACADEMIC_YEAR_CURRENT}
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-black mt-0.5 m-0">
+            {report.meta.ministerio}
+          </p>
+          <p className="text-[11px] font-medium text-[#383B42] mt-0.5 m-0">
+            {report.meta.direccao}
+          </p>
+          <p className="text-[11px] font-semibold uppercase text-[#383B42] mt-1 m-0">
+            {report.meta.provincia} · {report.meta.municipio} · Ano Lectivo {ACADEMIC_YEAR_CURRENT}
           </p>
         </div>
 
         {/* ════ FOLHA: CAPA ════ */}
-        {activeTab === 'capa' && (
-          <table className="w-full border-collapse text-left">
-            <thead className="sticky top-0 z-20">
-              {renderLetterRow(4)}
-            </thead>
-            <tbody>
-              <tr>
-                <td className={TD_ROW_NUM}>1</td>
-                <td colSpan={4} className="px-4 py-3 border border-[#E8E8ED] bg-[#F8F9FA]">
-                  <div className="flex items-center gap-3">
+        {activeTab === 'capa' && (() => {
+          const totalSalasDef = report.infraestruturas.reduce((a, i) => a + i.salasDefinitivas, 0);
+          const totalSalasProv = report.infraestruturas.reduce((a, i) => a + i.salasProvisorias, 0);
+          const totalTurmasManha = report.infraestruturas.reduce((a, i) => a + i.turmasManha, 0);
+          const totalTurmasTarde = report.infraestruturas.reduce((a, i) => a + i.turmasTarde, 0);
+          const totalTurmasNoite = report.infraestruturas.reduce((a, i) => a + i.turmasNoite, 0);
+          const alunosFemPct =
+            report.totaisGerais.totalAlunosMatriculados.mf > 0
+              ? ((report.totaisGerais.totalAlunosMatriculados.f / report.totaisGerais.totalAlunosMatriculados.mf) * 100).toFixed(1)
+              : '0.0';
+          const docentesFemPct =
+            report.totaisGerais.totalDocentes.mf > 0
+              ? ((report.totaisGerais.totalDocentes.f / report.totaisGerais.totalDocentes.mf) * 100).toFixed(1)
+              : '0.0';
+
+          const capaSummaryRows: Array<[string, string, string | number, string | number]> = [
+            ['Unidades Escolares', isSchoolDirector ? resolvedSchoolName : 'Rede Escolar Municipal', report.totaisGerais.totalEscolas, 'Activas na rede'],
+            [
+              'Salas de Aula',
+              'Definitivas / Provisórias',
+              report.totaisGerais.totalSalas,
+              `${totalSalasDef} Def. / ${totalSalasProv} Prov.`,
+            ],
+            [
+              'Turmas Activas',
+              'Turnos Manhã / Tarde / Noite',
+              report.totaisGerais.totalTurmas,
+              `${totalTurmasManha} M / ${totalTurmasTarde} T / ${totalTurmasNoite} N`,
+            ],
+            [
+              'Alunos Matriculados (MF)',
+              `Decl.: ${report.totaisGerais.totalAlunosDeclarados ?? report.totaisGerais.totalAlunosMatriculados.mf} · Pend.: ${report.totaisGerais.totalAlunosPendentes ?? 0}`,
+              report.totaisGerais.totalAlunosMatriculados.mf,
+              `${report.totaisGerais.totalAlunosMatriculados.f} F (${alunosFemPct}%)`,
+            ],
+            [
+              'Alunos Repetentes (MF)',
+              'Discriminado por faixa etária (até > 36 anos)',
+              report.totaisGerais.totalAlunosRepetentes.mf,
+              `${report.totaisGerais.totalAlunosRepetentes.f} F`,
+            ],
+            [
+              'Alunos com NEE (MF)',
+              'Educação Inclusiva e Necessidades Especiais',
+              report.totaisGerais.totalAlunosNEE.mf,
+              `${report.totaisGerais.totalAlunosNEE.f} F`,
+            ],
+            [
+              'Pessoal Docente (MF)',
+              `Decl.: ${report.totaisGerais.totalDocentesDeclarados ?? report.totaisGerais.totalDocentes.mf} · Pend.: ${report.totaisGerais.totalDocentesPendentes ?? 0}`,
+              report.totaisGerais.totalDocentes.mf,
+              `${report.totaisGerais.totalDocentes.f} F (${docentesFemPct}%)`,
+            ],
+            [
+              'Pessoal Não Docente (MF)',
+              'Apoio administrativo, vigilância e auxiliares',
+              report.totaisGerais.totalNaoDocentes.mf,
+              `${report.totaisGerais.totalNaoDocentes.f} F`,
+            ],
+          ];
+
+          return (
+            <div className="min-h-full bg-[#F4F5F7] py-6 px-4 sm:px-8 print:bg-white print:p-0">
+              <article className="max-w-[1040px] mx-auto bg-white border border-[#E2E4E9] rounded-[12px] overflow-hidden shadow-[0_1px_4px_rgba(15,23,42,0.05)] print:border-0 print:rounded-none print:shadow-none">
+                {/* ── CABEÇALHO OFICIAL CENTRALIZADO COM INSÍGNIA AMPLIADA ── */}
+                <div className="relative px-6 sm:px-10 pt-8 pb-7 bg-gradient-to-b from-[#FAFBFD] to-white border-b border-[#E8E8ED] text-center">
+                  <div className="absolute inset-x-0 top-0 h-1 bg-[#232529]" aria-hidden="true" />
+                  <div className="flex flex-col items-center justify-center">
                     <img
                       src={emblemAngolaImg}
                       alt="Insígnia da República de Angola"
-                      className="w-10 h-10 object-contain shrink-0"
+                      className="w-20 h-20 sm:w-24 sm:h-24 object-contain mb-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
                     />
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73] m-0">
-                        República de Angola · {report.meta.ministerio}
-                      </p>
-                      <p className="text-sm font-bold text-[#232529] m-0">
-                        {report.meta.direccao} — {report.meta.municipio} ({report.meta.provincia})
-                      </p>
-                    </div>
+                    <p className="text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.18em] text-[#232529] m-0">
+                      {report.meta.pais}
+                    </p>
+                    <p className="text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.12em] text-[#383B42] mt-1 m-0">
+                      {report.meta.ministerio}
+                    </p>
+                    <p className="text-[11px] sm:text-[12px] font-medium text-[#6E6E73] mt-1 m-0 max-w-2xl">
+                      {report.meta.direccao}
+                    </p>
+
+                    <div className="w-16 h-[2px] bg-[#E05A4F]/75 rounded-full my-4" aria-hidden="true" />
+
+                    <h2 className="text-lg sm:text-[22px] font-bold tracking-[-0.02em] text-[#232529] m-0 max-w-2xl [text-wrap:balance]">
+                      Instrumento Estatístico Oficial — OALE / SIGE
+                    </h2>
+
+                    <p className="text-[12px] sm:text-[13px] font-medium text-[#383B42] mt-2 m-0">
+                      <span>Município de {report.meta.municipio}</span>
+                      <span className="mx-2 text-[#6E6E73]/50" aria-hidden="true">·</span>
+                      <span>Província de {report.meta.provincia}</span>
+                      <span className="mx-2 text-[#6E6E73]/50" aria-hidden="true">·</span>
+                      <span>Ano Lectivo {ACADEMIC_YEAR_CURRENT}</span>
+                    </p>
+
+                    <p className="text-[11px] sm:text-[12px] text-[#6E6E73] mt-1 m-0">
+                      <span>{isSchoolDirector ? resolvedSchoolName : 'Rede Escolar Municipal Consolidada'}</span>
+                      <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">·</span>
+                      <span>{ACADEMIC_CALENDAR_SUMMARY_SHORT}</span>
+                      <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">·</span>
+                      <span>Emitido em {report.meta.dataEmissao}</span>
+                    </p>
                   </div>
-                </td>
-              </tr>
-              <tr>
-                <td className={TD_ROW_NUM}>2</td>
-                <th className={`${TH_HDR} w-56`}>Campo</th>
-                <th className={TH_HDR}>Valor</th>
-                <th className={`${TH_HDR} w-44 text-right`}>Total</th>
-                <th className={`${TH_HDR} w-40 text-right`}>Feminino / Detalhe</th>
-              </tr>
-              {[
-                ['País', report.meta.pais, '—', '—'],
-                ['Ano Lectivo', ACADEMIC_YEAR_CURRENT, ACADEMIC_CALENDAR_SUMMARY_SHORT, 'MED Angola'],
-                ['Município / Província', `${report.meta.municipio} / ${report.meta.provincia}`, '—', '—'],
-                ['Contacto Institucional', report.meta.contactoInstitucional || '—', '—', '—'],
-                ['Unidades Escolares', isSchoolDirector ? resolvedSchoolName : 'Rede Municipal', report.totaisGerais.totalEscolas, '—'],
-                [
-                  'Salas de Aula',
-                  'Definitivas / Provisórias',
-                  report.totaisGerais.totalSalas,
-                  `${report.infraestruturas.reduce((a, i) => a + i.salasDefinitivas, 0)} / ${report.infraestruturas.reduce((a, i) => a + i.salasProvisorias, 0)}`,
-                ],
-                [
-                  'Turmas Activas',
-                  'Manhã / Tarde / Noite',
-                  report.totaisGerais.totalTurmas,
-                  `${report.infraestruturas.reduce((a, i) => a + i.turmasManha, 0)} / ${report.infraestruturas.reduce((a, i) => a + i.turmasTarde, 0)} / ${report.infraestruturas.reduce((a, i) => a + i.turmasNoite, 0)}`,
-                ],
-                [
-                  'Alunos Matriculados (MF)',
-                  `Decl.: ${report.totaisGerais.totalAlunosDeclarados ?? report.totaisGerais.totalAlunosMatriculados.mf} · Pend.: ${report.totaisGerais.totalAlunosPendentes ?? 0}`,
-                  report.totaisGerais.totalAlunosMatriculados.mf,
-                  report.totaisGerais.totalAlunosMatriculados.f,
-                ],
-                ['Alunos Repetentes (MF)', 'Folha de cálculo', report.totaisGerais.totalAlunosRepetentes.mf, report.totaisGerais.totalAlunosRepetentes.f],
-                ['Alunos com NEE (MF)', 'Folha de cálculo', report.totaisGerais.totalAlunosNEE.mf, report.totaisGerais.totalAlunosNEE.f],
-                [
-                  'Pessoal Docente (MF)',
-                  `Decl.: ${report.totaisGerais.totalDocentesDeclarados ?? report.totaisGerais.totalDocentes.mf} · Pend.: ${report.totaisGerais.totalDocentesPendentes ?? 0}`,
-                  report.totaisGerais.totalDocentes.mf,
-                  report.totaisGerais.totalDocentes.f,
-                ],
-                ['Pessoal Não Docente (MF)', 'Folha de cálculo', report.totaisGerais.totalNaoDocentes.mf, report.totaisGerais.totalNaoDocentes.f],
-              ].map((r, idx) => {
-                const rowNum = idx + 3;
-                return (
-                  <tr key={r[0]} className="hover:bg-[#F3F5F8]/55">
-                    <td className={TD_ROW_NUM}>{rowNum}</td>
-                    <td className={`${TD_TEXT} font-medium bg-[#F8F9FA]`} onClick={() => selectCell(0, rowNum, r[0])}>
-                      {r[0]}
-                    </td>
-                    <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, r[1])}>
-                      {r[1]}
-                    </td>
-                    <td className={`${TD_NUM} font-semibold text-[#232529]`} onClick={() => selectCell(2, rowNum, r[2])}>
-                      {r[2]}
-                    </td>
-                    <td className={`${TD_NUM} text-[#383B42]`} onClick={() => selectCell(3, rowNum, r[3])}>
-                      {r[3]}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+                </div>
+
+                {/* ── FAIXA DE INDICADORES PRINCIPAIS (KPI STRIP) ── */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E8E8ED] border-b border-[#E8E8ED] bg-[#FAFBFD]/70">
+                  <button
+                    type="button"
+                    onClick={() => selectCell(2, 3, report.totaisGerais.totalEscolas)}
+                    className="px-5 py-4 text-left hover:bg-[#F3F5F8]/70 transition-colors cursor-pointer bg-transparent border-0"
+                  >
+                    <p className="text-[11px] font-medium text-[#6E6E73] m-0">Unidades Escolares</p>
+                    <p className="text-2xl font-bold text-[#232529] tabular-nums tracking-[-0.02em] mt-1 m-0">
+                      {report.totaisGerais.totalEscolas.toLocaleString('pt-AO')}
+                    </p>
+                    <p className="text-[11px] text-[#6E6E73] mt-1 m-0 truncate">
+                      {isSchoolDirector ? resolvedSchoolName : 'Escolas activas na rede'}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => selectCell(2, 6, report.totaisGerais.totalAlunosMatriculados.mf)}
+                    className="px-5 py-4 text-left hover:bg-[#F3F5F8]/70 transition-colors cursor-pointer bg-transparent border-0"
+                  >
+                    <p className="text-[11px] font-medium text-[#6E6E73] m-0">Alunos Matriculados (MF)</p>
+                    <p className="text-2xl font-bold text-[#232529] tabular-nums tracking-[-0.02em] mt-1 m-0">
+                      {report.totaisGerais.totalAlunosMatriculados.mf.toLocaleString('pt-AO')}
+                    </p>
+                    <p className="text-[11px] text-[#6E6E73] mt-1 m-0 tabular-nums">
+                      {report.totaisGerais.totalAlunosMatriculados.f.toLocaleString('pt-AO')} F ({alunosFemPct}%)
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => selectCell(2, 9, report.totaisGerais.totalDocentes.mf)}
+                    className="px-5 py-4 text-left hover:bg-[#F3F5F8]/70 transition-colors cursor-pointer bg-transparent border-0"
+                  >
+                    <p className="text-[11px] font-medium text-[#6E6E73] m-0">Pessoal Docente (MF)</p>
+                    <p className="text-2xl font-bold text-[#232529] tabular-nums tracking-[-0.02em] mt-1 m-0">
+                      {report.totaisGerais.totalDocentes.mf.toLocaleString('pt-AO')}
+                    </p>
+                    <p className="text-[11px] text-[#6E6E73] mt-1 m-0 tabular-nums">
+                      {report.totaisGerais.totalDocentes.f.toLocaleString('pt-AO')} F ({docentesFemPct}%)
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => selectCell(2, 4, report.totaisGerais.totalSalas)}
+                    className="px-5 py-4 text-left hover:bg-[#F3F5F8]/70 transition-colors cursor-pointer bg-transparent border-0"
+                  >
+                    <p className="text-[11px] font-medium text-[#6E6E73] m-0">Salas &amp; Turmas</p>
+                    <p className="text-2xl font-bold text-[#232529] tabular-nums tracking-[-0.02em] mt-1 m-0">
+                      {report.totaisGerais.totalSalas.toLocaleString('pt-AO')}
+                      <span className="text-sm font-medium text-[#6E6E73] mx-1.5">/</span>
+                      {report.totaisGerais.totalTurmas.toLocaleString('pt-AO')}
+                    </p>
+                    <p className="text-[11px] text-[#6E6E73] mt-1 m-0">
+                      Salas de aula · Turmas activas
+                    </p>
+                  </button>
+                </div>
+
+                {/* ── IDENTIFICAÇÃO INSTITUCIONAL ── */}
+                <section className="px-6 sm:px-8 py-5 border-b border-[#E8E8ED]">
+                  <h3 className="text-[12px] font-semibold text-[#232529] tracking-[-0.01em] mb-3.5 m-0">
+                    1. Identificação Institucional
+                  </h3>
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3.5 m-0">
+                    <div className="border-b border-[#F1F2F6] pb-2">
+                      <dt className="text-[11px] text-[#6E6E73]">Província / Município</dt>
+                      <dd className="text-[13px] font-semibold text-[#232529] mt-0.5 m-0">
+                        {report.meta.provincia} · {report.meta.municipio}
+                      </dd>
+                    </div>
+                    <div className="border-b border-[#F1F2F6] pb-2">
+                      <dt className="text-[11px] text-[#6E6E73]">Ano Lectivo</dt>
+                      <dd className="text-[13px] font-semibold text-[#232529] mt-0.5 m-0 tabular-nums">
+                        {ACADEMIC_YEAR_CURRENT}
+                      </dd>
+                    </div>
+                    <div className="border-b border-[#F1F2F6] pb-2">
+                      <dt className="text-[11px] text-[#6E6E73]">Âmbito do Relatório</dt>
+                      <dd className="text-[13px] font-semibold text-[#232529] mt-0.5 m-0 truncate">
+                        {isSchoolDirector ? resolvedSchoolName : 'Rede Municipal Completa'}
+                      </dd>
+                    </div>
+                    <div className="border-b border-[#F1F2F6] pb-2">
+                      <dt className="text-[11px] text-[#6E6E73]">Responsável Técnico</dt>
+                      <dd className="text-[13px] font-medium text-[#232529] mt-0.5 m-0">
+                        {report.meta.responsavel}
+                      </dd>
+                    </div>
+                    <div className="border-b border-[#F1F2F6] pb-2">
+                      <dt className="text-[11px] text-[#6E6E73]">Cargo / Tutela</dt>
+                      <dd className="text-[13px] font-medium text-[#232529] mt-0.5 m-0">
+                        {report.meta.cargo}
+                      </dd>
+                    </div>
+                    <div className="border-b border-[#F1F2F6] pb-2">
+                      <dt className="text-[11px] text-[#6E6E73]">Contacto Institucional</dt>
+                      <dd className="text-[13px] font-medium text-[#232529] mt-0.5 m-0 font-mono text-[12px]">
+                        {report.meta.contactoInstitucional || '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+
+                {/* ── QUADRO RESUMO ESTATÍSTICO (FOLHA DE CÁLCULO) ── */}
+                <section className="px-6 sm:px-8 py-5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                    <h3 className="text-[12px] font-semibold text-[#232529] tracking-[-0.01em] m-0">
+                      2. Quadro Resumo Estatístico da Rede
+                    </h3>
+                    <span className="text-[11px] text-[#6E6E73]">
+                      Dados agregados em tempo real · Clique numa célula para inspeccionar
+                    </span>
+                  </div>
+
+                  <div className="overflow-x-auto border border-[#E8E8ED] rounded-[8px]">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        {renderLetterRow(4, false)}
+                        <tr>
+                          <th className={TD_ROW_NUM}>1</th>
+                          <th className={`${TH_HDR} w-56`}>Indicador Estatístico</th>
+                          <th className={TH_HDR}>Composição / Detalhe</th>
+                          <th className={`${TH_HDR} w-36 text-right`}>Total (MF)</th>
+                          <th className={`${TH_HDR} w-44 text-right`}>Feminino / Discriminação</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {capaSummaryRows.map((r, idx) => {
+                          const rowNum = idx + 2;
+                          return (
+                            <tr key={r[0]} className="hover:bg-[#F3F5F8]/55">
+                              <td className={TD_ROW_NUM}>{rowNum}</td>
+                              <td className={`${TD_TEXT} font-medium bg-[#FAFBFD]`} onClick={() => selectCell(0, rowNum, r[0])}>
+                                {r[0]}
+                              </td>
+                              <td className={`${TD_TEXT} text-[#383B42]`} onClick={() => selectCell(1, rowNum, r[1])}>
+                                {r[1]}
+                              </td>
+                              <td className={`${TD_NUM} font-semibold text-[#232529]`} onClick={() => selectCell(2, rowNum, r[2])}>
+                                {typeof r[2] === 'number' ? r[2].toLocaleString('pt-AO') : r[2]}
+                              </td>
+                              <td className={`${TD_NUM} text-[#383B42]`} onClick={() => selectCell(3, rowNum, r[3])}>
+                                {typeof r[3] === 'number' ? r[3].toLocaleString('pt-AO') : r[3]}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
+                {/* ── RODAPÉ INSTITUCIONAL DE CONFORMIDADE ── */}
+                <div className="px-6 sm:px-8 py-3.5 bg-[#FAFBFD] border-t border-[#E8E8ED] text-center text-[11px] text-[#6E6E73]">
+                  <span>Conformidade SIGE / GEPE</span>
+                  <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">·</span>
+                  <span>Instrumento estritamente agregado (zero dados nominais, B.I. ou contactos pessoais)</span>
+                  <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">·</span>
+                  <span>MED Angola</span>
+                </div>
+              </article>
+            </div>
+          );
+        })()}
 
         {/* ════ FOLHA 1: ALUNOS MATRICULADOS ════ */}
         {activeTab === 'alunos' && (
-          <table className="w-full border-collapse text-left min-w-[1860px]">
+          <table className="w-full border-collapse text-left min-w-[3300px]">
             <thead className="sticky top-0 z-20">
               {renderLetterRow(9 + ALUNOS_IDADE_COLUNAS.length * 2)}
               <tr>
@@ -1082,7 +1287,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
         {/* ════ FOLHA 5: REPETENTES ════ */}
         {activeTab === 'rep' && (
-          <table className="w-full border-collapse text-left min-w-[1620px]">
+          <table className="w-full border-collapse text-left min-w-[3000px]">
             <thead className="sticky top-0 z-20">
               {renderLetterRow(6 + REPETENTES_IDADE_COLUNAS.length * 2)}
               <tr>

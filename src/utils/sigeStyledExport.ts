@@ -76,14 +76,12 @@ function buildStyledCapaSheet(
     { width: 14 }, // H
   ];
 
-  // 1. BANNER INSTITUCIONAL PRINCIPAL (Linhas 2-4)
+  // 1. BANNER INSTITUCIONAL PRINCIPAL COM INSÍGNIA CENTRALIZADA (Linhas 2-6)
   ws.mergeCells('B2:H2');
-  const titleCell = ws.getCell('B2');
-  titleCell.value = 'REPÚBLICA DE ANGOLA — MINISTÉRIO DA EDUCAÇÃO';
-  titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.petroleumDark } };
-  titleCell.font = { name: 'Segoe UI', size: 13, bold: true, color: { argb: SIGE_COLORS.white } };
-  titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
-  ws.getRow(2).height = emblemData ? 44 : 32;
+  const emblemRowCell = ws.getCell('B2');
+  emblemRowCell.value = '';
+  emblemRowCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.white } };
+  ws.getRow(2).height = emblemData ? 62 : 12;
 
   if (emblemData?.dataUrl) {
     try {
@@ -94,8 +92,8 @@ function buildStyledCapaSheet(
           extension: 'png',
         });
         ws.addImage(imgId, {
-          tl: { col: 1.15, row: 1.15 },
-          ext: { width: 42, height: 42 },
+          tl: { col: 3.15, row: 1.08 },
+          ext: { width: 68, height: 68 },
         });
       }
     } catch {
@@ -104,29 +102,37 @@ function buildStyledCapaSheet(
   }
 
   ws.mergeCells('B3:H3');
-  const subCell = ws.getCell('B3');
-  subCell.value = 'GABINETE DE ESTUDOS, PLANEAMENTO E ESTATÍSTICA (GEPE) · SIGE';
+  const titleCell = ws.getCell('B3');
+  titleCell.value = 'REPÚBLICA DE ANGOLA — MINISTÉRIO DA EDUCAÇÃO';
+  titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.petroleumDark } };
+  titleCell.font = { name: 'Segoe UI', size: 13, bold: true, color: { argb: SIGE_COLORS.white } };
+  titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+  ws.getRow(3).height = 28;
+
+  ws.mergeCells('B4:H4');
+  const subCell = ws.getCell('B4');
+  subCell.value = 'GABINETE DE ESTUDOS, PLANEAMENTO E ESTATÍSTICA (GEPE) · OALE / SIGE';
   subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.petroleumMedium } };
   subCell.font = { name: 'Segoe UI', size: 10.5, bold: true, color: { argb: SIGE_COLORS.white } };
   subCell.alignment = { vertical: 'middle', horizontal: 'center' };
-  ws.getRow(3).height = 24;
+  ws.getRow(4).height = 24;
 
-  ws.mergeCells('B4:H4');
-  const instCell = ws.getCell('B4');
+  ws.mergeCells('B5:H5');
+  const instCell = ws.getCell('B5');
   instCell.value = `INSTRUMENTO COMPLEMENTAR DE ESTATÍSTICA OFICIAL ${report.meta.anoLectivo} · MUNICÍPIO DE ${report.meta.municipio.toUpperCase()} (${report.meta.provincia.toUpperCase()})`;
   instCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.cyanAccent } };
   instCell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: SIGE_COLORS.white } };
   instCell.alignment = { vertical: 'middle', horizontal: 'center' };
-  ws.getRow(4).height = 22;
+  ws.getRow(5).height = 22;
 
   // 2. SECTOR 1: IDENTIFICAÇÃO INSTITUCIONAL
-  ws.mergeCells('B6:D6');
-  const sec1 = ws.getCell('B6');
+  ws.mergeCells('B7:D7');
+  const sec1 = ws.getCell('B7');
   sec1.value = '1. IDENTIFICAÇÃO INSTITUCIONAL DO INSTRUMENTO';
   sec1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.petroleumDark } };
   sec1.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: SIGE_COLORS.white } };
   sec1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
-  ws.getRow(6).height = 24;
+  ws.getRow(7).height = 24;
 
   const metaRows = [
     ['País', report.meta.pais, 'Instrumento Nacional Homologado'],
@@ -140,7 +146,7 @@ function buildStyledCapaSheet(
     ['Contacto Institucional', report.meta.contactoInstitucional, 'Canal oficial de validação estatística'],
   ];
 
-  let curRow = 7;
+  let curRow = 8;
   metaRows.forEach((r, idx) => {
     const row = ws.getRow(curRow);
     row.height = 20;
@@ -392,19 +398,20 @@ function addStyledDataSheet(
         cell.alignment = { vertical: 'middle', horizontal: 'left' };
       }
 
-      // Badges de Natureza Jurídica
+      // Badges de Natureza Jurídica (verificar Público-Privada antes de Privada/Pública)
       if (colKey.toUpperCase().includes('NATUREZA')) {
-        if (strVal.toLowerCase().includes('pública') || strVal.toLowerCase() === 'publica') {
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.publicaBg } };
-          cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: SIGE_COLORS.publicaText } };
+        const lowVal = strVal.toLowerCase();
+        if (lowVal.includes('comparticipada') || lowVal.includes('público-privada') || lowVal.includes('publico-privada')) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.ppBg } };
+          cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: SIGE_COLORS.ppText } };
           cell.alignment = { vertical: 'middle', horizontal: 'center' };
-        } else if (strVal.toLowerCase().includes('privada')) {
+        } else if (lowVal.includes('privada')) {
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.privadaBg } };
           cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: SIGE_COLORS.privadaText } };
           cell.alignment = { vertical: 'middle', horizontal: 'center' };
-        } else if (strVal.toLowerCase().includes('comparticipada') || strVal.toLowerCase().includes('público-privada') || strVal.toLowerCase().includes('publico-privada')) {
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.ppBg } };
-          cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: SIGE_COLORS.ppText } };
+        } else if (lowVal.includes('pública') || lowVal === 'publica') {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.publicaBg } };
+          cell.font = { name: 'Segoe UI', size: 9, bold: true, color: { argb: SIGE_COLORS.publicaText } };
           cell.alignment = { vertical: 'middle', horizontal: 'center' };
         }
       }
@@ -614,9 +621,10 @@ function generateStandaloneHtmlDocument(
         const isNum = typeof val === 'number';
         let badgeClass = '';
         if (c.toUpperCase().includes('NATUREZA')) {
-          if (strVal.toLowerCase().includes('pública') || strVal.toLowerCase() === 'publica') badgeClass = 'badge-publica';
-          else if (strVal.toLowerCase().includes('privada')) badgeClass = 'badge-privada';
-          else badgeClass = 'badge-pp';
+          const lowVal = strVal.toLowerCase();
+          if (lowVal.includes('público-privada') || lowVal.includes('publico-privada') || lowVal.includes('comparticipada')) badgeClass = 'badge-pp';
+          else if (lowVal.includes('privada')) badgeClass = 'badge-privada';
+          else if (lowVal.includes('pública') || lowVal === 'publica') badgeClass = 'badge-publica';
         }
         let pillClass = '';
         if (c.toUpperCase().includes('VALIDAÇÃO')) {
@@ -834,11 +842,11 @@ function generateStandaloneHtmlDocument(
         border-bottom: 1.5px solid #0b3d5c;
       }
       .print-official-header img {
-        width: 56px !important;
-        height: 56px !important;
+        width: 80px !important;
+        height: 80px !important;
         object-fit: contain !important;
         display: block !important;
-        margin: 0 auto 6px auto !important;
+        margin: 0 auto 10px auto !important;
         visibility: visible !important;
         opacity: 1 !important;
       }
@@ -905,12 +913,14 @@ function generateStandaloneHtmlDocument(
     <div id="pane-capa" class="tab-pane active">
       <div class="capa-container">
         <div class="info-card">
-          <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border);">
-            <img src="${emblemSrc}" alt="Insígnia da República de Angola" style="width:50px;height:50px;object-fit:contain;display:block;flex-shrink:0;" />
-            <div>
-              <div style="font-size:11px;font-weight: 700;letter-spacing:0.06em;text-transform:uppercase;color:#0b3d5c;">República de Angola</div>
-              <h2 style="margin:0;">Informação Institucional do Instrumento Complementar</h2>
-            </div>
+          <div style="display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:22px;padding:12px 16px 20px;border-bottom:1px solid var(--border);">
+            <img src="${emblemSrc}" alt="Insígnia da República de Angola" style="width:88px;height:88px;object-fit:contain;display:block;margin:0 auto 12px;" />
+            <div style="font-size:12px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#0b3d5c;">${report.meta.pais}</div>
+            <div style="font-size:12px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#1e293b;margin-top:3px;">${report.meta.ministerio}</div>
+            <div style="font-size:11px;font-weight:500;color:#64748b;margin-top:3px;">${report.meta.direccao}</div>
+            <div style="width:56px;height:2px;background:#0891b2;border-radius:999px;margin:12px auto;"></div>
+            <h2 style="margin:0;font-size:20px;color:#0b3d5c;">Instrumento Estatístico Oficial — OALE / SIGE</h2>
+            <div style="font-size:12px;color:#475569;margin-top:6px;">Município de ${report.meta.municipio} · Província de ${report.meta.provincia} · Ano Lectivo ${report.meta.anoLectivo}</div>
           </div>
           <div class="info-grid">
             <div class="info-item"><span class="label">País</span><span class="val">${report.meta.pais}</span></div>
@@ -1020,7 +1030,17 @@ function generateStandaloneHtmlDocument(
       rows.forEach(r => {
         const text = r.innerText.toLowerCase();
         const matchesSearch = !q || text.includes(q);
-        const matchesNat = !nat || text.includes(nat);
+        let matchesNat = true;
+        if (nat) {
+          const normNat = nat.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          const normText = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+          if (normNat === 'publico-privada') {
+            matchesNat = normText.includes('publico-privada') || normText.includes('comparticipada');
+          } else {
+            const cleaned = normText.replace(/publico-privada/g, '').replace(/comparticipada/g, '');
+            matchesNat = cleaned.includes(normNat);
+          }
+        }
         if (matchesSearch && matchesNat) {
           r.style.display = '';
           visible++;

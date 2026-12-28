@@ -33,7 +33,7 @@ export interface GenderCount {
   f: number;  // Feminino
 }
 
-/** Faixas etárias oficiais para tabelas do SIGE / GEPE */
+/** Faixas etárias oficiais para tabelas do SIGE / OALE (até > 36 anos) */
 export const SIGE_IDADES_COLUNAS = [
   '< 5 anos',
   '5 anos',
@@ -50,8 +50,25 @@ export const SIGE_IDADES_COLUNAS = [
   '16 anos',
   '17 anos',
   '18 anos',
-  '> 18 anos',
-  '> 13 anos', // Retido para compatibilidade de regras legado
+  '19 anos',
+  '20 anos',
+  '21 anos',
+  '22 anos',
+  '23 anos',
+  '24 anos',
+  '25 anos',
+  '26 anos',
+  '27 anos',
+  '28 anos',
+  '29 anos',
+  '30 anos',
+  '31 anos',
+  '32 anos',
+  '33 anos',
+  '34 anos',
+  '35 anos',
+  '36 anos',
+  '> 36 anos',
 ] as const;
 
 export interface SigeAggregatedReport {
@@ -294,41 +311,26 @@ export function buildSigeAlunosMatriculadosRows(report: SigeAggregatedReport): R
       'TOTAL (F)': item.total.f,
       '< 5 ANOS (MF)': item.idades['< 5 anos']?.mf || 0,
       '< 5 ANOS (F)': item.idades['< 5 anos']?.f || 0,
-      '5 ANOS (MF)': item.idades['5 anos']?.mf || 0,
-      '5 ANOS (F)': item.idades['5 anos']?.f || 0,
-      '6 ANOS (MF)': item.idades['6 anos']?.mf || 0,
-      '6 ANOS (F)': item.idades['6 anos']?.f || 0,
-      '7 ANOS (MF)': item.idades['7 anos']?.mf || 0,
-      '7 ANOS (F)': item.idades['7 anos']?.f || 0,
-      '8 ANOS (MF)': item.idades['8 anos']?.mf || 0,
-      '8 ANOS (F)': item.idades['8 anos']?.f || 0,
-      '9 ANOS (MF)': item.idades['9 anos']?.mf || 0,
-      '9 ANOS (F)': item.idades['9 anos']?.f || 0,
-      '10 ANOS (MF)': item.idades['10 anos']?.mf || 0,
-      '10 ANOS (F)': item.idades['10 anos']?.f || 0,
-      '11 ANOS (MF)': item.idades['11 anos']?.mf || 0,
-      '11 ANOS (F)': item.idades['11 anos']?.f || 0,
-      '12 ANOS (MF)': item.idades['12 anos']?.mf || 0,
-      '12 ANOS (F)': item.idades['12 anos']?.f || 0,
-      '13 ANOS (MF)': item.idades['13 anos']?.mf || 0,
-      '13 ANOS (F)': item.idades['13 anos']?.f || 0,
-      '14 ANOS (MF)': item.idades['14 anos']?.mf || 0,
-      '14 ANOS (F)': item.idades['14 anos']?.f || 0,
-      '15 ANOS (MF)': item.idades['15 anos']?.mf || 0,
-      '15 ANOS (F)': item.idades['15 anos']?.f || 0,
-      '16 ANOS (MF)': item.idades['16 anos']?.mf || 0,
-      '16 ANOS (F)': item.idades['16 anos']?.f || 0,
-      '17 ANOS (MF)': item.idades['17 anos']?.mf || 0,
-      '17 ANOS (F)': item.idades['17 anos']?.f || 0,
-      '18 ANOS (MF)': item.idades['18 anos']?.mf || 0,
-      '18 ANOS (F)': item.idades['18 anos']?.f || 0,
-      '> 18 ANOS (MF)': (item.idades['> 18 anos']?.mf || 0) + (item.idades['> 13 anos']?.mf || 0),
-      '> 18 ANOS (F)': (item.idades['> 18 anos']?.f || 0) + (item.idades['> 13 anos']?.f || 0),
-      'QUOTA DECLARADA PELA ESCOLA': item.quotaDeclarada ?? item.total.mf,
-      'ALUNOS CADASTRADOS NA ESCOLA': item.cadastradosEscola ?? item.total.mf,
-      'ALUNOS PENDENTES DE CADASTRO': item.pendentesEscola ?? 0,
-      'VALIDAÇÃO GÊNERO': item.total.f <= item.total.mf ? 'Válido (F ≤ MF)' : 'Inconsistente'
     };
+
+    for (let age = 5; age <= 36; age++) {
+      const key = `${age} anos`;
+      row[`${age} ANOS (MF)`] = item.idades[key]?.mf || 0;
+      row[`${age} ANOS (F)`] = item.idades[key]?.f || 0;
+    }
+
+    row['> 36 ANOS (MF)'] =
+      (item.idades['> 36 anos']?.mf || 0) +
+      (item.idades['> 18 anos']?.mf || 0) +
+      (item.idades['> 13 anos']?.mf || 0);
+    row['> 36 ANOS (F)'] =
+      (item.idades['> 36 anos']?.f || 0) +
+      (item.idades['> 18 anos']?.f || 0) +
+      (item.idades['> 13 anos']?.f || 0);
+    row['QUOTA DECLARADA PELA ESCOLA'] = item.quotaDeclarada ?? item.total.mf;
+    row['ALUNOS CADASTRADOS NA ESCOLA'] = item.cadastradosEscola ?? item.total.mf;
+    row['ALUNOS PENDENTES DE CADASTRO'] = item.pendentesEscola ?? 0;
+    row['VALIDAÇÃO GÊNERO'] = item.total.f <= item.total.mf ? 'Válido (F ≤ MF)' : 'Inconsistente';
     return row;
   });
 }
@@ -407,48 +409,34 @@ export function buildSigeAproveitamentoRows(report: SigeAggregatedReport): Recor
  * Folha 6: 5 - ALUNOS REPETENTES (Discriminado por Escola Provedora)
  */
 export function buildSigeAlunosRepetentesRows(report: SigeAggregatedReport): Record<string, any>[] {
-  return report.alunosRepetentes.map(item => ({
-    'ESCOLA': item.escola || 'Rede Municipal',
-    'SUBSISTEMA / NÍVEL': item.nivel,
-    'NATUREZA DE ENSINO': item.natureza,
-    'CLASSE': item.classe,
-    'TOTAL REPETENTES (MF)': item.total.mf,
-    'TOTAL REPETENTES (F)': item.total.f,
-    '< 6 ANOS (MF)': (item.idades['< 5 anos']?.mf || 0) + (item.idades['5 anos']?.mf || 0),
-    '< 6 ANOS (F)': (item.idades['< 5 anos']?.f || 0) + (item.idades['5 anos']?.f || 0),
-    '6 ANOS (MF)': item.idades['6 anos']?.mf || 0,
-    '6 ANOS (F)': item.idades['6 anos']?.f || 0,
-    '7 ANOS (MF)': item.idades['7 anos']?.mf || 0,
-    '7 ANOS (F)': item.idades['7 anos']?.f || 0,
-    '8 ANOS (MF)': item.idades['8 anos']?.mf || 0,
-    '8 ANOS (F)': item.idades['8 anos']?.f || 0,
-    '9 ANOS (MF)': item.idades['9 anos']?.mf || 0,
-    '9 ANOS (F)': item.idades['9 anos']?.f || 0,
-    '10 ANOS (MF)': item.idades['10 anos']?.mf || 0,
-    '10 ANOS (F)': item.idades['10 anos']?.f || 0,
-    '11 ANOS (MF)': item.idades['11 anos']?.mf || 0,
-    '11 ANOS (F)': item.idades['11 anos']?.f || 0,
-    '12 ANOS (MF)': item.idades['12 anos']?.mf || 0,
-    '12 ANOS (F)': item.idades['12 anos']?.f || 0,
-    '13 ANOS (MF)': item.idades['13 anos']?.mf || 0,
-    '13 ANOS (F)': item.idades['13 anos']?.f || 0,
-    '14 ANOS (MF)': item.idades['14 anos']?.mf || 0,
-    '14 ANOS (F)': item.idades['14 anos']?.f || 0,
-    '15 ANOS (MF)': item.idades['15 anos']?.mf || 0,
-    '15 ANOS (F)': item.idades['15 anos']?.f || 0,
-    '16 ANOS (MF)': item.idades['16 anos']?.mf || 0,
-    '16 ANOS (F)': item.idades['16 anos']?.f || 0,
-    '> 16 ANOS (MF)':
-      (item.idades['17 anos']?.mf || 0) +
-      (item.idades['18 anos']?.mf || 0) +
+  return report.alunosRepetentes.map(item => {
+    const row: Record<string, any> = {
+      'ESCOLA': item.escola || 'Rede Municipal',
+      'SUBSISTEMA / NÍVEL': item.nivel,
+      'NATUREZA DE ENSINO': item.natureza,
+      'CLASSE': item.classe,
+      'TOTAL REPETENTES (MF)': item.total.mf,
+      'TOTAL REPETENTES (F)': item.total.f,
+      '< 6 ANOS (MF)': (item.idades['< 5 anos']?.mf || 0) + (item.idades['5 anos']?.mf || 0),
+      '< 6 ANOS (F)': (item.idades['< 5 anos']?.f || 0) + (item.idades['5 anos']?.f || 0),
+    };
+
+    for (let age = 6; age <= 36; age++) {
+      const key = `${age} anos`;
+      row[`${age} ANOS (MF)`] = item.idades[key]?.mf || 0;
+      row[`${age} ANOS (F)`] = item.idades[key]?.f || 0;
+    }
+
+    row['> 36 ANOS (MF)'] =
+      (item.idades['> 36 anos']?.mf || 0) +
       (item.idades['> 18 anos']?.mf || 0) +
-      (item.idades['> 13 anos']?.mf || 0),
-    '> 16 ANOS (F)':
-      (item.idades['17 anos']?.f || 0) +
-      (item.idades['18 anos']?.f || 0) +
+      (item.idades['> 13 anos']?.mf || 0);
+    row['> 36 ANOS (F)'] =
+      (item.idades['> 36 anos']?.f || 0) +
       (item.idades['> 18 anos']?.f || 0) +
-      (item.idades['> 13 anos']?.f || 0),
-  }));
+      (item.idades['> 13 anos']?.f || 0);
+    return row;
+  });
 }
 
 /**
@@ -549,7 +537,7 @@ export function buildSigeConsolidadoRows(report: SigeAggregatedReport): Record<s
     {
       'SUBSISTEMA / NÍVEL DE ENSINO': '1. Educação Pré-Escolar',
       'DETALHE / ABRANGÊNCIA': 'Creches, Jardins de Infância 1 e 2, Centros e Iniciação',
-      'NATUREZA': 'Pública & Privada',
+      'NATUREZA': 'Pública, Público-Privada & Privada',
       'ALUNOS MATRICULADOS (MF)': preEscolarMF,
       'ALUNOS MATRICULADOS (F)': preEscolarF,
       '% FEMININA': preEscolarMF > 0 ? ((preEscolarF / preEscolarMF) * 100).toFixed(1) + '%' : '0.0%',
@@ -561,7 +549,7 @@ export function buildSigeConsolidadoRows(report: SigeAggregatedReport): Record<s
     {
       'SUBSISTEMA / NÍVEL DE ENSINO': '2. Ensino Primário Regular',
       'DETALHE / ABRANGÊNCIA': '1ª à 6ª Classes do Subsistema Geral de Ensino Primário',
-      'NATUREZA': 'Pública & Privada',
+      'NATUREZA': 'Pública, Público-Privada & Privada',
       'ALUNOS MATRICULADOS (MF)': primarioRegMF,
       'ALUNOS MATRICULADOS (F)': primarioRegF,
       '% FEMININA': primarioRegMF > 0 ? ((primarioRegF / primarioRegMF) * 100).toFixed(1) + '%' : '0.0%',
@@ -597,7 +585,7 @@ export function buildSigeConsolidadoRows(report: SigeAggregatedReport): Record<s
     {
       'SUBSISTEMA / NÍVEL DE ENSINO': '5. Ensino Secundário I Ciclo Geral',
       'DETALHE / ABRANGÊNCIA': '7ª, 8ª e 9ª Classes do Ensino Secundário Geral',
-      'NATUREZA': 'Pública & Privada',
+      'NATUREZA': 'Pública, Público-Privada & Privada',
       'ALUNOS MATRICULADOS (MF)': secIMF,
       'ALUNOS MATRICULADOS (F)': secIF,
       '% FEMININA': secIMF > 0 ? ((secIF / secIMF) * 100).toFixed(1) + '%' : '0.0%',
@@ -609,7 +597,7 @@ export function buildSigeConsolidadoRows(report: SigeAggregatedReport): Record<s
     {
       'SUBSISTEMA / NÍVEL DE ENSINO': '6. Ensino Secundário II Ciclo',
       'DETALHE / ABRANGÊNCIA': 'Liceus (10ª-12ª), Institutos Técnicos (10ª-13ª) e Magistério',
-      'NATUREZA': 'Pública & Privada',
+      'NATUREZA': 'Pública, Público-Privada & Privada',
       'ALUNOS MATRICULADOS (MF)': secIIMF,
       'ALUNOS MATRICULADOS (F)': secIIF,
       '% FEMININA': secIIMF > 0 ? ((secIIF / secIIMF) * 100).toFixed(1) + '%' : '0.0%',
@@ -633,7 +621,7 @@ export function buildSigeConsolidadoRows(report: SigeAggregatedReport): Record<s
     {
       'SUBSISTEMA / NÍVEL DE ENSINO': '8. Pessoal Docente da Rede',
       'DETALHE / ABRANGÊNCIA': 'Professores em exercício com e sem formação pedagógica',
-      'NATUREZA': 'Pública & Privada',
+      'NATUREZA': 'Pública, Público-Privada & Privada',
       'ALUNOS MATRICULADOS (MF)': t.totalDocentes.mf,
       'ALUNOS MATRICULADOS (F)': t.totalDocentes.f,
       '% FEMININA': t.totalDocentes.mf > 0 ? ((t.totalDocentes.f / t.totalDocentes.mf) * 100).toFixed(1) + '%' : '0.0%',
@@ -981,9 +969,18 @@ export function buildSigeJsonPayload(dataset: SystemDataset): any {
     }
   };
 
+  const toPayloadNatKey = (raw?: string): 'PÚBLICA' | 'PRIVADA' | 'PÚBLICO-PRIVADA' => {
+    const n = norm(raw);
+    if (n.includes('público-privada') || n.includes('publico-privada') || n.includes('comparticipada')) {
+      return 'PÚBLICO-PRIVADA';
+    }
+    if (n.includes('privada')) return 'PRIVADA';
+    return 'PÚBLICA';
+  };
+
   // Preenche turmas e idades dos matriculados
   report.alunosMatriculados.forEach(am => {
-    const natKey = am.natureza === 'Privada' ? 'PRIVADA' : 'PÚBLICA';
+    const natKey = toPayloadNatKey(am.natureza);
     const normNivel = norm(am.nivel);
     const normClasse = norm(am.classe);
 
@@ -1032,7 +1029,7 @@ export function buildSigeJsonPayload(dataset: SystemDataset): any {
 
   // Preenche aproveitamento
   report.aproveitamento.forEach(ap => {
-    const natKey = ap.natureza === 'Privada' ? 'PRIVADA' : 'PÚBLICA';
+    const natKey = toPayloadNatKey(ap.natureza);
     if (ap.classe === 'Iniciação') {
       if (!payload.aproveitamento.iniciacao[natKey]) {
         payload.aproveitamento.iniciacao[natKey] = {};
@@ -1058,7 +1055,7 @@ export function buildSigeJsonPayload(dataset: SystemDataset): any {
 
   // Preenche repetentes
   report.alunosRepetentes.forEach(ar => {
-    const natKey = ar.natureza === 'Privada' ? 'PRIVADA' : 'PÚBLICA';
+    const natKey = toPayloadNatKey(ar.natureza);
     if (ar.classe === 'Iniciação') {
       if (!payload.repetentes.iniciacao[natKey]) payload.repetentes.iniciacao[natKey] = {};
       Object.entries(ar.idades).forEach(([idTag, val]) => {
@@ -1081,7 +1078,13 @@ export function buildSigeJsonPayload(dataset: SystemDataset): any {
 
   // Preenche infraestruturas
   report.infraestruturas.forEach(inf => {
-    const nat = inf.natureza === 'Privada' ? 'Privada' : 'Pública';
+    const infNorm = norm(inf.natureza);
+    const nat =
+      infNorm.includes('público-privada') || infNorm.includes('publico-privada') || infNorm.includes('comparticipada')
+        ? 'Público-Privada'
+        : infNorm.includes('privada')
+        ? 'Privada'
+        : 'Pública';
     if (!payload.infraestruturas.escolas[nat]) {
       payload.infraestruturas.escolas[nat] = { primarias: 0, colegios: 0, liceus: 0 };
     }

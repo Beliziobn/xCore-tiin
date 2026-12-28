@@ -28,27 +28,14 @@ function normalizeAgeBucket(age: number, isPreEscolar = false, isSecundario = fa
 
   if (isSecundario) {
     if (age <= 11) return '11 anos';
-    if (age === 12) return '12 anos';
-    if (age === 13) return '13 anos';
-    if (age === 14) return '14 anos';
-    if (age === 15) return '15 anos';
-    if (age === 16) return '16 anos';
-    if (age === 17) return '17 anos';
-    if (age === 18) return '18 anos';
-    return 'Mais de 18 anos';
+    if (age <= 36) return `${age} anos`;
+    return 'Mais de 36 anos';
   }
 
-  // Standard Primario / Regular bucket: 5 anos a Mais de 13 anos
+  // Standard Primario / Regular / EJA bucket: 5 anos até 36 anos e Mais de 36 anos
   if (age <= 5) return '5 anos';
-  if (age === 6) return '6 anos';
-  if (age === 7) return '7 anos';
-  if (age === 8) return '8 anos';
-  if (age === 9) return '9 anos';
-  if (age === 10) return '10 anos';
-  if (age === 11) return '11 anos';
-  if (age === 12) return '12 anos';
-  if (age === 13) return '13 anos';
-  return 'Mais de 13 anos';
+  if (age <= 36) return `${age} anos`;
+  return 'Mais de 36 anos';
 }
 
 /**
