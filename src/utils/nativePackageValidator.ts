@@ -113,7 +113,13 @@ export function isBinaryDownloadContentType(contentType: string): boolean {
 
 export interface RemoteVerificationResult {
   ok: boolean;
-  reason?: 'html_response' | 'not_found' | 'invalid_binary' | 'network_error' | 'invalid_url';
+  reason?:
+    | 'html_response'
+    | 'not_found'
+    | 'invalid_binary'
+    | 'network_error'
+    | 'invalid_url'
+    | 'verification_unavailable';
   sizeBytes?: number;
   contentType?: string;
 }
@@ -124,25 +130,55 @@ export function isSafeHttpOrSameOriginDownloadUrl(rawUrl: string): boolean {
   if (trimmed.startsWith('/downloads/')) return true;
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'));
+    return (
+      parsed.protocol === 'https:' ||
+      (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'))
+    );
   } catch {
     return false;
   }
 }
 
+function isLikelyWebHtmlUrl(rawUrl: string, platform: NativePackagePlatform): boolean {
+  const lower = String(rawUrl || '').toLowerCase();
+  if (
+    lower.includes('/releases/tag/') ||
+    lower.includes('drive.google.com/file/') ||
+    lower.includes('drive.google.com/drive/') ||
+    lower.includes('docs.google.com/')
+  ) {
+    return true;
+  }
+  try {
+    const parsed = new URL(rawUrl, 'https://sigre.local');
+    const pathLower = parsed.pathname.toLowerCase();
+    if (pathLower.endsWith('.html') || pathLower.endsWith('.htm') || pathLower.endsWith('.php')) {
+      return true;
+    }
+    if (!rawUrl.startsWith('/downloads/') && parsed.pathname.includes('/releases') && !pathLower.endsWith(`.${platform}`)) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 export async function verifyRemotePackageBeforeDownload(
   url: string,
-  platform: NativePackagePlatform
+  platform: NativePackagePlatform,
+  options?: { serverVerifyUrl?: string | null }
 ): Promise<RemoteVerificationResult> {
   if (!isSafeHttpOrSameOriginDownloadUrl(url)) {
     return { ok: false, reason: 'invalid_url' };
   }
 
+  if (isLikelyWebHtmlUrl(url, platform)) {
+    return { ok: false, reason: 'html_response' };
+  }
+
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 9000);
 
   try {
-    // Prefer small Range GET on same-origin or CORS-enabled hosts so magic bytes are verified directly
     const isSameOrigin = url.startsWith('/');
     if (isSameOrigin) {
       const rangeRes = await fetch(url, {
@@ -167,9 +203,7 @@ export async function verifyRemotePackageBeforeDownload(
       const totalSize = totalMatch ? Number(totalMatch[1]) : lenHeader ? Number(lenHeader) : buf.length;
 
       const magicValid =
-        platform === 'exe'
-          ? isValidExeBytes(buf, totalSize)
-          : isValidApkBytes(buf, totalSize);
+        platform === 'exe' ? isValidExeBytes(buf, totalSize) : isValidApkBytes(buf, totalSize);
 
       if (!magicValid) {
         return { ok: false, reason: 'invalid_binary', contentType, sizeBytes: totalSize };
@@ -177,27 +211,50 @@ export async function verifyRemotePackageBeforeDownload(
       return { ok: true, contentType, sizeBytes: totalSize };
     }
 
-    // External mirror (e.g. GitHub Releases or CDN) — verify via HEAD without CORS body failure blocking legitimate redirects
-    const headRes = await fetch(url, {
-      method: 'HEAD',
+    // For external mirrors (e.g. GitHub Releases), inspect real header bytes server-side via /api/apps/verify when available
+    if (options?.serverVerifyUrl) {
+      const verifyTarget = `${options.serverVerifyUrl}${options.serverVerifyUrl.includes('?') ? '&' : '?'}url=${encodeURIComponent(url)}&platform=${encodeURIComponent(platform)}`;
+      const verifyRes = await fetch(verifyTarget, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      const ct = (verifyRes.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('application/json')) {
+        const body = (await verifyRes.json()) as RemoteVerificationResult;
+        if (body && typeof body.ok === 'boolean') {
+          return body;
+        }
+      }
+    }
+
+    // Direct CORS Range probe fallback (never return ok:true blindly on failure)
+    const rangeRes = await fetch(url, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-1023' },
       cache: 'no-store',
       signal: controller.signal,
     });
-    const ct = headRes.headers.get('content-type') || '';
+    const ct = rangeRes.headers.get('content-type') || '';
     if (!isBinaryDownloadContentType(ct)) {
       return { ok: false, reason: 'html_response', contentType: ct };
     }
-    if (!headRes.ok) {
+    if (!rangeRes.ok && rangeRes.status !== 206) {
       return { ok: false, reason: 'not_found', contentType: ct };
     }
-    const size = Number(headRes.headers.get('content-length') || '0') || undefined;
-    return { ok: true, contentType: ct, sizeBytes: size };
-  } catch {
-    // External GitHub Releases redirects often disallow browser CORS preflight/HEAD; allow external HTTPS URL if formatted safely
-    if (!url.startsWith('/')) {
-      return { ok: true };
+    const buf = new Uint8Array(await rangeRes.arrayBuffer());
+    const contentRange = rangeRes.headers.get('content-range') || '';
+    const totalMatch = contentRange.match(/\/(\d+)$/);
+    const lenHeader = rangeRes.headers.get('content-length');
+    const totalSize = totalMatch ? Number(totalMatch[1]) : lenHeader ? Number(lenHeader) : buf.length;
+    const magicValid =
+      platform === 'exe' ? isValidExeBytes(buf, totalSize) : isValidApkBytes(buf, totalSize);
+    if (!magicValid) {
+      return { ok: false, reason: 'invalid_binary', contentType: ct, sizeBytes: totalSize };
     }
-    return { ok: false, reason: 'network_error' };
+    return { ok: true, contentType: ct, sizeBytes: totalSize };
+  } catch {
+    return { ok: false, reason: 'verification_unavailable' };
   } finally {
     clearTimeout(timer);
   }

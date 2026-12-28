@@ -133,6 +133,11 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
     if (!vv) return;
 
     const updateViewportMetrics = () => {
+      if (window.innerWidth >= 768) {
+        setKeyboardInset(0);
+        setViewportMaxHeight(null);
+        return;
+      }
       const layoutHeight = window.innerHeight || document.documentElement.clientHeight;
       const visibleHeight = vv.height;
       const inset = Math.max(0, Math.round(layoutHeight - (visibleHeight + vv.offsetTop)));
@@ -143,9 +148,11 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
     updateViewportMetrics();
     vv.addEventListener('resize', updateViewportMetrics);
     vv.addEventListener('scroll', updateViewportMetrics);
+    window.addEventListener('resize', updateViewportMetrics);
     return () => {
       vv.removeEventListener('resize', updateViewportMetrics);
       vv.removeEventListener('scroll', updateViewportMetrics);
+      window.removeEventListener('resize', updateViewportMetrics);
     };
   }, [isOpen]);
 
@@ -217,6 +224,27 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
     endDrag();
   };
 
+  const isInteractiveOrNestedScrollTarget = (target: EventTarget | null, bodyEl: HTMLDivElement | null): boolean => {
+    if (!(target instanceof Element)) return false;
+    if (
+      target.closest(
+        'input, textarea, select, option, button, a, label, [role="button"], [role="listbox"], [data-no-sheet-drag]'
+      )
+    ) {
+      return true;
+    }
+    let cur: HTMLElement | null = target as HTMLElement;
+    while (cur && cur !== bodyEl) {
+      const style = window.getComputedStyle(cur);
+      const oy = style.overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 2 && cur.scrollTop > 0) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  };
+
   const handleBodyTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!isNativeAppShell || !enableSwipeToDismiss || !isMobileViewport() || e.touches.length !== 1) {
       dragStateRef.current.eligible = false;
@@ -224,10 +252,16 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
     }
     const bodyEl = scrollBodyRef.current;
     const touchY = e.touches[0].clientY;
-    if (bodyEl && bodyEl.scrollTop <= 0) {
+    const hasScrollableOverflow = Boolean(bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 4);
+    if (
+      bodyEl &&
+      bodyEl.scrollTop <= 0 &&
+      !hasScrollableOverflow &&
+      !isInteractiveOrNestedScrollTarget(e.target, bodyEl)
+    ) {
       dragStateRef.current = {
         eligible: true,
-        active: false, // Wait until downward drag at scrollTop === 0 is confirmed
+        active: false,
         startY: touchY,
         startTime: Date.now(),
         lastY: touchY,
@@ -279,6 +313,13 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
   };
 
   if (!isOpen) return null;
+
+  const hasExplicitOverflow = /\boverflow-(y-)?(auto|scroll|hidden|visible|clip)\b/.test(bodyClassName);
+  const hasFlexSize = /\bflex-1\b/.test(bodyClassName);
+  const isLockedHiddenBody = /\boverflow-hidden\b/.test(bodyClassName);
+  const resolvedBodyClassName = `${bodyClassName}${hasFlexSize ? '' : ' flex-1'}${
+    hasExplicitOverflow ? '' : ' overflow-y-auto'
+  } min-h-0${isLockedHiddenBody ? '' : ' overscroll-contain touch-pan-y'}`.trim();
 
   const hasHeaderContent = Boolean(title || subtitle || headerRight || showCloseButton);
   const resolvedDesktopWidth = desktopMaxWidth.startsWith('md:')
@@ -386,7 +427,8 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
           onTouchMove={handleBodyTouchMove}
           onTouchEnd={handleBodyTouchEnd}
           onTouchCancel={handleBodyTouchEnd}
-          className={`${bodyClassName} ${
+          style={isLockedHiddenBody ? undefined : { WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+          className={`${resolvedBodyClassName} ${
             !footer ? 'pb-[calc(16px+env(safe-area-inset-bottom,0px))] md:pb-5' : ''
           } ${printClean ? 'print:overflow-visible print:p-0 print:block' : ''}`.trim()}
         >
@@ -427,7 +469,12 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
       <div
         ref={sheetRef}
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-full ${resolvedDesktopWidth} max-h-[90dvh] flex flex-col overflow-hidden bg-white text-[#232529] rounded-[24px] md:rounded-[28px] shadow-[var(--shadow-soft-modal,0_24px_64px_rgba(35,37,41,0.20))] ring-1 ring-[#232529]/[0.08] ${
+        style={
+          viewportMaxHeight
+            ? ({ '--native-sheet-max-h': `${viewportMaxHeight}px` } as React.CSSProperties)
+            : undefined
+        }
+        className={`relative w-full ${resolvedDesktopWidth} max-h-[var(--native-sheet-max-h,90dvh)] flex flex-col overflow-hidden bg-white text-[#232529] rounded-[24px] md:rounded-[28px] shadow-[var(--shadow-soft-modal,0_24px_64px_rgba(35,37,41,0.20))] ring-1 ring-[#232529]/[0.08] ${
           printClean
             ? 'print:w-full print:max-w-none print:!max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible print:!transform-none print:block'
             : ''
@@ -475,7 +522,8 @@ export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
 
         <div
           ref={scrollBodyRef}
-          className={`${bodyClassName} ${printClean ? 'print:overflow-visible print:p-0 print:block' : ''}`.trim()}
+          style={isLockedHiddenBody ? undefined : { WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+          className={`${resolvedBodyClassName} ${printClean ? 'print:overflow-visible print:p-0 print:block' : ''}`.trim()}
         >
           {children}
         </div>

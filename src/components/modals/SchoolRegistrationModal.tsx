@@ -744,7 +744,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       icon="school"
       title={isEditing ? 'Editar Escola' : 'Registar Nova Escola'}
       subtitle={`Passo ${activeTab} de 7`}
-      bodyClassName="flex-1 px-6 sm:px-7 py-5 space-y-5"
+      bodyClassName="flex-1 overflow-y-auto px-6 sm:px-7 py-5 space-y-5"
       footer={footer}
     >
       {/* Clean wrapped step tabs — zero horizontal clip */}

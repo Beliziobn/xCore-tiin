@@ -30,6 +30,9 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_FIREBASE_AUTH: ${{ vars.VITE_SUPABASE_FIREBASE_AUTH || secrets.VITE_SUPABASE_FIREBASE_AUTH }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY || secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID || secrets.VITE_FIREBASE_PROJECT_ID }}
           VITE_API_ORIGIN: ${{ vars.VITE_API_ORIGIN || secrets.VITE_API_ORIGIN }}
           VITE_ACTIVE_DB: ${{ vars.VITE_ACTIVE_DB || 'supabase' }}
         run: npm run native:sync

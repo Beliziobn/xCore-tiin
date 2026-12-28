@@ -527,11 +527,19 @@ html.sigre-native-app {
     color: var(--ink-primary);
     background-color: var(--surface-page);
     max-width: 100%;
-    overflow-x: hidden;
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: auto;
+  }
+
+  @supports not (overflow-x: clip) {
+    html,
+    body,
+    #root,
+    #main-content {
+      overflow-x: hidden;
+    }
   }
 
   /* Display font for headings — restrained, modern, technical */
@@ -2919,6 +2927,7 @@ article,
     grid-template-rows: 0fr;
     opacity: 0;
     visibility: hidden;
+    pointer-events: none;
     transition:
       grid-template-rows 160ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 120ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -2929,6 +2938,7 @@ article,
     grid-template-rows: 1fr;
     opacity: 1;
     visibility: visible;
+    pointer-events: auto;
     transition:
       grid-template-rows 160ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 120ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -2941,12 +2951,12 @@ article,
   }
 
   .sigre-collapse-content {
-    transform: translateY(-6px);
-    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform: translateY(-4px);
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .sigre-collapse-open .sigre-collapse-content {
-    transform: translateY(0);
+    transform: none;
   }
 
   @keyframes sigre-popover-in {

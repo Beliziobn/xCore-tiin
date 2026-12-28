@@ -1772,67 +1772,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 SIGRE
               </span>
             </button>
-
-            <div className="flex items-center gap-1 min-w-0">
-              <button
-                type="button"
-                onClick={() => onSelectPage('home')}
-                className={`px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  isDesktopPageActive('home')
-                    ? 'bg-white/22 text-white font-semibold'
-                    : 'text-white/90 hover:text-white hover:bg-white/15'
-                }`}
-              >
-                Início
-              </button>
-              <button
-                type="button"
-                {...getPrefetchHandlers('servicos-rapidos')}
-                onClick={() => (onOpenQuickServices ? onOpenQuickServices() : onSelectPage('servicos-rapidos'))}
-                className={`px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  isDesktopPageActive('servicos-rapidos', 'servicos-sem-login', 'servicos-cidadao')
-                    ? 'bg-white/22 text-white font-semibold'
-                    : 'text-white/90 hover:text-white hover:bg-white/15'
-                }`}
-              >
-                Serviços Rápidos
-              </button>
-              <button
-                type="button"
-                {...getPrefetchHandlers('mapas')}
-                onClick={() => onSelectPage('mapas')}
-                className={`px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  isDesktopPageActive('mapas', 'rotas', 'mapa')
-                    ? 'bg-white/22 text-white font-semibold'
-                    : 'text-white/90 hover:text-white hover:bg-white/15'
-                }`}
-              >
-                Escolas
-              </button>
-              <button
-                type="button"
-                {...getPrefetchHandlers('faq')}
-                onClick={() => onSelectPage('faq')}
-                className={`hidden lg:inline-flex items-center px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  isDesktopPageActive('faq', 'perguntas')
-                    ? 'bg-white/22 text-white font-semibold'
-                    : 'text-white/90 hover:text-white hover:bg-white/15'
-                }`}
-              >
-                FAQ
-              </button>
-              <button
-                type="button"
-                onClick={onOpenAbout}
-                className={`hidden lg:inline-flex items-center px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  isDesktopPageActive('sobre')
-                    ? 'bg-white/22 text-white font-semibold'
-                    : 'text-white/90 hover:text-white hover:bg-white/15'
-                }`}
-              >
-                Sobre
-              </button>
-            </div>
           </div>
         )}
 

@@ -1966,7 +1966,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   return (
     <div 
       id="auth-full-page" 
-      className="min-h-screen w-full overflow-x-hidden bg-[#FFFFFF] text-[#1F1F1F] flex flex-col selection:bg-[#E05A4F] selection:text-white font-sans"
+      className="min-h-screen w-full overflow-x-clip bg-[#FFFFFF] text-[#1F1F1F] flex flex-col selection:bg-[#E05A4F] selection:text-white font-sans"
     >
       <style>{`
         .sigre-register-scope {

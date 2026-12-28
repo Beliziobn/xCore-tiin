@@ -3,7 +3,7 @@ import {
   deleteDeclaracaoServicoFromFirestore,
   fetchDeclaracaoServicoFromFirestore,
 } from './firestoreSync';
-import { isExpressApiAvailable } from './apiAvailability';
+import { isExpressApiAvailable, resolveApiUrl } from './apiAvailability';
 import { buildSigreAuthHeaders } from './authHeaders';
 import { ANGOLA_PROVINCIAS_NAMES } from '../data/angolaLocations';
 
@@ -373,11 +373,13 @@ export function saveDeclaracaoServicoRecord(
   saveDeclaracaoServicoToFirestore(saved).catch((err) =>
     console.error('[DeclaracaoServicoStorage] Erro ao gravar declaração de serviço no Supabase:', err)
   );
-  fetch('/api/declaracao-servico', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ record: saved }),
-  }).catch(() => {});
+  if (isExpressApiAvailable()) {
+    fetch(resolveApiUrl('/api/declaracao-servico'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ record: saved }),
+    }).catch(() => {});
+  }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: nextRecords } }));
@@ -394,14 +396,16 @@ export function deleteDeclaracaoServicoRecord(id: string): void {
   deleteDeclaracaoServicoFromFirestore(id).catch((err) =>
     console.error('[DeclaracaoServicoStorage] Erro ao eliminar declaração de serviço no Supabase:', err)
   );
-  void buildSigreAuthHeaders()
-    .then((headers) =>
-      fetch(`/api/declaracao-servico/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers,
-      })
-    )
-    .catch(() => {});
+  if (isExpressApiAvailable()) {
+    void buildSigreAuthHeaders()
+      .then((headers) =>
+        fetch(resolveApiUrl(`/api/declaracao-servico/${encodeURIComponent(id)}`), {
+          method: 'DELETE',
+          headers,
+        })
+      )
+      .catch(() => {});
+  }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: current } }));

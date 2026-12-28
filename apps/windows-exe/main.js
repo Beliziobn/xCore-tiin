@@ -365,6 +365,18 @@ function createMainWindow() {
     closeSplashSafely();
   });
 
+  mainWindow.webContents.on('did-fail-load', (_event, _errCode, _errDesc, validatedUrl) => {
+    closeSplashSafely();
+    if (mainWindow && !mainWindow.isDestroyed() && String(validatedUrl || '').startsWith(APP_ORIGIN)) {
+      mainWindow.loadFile(path.join(__dirname, 'offline.html'));
+    }
+  });
+
+  // Failsafe de arranque: garante exibição mesmo se o splash demorar em hardware antigo
+  setTimeout(() => {
+    closeSplashSafely();
+  }, 3500);
+
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
 
@@ -455,6 +467,12 @@ if (!gotLock) {
         createMainWindow();
       }
     });
+  });
+
+  app.on('before-quit', () => {
+    try {
+      session.fromPartition(APP_PARTITION).flushStorageData();
+    } catch {}
   });
 
   app.on('window-all-closed', () => {

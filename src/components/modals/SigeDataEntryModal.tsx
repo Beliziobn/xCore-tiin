@@ -429,7 +429,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
       subtitle="Validação e agregação numérica oficial"
       icon="table_chart"
       size="xl"
-      bodyClassName="p-5 sm:p-6 flex-1 space-y-4"
+      bodyClassName="p-5 sm:p-6 flex-1 overflow-y-auto space-y-4"
       headerRight={
         <StatusPill
           tone={validationResults.isValid ? 'neutral' : 'alert'}

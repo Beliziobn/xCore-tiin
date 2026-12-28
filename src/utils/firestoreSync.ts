@@ -961,8 +961,13 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
   try {
     lastStatsServerRefreshAt = Date.now();
     const estOpts = force ? { forceServer: true } : { estimated: true };
+    const rpcCounts = isSupabaseConfigured() ? await supabaseFetchBadgeCounts(force) : null;
+    const prevCached = cachedStats?.value as DashboardStats | undefined;
+
+    // Quando o RPC único get_sigre_badge_counts() responde e já temos contadores secundários recentes,
+    // evitamos 8 consultas HTTP adicionais desnecessárias a cada evento Realtime.
+    const shouldFetchSecondary = force || !prevCached;
     const [
-      rpcCounts,
       totalStaff,
       totalUsers,
       totalApplications,
@@ -971,17 +976,27 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
       totalQuickRequests,
       totalEfectividade,
       totalDeclaracaoServico,
-    ] = await Promise.all([
-      isSupabaseConfigured() ? supabaseFetchBadgeCounts(force) : Promise.resolve(null),
-      fetchCollectionCount(STAFF_COL, undefined, estOpts),
-      fetchCollectionCount(USERS_COL, undefined, estOpts),
-      fetchCollectionCount(APPLICATIONS_COL, undefined, estOpts),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['aprovado', 'homologado'] }], estOpts),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['rejeitado', 'indeferido'] }], estOpts),
-      fetchCollectionCount(QUICK_REQUESTS_COL, undefined, estOpts),
-      fetchCollectionCount(EFECTIVIDADE_COL, undefined, estOpts),
-      fetchCollectionCount(DECLARACAO_SERVICO_COL, undefined, estOpts),
-    ]);
+    ] = shouldFetchSecondary
+      ? await Promise.all([
+          fetchCollectionCount(STAFF_COL, undefined, estOpts),
+          fetchCollectionCount(USERS_COL, undefined, estOpts),
+          fetchCollectionCount(APPLICATIONS_COL, undefined, estOpts),
+          fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['aprovado', 'homologado'] }], estOpts),
+          fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['rejeitado', 'indeferido'] }], estOpts),
+          fetchCollectionCount(QUICK_REQUESTS_COL, undefined, estOpts),
+          fetchCollectionCount(EFECTIVIDADE_COL, undefined, estOpts),
+          fetchCollectionCount(DECLARACAO_SERVICO_COL, undefined, estOpts),
+        ])
+      : [
+          prevCached.totalStaff,
+          prevCached.totalUsers,
+          prevCached.totalApplications,
+          prevCached.approvedApplications,
+          prevCached.rejectedApplications,
+          prevCached.totalQuickRequests,
+          prevCached.totalEfectividade,
+          prevCached.totalDeclaracaoServico,
+        ];
 
     const [
       totalSchools,
@@ -3311,7 +3326,6 @@ export async function saveEfectividadeToFirestore(record: Record<string, any>): 
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(EFECTIVIDADE_COL, docId, payload, false));
       markEntityCloudSynced(EFECTIVIDADE_COL, docId);
-      invalidateFirestoreReadCache(EFECTIVIDADE_COL);
       if (isExpressApiAvailable()) {
         void persistEntityToExpressApi(EFECTIVIDADE_COL, docId, payload).catch(() => {});
       }
@@ -3421,7 +3435,6 @@ export async function saveDeclaracaoServicoToFirestore(record: Record<string, an
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(DECLARACAO_SERVICO_COL, docId, payload, false));
       markEntityCloudSynced(DECLARACAO_SERVICO_COL, docId);
-      invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
       if (isExpressApiAvailable()) {
         void persistEntityToExpressApi(DECLARACAO_SERVICO_COL, docId, payload).catch(() => {});
       }
@@ -5816,7 +5829,6 @@ export function initViewScopedRealtimeSync(
             return bTs - aTs;
           });
           if (safeWriteJsonIfChanged('sigre_cadastramento_efectividade_v2', merged)) {
-            invalidateFirestoreReadCache(EFECTIVIDADE_COL);
             window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: merged } }));
             window.dispatchEvent(new CustomEvent('sigre-data-synced'));
           }
@@ -5857,7 +5869,6 @@ export function initViewScopedRealtimeSync(
             return bTs - aTs;
           });
           if (safeWriteJsonIfChanged('sigre_declaracao_servico_v1', merged)) {
-            invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
             window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: merged } }));
             window.dispatchEvent(new CustomEvent('sigre-data-synced'));
           }

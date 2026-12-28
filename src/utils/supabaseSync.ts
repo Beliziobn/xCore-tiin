@@ -974,9 +974,8 @@ export function buildSupabaseRow(
     if ('senderId' in cleanData) row.sender_id = cleanData.senderId || null;
   }
 
-  // Sincronização bidirecional estrita: garantir que o JSONB `data` espelha sempre
-  // os valores normalizados gravados nas colunas tipadas do Postgres.
-  const syncedData: Record<string, any> = sanitizeJsonRootObject({ ...cleanData, id: cleanData.id || cleanId });
+  // Sincronização bidirecional estrita: reutiliza o objeto já sanitizado sem re-clonar pela 3.ª vez
+  const syncedData: Record<string, any> = { ...cleanData, id: cleanData.id || cleanId };
   if ('status' in row && row.status != null) syncedData.status = row.status;
   if ('email' in row && row.email != null) syncedData.email = row.email;
   if ('school_id' in row && row.school_id != null && !syncedData.schoolId) syncedData.schoolId = row.school_id;
@@ -1176,7 +1175,7 @@ export interface SupabaseWriteResult<T = any> {
 }
 
 export const OFFLINE_OUTBOX_STORAGE_KEY = 'sigre_pending_outbox';
-const RETRY_BACKOFF_MS = [300, 800, 1800] as const;
+const RETRY_BACKOFF_MS = [150, 450, 1000] as const;
 const AUXILIARY_TELEMETRY_TABLES = new Set(['stats', 'audit_logs', 'system_health', 'backups']);
 const TRIGGER_SCHEMA_MISMATCH_TABLES = new Set<string>();
 
@@ -1749,10 +1748,11 @@ export async function supabaseSetDocDetailed(
     return { ok: false, error: 'trigger_updated_at_ms_pending_sql', code: '42703' };
   }
 
-  const safePayload = sanitizeJsonRootObject(payload);
+  const rawSafeInput = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
 
   // Offline imediato: envia para a fila persistente `sigre_pending_outbox` sem perder dados
   if (isBrowserOffline() && !options?.skipOutbox && !AUXILIARY_TELEMETRY_TABLES.has(table)) {
+    const safePayload = sanitizeJsonRootObject(rawSafeInput);
     enqueueOutbox({ op: 'upsert', table, docId: cleanId, payload: safePayload, merge });
     markEntityCloudSynced(table, cleanId);
     return {
@@ -1763,13 +1763,13 @@ export async function supabaseSetDocDetailed(
     };
   }
 
-  let finalPayload = safePayload;
+  let finalPayload = rawSafeInput;
   // Zero consultas prévias por padrão: só lê o registo existente quando explicitamente pedido (mergeExisting: true)
   if (options?.mergeExisting === true && !isBrowserOffline()) {
     try {
       const existing = await supabaseGetDoc<Record<string, any>>(colName, cleanId);
       if (existing) {
-        finalPayload = { ...existing, ...safePayload };
+        finalPayload = { ...existing, ...rawSafeInput };
       }
     } catch {
       // Não bloqueia o upsert se o GET prévio falhar
@@ -2472,8 +2472,8 @@ export async function fetchAllRows<T = any>(
   const ascending = options?.orderField ? options.orderDirection === 'asc' : selectCols === 'id';
   const useLightProjection = selectCols !== 'id' && LIGHTWEIGHT_LIST_TABLES.has(table);
   const progressiveFirstSize =
-    options?.onFirstChunk && (!Number.isFinite(maxItems) || maxItems > 30)
-      ? Math.min(Math.max(options.firstChunkSize ?? 30, 10), pageSize)
+    options?.onFirstChunk && (!Number.isFinite(maxItems) || maxItems > 400)
+      ? Math.min(Math.max(options.firstChunkSize ?? 80, 20), pageSize)
       : null;
 
   const execFetchAll = async (): Promise<T[]> => {
@@ -2734,11 +2734,11 @@ export function supabaseSubscribeCollection<T = any>(
         filters: options?.filters,
         orderField: options?.orderField,
         orderDirection: options?.orderDirection,
-        firstChunkSize: 30,
-        onFirstChunk: (first30) => {
-          // Só emite o primeiro lote de 30 linhas se ainda não houver lista completa em ecrã
+        firstChunkSize: 80,
+        onFirstChunk: (firstChunk) => {
+          // Só emite o primeiro bloco se ainda não houver lista completa em ecrã e houver paginação restante
           if (!active || currentItems.length > 0) return;
-          currentItems = useLightProjection ? first30.map(normalizeForList) : first30;
+          currentItems = useLightProjection ? firstChunk.map(normalizeForList) : firstChunk;
           onUpdate(currentItems);
         },
       });
@@ -2776,7 +2776,6 @@ export function supabaseSubscribeCollection<T = any>(
         }
       }
       currentItems = next;
-      invalidateSwrTable(table);
       void setSwrCache(table, swrKey, next);
       onUpdate(next);
       return;
@@ -2803,7 +2802,6 @@ export function supabaseSubscribeCollection<T = any>(
         }
       }
       currentItems = next;
-      invalidateSwrTable(table);
       void setSwrCache(table, swrKey, next);
       onUpdate(next);
       return;
@@ -2811,11 +2809,11 @@ export function supabaseSubscribeCollection<T = any>(
 
     if (eventType === 'DELETE') {
       const deletedId = String(payload?.old?.id || payload?.old?.data?.id || '');
-      invalidateSwrTable(table);
       if (!deletedId) {
         void pull();
         return;
       }
+      deleteSwrRecord(table, deletedId);
       const next = currentItems.filter((it: any) => String(it?.id || '') !== deletedId);
       if (next.length !== currentItems.length) {
         currentItems = next;
@@ -3199,7 +3197,6 @@ export function subscribeSigreGlobalRealtime(
           const table = String(payload?.table || '');
           const eventType = String(payload?.eventType || '').toUpperCase();
           if (!table) return;
-          invalidateSwrTable(table);
           const newRecord = payload?.new ? extractSupabaseRecord(payload.new) : undefined;
           const oldRecord = payload?.old
             ? {
@@ -3207,6 +3204,16 @@ export function subscribeSigreGlobalRealtime(
                 id: payload.old.id ?? payload.old?.data?.id,
               }
             : undefined;
+          const affectedId = String(newRecord?.id || oldRecord?.id || '');
+          if (!affectedId || !wasEntityRecentlyCloudSynced(table, affectedId)) {
+            if (eventType === 'DELETE' && affectedId) {
+              deleteSwrRecord(table, affectedId);
+            } else if ((eventType === 'INSERT' || eventType === 'UPDATE') && newRecord && affectedId) {
+              upsertSwrRecord(table, newRecord);
+            } else {
+              invalidateSwrTable(table);
+            }
+          }
           onChange({
             table,
             eventType,

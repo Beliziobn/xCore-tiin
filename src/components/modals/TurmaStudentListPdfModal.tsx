@@ -260,7 +260,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
       subtitle={`${metadata.escola}, ${metadata.classe} (${metadata.turma}), Ano Lectivo ${metadata.anoLectivo}`}
       icon={<ClipboardList className="w-5 h-5" />}
       maxWidthClass="max-w-6xl"
-      bodyClassName="flex-1 p-3.5 sm:p-6 space-y-4 sm:space-y-5 bg-[#F3F5F8] print:bg-white print:overflow-visible print:p-0"
+      bodyClassName="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5 bg-[#F3F5F8] print:bg-white print:overflow-visible print:p-0"
       printClean
       headerRight={
         <div className="flex flex-wrap items-center gap-2 shrink-0">

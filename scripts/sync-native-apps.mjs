@@ -14,6 +14,32 @@ const MATERIAL_FONT_SRC = path.join(
 
 const EXCLUDED_FILES = new Set(['server.cjs', 'server.cjs.map']);
 
+function loadDotEnvIfPresent() {
+  for (const envName of ['.env', '.env.local', '.env.production']) {
+    const envPath = path.join(ROOT, envName);
+    if (!fs.existsSync(envPath)) continue;
+    try {
+      const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eqIdx = line.indexOf('=');
+        if (eqIdx <= 0) continue;
+        const key = line.slice(0, eqIdx).trim();
+        let val = line.slice(eqIdx + 1).trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+          val = val.slice(1, -1);
+        }
+        if (key && process.env[key] === undefined && val) {
+          process.env[key] = val;
+        }
+      }
+    } catch {}
+  }
+}
+
+loadDotEnvIfPresent();
+
 function ensureBuildExists() {
   const indexHtml = path.join(DIST_DIR, 'index.html');
   if (!fs.existsSync(indexHtml)) {
@@ -56,7 +82,8 @@ function readAppVersion() {
   try {
     const pkgPath = path.join(ROOT, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
-    return String(pkg.version || '2.4.0');
+    const raw = String(pkg.version || '').trim();
+    return raw && raw !== '0.0.0' ? raw : '2.4.0';
   } catch {
     return '2.4.0';
   }

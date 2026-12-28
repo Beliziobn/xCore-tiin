@@ -122,7 +122,12 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     closeOnEscape,
     baseZIndex: resolveNumericZIndex(zIndexClass, 100),
   });
-  const resolvedBodyClassName = `${bodyClassName} min-h-0 overscroll-contain${
+  const hasExplicitOverflow = /\boverflow-(y-)?(auto|scroll|hidden|visible|clip)\b/.test(bodyClassName);
+  const hasFlexSize = /\bflex-1\b/.test(bodyClassName);
+  const isLockedHiddenBody = /\boverflow-hidden\b/.test(bodyClassName);
+  const resolvedBodyClassName = `${bodyClassName}${hasFlexSize ? '' : ' flex-1'}${
+    hasExplicitOverflow ? '' : ' overflow-y-auto'
+  } min-h-0${isLockedHiddenBody ? '' : ' overscroll-contain touch-pan-y'}${
     isNativeAppShell && !footer ? ' max-md:pb-[calc(16px+env(safe-area-inset-bottom,0px))]' : ''
   }${printClean ? ' print:overflow-visible print:p-0' : ''}`.trim();
 
@@ -250,6 +255,27 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     moveDrag(e.touches[0].clientY);
   };
 
+  const isInteractiveOrNestedScrollTarget = (target: EventTarget | null, bodyEl: HTMLDivElement | null): boolean => {
+    if (!(target instanceof Element)) return false;
+    if (
+      target.closest(
+        'input, textarea, select, option, button, a, label, [role="button"], [role="listbox"], [data-no-sheet-drag]'
+      )
+    ) {
+      return true;
+    }
+    let cur: HTMLElement | null = target as HTMLElement;
+    while (cur && cur !== bodyEl) {
+      const style = window.getComputedStyle(cur);
+      const oy = style.overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 2 && cur.scrollTop > 0) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  };
+
   const handleBodyTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!isNativeAppShell || !isMobileViewport() || effectiveMobileFullScreen || e.touches.length !== 1) {
       dragStateRef.current.eligible = false;
@@ -257,7 +283,14 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     }
     const bodyEl = scrollBodyRef.current;
     const touchY = e.touches[0].clientY;
-    if (bodyEl && bodyEl.scrollTop <= 0) {
+    // If body content scrolls or user touched an interactive form control, preserve 100% native touch scroll
+    const hasScrollableOverflow = Boolean(bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 4);
+    if (
+      bodyEl &&
+      bodyEl.scrollTop <= 0 &&
+      !hasScrollableOverflow &&
+      !isInteractiveOrNestedScrollTarget(e.target, bodyEl)
+    ) {
       dragStateRef.current = {
         eligible: true,
         active: false,
@@ -422,6 +455,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           onTouchMove={handleBodyTouchMove}
           onTouchEnd={handleBodyTouchEnd}
           onTouchCancel={handleBodyTouchEnd}
+          style={isLockedHiddenBody ? undefined : { WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
           className={resolvedBodyClassName}
         >
           {children}
@@ -456,11 +490,16 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`relative w-full sm:w-[94vw] ${resolvedWidth} max-h-[90dvh] rounded-[24px] md:rounded-[28px] bg-[#FFFFFF] text-[#232529] shadow-[var(--shadow-soft-modal,0_24px_64px_rgba(35,37,41,0.20))] ring-1 ring-[#232529]/[0.08] flex flex-col overflow-hidden sigre-modal-panel-in${
+        className={`relative w-full sm:w-[94vw] ${resolvedWidth} max-h-[var(--modal-sheet-max-h,90dvh)] rounded-[24px] md:rounded-[28px] bg-[#FFFFFF] text-[#232529] shadow-[var(--shadow-soft-modal,0_24px_64px_rgba(35,37,41,0.20))] ring-1 ring-[#232529]/[0.08] flex flex-col overflow-hidden sigre-modal-panel-in${
           printClean
             ? ' print:w-full print:max-w-none print:!max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible print:!transform-none'
             : ''
         }`}
+        style={
+          viewportMaxHeight
+            ? ({ '--modal-sheet-max-h': `${viewportMaxHeight}px` } as React.CSSProperties)
+            : undefined
+        }
         onClick={(e) => e.stopPropagation()}
       >
         {/* Classic Centered Site Dialog Header */}
@@ -499,7 +538,11 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         </div>
 
         {/* Classic Scrollable Body */}
-        <div ref={scrollBodyRef} className={resolvedBodyClassName}>
+        <div
+          ref={scrollBodyRef}
+          style={isLockedHiddenBody ? undefined : { WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+          className={resolvedBodyClassName}
+        >
           {children}
         </div>
 

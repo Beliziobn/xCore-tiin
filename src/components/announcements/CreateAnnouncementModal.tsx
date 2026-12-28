@@ -276,7 +276,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       icon="campaign"
       title={editingAnnouncement ? 'Editar Anúncio' : 'Novo Anúncio'}
       subtitle="Demanda oficial com regra de prazo e bloqueio automático"
-      bodyClassName="px-6 sm:px-7 py-5 space-y-5"
+      bodyClassName="px-6 sm:px-7 py-5 space-y-5 flex-1 overflow-y-auto"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
           <button

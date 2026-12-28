@@ -79,7 +79,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
       icon="campaign"
       title={announcement.title}
       subtitle={announcement.badgeText || 'Circular Oficial — MED'}
-      bodyClassName="px-6 sm:px-7 py-5 space-y-5"
+      bodyClassName="px-6 sm:px-7 py-5 space-y-5 flex-1 overflow-y-auto"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
           <button

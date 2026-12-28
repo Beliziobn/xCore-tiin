@@ -14,6 +14,7 @@ import {
 import {
   getVerifiedPackagesCatalog,
   resolveVerifiedLocalBinary,
+  saveVerifiedUploadedBinary,
 } from '../../server/nativePackages';
 
 describe('Native Packages Validation & Download Integrity', () => {
@@ -73,6 +74,31 @@ describe('Native Packages Validation & Download Integrity', () => {
     }
   });
 
+  test('saveVerifiedUploadedBinary rejects 9KB HTML and accepts verified APK/EXE into catalog', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sigre-upload-test-'));
+    try {
+      const htmlStub = Buffer.from('<!doctype html><html><body>9KB SPA Fallback</body></html>'.repeat(180), 'utf8');
+      const rejected = saveVerifiedUploadedBinary(tmpRoot, NATIVE_FILENAMES.apk, htmlStub);
+      assert.equal(rejected.ok, false);
+
+      const validApk = Buffer.alloc(600_000, 0);
+      validApk[0] = 0x50;
+      validApk[1] = 0x4b;
+      validApk[2] = 0x03;
+      validApk[3] = 0x04;
+      Buffer.from('AndroidManifest.xml').copy(validApk, 128);
+
+      const savedApk = saveVerifiedUploadedBinary(tmpRoot, NATIVE_FILENAMES.apk, validApk);
+      assert.equal(savedApk.ok, true);
+
+      const catalog = getVerifiedPackagesCatalog(tmpRoot);
+      assert.equal(catalog.packages.apk.available, true);
+      assert.equal(catalog.packages.apk.source, 'local-server');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
   test('enforces safe download URL protocols', () => {
     assert.equal(isSafeHttpOrSameOriginDownloadUrl('/downloads/SIGRE-Quessua-2.4.0.apk'), true);
     assert.equal(isSafeHttpOrSameOriginDownloadUrl('https://github.com/org/repo/releases/download/v2.4.0/app.apk'), true);
@@ -82,7 +108,12 @@ describe('Native Packages Validation & Download Integrity', () => {
 });
 
 describe('Native Packaging & Database Latency Architecture Verification', () => {
-  test('Android APK builds signed release packages and bridges MediaStore downloads', () => {
+  test('AdminAplicativosPage allows direct password-free downloads and CORS asset headers on Android', () => {
+    const pageSrc = fs.readFileSync(path.resolve('src/components/pages/admin/AdminAplicativosPage.tsx'), 'utf8');
+    assert.equal(pageSrc.includes('4116'), false);
+    assert.equal(pageSrc.includes('sigre-apps-pin-sheet'), false);
+    assert.match(pageSrc, /executeVerifiedDownload/);
+
     const gradleSrc = fs.readFileSync(path.resolve('apps/android-apk/app/build.gradle.kts'), 'utf8');
     assert.match(gradleSrc, /signingConfigs\.getByName\("debug"\)/);
 
@@ -93,6 +124,7 @@ describe('Native Packaging & Database Latency Architecture Verification', () => 
     assert.match(ktSrc, /fun saveBase64File/);
     assert.match(ktSrc, /MediaStore\.Downloads/);
     assert.match(ktSrc, /standalone_local_api_disabled/);
+    assert.match(ktSrc, /Access-Control-Allow-Origin/);
   });
 
   test('Windows Electron main.js reads ASAR files directly and blocks HTML SPA fallback on /api/*', () => {
@@ -111,5 +143,6 @@ describe('Native Packaging & Database Latency Architecture Verification', () => 
     assert.match(serverSrc, /scheduleBackgroundReconcile/);
     assert.match(serverSrc, /compactAck/);
     assert.match(serverSrc, /app\.get\("\/downloads\/:filename"/);
+    assert.match(serverSrc, /app\.post\(\s*"\/api\/apps\/upload"/);
   });
 });

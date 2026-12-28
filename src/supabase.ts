@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onIdTokenChanged } from 'firebase/auth';
 import { auth } from './firebase';
 
 const envSupabaseUrl =
@@ -28,12 +28,27 @@ export function isSupabaseFirebaseJwtEnabled(): boolean {
   return envUseFirebaseJwtForSupabase;
 }
 
+let firebaseAuthSettled = false;
+let cachedFirebaseJwt: { uid: string; token: string; expMs: number } | null = null;
+
+function parseJwtExpiryMs(token: string): number {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return 0;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = JSON.parse(atob(b64));
+    return typeof json?.exp === 'number' ? json.exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
- * Aguarda o Firebase Auth restaurar a sessão persistida no arranque (com limite seguro)
- * para evitar pedidos enviados como role `anon` antes do `auth.currentUser` hidratar.
+ * Aguarda o Firebase Auth restaurar a sessão persistida apenas no arranque inicial (<= 500ms)
+ * para evitar bloqueios em pedidos subsequentes quando não há sessão Firebase ativa.
  */
-export async function waitForFirebaseAuthReady(timeoutMs: number = 1500): Promise<void> {
-  if (!auth || typeof (auth as any).authStateReady !== 'function') return;
+export async function waitForFirebaseAuthReady(timeoutMs: number = 500): Promise<void> {
+  if (firebaseAuthSettled || !auth || typeof (auth as any).authStateReady !== 'function') return;
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     await Promise.race([
@@ -45,6 +60,7 @@ export async function waitForFirebaseAuthReady(timeoutMs: number = 1500): Promis
   } catch {
     // Segue sem bloquear se o Firebase Auth falhar temporariamente
   } finally {
+    firebaseAuthSettled = true;
     if (timer) clearTimeout(timer);
   }
 }
@@ -106,14 +122,34 @@ function attachFirebaseAuthStateBridge(): void {
   if (authListenerAttached || typeof window === 'undefined' || !auth) return;
   authListenerAttached = true;
   try {
-    onAuthStateChanged(auth, (user) => {
-      try {
-        window.dispatchEvent(
-          new CustomEvent('sigre-firebase-auth-changed', {
-            detail: { uid: user?.uid || null, email: user?.email || null },
-          })
-        );
-      } catch {}
+    let lastDispatchedUid: string | null | undefined = undefined;
+    onIdTokenChanged(auth, async (user) => {
+      firebaseAuthSettled = true;
+      const uid = user?.uid || null;
+      if (!user) {
+        cachedFirebaseJwt = null;
+      } else {
+        try {
+          const token = await user.getIdToken(false);
+          cachedFirebaseJwt = {
+            uid: user.uid,
+            token,
+            expMs: parseJwtExpiryMs(token) || Date.now() + 45 * 60 * 1000,
+          };
+        } catch {
+          cachedFirebaseJwt = null;
+        }
+      }
+      if (uid !== lastDispatchedUid) {
+        lastDispatchedUid = uid;
+        try {
+          window.dispatchEvent(
+            new CustomEvent('sigre-firebase-auth-changed', {
+              detail: { uid, email: user?.email || null },
+            })
+          );
+        } catch {}
+      }
     });
   } catch {
     // Ignora em ambientes sem suporte a auth listener
@@ -130,12 +166,26 @@ export function getSupabaseClient(): SupabaseClient | null {
         ? {
             accessToken: async () => {
               try {
-                if (!auth?.currentUser) {
-                  await waitForFirebaseAuthReady(1500);
+                if (!auth?.currentUser && !firebaseAuthSettled) {
+                  await waitForFirebaseAuthReady(500);
                 }
                 const user = auth?.currentUser;
-                if (user && typeof user.getIdToken === 'function') {
-                  return await user.getIdToken(false);
+                if (!user) return null;
+                if (
+                  cachedFirebaseJwt &&
+                  cachedFirebaseJwt.uid === user.uid &&
+                  cachedFirebaseJwt.expMs > Date.now() + 60_000
+                ) {
+                  return cachedFirebaseJwt.token;
+                }
+                if (typeof user.getIdToken === 'function') {
+                  const fresh = await user.getIdToken(false);
+                  cachedFirebaseJwt = {
+                    uid: user.uid,
+                    token: fresh,
+                    expMs: parseJwtExpiryMs(fresh) || Date.now() + 45 * 60 * 1000,
+                  };
+                  return fresh;
                 }
               } catch {}
               return null;

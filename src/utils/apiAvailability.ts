@@ -66,7 +66,7 @@ function isStaticCloudflareAssetsHost(): boolean {
   }
 
   // Express backend (server.ts) runs on localhost/127.0.0.1 and AI Studio / Cloud Run (*.run.app)
-  if ((protocol === 'http:' || protocol === 'https:') && (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app'))) {
+  if ((!protocol || protocol === 'http:' || protocol === 'https:') && (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app'))) {
     return false;
   }
 

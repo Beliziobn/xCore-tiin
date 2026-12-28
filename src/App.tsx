@@ -1925,9 +1925,15 @@ export default function App() {
           }
         }
 
-        patchLocalStorageMirrorSurgically(payload.table, payload.eventType, payload.row, payload.oldRow);
-        // Atualiza apenas contadores leves (head: true) com debounce de 5s — sem refetch da tabela inteira!
-        scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 5000);
+        const affectedId = String(payload.row?.id || payload.oldRow?.id || '');
+        const isSelfEcho = Boolean(affectedId && wasEntityRecentlyCloudSynced(payload.table, affectedId));
+        if (!isSelfEcho) {
+          patchLocalStorageMirrorSurgically(payload.table, payload.eventType, payload.row, payload.oldRow);
+          // Atualiza apenas contadores leves (head: true) com debounce de 5s — sem refetch da tabela inteira!
+          scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 5000);
+        } else {
+          scheduleLightweightCountsRefresh(`realtime-self:${payload.table}:${payload.eventType}`, 15000);
+        }
       },
       {
         onReconnect: () => {

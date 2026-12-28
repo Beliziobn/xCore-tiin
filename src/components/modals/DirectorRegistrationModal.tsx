@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useId, useMemo } from 'react';
+import React, { useState, useEffect, useId, useMemo, useRef } from 'react';
 import { SigreIcon } from '../ui/SigreIcon';
 import { ModalShell, ActionProgressButton } from '../ui/SigrePrimitives';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
@@ -96,6 +96,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   const fileInputId = useId();
 
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreSectionRef = useRef<HTMLDivElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const validation = useFormValidation<'nomeCompleto' | 'biNif' | 'telefone' | 'email' | 'escola'>();
@@ -524,7 +525,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
       title={initialData ? 'Editar Director' : 'Registar Director'}
       icon="badge"
       size="md"
-      bodyClassName="p-6 flex-1"
+      bodyClassName="p-6 flex-1 overflow-y-auto"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-h-[20px]">
@@ -711,10 +712,20 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         </div>
 
         {/* Acordeão discreto: Mais dados */}
-        <div className="rounded-[20px] bg-[#F8F9FA] overflow-hidden">
+        <div ref={moreSectionRef} className="rounded-[20px] bg-[#F8F9FA] overflow-hidden">
           <button
             type="button"
-            onClick={() => setMoreOpen((v) => !v)}
+            onClick={() => {
+              setMoreOpen((prev) => {
+                const next = !prev;
+                if (next && typeof window !== 'undefined') {
+                  window.setTimeout(() => {
+                    moreSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                  }, 175);
+                }
+                return next;
+              });
+            }}
             aria-expanded={moreOpen}
             className="w-full px-4 py-3.5 flex items-center justify-between text-[13px] font-semibold text-[#383B42] hover:bg-[#F3F5F8]/70 transition cursor-pointer"
           >

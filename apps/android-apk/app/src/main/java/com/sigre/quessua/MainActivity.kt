@@ -230,17 +230,51 @@ class MainActivity : AppCompatActivity() {
                     val mappedUri = uri.buildUpon().path(normalized).build()
                     val direct = assetLoader.shouldInterceptRequest(mappedUri)
                     if (direct != null) {
-                        return direct
+                        return withExplicitMimeType(normalized, direct)
                     }
 
                     // SPA fallback: rotas internas sem extensão retornam index.html embutido
                     val lastSegment = normalized.substringAfterLast('/')
                     if (!lastSegment.contains('.')) {
                         val fallbackUri = uri.buildUpon().path("/www/index.html").build()
-                        return assetLoader.shouldInterceptRequest(fallbackUri)
+                        val fallbackRes = assetLoader.shouldInterceptRequest(fallbackUri)
+                        if (fallbackRes != null) {
+                            return withExplicitMimeType("/www/index.html", fallbackRes)
+                        }
                     }
                 }
                 return super.shouldInterceptRequest(view, request)
+            }
+
+            private fun withExplicitMimeType(assetPath: String, res: WebResourceResponse): WebResourceResponse {
+                val lower = assetPath.lowercase(Locale.ROOT)
+                val explicitMime = when {
+                    lower.endsWith(".html") || lower.endsWith(".htm") -> "text/html"
+                    lower.endsWith(".js") || lower.endsWith(".mjs") -> "text/javascript"
+                    lower.endsWith(".css") -> "text/css"
+                    lower.endsWith(".json") -> "application/json"
+                    lower.endsWith(".svg") -> "image/svg+xml"
+                    lower.endsWith(".png") -> "image/png"
+                    lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+                    lower.endsWith(".webp") -> "image/webp"
+                    lower.endsWith(".ico") -> "image/x-icon"
+                    lower.endsWith(".woff2") -> "font/woff2"
+                    lower.endsWith(".woff") -> "font/woff"
+                    lower.endsWith(".ttf") -> "font/ttf"
+                    else -> res.mimeType
+                }
+                if (explicitMime != null && explicitMime != res.mimeType) {
+                    res.mimeType = explicitMime
+                }
+                if (res.encoding.isNullOrBlank() && (explicitMime?.startsWith("text/") == true || explicitMime == "application/json" || explicitMime == "image/svg+xml")) {
+                    res.encoding = "UTF-8"
+                }
+                val headers = res.responseHeaders?.toMutableMap() ?: mutableMapOf()
+                if (!headers.containsKey("Access-Control-Allow-Origin")) {
+                    headers["Access-Control-Allow-Origin"] = "*"
+                }
+                res.responseHeaders = headers
+                return res
             }
 
             override fun shouldOverrideUrlLoading(

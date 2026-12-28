@@ -11,6 +11,8 @@ import {
   getBinaryMimeType,
   getVerifiedPackagesCatalog,
   resolveVerifiedLocalBinary,
+  saveVerifiedUploadedBinary,
+  verifyExternalPackageBinary,
 } from "./server/nativePackages";
 import {
   validateAngolaBI,
@@ -5919,6 +5921,55 @@ async function startServer() {
     res.setHeader("Cache-Control", "no-store");
     res.json(getVerifiedPackagesCatalog(process.cwd()));
   });
+
+  app.get("/api/apps/verify", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const targetUrl = String(req.query.url || "").trim();
+    const rawPlatform = String(req.query.platform || "").trim().toLowerCase();
+    const platform = rawPlatform === "apk" || rawPlatform === "exe" ? rawPlatform : null;
+    if (!targetUrl || !platform) {
+      return res.status(400).json({ ok: false, reason: "invalid_url" });
+    }
+    const result = await verifyExternalPackageBinary(targetUrl, platform);
+    return res.json(result);
+  });
+
+  app.post(
+    "/api/apps/upload",
+    requirePrivilegedAdminAction,
+    express.raw({ type: "application/octet-stream", limit: "250mb" }),
+    (req, res) => {
+      const actorEmail = String(
+        (req as any).sigreAuth?.actorEmail || req.headers["x-admin-email"] || ""
+      )
+        .trim()
+        .toLowerCase();
+      if (actorEmail !== "dmedoquessua@gmail.com") {
+        return res.status(403).json({
+          success: false,
+          error: "Apenas o administrador principal (dmedoquessua@gmail.com) pode publicar instaladores.",
+        });
+      }
+
+      const rawFilename = String(
+        req.query.filename || req.headers["x-package-filename"] || ""
+      ).trim();
+      const rawBytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const saved = saveVerifiedUploadedBinary(process.cwd(), rawFilename, rawBytes);
+      if (saved.ok === false || "error" in saved) {
+        return res.status(400).json({
+          success: false,
+          error: "error" in saved ? saved.error : "Falha na validação do instalador.",
+        });
+      }
+
+      return res.json({
+        success: true,
+        uploaded: saved,
+        catalog: getVerifiedPackagesCatalog(process.cwd()),
+      });
+    }
+  );
 
   // Strict binary download endpoint — validates allowlist + path confinement + MZ/APK magic bytes, never falling back to SPA HTML
   app.get("/downloads/:filename", (req, res) => {
