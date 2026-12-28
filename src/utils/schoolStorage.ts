@@ -1706,6 +1706,21 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
       }
     }
 
+    // Fast-path when dirty mutations exist but Express API is unavailable (e.g. Cloudflare static / standalone APK without backend)
+    if (hasDirtyMutations && !isExpressApiAvailable()) {
+      dirtyCollections.clear();
+      dirtyStorageKeys.clear();
+      for (const k of Object.keys(dirtyKvStore)) {
+        delete dirtyKvStore[k];
+      }
+      hasCompletedInitialServerPull = true;
+      lastSyncCompletedAt = Date.now();
+      return safeParseArr(STORAGE_KEY_SCHOOLS, undefined, 'schools');
+    }
+
+    const shouldLoadAllForPull = !hasDirtyMutations || !hasCompletedInitialServerPull;
+    const isDirty = (col: string) => shouldLoadAllForPull || dirtyCollections.has(col);
+
     const needsSeedFallbackForKeys = !hasCompletedInitialServerPull && [
       STORAGE_KEY_SCHOOLS,
       'ucore_admin_directors',
@@ -1745,43 +1760,52 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
           .filter((t: any) => t && t.nomeCompleto)
       : undefined;
 
-    const localSchools: AdminSchool[] = safeParseArr(STORAGE_KEY_SCHOOLS, seedMod?.CANONICAL_SCHOOLS, 'schools');
-    const localDirs = safeParseArr('ucore_admin_directors', seedMod?.CANONICAL_DIRECTORS, 'directors');
-    const localRegDirs = safeParseArr('ucore_registered_directors_v2', seedMod?.CANONICAL_DIRECTORS, 'directors');
-    const localDmeStaff = safeParseArr('ucore_dme_staff_list', seedMod?.CANONICAL_DME_STAFF, 'dme_staff');
-    const localTeachers = safeParseArr('ucore_admin_teachers', seedMod?.CANONICAL_TEACHERS, 'teachers');
-    const localRegTeachers = safeParseArr('ucore_registered_teachers_v2', canonicalRegTeachers, 'teachers');
-    const localDirTeachers = safeParseArr('ucore_director_teachers_v1', seedMod?.CANONICAL_TEACHERS, 'teachers');
-    const localStudents = safeParseArr('ucore_admin_students', seedMod?.CANONICAL_STUDENTS, 'students');
-    const localRegStudents = safeParseArr('ucore_registered_students_v2', undefined, 'students');
-    const localDirStudents = safeParseArr('ucore_director_students', undefined, 'students');
-    const localTeacherStudents = safeParseArr('ucore_teacher_students', undefined, 'students');
-    const localStaff = safeParseArr('ucore_registered_staff_v1', seedMod?.CANONICAL_STAFF, 'staff');
-    const localApps = safeParseArr('ucore_pending_applications', seedMod?.CANONICAL_APPLICATIONS, 'applications');
-    const localEfectividade = safeParseArr('sigre_cadastramento_efectividade_v2', undefined, 'efectividade');
-    const localDeclaracao = safeParseArr('sigre_declaracao_servico_v1', seedMod?.CANONICAL_DECLARACAO_SERVICO, 'declaracao_servico');
-    const localGuiasFerias = safeParseArr('sigre_guias_ferias_records_v1', seedMod?.CANONICAL_GUIAS_FERIAS, 'guias_ferias');
-    const localGuiasColocacao = safeParseArr('sigre_guias_colocacao_records_v1', seedMod?.CANONICAL_GUIAS_COLOCACAO, 'guias_colocacao').filter(
-      (g) => g?.id !== 'guia-colocacao-default-1'
-    );
-    const localFichasAvaliacao = safeParseArr('sigre_fichas_avaliacao_records_v1', seedMod?.CANONICAL_FICHAS_AVALIACAO, 'fichas_avaliacao').filter(
-      (f) => f?.id !== 'ficha-avaliacao-default-1'
-    );
-    const localCadastroDocente = safeParseArr('cadastro-docente-registos', undefined, 'cadastro_docente');
-    const localMiniPautas = safeParseArr('sigre_teacher_mini_pautas_v5_blank', undefined, 'grades');
-    const localRooms = safeParseArr('ucore_director_rooms', undefined, 'rooms');
-    const localClasses = safeParseArr('ucore_director_classes', undefined, 'classes');
-    const localUsers = safeParseArr('ucore_registered_users', seedMod?.CANONICAL_USERS, 'users');
-    const localQuickRequests = safeParseArr('sigre_quick_services_local_cache', undefined, 'quickRequests');
-    const localAnnouncements = safeParseArr('ucore_school_announcements_v1', undefined, 'announcements');
-    const localStudentAttendance = safeParseArr('ucore_student_attendance_records_v2', undefined, 'student_attendance');
-    const localTeacherAttendance = safeParseArr('ucore_teacher_attendance_records_v2', undefined, 'teacher_attendance');
-    const localAttendanceNotes = safeParseArr('ucore_attendance_diary_notes', undefined, 'attendance_notes');
-    const localChatChannels = safeParseArr('ucore_chat_channels_v3', undefined, 'chat_channels');
-    const localChatMessages = safeParseArr('ucore_chat_messages', undefined, 'chat_messages');
+    const localSchools: AdminSchool[] = isDirty('schools') || isDirty('teachers') || isDirty('students')
+      ? safeParseArr(STORAGE_KEY_SCHOOLS, seedMod?.CANONICAL_SCHOOLS, 'schools')
+      : [];
+    const localDirs = isDirty('directors') ? safeParseArr('ucore_admin_directors', seedMod?.CANONICAL_DIRECTORS, 'directors') : [];
+    const localRegDirs = isDirty('directors') ? safeParseArr('ucore_registered_directors_v2', seedMod?.CANONICAL_DIRECTORS, 'directors') : [];
+    const localDmeStaff = isDirty('dmeStaff') ? safeParseArr('ucore_dme_staff_list', seedMod?.CANONICAL_DME_STAFF, 'dme_staff') : [];
+    const localTeachers = isDirty('teachers') ? safeParseArr('ucore_admin_teachers', seedMod?.CANONICAL_TEACHERS, 'teachers') : [];
+    const localRegTeachers = isDirty('teachers') ? safeParseArr('ucore_registered_teachers_v2', canonicalRegTeachers, 'teachers') : [];
+    const localDirTeachers = isDirty('teachers') ? safeParseArr('ucore_director_teachers_v1', seedMod?.CANONICAL_TEACHERS, 'teachers') : [];
+    const localStudents = isDirty('students') ? safeParseArr('ucore_admin_students', seedMod?.CANONICAL_STUDENTS, 'students') : [];
+    const localRegStudents = isDirty('students') ? safeParseArr('ucore_registered_students_v2', undefined, 'students') : [];
+    const localDirStudents = isDirty('students') ? safeParseArr('ucore_director_students', undefined, 'students') : [];
+    const localTeacherStudents = isDirty('students') ? safeParseArr('ucore_teacher_students', undefined, 'students') : [];
+    const localStaff = isDirty('staff') ? safeParseArr('ucore_registered_staff_v1', seedMod?.CANONICAL_STAFF, 'staff') : [];
+    const localApps = isDirty('applications') ? safeParseArr('ucore_pending_applications', seedMod?.CANONICAL_APPLICATIONS, 'applications') : [];
+    const localEfectividade = isDirty('efectividade') ? safeParseArr('sigre_cadastramento_efectividade_v2', undefined, 'efectividade') : [];
+    const localDeclaracao = isDirty('declaracaoServico') ? safeParseArr('sigre_declaracao_servico_v1', seedMod?.CANONICAL_DECLARACAO_SERVICO, 'declaracao_servico') : [];
+    const localGuiasFerias = isDirty('guiasFerias') ? safeParseArr('sigre_guias_ferias_records_v1', seedMod?.CANONICAL_GUIAS_FERIAS, 'guias_ferias') : [];
+    const localGuiasColocacao = isDirty('guiasColocacao')
+      ? safeParseArr('sigre_guias_colocacao_records_v1', seedMod?.CANONICAL_GUIAS_COLOCACAO, 'guias_colocacao').filter(
+          (g) => g?.id !== 'guia-colocacao-default-1'
+        )
+      : [];
+    const localFichasAvaliacao = isDirty('fichasAvaliacao')
+      ? safeParseArr('sigre_fichas_avaliacao_records_v1', seedMod?.CANONICAL_FICHAS_AVALIACAO, 'fichas_avaliacao').filter(
+          (f) => f?.id !== 'ficha-avaliacao-default-1'
+        )
+      : [];
+    const localCadastroDocente = isDirty('cadastroDocente') ? safeParseArr('cadastro-docente-registos', undefined, 'cadastro_docente') : [];
+    const localMiniPautas = isDirty('miniPautas') ? safeParseArr('sigre_teacher_mini_pautas_v5_blank', undefined, 'grades') : [];
+    const localRooms = isDirty('rooms') ? safeParseArr('ucore_director_rooms', undefined, 'rooms') : [];
+    const localClasses = isDirty('classes') ? safeParseArr('ucore_director_classes', undefined, 'classes') : [];
+    const localUsers = isDirty('users') ? safeParseArr('ucore_registered_users', seedMod?.CANONICAL_USERS, 'users') : [];
+    const localQuickRequests = isDirty('quickRequests') ? safeParseArr('sigre_quick_services_local_cache', undefined, 'quickRequests') : [];
+    const localAnnouncements = isDirty('announcements') ? safeParseArr('ucore_school_announcements_v1', undefined, 'announcements') : [];
+    const localStudentAttendance = isDirty('studentAttendance') ? safeParseArr('ucore_student_attendance_records_v2', undefined, 'student_attendance') : [];
+    const localTeacherAttendance = isDirty('teacherAttendance') ? safeParseArr('ucore_teacher_attendance_records_v2', undefined, 'teacher_attendance') : [];
+    const localAttendanceNotes = isDirty('attendanceNotes') ? safeParseArr('ucore_attendance_diary_notes', undefined, 'attendance_notes') : [];
+    const localChatChannels = isDirty('chatChannels') ? safeParseArr('ucore_chat_channels_v3', undefined, 'chat_channels') : [];
+    const localChatMessages = isDirty('chatMessages') ? safeParseArr('ucore_chat_messages', undefined, 'chat_messages') : [];
 
     if (hasDirtyMutations) {
-      const payload: Record<string, any> = {};
+      const useCompactAck = hasCompletedInitialServerPull;
+      const payload: Record<string, any> = {
+        compact: useCompactAck,
+      };
       const readLatestDirty = (payloadKey: string, fallbackArr: any[]) => {
         const lastKey = dirtyStorageKeys.get(payloadKey);
         if (lastKey) {
@@ -2069,6 +2093,10 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
       lastSyncCompletedAt = Date.now();
       if (prefetchedData?.updatedAt) {
         lastKnownServerUpdatedAt = prefetchedData.updatedAt;
+      }
+      if (prefetchedData?.compact) {
+        const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
+        return cachedRaw ? JSON.parse(cachedRaw) : localSchools;
       }
     }
 

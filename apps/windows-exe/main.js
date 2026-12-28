@@ -1,9 +1,8 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, shell, ipcMain, session, protocol, net } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, session, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { pathToFileURL } = require('url');
 
 const APP_SCHEME = 'sigre-app';
 const APP_HOST = 'app';
@@ -31,10 +30,13 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const OAUTH_POPUP_HOSTS = [
+const ALLOWED_APP_WEB_HOSTS = [
   'accounts.google.com',
   'apis.google.com',
   'oauth2.googleapis.com',
+  'supabase.co',
+  'firebaseapp.com',
+  'firebaseio.com',
 ];
 
 const ALLOWED_EXTERNAL_PROTOCOLS = ['https:', 'http:', 'mailto:', 'tel:'];
@@ -78,6 +80,11 @@ function isSafeExternalUrl(rawUrl) {
   }
 }
 
+function isLocalApiPath(pathname) {
+  const clean = String(pathname || '').toLowerCase();
+  return clean === '/api' || clean.startsWith('/api/') || clean.startsWith('/socket.io');
+}
+
 function resolveLocalAppFile(requestUrl) {
   const parsed = new URL(requestUrl);
   let decodedPath = '/';
@@ -87,23 +94,29 @@ function resolveLocalAppFile(requestUrl) {
     decodedPath = '/';
   }
 
+  if (isLocalApiPath(decodedPath)) {
+    return { notFoundJson: true };
+  }
+
   const relativePath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
   const resolvedRoot = path.resolve(APP_DIR);
   const candidate = path.resolve(resolvedRoot, relativePath);
 
   // Previne path traversal fora da pasta empacotada app/
   if (candidate !== resolvedRoot && !candidate.startsWith(resolvedRoot + path.sep)) {
-    return path.join(resolvedRoot, 'index.html');
+    return { filePath: path.join(resolvedRoot, 'index.html') };
   }
 
-  if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-    return candidate;
-  }
+  try {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      return { filePath: candidate };
+    }
+  } catch {}
 
   // SPA fallback para rotas internas sem extensão
   if (!path.extname(relativePath)) {
     const fallback = path.join(resolvedRoot, 'index.html');
-    if (fs.existsSync(fallback)) return fallback;
+    if (fs.existsSync(fallback)) return { filePath: fallback };
   }
 
   return null;
@@ -111,24 +124,38 @@ function resolveLocalAppFile(requestUrl) {
 
 function registerStandaloneProtocol() {
   protocol.handle(APP_SCHEME, async (request) => {
-    const filePath = resolveLocalAppFile(request.url);
-    if (!filePath) {
+    const resolved = resolveLocalAppFile(request.url);
+    if (resolved && resolved.notFoundJson) {
+      return new Response(
+        JSON.stringify({ success: false, staticCdnMode: true, error: 'standalone_local_api_disabled' }),
+        {
+          status: 404,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        }
+      );
+    }
+
+    if (!resolved || !resolved.filePath) {
       return new Response('Ficheiro não encontrado', {
         status: 404,
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
       });
     }
 
-    const ext = path.extname(filePath).toLowerCase();
+    const ext = path.extname(resolved.filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const fileResponse = await net.fetch(pathToFileURL(filePath).toString());
-    const headers = new Headers(fileResponse.headers);
-    headers.set('Content-Type', contentType);
-    headers.set('X-Content-Type-Options', 'nosniff');
+    const data = await fs.promises.readFile(resolved.filePath);
 
-    return new Response(fileResponse.body, {
-      status: fileResponse.status,
-      headers,
+    return new Response(data, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Content-Length': String(data.byteLength),
+        'X-Content-Type-Options': 'nosniff',
+      },
     });
   });
 }
@@ -242,9 +269,27 @@ function configurePermissions(desktopSession) {
   });
 }
 
+function configureDownloads(desktopSession) {
+  desktopSession.on('will-download', (_event, item) => {
+    try {
+      const rawName = item.getFilename() || `SIGRE-Quessua-${Date.now()}.pdf`;
+      const safeName = rawName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || `export-${Date.now()}`;
+      const downloadRoot = path.join(app.getPath('downloads'), 'SIGRE Quessua');
+      fs.mkdirSync(downloadRoot, { recursive: true });
+      item.setSavePath(path.join(downloadRoot, safeName));
+      item.once('done', (_e, state) => {
+        if (state === 'completed') {
+          shell.showItemInFolder(path.join(downloadRoot, safeName));
+        }
+      });
+    } catch {}
+  });
+}
+
 function createMainWindow() {
   const desktopSession = session.fromPartition(APP_PARTITION);
   configurePermissions(desktopSession);
+  configureDownloads(desktopSession);
 
   const baseUA = desktopSession.getUserAgent();
   if (!/SIGREDesktop/i.test(baseUA)) {
@@ -274,7 +319,7 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedHost(url, OAUTH_POPUP_HOSTS)) {
+    if (isAllowedHost(url, ALLOWED_APP_WEB_HOSTS)) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
@@ -308,7 +353,7 @@ function createMainWindow() {
 
   mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
     if (targetUrl.startsWith(APP_ORIGIN) || targetUrl.startsWith('file://')) return;
-    if (isAllowedHost(targetUrl, OAUTH_POPUP_HOSTS)) return;
+    if (isAllowedHost(targetUrl, ALLOWED_APP_WEB_HOSTS)) return;
 
     event.preventDefault();
     if (isSafeExternalUrl(targetUrl)) {

@@ -6,6 +6,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   build-standalone-bundle:
     name: Gerar Bundle Autónomo SIGRE
@@ -24,6 +27,11 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Compilar aplicação e preparar bundles autónomos
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_API_ORIGIN: ${{ vars.VITE_API_ORIGIN || secrets.VITE_API_ORIGIN }}
+          VITE_ACTIVE_DB: ${{ vars.VITE_ACTIVE_DB || 'supabase' }}
         run: npm run native:sync
 
       - name: Publicar bundle Android
@@ -72,43 +80,43 @@ jobs:
           gradle-version: '8.7'
 
       - name: Preparar keystore oficial Sigre Tech (opcional via Secrets)
-        id: keystore
         env:
           KEYSTORE_B64: ${{ secrets.SIGRE_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "${{ runner.temp }}/sigre-release.jks"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "SIGRE_KEYSTORE_PATH=${{ runner.temp }}/sigre-release.jks" >> "$GITHUB_ENV"
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Compilar APK Release (assinado)
-        if: steps.keystore.outputs.signed == 'true'
+      - name: Compilar APK Release (assinado e instalável)
         env:
           SIGRE_KEYSTORE_PASSWORD: ${{ secrets.SIGRE_KEYSTORE_PASSWORD }}
           SIGRE_KEY_ALIAS: ${{ secrets.SIGRE_KEY_ALIAS }}
           SIGRE_KEY_PASSWORD: ${{ secrets.SIGRE_KEY_PASSWORD }}
         run: |
           gradle assembleRelease --no-daemon
-          sha256sum app/build/outputs/apk/release/*.apk > app/build/outputs/apk/release/SHA256SUMS.txt
-
-      - name: Compilar APK Release (sem keystore configurada)
-        if: steps.keystore.outputs.signed != 'true'
-        run: |
-          gradle assembleDebug --no-daemon
-          sha256sum app/build/outputs/apk/debug/*.apk > app/build/outputs/apk/debug/SHA256SUMS.txt
+          APK_SRC="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          if [ -z "$APK_SRC" ]; then
+            echo "Erro: APK release não encontrado."
+            exit 1
+          fi
+          cp -f "$APK_SRC" app/build/outputs/apk/release/SIGRE-Quessua-2.4.0.apk
+          node -e "
+            const fs = require('fs');
+            const buf = fs.readFileSync('app/build/outputs/apk/release/SIGRE-Quessua-2.4.0.apk');
+            if (buf.length < 500000 || buf[0] !== 0x50 || buf[1] !== 0x4b || !buf.includes(Buffer.from('AndroidManifest.xml'))) {
+              throw new Error('APK gerado falhou a verificação de integridade ZIP/AndroidManifest.xml');
+            }
+          "
+          sha256sum app/build/outputs/apk/release/SIGRE-Quessua-2.4.0.apk > app/build/outputs/apk/release/SHA256SUMS-android.txt
 
       - name: Publicar artefacto Android APK
         uses: actions/upload-artifact@v4
         with:
           name: SIGRE-Quessua-Android-2.4.0-APK
           path: |
-            apps/android-apk/app/build/outputs/apk/release/*.apk
-            apps/android-apk/app/build/outputs/apk/release/SHA256SUMS.txt
-            apps/android-apk/app/build/outputs/apk/debug/*.apk
-            apps/android-apk/app/build/outputs/apk/debug/SHA256SUMS.txt
+            apps/android-apk/app/build/outputs/apk/release/SIGRE-Quessua-2.4.0.apk
+            apps/android-apk/app/build/outputs/apk/release/SHA256SUMS-android.txt
           if-no-files-found: error
 
   build-windows-exe:
@@ -136,20 +144,63 @@ jobs:
       - name: Instalar dependências Electron
         run: npm install --no-audit --no-fund
 
-      - name: Gerar instalador oficial NSIS (asInvoker, x64)
+      - name: Gerar instalador oficial NSIS e versão portátil (x64)
         env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.WIN_CSC_LINK != '' && 'true' || 'false' }}
         run: |
           npm run dist
-          Get-FileHash -Algorithm SHA256 dist\*.exe | Format-List | Out-File -Encoding utf8 dist\SHA256SUMS.txt
+          npm run dist:portable
+          node -e "
+            const fs = require('fs');
+            for (const f of ['dist/SIGRE-Quessua-Setup-2.4.0.exe', 'dist/SIGRE-Quessua-Portable-2.4.0.exe']) {
+              const b = fs.readFileSync(f);
+              if (b.length < 1000000 || b[0] !== 0x4d || b[1] !== 0x5a) {
+                throw new Error('Binário Windows inválido (cabeçalho MZ ausente): ' + f);
+              }
+            }
+          "
+          Get-FileHash -Algorithm SHA256 dist\*.exe | Format-List | Out-File -Encoding utf8 dist\SHA256SUMS-windows.txt
 
       - name: Publicar artefacto Windows EXE
         uses: actions/upload-artifact@v4
         with:
           name: SIGRE-Quessua-Windows-2.4.0-EXE
           path: |
-            apps/windows-exe/dist/*.exe
-            apps/windows-exe/dist/SHA256SUMS.txt
+            apps/windows-exe/dist/SIGRE-Quessua-Setup-2.4.0.exe
+            apps/windows-exe/dist/SIGRE-Quessua-Portable-2.4.0.exe
+            apps/windows-exe/dist/SHA256SUMS-windows.txt
           if-no-files-found: error
+
+  publish-release:
+    name: Publicar Instaladores Oficiais (GitHub Release)
+    needs: [build-android-apk, build-windows-exe]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descarregar APK validado
+        uses: actions/download-artifact@v4
+        with:
+          name: SIGRE-Quessua-Android-2.4.0-APK
+          path: release-assets
+
+      - name: Descarregar EXE validados
+        uses: actions/download-artifact@v4
+        with:
+          name: SIGRE-Quessua-Windows-2.4.0-EXE
+          path: release-assets
+
+      - name: Publicar Release SIGRE Quêssua
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v2.4.0' }}
+          name: SIGRE Quêssua — Aplicativos Nativos (v2.4.0)
+          make_latest: true
+          files: |
+            release-assets/SIGRE-Quessua-2.4.0.apk
+            release-assets/SIGRE-Quessua-Setup-2.4.0.exe
+            release-assets/SIGRE-Quessua-Portable-2.4.0.exe
+            release-assets/SHA256SUMS-android.txt
+            release-assets/SHA256SUMS-windows.txt
+

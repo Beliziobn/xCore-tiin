@@ -8,6 +8,11 @@ import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { setupSignalingServer, getRoomsList, createOrGetRoom, getRoomPresence, dispatchHttpSignal, getSocketIOServer } from "./server/signaling";
 import {
+  getBinaryMimeType,
+  getVerifiedPackagesCatalog,
+  resolveVerifiedLocalBinary,
+} from "./server/nativePackages";
+import {
   validateAngolaBI,
   validateAngolaPhone,
   validateEmail,
@@ -2189,7 +2194,7 @@ async function startServer() {
     networkStore.guiasFerias = (networkStore.guiasFerias || []).map((g) => syncSchoolLinkOnRecord(g));
   }
 
-  function applyStoreSanitization() {
+  function applyStoreSanitization(options?: { skipReconcile?: boolean }) {
     const cleaned = normalizeStoreObject(networkStore);
     networkStore.schools = cleaned.schools;
     networkStore.directors = cleaned.directors;
@@ -2218,7 +2223,9 @@ async function startServer() {
     networkStore.chatMessages = cleaned.chatMessages;
     networkStore.kvStore = cleaned.kvStore;
     networkStore.tombstones = cleaned.tombstones;
-    reconcileNetworkStore();
+    if (!options?.skipReconcile) {
+      reconcileNetworkStore();
+    }
   }
 
   function addServerTombstone(...keys: (string | undefined | null)[]) {
@@ -2336,9 +2343,25 @@ async function startServer() {
     })();
   }
 
-  function persistNetworkStore(syncImmediate = false) {
+  let backgroundReconcileTimer: ReturnType<typeof setTimeout> | null = null;
+  function scheduleBackgroundReconcile() {
+    if (backgroundReconcileTimer) clearTimeout(backgroundReconcileTimer);
+    backgroundReconcileTimer = setTimeout(() => {
+      backgroundReconcileTimer = null;
+      try {
+        reconcileNetworkStore();
+        invalidateSyncResponseCache();
+        pendingDiskSerialized = JSON.stringify(networkStore);
+        flushDiskWriteQueue();
+      } catch (err) {
+        console.warn("[NetworkStore] Background reconcile failed:", err);
+      }
+    }, 1500);
+  }
+
+  function persistNetworkStore(syncImmediate = false, options?: { skipReconcile?: boolean }) {
     try {
-      applyStoreSanitization();
+      applyStoreSanitization({ skipReconcile: options?.skipReconcile });
       networkStore.updatedAt = new Date().toISOString();
       invalidateSyncResponseCache();
       const serialized = JSON.stringify(networkStore);
@@ -2353,6 +2376,9 @@ async function startServer() {
         // Non-blocking atomic coalesced disk write so Express event loop stays instant
         pendingDiskSerialized = serialized;
         flushDiskWriteQueue();
+        if (options?.skipReconcile) {
+          scheduleBackgroundReconcile();
+        }
       }
     } catch (err) {
       console.warn("[NetworkStore] Failed persistNetworkStore:", err);
@@ -4756,7 +4782,19 @@ async function startServer() {
     }
 
     if (changed) {
-      persistNetworkStore();
+      persistNetworkStore(false, { skipReconcile: true });
+    }
+
+    const compactAck = Boolean(req.body?.compact) || String(req.query.compact || "") === "1";
+    if (compactAck) {
+      res.setHeader("ETag", getNetworkSyncEtag());
+      res.setHeader("Cache-Control", "no-cache");
+      return res.json({
+        success: true,
+        compact: true,
+        updatedAt: networkStore.updatedAt,
+        tombstonesCount: (networkStore.tombstones || []).length,
+      });
     }
 
     return sendCachedNetworkSyncResponse(req, res);
@@ -5874,6 +5912,58 @@ async function startServer() {
         createdAt: room.createdAt,
         participantCount: room.participants.size,
       },
+    });
+  });
+
+  app.get("/api/apps/packages", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(getVerifiedPackagesCatalog(process.cwd()));
+  });
+
+  // Strict binary download endpoint — validates allowlist + path confinement + MZ/APK magic bytes, never falling back to SPA HTML
+  app.get("/downloads/:filename", (req, res) => {
+    const requested = String(req.params.filename || "").trim();
+    const resolved = resolveVerifiedLocalBinary(process.cwd(), requested);
+    if (!resolved) {
+      return res.status(404).json({
+        success: false,
+        error: "PACKAGE_NOT_BUILT",
+        message: "Instalador nativo ainda não compilado neste servidor. Utilize o workflow GitHub Actions ou o script local de compilação.",
+      });
+    }
+
+    const mimeType = getBinaryMimeType(resolved.filename);
+    res.setHeader("Content-Type", mimeType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("Content-Disposition", `attachment; filename="${resolved.filename}"`);
+
+    const rangeHeader = String(req.headers.range || "").trim();
+    if (rangeHeader) {
+      const m = rangeHeader.match(/^bytes=(\d+)-(\d*)$/i);
+      if (m) {
+        const start = parseInt(m[1], 10);
+        const end = m[2] ? Math.min(parseInt(m[2], 10), resolved.sizeBytes - 1) : resolved.sizeBytes - 1;
+        if (start >= 0 && start <= end && start < resolved.sizeBytes) {
+          res.status(206);
+          res.setHeader("Content-Range", `bytes ${start}-${end}/${resolved.sizeBytes}`);
+          res.setHeader("Content-Length", end - start + 1);
+          const stream = fs.createReadStream(resolved.filePath, { start, end });
+          return stream.pipe(res);
+        }
+      }
+    }
+
+    res.setHeader("Content-Length", resolved.sizeBytes);
+    return res.sendFile(resolved.filePath);
+  });
+
+  // Prevent any /downloads/* miss from falling through into SPA HTML
+  app.use("/downloads", (_req, res) => {
+    return res.status(404).json({
+      success: false,
+      error: "PACKAGE_NOT_FOUND",
     });
   });
 

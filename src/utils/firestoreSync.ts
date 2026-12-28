@@ -39,7 +39,6 @@ import { isSupabaseConfigured } from '../supabase';
 import { buildSigreAuthHeaders } from './authHeaders';
 import {
   supabaseGetDoc,
-  supabaseDocExists,
   supabaseSetDoc,
   supabaseSetDocDetailed,
   supabaseUpdateDoc,
@@ -63,6 +62,7 @@ import {
 } from './supabaseSync';
 import {
   buildSwrKey,
+  findSwrRecordById,
   swrFetch,
   invalidateSwrTable,
   clearAllSwrCache,
@@ -901,10 +901,10 @@ export async function incrementDashboardStats(
 export async function fetchCollectionCount(
   colName: string,
   filters?: Array<{ field: string; op?: '==' | 'in'; value: any }>,
-  options?: { forceServer?: boolean }
+  options?: { forceServer?: boolean; estimated?: boolean }
 ): Promise<number> {
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionCount(colName, filters);
+    return supabaseFetchCollectionCount(colName, filters, { estimated: options?.estimated });
   }
   return 0;
 }
@@ -943,7 +943,7 @@ export async function fetchSchoolCountsFromServer(schoolId: string): Promise<Sch
 
 let lastStatsServerRefreshAt = 0;
 let refreshStatsInFlight: Promise<DashboardStats | null> | null = null;
-const MIN_FORCE_STATS_REFRESH_MS = 12_000;
+const MIN_FORCE_STATS_REFRESH_MS = 25_000;
 
 export async function refreshDashboardStatsFromServerCounts(force: boolean = false): Promise<DashboardStats | null> {
   const now = Date.now();
@@ -960,7 +960,7 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
   refreshStatsInFlight = (async (): Promise<DashboardStats | null> => {
   try {
     lastStatsServerRefreshAt = Date.now();
-    const countOpts = force ? { forceServer: true } : undefined;
+    const estOpts = force ? { forceServer: true } : { estimated: true };
     const [
       rpcCounts,
       totalStaff,
@@ -973,14 +973,14 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
       totalDeclaracaoServico,
     ] = await Promise.all([
       isSupabaseConfigured() ? supabaseFetchBadgeCounts(force) : Promise.resolve(null),
-      fetchCollectionCount(STAFF_COL, undefined, countOpts),
-      fetchCollectionCount(USERS_COL, undefined, countOpts),
-      fetchCollectionCount(APPLICATIONS_COL, undefined, countOpts),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['aprovado', 'homologado'] }], countOpts),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['rejeitado', 'indeferido'] }], countOpts),
-      fetchCollectionCount(QUICK_REQUESTS_COL, undefined, countOpts),
-      fetchCollectionCount(EFECTIVIDADE_COL, undefined, countOpts),
-      fetchCollectionCount(DECLARACAO_SERVICO_COL, undefined, countOpts),
+      fetchCollectionCount(STAFF_COL, undefined, estOpts),
+      fetchCollectionCount(USERS_COL, undefined, estOpts),
+      fetchCollectionCount(APPLICATIONS_COL, undefined, estOpts),
+      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['aprovado', 'homologado'] }], estOpts),
+      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', op: 'in', value: ['rejeitado', 'indeferido'] }], estOpts),
+      fetchCollectionCount(QUICK_REQUESTS_COL, undefined, estOpts),
+      fetchCollectionCount(EFECTIVIDADE_COL, undefined, estOpts),
+      fetchCollectionCount(DECLARACAO_SERVICO_COL, undefined, estOpts),
     ]);
 
     const [
@@ -1000,15 +1000,15 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
           rpcCounts.servicos_pendentes,
         ]
       : await Promise.all([
-          fetchCollectionCount(SCHOOLS_COL, undefined, countOpts),
-          fetchCollectionCount(TEACHERS_COL, undefined, countOpts),
-          fetchCollectionCount(STUDENTS_COL, undefined, countOpts),
-          fetchCollectionCount(DIRECTORS_COL, undefined, countOpts),
-          fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'pendente' }], countOpts),
+          fetchCollectionCount(SCHOOLS_COL, undefined, estOpts),
+          fetchCollectionCount(TEACHERS_COL, undefined, estOpts),
+          fetchCollectionCount(STUDENTS_COL, undefined, estOpts),
+          fetchCollectionCount(DIRECTORS_COL, undefined, estOpts),
+          fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'pendente' }], estOpts),
           fetchCollectionCount(
             QUICK_REQUESTS_COL,
             [{ field: 'status', op: 'in', value: [...ACTIVE_QUICK_REQUEST_STATUSES] }],
-            countOpts
+            estOpts
           ),
         ]);
 
@@ -1551,22 +1551,21 @@ export async function updateApplicationInFirestore(
     const { nowTs, nowIso } = resolveNowTimestamp();
     const cleanPatch = cleanObject({ ...updates, id: docId, updatedAt: nowIso, _updatedAt: nowTs });
     if (isSupabaseConfigured()) {
-      let prevStatus: string | null = null;
-      if (updates.status) {
-        const existing = await supabaseGetDoc<Record<string, any>>(APPLICATIONS_COL, docId);
-        if (existing) prevStatus = String(existing.status || 'pendente').toLowerCase();
-      }
+      const cachedApp = findSwrRecordById<Record<string, any>>(APPLICATIONS_COL, docId);
+      const prevStatus =
+        updates.status && cachedApp ? String(cachedApp.status || 'pendente').toLowerCase() : null;
       const res = await supabaseUpdateDoc<Record<string, any>>(
         APPLICATIONS_COL,
         docId,
-        cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs })
+        cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs }),
+        cachedApp ? { existingRecord: cachedApp } : undefined
       );
       if (!res.ok) {
         notifyCloudWriteError(APPLICATIONS_COL, res.error || 'Falha ao atualizar homologação no Supabase.');
         return;
       }
       if (res.data) {
-        await mirrorApplicationToHomologacoes(docId, res.data);
+        void mirrorApplicationToHomologacoes(docId, res.data).catch(() => {});
       }
       if (isExpressApiAvailable()) {
         void persistEntityToExpressApi(APPLICATIONS_COL, docId, res.data || cleanPatch).catch(() => {});
@@ -1613,11 +1612,13 @@ export async function deleteApplicationFromFirestore(appId: string): Promise<voi
     const docId = sanitizeDocId(appId);
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      const existing = await supabaseGetDoc<Record<string, any>>(APPLICATIONS_COL, docId);
-      const prevStatus = existing ? String(existing.status || 'pendente').toLowerCase() : null;
-      await strictSupabaseDeleteDoc(APPLICATIONS_COL, docId, { recordTombstone: true });
+      const cachedApp = findSwrRecordById<Record<string, any>>(APPLICATIONS_COL, docId);
+      const prevStatus = cachedApp ? String(cachedApp.status || 'pendente').toLowerCase() : null;
+      await Promise.all([
+        strictSupabaseDeleteDoc(APPLICATIONS_COL, docId, { recordTombstone: true }),
+        deleteHomologacaoFromSupabase(docId).catch(() => ({ ok: true })),
+      ]);
       addEntityTombstone(APPLICATIONS_COL, docId, true);
-      await deleteHomologacaoFromSupabase(docId);
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(APPLICATIONS_COL, docId).catch(() => {});
       }
@@ -1837,8 +1838,8 @@ export async function deleteQuickRequestFromFirestore(id: string): Promise<void>
     const docId = sanitizeDocId(id);
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      const existing = await supabaseGetDoc<Record<string, any>>(QUICK_REQUESTS_COL, docId);
-      const st = existing?.status;
+      const cached = findSwrRecordById<Record<string, any>>(QUICK_REQUESTS_COL, docId);
+      const st = cached?.status;
       const wasActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(st);
       const wasCompleted = st === 'CONCLUIDO';
       await strictSupabaseDeleteDoc(QUICK_REQUESTS_COL, docId, { recordTombstone: true });
@@ -1846,7 +1847,7 @@ export async function deleteQuickRequestFromFirestore(id: string): Promise<void>
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(QUICK_REQUESTS_COL, docId).catch(() => {});
       }
-      if (existing) {
+      if (cached) {
         incrementDashboardStats({
           totalQuickRequests: -1,
           ...(wasActive ? { pendingQuickRequests: -1 } : {}),
@@ -2193,7 +2194,6 @@ export async function deleteUserFromFirestore(userIdOrEmail: string): Promise<vo
     const docId = sanitizeDocId((userIdOrEmail || '').trim().toLowerCase());
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(USERS_COL, docId);
       const delRes = await supabaseDeleteConfirmed(USERS_COL, docId, { recordTombstone: true });
       if (!delRes.ok) {
         notifyCloudWriteError(USERS_COL, delRes.error || 'Falha ao eliminar utilizador no Supabase.');
@@ -2203,7 +2203,7 @@ export async function deleteUserFromFirestore(userIdOrEmail: string): Promise<vo
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(USERS_COL, docId).catch(() => {});
       }
-      if (existed) incrementDashboardStats({ totalUsers: -1 }).catch(() => {});
+      incrementDashboardStats({ totalUsers: -1 }).catch(() => {});
       return;
     }
     if (isExpressApiAvailable()) {
@@ -2307,25 +2307,29 @@ export async function deleteSchoolFromFirestore(schoolId: string, schoolName?: s
   try {
     const docId = sanitizeDocId(schoolId);
     if (isSupabaseConfigured()) {
-      let existed = false;
+      const nameId = schoolName ? sanitizeDocId(schoolName.trim().toLowerCase()) : '';
+      const delTasks: Array<Promise<any>> = [];
       if (docId) {
-        existed = await supabaseDocExists(SCHOOLS_COL, docId);
-        await strictSupabaseDeleteDoc(SCHOOLS_COL, docId, { recordTombstone: true });
-        addEntityTombstone(SCHOOLS_COL, docId, true);
+        delTasks.push(
+          strictSupabaseDeleteDoc(SCHOOLS_COL, docId, { recordTombstone: true }).then(() => {
+            addEntityTombstone(SCHOOLS_COL, docId, true);
+          })
+        );
       }
-      if (schoolName) {
-        const nameId = sanitizeDocId(schoolName.trim().toLowerCase());
-        if (nameId && nameId !== docId) {
-          const delNameRes = await supabaseDeleteConfirmed(SCHOOLS_COL, nameId, { recordTombstone: true });
-          if (delNameRes.ok) {
-            addEntityTombstone(SCHOOLS_COL, schoolName.trim().toLowerCase(), true);
-          }
-        }
+      if (nameId && nameId !== docId) {
+        delTasks.push(
+          supabaseDeleteConfirmed(SCHOOLS_COL, nameId, { recordTombstone: true }).then((delNameRes) => {
+            if (delNameRes.ok && schoolName) {
+              addEntityTombstone(SCHOOLS_COL, schoolName.trim().toLowerCase(), true);
+            }
+          })
+        );
       }
+      await Promise.all(delTasks);
       if (isExpressApiAvailable() && docId) {
         void deleteEntityFromExpressApi(SCHOOLS_COL, docId).catch(() => {});
       }
-      if (existed) incrementDashboardStats({ totalSchools: -1 }).catch(() => {});
+      if (docId) incrementDashboardStats({ totalSchools: -1 }).catch(() => {});
       return;
     }
     if (isExpressApiAvailable() && docId) {
@@ -2484,13 +2488,12 @@ export async function deleteTeacherFromFirestore(teacherId: string): Promise<voi
     const docId = sanitizeDocId(teacherId);
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(TEACHERS_COL, docId);
       await strictSupabaseDeleteDoc(TEACHERS_COL, docId, { recordTombstone: true });
       addEntityTombstone(TEACHERS_COL, docId, true);
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(TEACHERS_COL, docId).catch(() => {});
       }
-      if (existed) incrementDashboardStats({ totalTeachers: -1 }).catch(() => {});
+      incrementDashboardStats({ totalTeachers: -1 }).catch(() => {});
       return;
     }
     if (isExpressApiAvailable()) {
@@ -2729,13 +2732,12 @@ export async function deleteStudentFromFirestore(studentId: string): Promise<voi
     const docId = sanitizeDocId(studentId);
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(STUDENTS_COL, docId);
       await strictSupabaseDeleteDoc(STUDENTS_COL, docId, { recordTombstone: true });
       addEntityTombstone(STUDENTS_COL, docId, true);
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(STUDENTS_COL, docId).catch(() => {});
       }
-      if (existed) incrementDashboardStats({ totalStudents: -1 }).catch(() => {});
+      incrementDashboardStats({ totalStudents: -1 }).catch(() => {});
       return;
     }
     if (isExpressApiAvailable()) {
@@ -2911,13 +2913,12 @@ export async function deleteDirectorFromFirestore(directorId: string): Promise<v
     const docId = sanitizeDocId(directorId);
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(DIRECTORS_COL, docId);
       await strictSupabaseDeleteDoc(DIRECTORS_COL, docId, { recordTombstone: true });
       addEntityTombstone(DIRECTORS_COL, docId, true);
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(DIRECTORS_COL, docId).catch(() => {});
       }
-      if (existed) incrementDashboardStats({ totalDirectors: -1 }).catch(() => {});
+      incrementDashboardStats({ totalDirectors: -1 }).catch(() => {});
       return;
     }
     if (isExpressApiAvailable()) {
@@ -3091,13 +3092,12 @@ export async function deleteStaffFromFirestore(staffId: string): Promise<void> {
     const docId = sanitizeDocId(staffId);
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(STAFF_COL, docId);
       await strictSupabaseDeleteDoc(STAFF_COL, docId, { recordTombstone: true });
       addEntityTombstone(STAFF_COL, docId, true);
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(STAFF_COL, docId).catch(() => {});
       }
-      if (existed) incrementDashboardStats({ totalStaff: -1 }).catch(() => {});
+      incrementDashboardStats({ totalStaff: -1 }).catch(() => {});
       return;
     }
     if (isExpressApiAvailable()) {
@@ -3343,13 +3343,12 @@ export async function deleteEfectividadeFromFirestore(id: string): Promise<void>
     const docId = sanitizeDocId(id);
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(EFECTIVIDADE_COL, docId);
       await strictSupabaseDeleteDoc(EFECTIVIDADE_COL, docId, { recordTombstone: true });
       addEntityTombstone(EFECTIVIDADE_COL, docId, true);
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(EFECTIVIDADE_COL, docId).catch(() => {});
       }
-      if (existed) incrementDashboardStats({ totalEfectividade: -1 }).catch(() => {});
+      incrementDashboardStats({ totalEfectividade: -1 }).catch(() => {});
       return;
     }
     if (isExpressApiAvailable()) {
@@ -3454,13 +3453,12 @@ export async function deleteDeclaracaoServicoFromFirestore(id: string): Promise<
     const docId = sanitizeDocId(id);
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(DECLARACAO_SERVICO_COL, docId);
       await strictSupabaseDeleteDoc(DECLARACAO_SERVICO_COL, docId, { recordTombstone: true });
       addEntityTombstone(DECLARACAO_SERVICO_COL, docId, true);
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(DECLARACAO_SERVICO_COL, docId).catch(() => {});
       }
-      if (existed) incrementDashboardStats({ totalDeclaracaoServico: -1 }).catch(() => {});
+      incrementDashboardStats({ totalDeclaracaoServico: -1 }).catch(() => {});
       return;
     }
     if (isExpressApiAvailable()) {

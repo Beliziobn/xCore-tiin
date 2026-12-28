@@ -47,8 +47,11 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = false
-            if (!System.getenv("SIGRE_KEYSTORE_PATH").isNullOrBlank()) {
-                signingConfig = signingConfigs.getByName("release")
+            val hasCustomKeystore = !System.getenv("SIGRE_KEYSTORE_PATH").isNullOrBlank()
+            signingConfig = if (hasCustomKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
         }
         debug {

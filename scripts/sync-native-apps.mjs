@@ -52,7 +52,17 @@ function copyOfflineIconFont(targetDir) {
   return true;
 }
 
-function patchStandaloneIndexHtml(targetDir, platformType, hasLocalFont) {
+function readAppVersion() {
+  try {
+    const pkgPath = path.join(ROOT, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
+    return String(pkg.version || '2.4.0');
+  } catch {
+    return '2.4.0';
+  }
+}
+
+function patchStandaloneIndexHtml(targetDir, platformType, hasLocalFont, appVersion) {
   const indexPath = path.join(targetDir, 'index.html');
   let html = fs.readFileSync(indexPath, 'utf-8');
 
@@ -75,16 +85,81 @@ function patchStandaloneIndexHtml(targetDir, platformType, hasLocalFont) {
     '\n'
   );
 
-  // Inject synchronous native shell marker + offline Material Symbols font face
+  const configuredApiOrigin = String(process.env.VITE_API_ORIGIN || '').trim().replace(/\/+$/, '');
+  const buildInfo = {
+    platform: platformType,
+    version: appVersion,
+    builtAt: new Date().toISOString(),
+    standalone: true,
+    hasApiOrigin: Boolean(configuredApiOrigin),
+  };
+
+  // Inject synchronous native shell marker, pre-embedded API origin (if configured), & Android export bridge
   const injectedHead = [
     `    <script>`,
     `      window.__SIGRE_STANDALONE_PLATFORM__ = ${JSON.stringify(platformType)};`,
+    `      window.__SIGRE_NATIVE_BUILD_INFO__ = ${JSON.stringify(buildInfo)};`,
+    ...(configuredApiOrigin ? [`      window.__SIGRE_API_ORIGIN__ = ${JSON.stringify(configuredApiOrigin)};`] : []),
     `      try {`,
     `        sessionStorage.setItem('sigre_native_app_mode', '1');`,
     `        sessionStorage.setItem('sigre_platform_type', ${JSON.stringify(platformType)});`,
     `      } catch (e) {}`,
-    `    </script>`,
   ];
+
+  if (platformType === 'apk') {
+    injectedHead.push(
+      `      (function () {`,
+      `        function forwardBlobOrDataToAndroid(href, fileName) {`,
+      `          var bridge = window.AndroidInterface;`,
+      `          if (!bridge || typeof bridge.saveBase64File !== 'function') return false;`,
+      `          if (!href) return false;`,
+      `          if (href.indexOf('data:') === 0) {`,
+      `            var comma = href.indexOf(',');`,
+      `            var meta = comma > 0 ? href.slice(5, comma) : '';`,
+      `            var mime = (meta.split(';')[0] || 'application/octet-stream').trim();`,
+      `            var b64 = comma >= 0 ? href.slice(comma + 1) : '';`,
+      `            try { bridge.saveBase64File(b64, fileName || ('sigre-' + Date.now()), mime); return true; } catch (e) { return false; }`,
+      `          }`,
+      `          if (href.indexOf('blob:') === 0) {`,
+      `            fetch(href).then(function (r) { return r.blob(); }).then(function (blob) {`,
+      `              var reader = new FileReader();`,
+      `              reader.onloadend = function () {`,
+      `                var result = String(reader.result || '');`,
+      `                var idx = result.indexOf(',');`,
+      `                var b64 = idx >= 0 ? result.slice(idx + 1) : result;`,
+      `                try { bridge.saveBase64File(b64, fileName || ('sigre-' + Date.now()), blob.type || 'application/octet-stream'); } catch (e) {}`,
+      `              };`,
+      `              reader.readAsDataURL(blob);`,
+      `            }).catch(function () {});`,
+      `            return true;`,
+      `          }`,
+      `          return false;`,
+      `        }`,
+      `        var origClick = HTMLAnchorElement.prototype.click;`,
+      `        HTMLAnchorElement.prototype.click = function () {`,
+      `          try {`,
+      `            var href = this.getAttribute('href') || this.href || '';`,
+      `            var dlName = this.getAttribute('download') || this.download || '';`,
+      `            if ((this.hasAttribute('download') || href.indexOf('blob:') === 0 || href.indexOf('data:') === 0) && forwardBlobOrDataToAndroid(href, dlName)) {`,
+      `              return;`,
+      `            }`,
+      `          } catch (e) {}`,
+      `          return origClick.apply(this, arguments);`,
+      `        };`,
+      `        document.addEventListener('click', function (ev) {`,
+      `          var el = ev.target && ev.target.closest ? ev.target.closest('a[download], a[href^="blob:"], a[href^="data:"]') : null;`,
+      `          if (!el) return;`,
+      `          var href = el.getAttribute('href') || el.href || '';`,
+      `          var dlName = el.getAttribute('download') || el.download || '';`,
+      `          if (forwardBlobOrDataToAndroid(href, dlName)) {`,
+      `            ev.preventDefault();`,
+      `          }`,
+      `        }, true);`,
+      `      })();`
+    );
+  }
+
+  injectedHead.push(`    </script>`);
 
   if (hasLocalFont) {
     injectedHead.push(
@@ -125,17 +200,23 @@ function getDirStats(dir) {
 }
 
 ensureBuildExists();
+const appVersion = readAppVersion();
 
 // 1. Android APK standalone bundle
 copyDirectoryClean(DIST_DIR, ANDROID_WWW_DIR);
 const androidFont = copyOfflineIconFont(ANDROID_WWW_DIR);
-patchStandaloneIndexHtml(ANDROID_WWW_DIR, 'apk', androidFont);
+patchStandaloneIndexHtml(ANDROID_WWW_DIR, 'apk', androidFont, appVersion);
 const aStats = getDirStats(ANDROID_WWW_DIR);
-console.log(`[native:sync] Android bundle pronto: ${aStats.files} ficheiros (${aStats.mb} MB) -> apps/android-apk/app/src/main/assets/www`);
+console.log(`[native:sync] Android bundle pronto (v${appVersion}): ${aStats.files} ficheiros (${aStats.mb} MB) -> apps/android-apk/app/src/main/assets/www`);
 
 // 2. Windows EXE standalone bundle
 copyDirectoryClean(DIST_DIR, WINDOWS_APP_DIR);
 const winFont = copyOfflineIconFont(WINDOWS_APP_DIR);
-patchStandaloneIndexHtml(WINDOWS_APP_DIR, 'exe', winFont);
+patchStandaloneIndexHtml(WINDOWS_APP_DIR, 'exe', winFont, appVersion);
 const wStats = getDirStats(WINDOWS_APP_DIR);
-console.log(`[native:sync] Windows bundle pronto: ${wStats.files} ficheiros (${wStats.mb} MB) -> apps/windows-exe/app`);
+console.log(`[native:sync] Windows bundle pronto (v${appVersion}): ${wStats.files} ficheiros (${wStats.mb} MB) -> apps/windows-exe/app`);
+
+const hasSupabaseEnv = Boolean(process.env.VITE_SUPABASE_URL && process.env.VITE_SUPABASE_ANON_KEY);
+const hasFirebaseCfg = fs.existsSync(path.join(ROOT, 'firebase-applet-config.json'));
+console.log(`[native:sync] Backend cloud embutido: Supabase=${hasSupabaseEnv ? 'sim' : 'padrão/env'} | Firebase=${hasFirebaseCfg ? 'sim' : 'padrão'}`);
+

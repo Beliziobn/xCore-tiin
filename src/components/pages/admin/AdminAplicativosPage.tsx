@@ -1,5 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ShieldAlert, Lock, Settings, Download, ExternalLink, CheckCircle2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  Lock,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Terminal,
+} from 'lucide-react';
 import type { UserAccount } from '../../../types';
 import { BrandFlameIcon } from '../../ui/BrandFlameIcon';
 import { SigreIcon } from '../../ui/SigreIcon';
@@ -12,11 +20,19 @@ import {
   NativeSnackbar,
 } from '../../mobile-native';
 import {
-  SIGRE_APK_ENTRY_URL,
-  SIGRE_EXE_ENTRY_URL,
   SIGRE_PRODUCTION_ORIGIN,
   useAppEnvironment,
 } from '../../../utils/appEnvironment';
+import { isExpressApiAvailable, resolveApiUrl } from '../../../utils/apiAvailability';
+import {
+  isSafeHttpOrSameOriginDownloadUrl,
+  NATIVE_APP_VERSION,
+  NATIVE_FILENAMES,
+  verifyRemotePackageBeforeDownload,
+  type NativePackagePlatform,
+  type PackagesCatalogResponse,
+  type VerifiedNativePackageInfo,
+} from '../../../utils/nativePackageValidator';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
 import { isSupabaseConfigured, supabaseGetDoc, supabaseSetDoc } from '../../../utils/supabaseSync';
 
@@ -38,21 +54,26 @@ export interface NativeAppsConfig {
 const DEFAULT_CONFIG: NativeAppsConfig = {
   apkUrl: '',
   exeUrl: '',
-  version: '2.4.0',
-  releaseNotes: 'Aplicação oficial SIGRE com sincronização direta ao portal do Quêssua.',
+  version: NATIVE_APP_VERSION,
+  releaseNotes:
+    'Aplicativos autónomos SIGRE com armazenamento local, interface nativa e sincronização automática com a nuvem.',
 };
 
 interface AppCardSpec {
-  id: 'apk' | 'exe';
+  id: NativePackagePlatform;
   name: string;
-  meta: string;
-  platformLabel: string;
+  subtitle: string;
+  compatibility: string;
   platformIcon: string;
-  entryUrl: string;
-  previewQuery: string;
+  highlights: string[];
   buttonLabel: string;
   downloadUrl: string;
+  portableDownloadUrl?: string | null;
+  portableFileName?: string;
   fileName: string;
+  sizeBytes: number | null;
+  sha256: string | null;
+  source: VerifiedNativePackageInfo['source'] | 'custom-mirror' | 'build-env';
 }
 
 export function isExclusiveAppsAdmin(user?: UserAccount | null): boolean {
@@ -77,14 +98,24 @@ function normalizeVersionLabel(raw: string): string {
   return cleaned || DEFAULT_CONFIG.version;
 }
 
-function isValidHttpUrl(raw: string): boolean {
-  const trimmed = String(raw || '').trim();
-  if (!trimmed) return true;
+export function formatPackageBytes(bytes?: number | null): string | null {
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return null;
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function getBuildEnvDownloadUrl(platform: NativePackagePlatform): string {
   try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    const envVars = (import.meta as any).env || {};
+    const raw =
+      platform === 'apk'
+        ? envVars.VITE_APK_DOWNLOAD_URL
+        : envVars.VITE_EXE_DOWNLOAD_URL;
+    const clean = String(raw || '').trim();
+    return isSafeHttpOrSameOriginDownloadUrl(clean) ? clean : '';
   } catch {
-    return false;
+    return '';
   }
 }
 
@@ -139,11 +170,18 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
   const isAdmin = isExclusiveAppsAdmin(currentUser);
 
   const [config, setConfig] = useState<NativeAppsConfig>(() => readLocalConfig());
+  const [serverCatalog, setServerCatalog] = useState<PackagesCatalogResponse | null>(null);
+  const [loadingCatalog, setLoadingCatalog] = useState<boolean>(true);
+  const [verifyingDownloadId, setVerifyingDownloadId] = useState<string | null>(null);
   const [configSheetOpen, setConfigSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Download PIN verification state
-  const [pinTargetCard, setPinTargetCard] = useState<AppCardSpec | null>(null);
+  const [pinTarget, setPinTarget] = useState<{
+    card: AppCardSpec;
+    url: string;
+    fileName: string;
+  } | null>(null);
   const [pinValue, setPinValue] = useState('');
   const [pinError, setPinError] = useState('');
   const pinInputRef = useRef<HTMLInputElement | null>(null);
@@ -162,88 +200,174 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     onAction?: () => void;
   }>({ open: false, message: '' });
 
-  const showSnackbar = (
-    message: string,
-    action?: { label: string; onClick: () => void }
-  ) => {
-    setSnackbar({
-      open: true,
-      message,
-      actionLabel: action?.label,
-      onAction: action?.onClick,
-    });
-  };
+  const showSnackbar = useCallback(
+    (message: string, action?: { label: string; onClick: () => void }) => {
+      setSnackbar({
+        open: true,
+        message,
+        actionLabel: action?.label,
+        onAction: action?.onClick,
+      });
+    },
+    []
+  );
 
+  // Carrega estado real dos binários verificados no servidor + espelhos configurados no Supabase
   useEffect(() => {
     let active = true;
-    if (!isSupabaseConfigured()) return;
 
-    supabaseGetDoc<Partial<NativeAppsConfig>>(SUPABASE_CONFIG_COLLECTION, SUPABASE_CONFIG_DOC_ID)
-      .then((remote) => {
-        if (!active || !remote || typeof remote !== 'object') return;
-        const merged: NativeAppsConfig = {
-          apkUrl: typeof remote.apkUrl === 'string' ? remote.apkUrl.trim() : config.apkUrl,
-          exeUrl: typeof remote.exeUrl === 'string' ? remote.exeUrl.trim() : config.exeUrl,
-          version: normalizeVersionLabel(remote.version || config.version),
-          releaseNotes:
-            typeof remote.releaseNotes === 'string' && remote.releaseNotes.trim().length > 0
-              ? remote.releaseNotes.trim()
-              : config.releaseNotes,
-          updatedAt: typeof remote.updatedAt === 'string' ? remote.updatedAt : undefined,
-          updatedBy: typeof remote.updatedBy === 'string' ? remote.updatedBy : undefined,
-        };
-        setConfig(merged);
-        writeLocalConfig(merged);
-      })
-      .catch(() => {
-        // Fallback silencioso para localStorage
-      });
+    const loadCatalogAndConfig = async () => {
+      setLoadingCatalog(true);
 
+      const catalogPromise = (async () => {
+        if (!isExpressApiAvailable()) return null;
+        try {
+          const res = await fetch(resolveApiUrl('/api/apps/packages'), {
+            method: 'GET',
+            cache: 'no-store',
+          });
+          if (!res.ok) return null;
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (!ct.includes('application/json')) return null;
+          return (await res.json()) as PackagesCatalogResponse;
+        } catch {
+          return null;
+        }
+      })();
+
+      const remoteConfigPromise = (async () => {
+        if (!isSupabaseConfigured()) return null;
+        try {
+          return await supabaseGetDoc<Partial<NativeAppsConfig>>(
+            SUPABASE_CONFIG_COLLECTION,
+            SUPABASE_CONFIG_DOC_ID
+          );
+        } catch {
+          return null;
+        }
+      })();
+
+      const [catalogRes, remoteCfg] = await Promise.all([catalogPromise, remoteConfigPromise]);
+      if (!active) return;
+
+      if (catalogRes?.success && catalogRes.packages) {
+        setServerCatalog(catalogRes);
+      }
+
+      if (remoteCfg && typeof remoteCfg === 'object') {
+        setConfig((prev) => {
+          const merged: NativeAppsConfig = {
+            apkUrl: typeof remoteCfg.apkUrl === 'string' ? remoteCfg.apkUrl.trim() : prev.apkUrl,
+            exeUrl: typeof remoteCfg.exeUrl === 'string' ? remoteCfg.exeUrl.trim() : prev.exeUrl,
+            version: normalizeVersionLabel(remoteCfg.version || catalogRes?.version || prev.version),
+            releaseNotes:
+              typeof remoteCfg.releaseNotes === 'string' && remoteCfg.releaseNotes.trim().length > 0
+                ? remoteCfg.releaseNotes.trim()
+                : prev.releaseNotes,
+            updatedAt: typeof remoteCfg.updatedAt === 'string' ? remoteCfg.updatedAt : prev.updatedAt,
+            updatedBy: typeof remoteCfg.updatedBy === 'string' ? remoteCfg.updatedBy : prev.updatedBy,
+          };
+          writeLocalConfig(merged);
+          return merged;
+        });
+      }
+
+      setLoadingCatalog(false);
+    };
+
+    void loadCatalogAndConfig();
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (!pinTargetCard) return;
+    if (!pinTarget) return;
     const timer = window.setTimeout(() => {
       pinInputRef.current?.focus();
-    }, 120);
+    }, 100);
     return () => window.clearTimeout(timer);
-  }, [pinTargetCard]);
+  }, [pinTarget]);
 
-  const versionBadge = `v${normalizeVersionLabel(config.version)}`;
+  const activeVersion = normalizeVersionLabel(serverCatalog?.version || config.version);
 
-  const appCards = useMemo<ReadonlyArray<AppCardSpec>>(
-    () => [
+  const appCards = useMemo<ReadonlyArray<AppCardSpec>>(() => {
+    const resolveCardTarget = (
+      platform: NativePackagePlatform,
+      customUrl: string,
+      serverPkg?: VerifiedNativePackageInfo
+    ): {
+      url: string;
+      source: AppCardSpec['source'];
+      portableUrl: string | null;
+      portableName?: string;
+    } => {
+      if (serverPkg?.available && serverPkg.downloadUrl) {
+        return {
+          url: resolveApiUrl(serverPkg.downloadUrl),
+          source: serverPkg.source,
+          portableUrl: serverPkg.portableDownloadUrl ? resolveApiUrl(serverPkg.portableDownloadUrl) : null,
+          portableName: serverPkg.portableFilename,
+        };
+      }
+      const cleanCustom = String(customUrl || '').trim();
+      if (cleanCustom && isSafeHttpOrSameOriginDownloadUrl(cleanCustom)) {
+        return { url: cleanCustom, source: 'custom-mirror', portableUrl: null };
+      }
+      const envFallback = getBuildEnvDownloadUrl(platform);
+      if (envFallback) {
+        return { url: envFallback, source: 'build-env', portableUrl: null };
+      }
+      return { url: '', source: 'unbuilt', portableUrl: null };
+    };
+
+    const apkServer = serverCatalog?.packages?.apk;
+    const exeServer = serverCatalog?.packages?.exe;
+
+    const apkResolved = resolveCardTarget('apk', config.apkUrl, apkServer);
+    const exeResolved = resolveCardTarget('exe', config.exeUrl, exeServer);
+
+    return [
       {
         id: 'apk',
         name: 'SIGRE Android',
-        meta: `${versionBadge} · Android 8.0+`,
-        platformLabel: 'APK',
+        subtitle: `v${activeVersion} · Pacote Instalável (.apk)`,
+        compatibility: 'Android 8.0 ou superior',
         platformIcon: 'android',
-        entryUrl: SIGRE_APK_ENTRY_URL,
-        previewQuery: '?platform=apk',
-        buttonLabel: 'Transferir (.apk)',
-        downloadUrl: String(config.apkUrl || '').trim(),
-        fileName: `SIGRE-Quessua-${versionBadge}.apk`,
+        highlights: [
+          'App autónomo com base de dados pré-ligada',
+          'Exportação direta de Pautas e Declarações em PDF',
+          'Funciona em telemóveis e tablets sem navegador',
+        ],
+        buttonLabel: 'Transferir APK',
+        downloadUrl: apkResolved.url,
+        fileName: apkServer?.filename || NATIVE_FILENAMES.apk,
+        sizeBytes: apkServer?.sizeBytes ?? null,
+        sha256: apkServer?.sha256 ?? null,
+        source: apkResolved.source,
       },
       {
         id: 'exe',
         name: 'SIGRE Windows',
-        meta: `${versionBadge} · Win 10 / 11 (64-bit)`,
-        platformLabel: 'EXE',
+        subtitle: `v${activeVersion} · Instalador Desktop (.exe)`,
+        compatibility: 'Windows 10 / 11 (64-bit)',
         platformIcon: 'desktop_windows',
-        entryUrl: SIGRE_EXE_ENTRY_URL,
-        previewQuery: '?platform=exe',
-        buttonLabel: 'Transferir (.exe)',
-        downloadUrl: String(config.exeUrl || '').trim(),
-        fileName: `SIGRE-Quessua-Setup-${versionBadge}.exe`,
+        highlights: [
+          'Aplicação desktop nativa sem navegador nem PWA',
+          'Impressão A4 integrada e atalho no ambiente de trabalho',
+          'Arranque imediato com configuração embutida',
+        ],
+        buttonLabel: 'Transferir EXE',
+        downloadUrl: exeResolved.url,
+        portableDownloadUrl: exeResolved.portableUrl,
+        portableFileName: exeResolved.portableName || NATIVE_FILENAMES.exePortable,
+        fileName: exeServer?.filename || NATIVE_FILENAMES.exe,
+        sizeBytes: exeServer?.sizeBytes ?? null,
+        sha256: exeServer?.sha256 ?? null,
+        source: exeResolved.source,
       },
-    ],
-    [config.apkUrl, config.exeUrl, versionBadge]
-  );
+    ];
+  }, [activeVersion, config.apkUrl, config.exeUrl, serverCatalog]);
 
   const openConfigSheet = () => {
     setDraftApkUrl(config.apkUrl);
@@ -263,11 +387,11 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     const cleanVersion = normalizeVersionLabel(draftVersion);
     const cleanNotes = String(draftNotes || '').trim() || DEFAULT_CONFIG.releaseNotes;
 
-    if (!isValidHttpUrl(cleanApk)) {
-      nextErrors.apkUrl = 'Introduza um link válido (https:// ou http://).';
+    if (cleanApk && !isSafeHttpOrSameOriginDownloadUrl(cleanApk)) {
+      nextErrors.apkUrl = 'Introduza um link HTTPS válido (ou /downloads/...).';
     }
-    if (!isValidHttpUrl(cleanExe)) {
-      nextErrors.exeUrl = 'Introduza um link válido (https:// ou http://).';
+    if (cleanExe && !isSafeHttpOrSameOriginDownloadUrl(cleanExe)) {
+      nextErrors.exeUrl = 'Introduza um link HTTPS válido (ou /downloads/...).';
     }
     if (!cleanVersion) {
       nextErrors.version = 'Indique a versão (ex: 2.4.0).';
@@ -307,36 +431,63 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
 
     setSaving(false);
     setConfigSheetOpen(false);
-    showSnackbar(syncedRemote ? 'Links guardados e sincronizados.' : 'Links guardados neste dispositivo.');
+    showSnackbar(syncedRemote ? 'Configuração guardada na nuvem.' : 'Configuração guardada localmente.');
   };
 
-  const executeDownload = (card: AppCardSpec) => {
-    if (card.downloadUrl && isValidHttpUrl(card.downloadUrl)) {
-      triggerDirectDownload(card.downloadUrl, card.fileName);
-      showSnackbar(`A iniciar transferência de ${card.name}...`);
+  const executeVerifiedDownload = async (card: AppCardSpec, targetUrl: string, fileName: string) => {
+    if (!targetUrl) {
+      openConfigSheet();
+      showSnackbar(
+        `O instalador .${card.id} ainda não foi publicado neste ambiente. Configure o espelho ou compile via workflow.`
+      );
       return;
     }
 
-    showSnackbar(
-      `O ficheiro .${card.id} ainda não tem link configurado.`,
-      isAdmin ? { label: 'Configurar', onClick: openConfigSheet } : undefined
-    );
+    setVerifyingDownloadId(card.id);
+    const verification = await verifyRemotePackageBeforeDownload(targetUrl, card.id);
+    setVerifyingDownloadId(null);
+
+    if (!verification.ok) {
+      const errorMessage =
+        verification.reason === 'html_response' || verification.reason === 'invalid_binary'
+          ? `Descarga bloqueada: o endereço devolveu um ficheiro inválido ou HTML em vez de .${card.id}.`
+          : `O ficheiro ${fileName} ainda não está disponível para transferência direta.`;
+      showSnackbar(errorMessage, {
+        label: 'Ver Espelhos & Build',
+        onClick: openConfigSheet,
+      });
+      return;
+    }
+
+    triggerDirectDownload(targetUrl, fileName);
+    showSnackbar(`A transferir ${fileName} (binário validado)...`);
   };
 
-  const requestDownloadWithCode = (card: AppCardSpec) => {
+  const requestDownloadWithCode = (card: AppCardSpec, customUrl?: string, customFileName?: string) => {
+    const resolvedUrl = customUrl || card.downloadUrl;
+    const resolvedFileName = customFileName || card.fileName;
+
+    if (!resolvedUrl) {
+      openConfigSheet();
+      showSnackbar(
+        `O pacote ${card.name} precisa de ser compilado ou ligado a um espelho de descarga.`
+      );
+      return;
+    }
+
     setPinValue('');
     setPinError('');
-    setPinTargetCard(card);
+    setPinTarget({ card, url: resolvedUrl, fileName: resolvedFileName });
   };
 
   const closePinSheet = () => {
-    setPinTargetCard(null);
+    setPinTarget(null);
     setPinValue('');
     setPinError('');
   };
 
   const verifyAndDownload = (rawCode: string) => {
-    if (!pinTargetCard) return;
+    if (!pinTarget) return;
     const digits = rawCode.replace(/\D/g, '').slice(0, 4);
     if (digits.length < 4) {
       setPinError('Introduza os 4 dígitos do código.');
@@ -348,9 +499,9 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       window.setTimeout(() => pinInputRef.current?.focus(), 40);
       return;
     }
-    const target = pinTargetCard;
+    const target = pinTarget;
     closePinSheet();
-    executeDownload(target);
+    void executeVerifiedDownload(target.card, target.url, target.fileName);
   };
 
   const handlePinChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -367,14 +518,13 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     verifyAndDownload(pinValue);
   };
 
-  const handlePreviewAppMode = (card: AppCardSpec) => {
-    if (typeof window === 'undefined') return;
-    window.location.assign(`${window.location.origin}/${card.previewQuery}`);
-  };
-
   if (!isAdmin) {
     return (
-      <div className={`min-h-[70vh] flex items-center justify-center px-4 py-12 pb-24 ${isNative ? 'bg-[#FFFFFF]' : 'bg-[#F2F2F7]'}`}>
+      <div
+        className={`min-h-[70vh] flex items-center justify-center px-4 py-12 pb-24 ${
+          isNative ? 'bg-[#FFFFFF]' : 'bg-[#F2F2F7]'
+        }`}
+      >
         <div className="w-full max-w-sm rounded-[24px] border border-[#E1E3E8] bg-white p-7 text-center space-y-4 shadow-[var(--shadow-soft-card)]">
           <div className="w-12 h-12 mx-auto rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center">
             <ShieldAlert className="w-6 h-6" />
@@ -382,7 +532,8 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
           <div className="space-y-1">
             <h1 className="text-[19px] font-semibold text-[#1F1F1F]">Acesso Restrito</h1>
             <p className="text-[13.5px] text-[#5F6368] leading-relaxed">
-              Exclusivo para <strong className="text-[#1F1F1F]">{EXCLUSIVE_APPS_ADMIN_EMAIL}</strong>.
+              Esta secção é exclusiva do administrador principal{' '}
+              <strong className="text-[#1F1F1F]">{EXCLUSIVE_APPS_ADMIN_EMAIL}</strong>.
             </p>
           </div>
           {onGoHome && (
@@ -403,115 +554,171 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
         isNative ? 'bg-[#FFFFFF] text-[#1F1F1F]' : 'bg-[#F2F2F7] text-[#232529]'
       }`}
     >
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 space-y-8">
-        {/* Cabeçalho limpo e focado */}
-        <header className="flex items-center justify-between gap-4">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 space-y-7">
+        {/* Cabeçalho institucional limpo */}
+        <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-[16px] bg-[#FDECEB] flex items-center justify-center shrink-0">
-              <BrandFlameIcon size={30} flameColor={accentColor} />
+            <div
+              className={`w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 ${
+                isNative ? 'bg-[#FDECEB]' : 'bg-white shadow-sm border border-black/[0.05]'
+              }`}
+            >
+              <BrandFlameIcon size={28} flameColor={accentColor} />
             </div>
             <div className="min-w-0">
-              <h1 className="text-[22px] sm:text-[26px] font-semibold tracking-tight leading-tight truncate">
-                Aplicações SIGRE
-              </h1>
-              <p className="text-[14px] text-[#5F6368] mt-0.5 truncate">
-                Escolha a plataforma para transferir.
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight leading-tight truncate">
+                  Aplicativos Nativos
+                </h1>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11.5px] font-semibold bg-[#FDECEB] text-[#C94237]">
+                  v{activeVersion}
+                </span>
+              </div>
+              <p className="text-[13.5px] text-[#5F6368] mt-0.5">
+                Instaladores autónomos para Android e Windows com configuração pré-integrada.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {env.isNativeAppShell && (
-              <button
-                type="button"
-                onClick={() => window.location.assign(`${window.location.origin}/?mode=web`)}
-                className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[13px] font-medium text-[#1F1F1F] transition-colors cursor-pointer"
-              >
-                <SigreIcon name="public" size={16} hoverEffect="none" />
-                <span className="hidden sm:inline">Site</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={openConfigSheet}
-              aria-label="Configurar links de transferência"
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[13px] font-medium text-[#1F1F1F] transition-colors cursor-pointer"
+              aria-label="Gerir espelhos e compilação"
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-[#E1E3E8] bg-white hover:bg-[#F8F9FA] text-[13px] font-semibold text-[#1F1F1F] transition-colors cursor-pointer"
             >
               <Settings className="w-4 h-4 text-[#5F6368]" />
-              <span className="hidden sm:inline">Configurar</span>
+              <span>Espelhos e Builds</span>
             </button>
           </div>
         </header>
 
-        {/* Cartões limpos e minimalistas (2 colunas desktop / empilhado mobile) */}
+        {/* Cartões das Plataformas */}
         <section
-          aria-label="Aplicações disponíveis"
-          className="grid grid-cols-1 sm:grid-cols-2 gap-5"
+          aria-label="Instaladores oficiais disponíveis"
+          className="grid grid-cols-1 md:grid-cols-2 gap-5"
         >
           {safeArray(appCards).map((card) => {
-            const hasLink = Boolean(card.downloadUrl && isValidHttpUrl(card.downloadUrl));
+            const isReady = Boolean(card.downloadUrl);
+            const sizeLabel = formatPackageBytes(card.sizeBytes);
+            const isVerifying = verifyingDownloadId === card.id;
+
             return (
               <article
                 key={card.id}
-                className={`rounded-[24px] p-6 flex flex-col gap-6 transition-all ${
+                className={`rounded-[24px] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all ${
                   isNative
                     ? 'bg-[#F8F9FA] border border-[#E1E3E8]'
                     : 'bg-white border border-black/[0.04] shadow-[var(--shadow-soft-card)]'
                 }`}
               >
-                {/* Identidade */}
-                <div className="flex items-center gap-3.5">
-                  <div
-                    className={`w-12 h-12 rounded-[14px] flex items-center justify-center shrink-0 ${
-                      card.id === 'apk'
-                        ? 'bg-[#FDECEB] text-[#C94237]'
-                        : 'bg-[#F3F5F8] text-[#1F1F1F]'
-                    }`}
-                  >
-                    <SigreIcon name={card.platformIcon} size={24} hoverEffect="none" />
+                <div className="space-y-5">
+                  {/* Identidade da plataforma */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div
+                        className={`w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 ${
+                          card.id === 'apk'
+                            ? 'bg-[#FDECEB] text-[#C94237]'
+                            : 'bg-[#EEF2F6] text-[#1F1F1F]'
+                        }`}
+                      >
+                        <SigreIcon name={card.platformIcon} size={26} hoverEffect="none" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-[19px] font-bold leading-snug tracking-tight truncate">
+                          {card.name}
+                        </h2>
+                        <p className="text-[13px] text-[#5F6368] mt-0.5 truncate">
+                          {card.compatibility}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold shrink-0 ${
+                        isReady
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                          : 'bg-amber-50 text-amber-800 border border-amber-200/70'
+                      }`}
+                    >
+                      {isReady ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{sizeLabel ? `Verificado · ${sizeLabel}` : 'Pronto'}</span>
+                        </>
+                      ) : loadingCatalog ? (
+                        <span>A verificar...</span>
+                      ) : (
+                        <span>Requer Build</span>
+                      )}
+                    </span>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-[18px] font-semibold leading-snug tracking-tight truncate">
-                      {card.name}
-                    </h2>
-                    <p className="text-[13px] text-[#5F6368] mt-0.5 truncate">{card.meta}</p>
-                  </div>
+
+                  {/* Benefícios principais (limpos e escaneáveis) */}
+                  <ul className="space-y-2.5 text-[13.5px] text-[#444746]">
+                    {card.highlights.map((item) => (
+                      <li key={item} className="flex items-start gap-2.5 leading-snug">
+                        <ShieldCheck
+                          className="w-4 h-4 mt-0.5 shrink-0"
+                          style={{ color: accentColor }}
+                        />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                {/* Ação única de download + link discreto */}
-                <div className="space-y-3 mt-auto">
+                {/* Ação de transferência validada */}
+                <div className="space-y-2.5 pt-2 border-t border-black/[0.05]">
                   <button
                     type="button"
+                    disabled={isVerifying}
                     onClick={() => requestDownloadWithCode(card)}
-                    className={`w-full h-12 rounded-full text-white font-semibold text-[14.5px] inline-flex items-center justify-center gap-2 hover:brightness-95 active:scale-[0.98] transition-all cursor-pointer shadow-sm ${
-                      isNative ? 'bg-[#E05A4F]' : 'bg-[#f75142]'
+                    className={`w-full h-12 rounded-2xl text-white font-semibold text-[14.5px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm disabled:opacity-60 ${
+                      isReady
+                        ? isNative
+                          ? 'bg-[#E05A4F] hover:brightness-95 active:scale-[0.99]'
+                          : 'bg-[#f75142] hover:brightness-95 active:scale-[0.99]'
+                        : 'bg-[#232529] hover:bg-[#35383f]'
                     }`}
                   >
                     <Download className="w-[18px] h-[18px]" strokeWidth={2.2} />
-                    <span>{card.buttonLabel}</span>
+                    <span>
+                      {isVerifying
+                        ? 'A validar pacote...'
+                        : isReady
+                        ? card.buttonLabel
+                        : `Configurar ou Compilar .${card.id}`}
+                    </span>
                   </button>
 
-                  <div className="flex items-center justify-between px-1 text-[12.5px]">
-                    <span className="inline-flex items-center gap-1.5 text-[#5F6368]">
-                      {hasLink ? (
-                        <>
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Pronto</span>
-                        </>
-                      ) : (
-                        <span>Link pendente</span>
-                      )}
-                    </span>
-
+                  {card.portableDownloadUrl && (
                     <button
                       type="button"
-                      onClick={() => handlePreviewAppMode(card)}
-                      className="inline-flex items-center gap-1 text-[#5F6368] hover:text-[#1F1F1F] font-medium transition-colors cursor-pointer"
+                      disabled={isVerifying}
+                      onClick={() =>
+                        requestDownloadWithCode(
+                          card,
+                          card.portableDownloadUrl || undefined,
+                          card.portableFileName
+                        )
+                      }
+                      className="w-full h-10 rounded-xl border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[13px] font-medium text-[#1F1F1F] transition-colors cursor-pointer"
                     >
-                      <span>Testar app</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      Versão Portátil Windows (.exe sem instalação)
                     </button>
+                  )}
+
+                  <div className="flex items-center justify-between text-[12px] text-[#5F6368] px-0.5">
+                    <span className="truncate font-mono">{card.fileName}</span>
+                    {card.sha256 ? (
+                      <span title={`SHA-256: ${card.sha256}`} className="shrink-0 font-mono">
+                        SHA256 {card.sha256.slice(0, 8)}…
+                      </span>
+                    ) : (
+                      <span className="shrink-0">Código: 4 dígitos</span>
+                    )}
                   </div>
                 </div>
               </article>
@@ -519,22 +726,24 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
           })}
         </section>
 
-        {/* Rodapé discreto */}
-        <p className="text-center text-[12.5px] text-[#5F6368] pt-2">
-          Protegido por código de acesso · Sincronizado com{' '}
-          <span className="font-medium text-[#1F1F1F]">
-            {SIGRE_PRODUCTION_ORIGIN.replace(/^https?:\/\//, '')}
+        {/* Informação discreta de segurança */}
+        <footer className="rounded-2xl bg-white/75 border border-black/[0.05] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12.5px] text-[#5F6368]">
+          <span>
+            Todas as transferências validam o cabeçalho binário antes de guardar para impedir ficheiros danificados.
           </span>
-        </p>
+          <span className="font-medium text-[#1F1F1F] shrink-0">
+            Portal: {SIGRE_PRODUCTION_ORIGIN.replace(/^https?:\/\//, '')}
+          </span>
+        </footer>
       </div>
 
-      {/* Modal/Sheet simples do Código de 4 Dígitos (4116) */}
+      {/* Modal do Código de 4 Dígitos (4116) */}
       <NativeBottomSheet
         id="sigre-apps-pin-sheet"
-        isOpen={Boolean(pinTargetCard)}
+        isOpen={Boolean(pinTarget)}
         onClose={closePinSheet}
-        title={pinTargetCard ? `Transferir ${pinTargetCard.name}` : 'Código de acesso'}
-        subtitle="Introduza o código de 4 dígitos para iniciar a transferência."
+        title={pinTarget ? `Transferir ${pinTarget.card.name}` : 'Código de acesso'}
+        subtitle="Introduza o código de 4 dígitos para iniciar a transferência segura."
         desktopMaxWidth="md:max-w-sm"
       >
         <form onSubmit={handlePinSubmit} className="space-y-5 py-1">
@@ -590,13 +799,13 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
         </form>
       </NativeBottomSheet>
 
-      {/* Sheet de Configuração dos Links & Versão */}
+      {/* Sheet de Espelhos & Instruções de Compilação */}
       <NativeBottomSheet
         id="sigre-apps-config-sheet"
         isOpen={configSheetOpen}
         onClose={() => setConfigSheetOpen(false)}
-        title="Configurar Links"
-        subtitle="Defina os links diretos do .apk e do .exe"
+        title="Espelhos e Compilação Nativa"
+        subtitle="Gere os binários oficiais ou ligue URLs externos validados (.apk / .exe)."
         desktopMaxWidth="md:max-w-lg"
         footer={
           <NativeActionButtons direction="responsive">
@@ -606,7 +815,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               onClick={() => setConfigSheetOpen(false)}
               className="sm:w-auto"
             >
-              Cancelar
+              Fechar
             </NativeActionButton>
             <NativeActionButton
               variant="primary"
@@ -616,14 +825,30 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               icon="save"
               className="sm:w-auto"
             >
-              Guardar
+              Guardar Espelhos
             </NativeActionButton>
           </NativeActionButtons>
         }
       >
         <form onSubmit={handleSaveConfig} className="space-y-4">
+          <div className="rounded-2xl bg-[#F8F9FA] border border-[#E1E3E8] p-4 space-y-2 text-[12.5px] text-[#444746]">
+            <div className="flex items-center gap-2 font-semibold text-[#1F1F1F]">
+              <Terminal className="w-4 h-4 text-[#E05A4F]" />
+              <span>Compilação local ou automática (GitHub Actions)</span>
+            </div>
+            <p className="leading-relaxed">
+              Para gerar os ficheiros reais em <code className="font-mono text-[#1F1F1F]">downloads/</code>, execute o workflow{' '}
+              <code className="font-mono text-[#1F1F1F]">.github/workflows/build-native-apps.yml</code> ou corra na sua máquina:
+            </p>
+            <div className="font-mono text-[11.5px] bg-white border border-[#E1E3E8] rounded-xl p-2.5 text-[#1F1F1F] space-y-1">
+              <div>npm run native:sync</div>
+              <div>./apps/android-apk/build-apk.sh release</div>
+              <div>cd apps/windows-exe && npm install && npm run dist</div>
+            </div>
+          </div>
+
           <NativeOutlinedInput
-            label="Link direto do .apk (Android)"
+            label="Espelho direto do .apk (opcional)"
             type="url"
             inputMode="url"
             value={draftApkUrl}
@@ -631,13 +856,13 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               setDraftApkUrl(e.target.value);
               if (formErrors.apkUrl) setFormErrors((prev) => ({ ...prev, apkUrl: undefined }));
             }}
-            placeholder="https://github.com/.../SIGRE-Quessua.apk"
+            placeholder={`https://.../releases/download/v${activeVersion}/${NATIVE_FILENAMES.apk}`}
             error={formErrors.apkUrl}
             leftIcon={<SigreIcon name="android" size={20} hoverEffect="none" />}
           />
 
           <NativeOutlinedInput
-            label="Link direto do .exe (Windows)"
+            label="Espelho direto do .exe (opcional)"
             type="url"
             inputMode="url"
             value={draftExeUrl}
@@ -645,7 +870,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               setDraftExeUrl(e.target.value);
               if (formErrors.exeUrl) setFormErrors((prev) => ({ ...prev, exeUrl: undefined }));
             }}
-            placeholder="https://github.com/.../SIGRE-Quessua-Setup.exe"
+            placeholder={`https://.../releases/download/v${activeVersion}/${NATIVE_FILENAMES.exe}`}
             error={formErrors.exeUrl}
             leftIcon={<SigreIcon name="desktop_windows" size={20} hoverEffect="none" />}
           />
@@ -658,14 +883,14 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               setDraftVersion(e.target.value);
               if (formErrors.version) setFormErrors((prev) => ({ ...prev, version: undefined }));
             }}
-            placeholder="2.4.0"
+            placeholder={NATIVE_APP_VERSION}
             error={formErrors.version}
             required
-            leftIcon={<SigreIcon name="tag" size={20} hoverEffect="none" />}
+            leftIcon={<SigreIcon name="info" size={20} hoverEffect="none" />}
           />
 
           <NativeOutlinedTextarea
-            label="Notas (opcional)"
+            label="Notas da versão (opcional)"
             rows={2}
             maxLength={240}
             value={draftNotes}
@@ -685,3 +910,4 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     </div>
   );
 };
+

@@ -1,26 +1,80 @@
 /**
  * Runtime detector & network guard for whether the Express Node.js backend (/api/*)
- * is active in the current deployment environment.
+ * is active in the current deployment environment or via a pre-embedded native API origin.
  *
- * When the app is hosted as a static SPA on Cloudflare Workers / Static Assets
- * (projeto `xcore-tin`, domínio `sigredmedoquessua.com`, `*.workers.dev`, `*.pages.dev`),
- * there is no Express server handling /api/* or /socket.io/* — Cloud Firestore handles
- * 100% of real-time multi-device persistence directly.
- *
- * Blocking all /api/* and /socket.io/* calls (across fetch, XMLHttpRequest, and sendBeacon)
- * on Cloudflare Static Assets hosts eliminates wasted Edge Requests and 503/404 latency.
+ * - On Express/Node.js hosts (localhost, *.run.app): same-origin /api/* and /socket.io/* run directly.
+ * - On standalone native apps (.apk via appassets.androidplatform.net, .exe via sigre-app://app):
+ *   Never prompt the user for a server URL! If VITE_API_ORIGIN / window.__SIGRE_API_ORIGIN__ is
+ *   pre-embedded at build time, /api/* transparently routes there; otherwise cloud persistence runs
+ *   directly against Supabase + Cloud Firestore without spurious local /api/* 404/HTML errors.
+ * - On Cloudflare Static Assets (sigredmedoquessua.com, *.workers.dev, *.pages.dev):
+ *   Blocks /api/* and /socket.io/* locally so Edge requests and 503 latency are eliminated.
  */
 
 const SESSION_FLAG_KEY = 'sigre_static_cdn_api_disabled';
 
+export function isStandaloneNativeHost(): boolean {
+  if (typeof window === 'undefined' || !window.location) return false;
+  try {
+    if ((window as any).__SIGRE_STANDALONE_PLATFORM__) return true;
+    if ((window as any).AndroidInterface || (window as any).sigreDesktop) return true;
+    const protocol = (window.location.protocol || '').toLowerCase();
+    const host = (window.location.hostname || '').toLowerCase();
+    if (protocol === 'sigre-app:' || protocol === 'file:') return true;
+    if (host === 'appassets.androidplatform.net') return true;
+  } catch {}
+  return false;
+}
+
+export function getConfiguredApiOrigin(): string {
+  try {
+    const injected =
+      typeof window !== 'undefined'
+        ? String((window as any).__SIGRE_API_ORIGIN__ || '').trim()
+        : '';
+    const envOrigin =
+      typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_ORIGIN
+        ? String((import.meta as any).env.VITE_API_ORIGIN).trim()
+        : '';
+    const candidate = injected || envOrigin;
+    if (!candidate) return '';
+    return candidate.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+export function resolveApiUrl(pathOrUrl: string): string {
+  const raw = String(pathOrUrl || '').trim();
+  if (!raw) return raw;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const origin = getConfiguredApiOrigin();
+  if (origin && raw.startsWith('/')) {
+    return `${origin}${raw}`;
+  }
+  return raw;
+}
+
 function isStaticCloudflareAssetsHost(): boolean {
   if (typeof window === 'undefined' || !window.location) return false;
   const host = (window.location.hostname || '').toLowerCase();
-  // The Express backend (server.ts) only runs on localhost/127.0.0.1 and AI Studio / Cloud Run (*.run.app).
-  // Any other domain (sigredmedoquessua.com, *.workers.dev, *.pages.dev) is a Cloudflare Workers Static Assets deployment.
-  if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app')) {
+  const protocol = (window.location.protocol || '').toLowerCase();
+
+  // Standalone native apps without a pre-embedded VITE_API_ORIGIN do not run a local Express server
+  if (isStandaloneNativeHost()) {
+    return !getConfiguredApiOrigin();
+  }
+
+  // Express backend (server.ts) runs on localhost/127.0.0.1 and AI Studio / Cloud Run (*.run.app)
+  if ((protocol === 'http:' || protocol === 'https:') && (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app'))) {
     return false;
   }
+
+  // If an explicit API origin was configured for this build, allow /api/* via that origin
+  if (getConfiguredApiOrigin()) {
+    return false;
+  }
+
   return true;
 }
 
@@ -29,7 +83,6 @@ let expressApiState: 'unknown' | 'available' | 'static-only' = (() => {
     if (isStaticCloudflareAssetsHost()) {
       return 'static-only';
     }
-    // Clear any stale static-only flag left in sessionStorage on live Express hosts (localhost / *.run.app)
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(SESSION_FLAG_KEY) === '1') {
       sessionStorage.removeItem(SESSION_FLAG_KEY);
     }
@@ -54,7 +107,7 @@ export async function probeExpressApiAvailability(): Promise<boolean> {
   if (probePromise) return probePromise;
   probePromise = (async () => {
     try {
-      const res = await fetch('/api/health', { method: 'GET', cache: 'no-store' });
+      const res = await fetch(resolveApiUrl('/api/health'), { method: 'GET', cache: 'no-store' });
       return checkExpressApiResponse(res);
     } catch {
       markExpressApiStaticOnly();
@@ -67,7 +120,6 @@ export async function probeExpressApiAvailability(): Promise<boolean> {
 }
 
 export function markExpressApiStaticOnly(): void {
-  // Never lock out the live Express server on localhost or Cloud Run / AI Studio hosts
   if (!isStaticCloudflareAssetsHost()) {
     return;
   }
@@ -84,7 +136,7 @@ export function checkExpressApiResponse(res: Response | null | undefined): boole
   const contentType = (res.headers.get('content-type') || '').toLowerCase();
   const isJson = contentType.includes('application/json');
 
-  // If the server returned an HTML page (SPA fallback) on a static host, disable Express API calls
+  // If the server returned an HTML page (SPA fallback) on a static/standalone host, disable Express API calls
   if (res.ok && !isJson && contentType.includes('text/html')) {
     if (isStaticCloudflareAssetsHost()) {
       markExpressApiStaticOnly();
@@ -92,7 +144,6 @@ export function checkExpressApiResponse(res: Response | null | undefined): boole
     return false;
   }
 
-  // A 404/405/503 on a single sub-route should fail that request without killing all other /api/* routes on live Express hosts
   if (res.status === 404 || res.status === 405 || res.status === 503) {
     if (isStaticCloudflareAssetsHost()) {
       markExpressApiStaticOnly();
@@ -137,11 +188,8 @@ function isSameOriginBackendPath(rawUrl: string): boolean {
 }
 
 /**
- * Installs a transparent same-origin `/api/*` and `/socket.io/*` interceptor across
+ * Installs a transparent `/api/*` and `/socket.io/*` interceptor across
  * `window.fetch`, `XMLHttpRequest`, and `navigator.sendBeacon`.
- * - On Express/Node.js deployments: completely transparent passthrough.
- * - On Cloudflare Workers Static Assets (`xcore-tin` / `sigredmedoquessua.com`): blocks all `/api/*`
- *   and `/socket.io/*` requests locally in the browser with zero unnecessary Edge traffic.
  */
 export function installStaticCdnApiGuard(): void {
   if (guardInstalled || typeof window === 'undefined') {
@@ -176,11 +224,18 @@ export function installStaticCdnApiGuard(): void {
           });
         }
 
+        // If standalone native app or remote static host has a pre-embedded API origin, rewrite relative /api/* URLs
+        let targetInput: RequestInfo | URL = input;
+        const apiOrigin = getConfiguredApiOrigin();
+        if (apiOrigin && rawUrl.startsWith('/')) {
+          targetInput = `${apiOrigin}${rawUrl}`;
+        }
+
         const nextHeaders = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
         if (!nextHeaders.has('X-SIGRE-Client-Request')) {
           nextHeaders.set('X-SIGRE-Client-Request', 'sigre-quessua-2026');
         }
-        const res = await nativeFetch(input, { ...init, headers: nextHeaders });
+        const res = await nativeFetch(targetInput, { ...init, headers: nextHeaders });
         if (!checkExpressApiResponse(res)) {
           const contentType = (res.headers.get('content-type') || '').toLowerCase();
           if (!contentType.includes('application/json')) {
@@ -221,12 +276,17 @@ export function installStaticCdnApiGuard(): void {
         password?: string | null
       ) {
         const urlStr = typeof url === 'string' ? url : url?.toString() || '';
-        (this as any).__sigreBlockedStaticApi =
-          expressApiState === 'static-only' && isSameOriginBackendPath(urlStr);
+        const isBackend = isSameOriginBackendPath(urlStr);
+        (this as any).__sigreBlockedStaticApi = expressApiState === 'static-only' && isBackend;
+        const apiOrigin = getConfiguredApiOrigin();
+        const rewrittenUrl =
+          !(this as any).__sigreBlockedStaticApi && apiOrigin && isBackend && urlStr.startsWith('/')
+            ? `${apiOrigin}${urlStr}`
+            : url;
         return rawOpen.call(
           this,
           method,
-          url,
+          rewrittenUrl,
           async !== undefined ? async : true,
           username,
           password
@@ -256,7 +316,9 @@ export function installStaticCdnApiGuard(): void {
         if (expressApiState === 'static-only' && isSameOriginBackendPath(urlStr)) {
           return true;
         }
-        return rawBeacon(url, data);
+        const apiOrigin = getConfiguredApiOrigin();
+        const rewritten = apiOrigin && isSameOriginBackendPath(urlStr) && urlStr.startsWith('/') ? `${apiOrigin}${urlStr}` : url;
+        return rawBeacon(rewritten, data);
       };
     }
   } catch {}
@@ -266,4 +328,5 @@ export function installStaticCdnApiGuard(): void {
 if (typeof window !== 'undefined') {
   installStaticCdnApiGuard();
 }
+
 

@@ -2,6 +2,7 @@ import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
 import { sanitizeOversizedBase64InRecord, stripHeavyFieldsForList } from './imageCompressor';
 import {
   buildSwrKey,
+  findSwrRecordById,
   getSwrSync,
   getSwrCache,
   setSwrCache,
@@ -12,6 +13,10 @@ import {
   shouldAcceptReadForScope,
 } from './swrCache';
 import { trackSupabaseQuery, estimateBytes } from './perfMonitor';
+
+const SUPABASE_READ_TIMEOUT_MS = 12_000;
+const SUPABASE_WRITE_TIMEOUT_MS = 12_000;
+const SUPABASE_BATCH_TIMEOUT_MS = 18_000;
 
 export { isSupabaseConfigured };
 
@@ -1127,7 +1132,10 @@ export async function supabaseGetDocDetailed<T = any>(
   if (!client || !docId) return { ok: false, data: null, error: { message: 'Cliente Supabase indisponível.' } };
   const table = resolveSupabaseTable(colName);
   try {
-    const { data, error } = await client.from(table).select('id, data, updated_at').eq('id', docId).maybeSingle();
+    const { data, error } = await withSupabaseWriteTimeout(
+      client.from(table).select('id, data, updated_at').eq('id', docId).maybeSingle(),
+      SUPABASE_READ_TIMEOUT_MS
+    );
     if (error) return { ok: false, data: null, error };
     return { ok: true, data: data ? extractSupabaseRecord<T>(data) : null };
   } catch (error) {
@@ -1459,7 +1467,10 @@ async function executeRowWriteWithSchemaRecovery(
     } else {
       op = client.from(table).upsert(workingRow, { onConflict: 'id' }).select(ackSelect).single();
     }
-    const { data: returnedRow, error } = await withSupabaseWriteTimeout(op, options?.timeoutMs ?? 0);
+    const { data: returnedRow, error } = await withSupabaseWriteTimeout(
+      op,
+      options?.timeoutMs ?? SUPABASE_WRITE_TIMEOUT_MS
+    );
     const result: { data?: any; error?: any; usedUpsertFallback?: boolean } = {
       data: returnedRow ?? null,
       error,
@@ -1872,8 +1883,15 @@ export async function supabaseUpdateDoc<T = any>(
     };
   }
 
-  let existing: Record<string, any> = options?.existingRecord ? { ...options.existingRecord } : {};
-  const hasFullCallerRecord = Boolean(options?.skipRefetch || options?.existingRecord);
+  const cachedExisting = !options?.existingRecord && !options?.skipRefetch
+    ? findSwrRecordById<Record<string, any>>(table, cleanId)
+    : null;
+  let existing: Record<string, any> = options?.existingRecord
+    ? { ...options.existingRecord }
+    : cachedExisting
+    ? { ...cachedExisting }
+    : {};
+  const hasFullCallerRecord = Boolean(options?.skipRefetch || options?.existingRecord || cachedExisting);
   let allowUpsertIfMissing = hasFullCallerRecord;
   if (!hasFullCallerRecord) {
     const fetchRes = await supabaseGetDocDetailed<Record<string, any>>(colName, cleanId);
@@ -2002,7 +2020,10 @@ export async function supabaseDeleteConfirmed(
   let lastError: any = null;
   for (let attempt = 0; attempt <= RETRY_BACKOFF_MS.length; attempt++) {
     try {
-      const { error } = await client.from(table).delete().eq('id', cleanId);
+      const { error } = await withSupabaseWriteTimeout(
+        client.from(table).delete().eq('id', cleanId),
+        SUPABASE_WRITE_TIMEOUT_MS
+      );
       if (!error) {
         if (options?.recordTombstone !== false && table !== 'tombstones') {
           const normId = cleanId.toLowerCase().replace(/[^a-z0-9._:-]/g, '_');
@@ -2010,8 +2031,9 @@ export async function supabaseDeleteConfirmed(
           const tombId = `${table}__${normId}`.slice(0, 120);
           const nowIso = new Date().toISOString();
           const nowMs = Date.now();
-          try {
-            await client.from('tombstones').upsert(
+          // Tombstone best-effort em segundo plano para resposta imediata ao utilizador
+          void Promise.resolve(
+            client.from('tombstones').upsert(
               buildSupabaseRow('tombstones', tombId, {
                 id: tombId,
                 key: tombKey,
@@ -2023,10 +2045,8 @@ export async function supabaseDeleteConfirmed(
                 _updatedAt: nowMs,
               }),
               { onConflict: 'id' }
-            );
-          } catch {
-            // Tombstone best-effort após DELETE confirmado no Supabase
-          }
+            )
+          ).catch(() => {});
         }
         deleteSwrRecord(table, cleanId);
         return { ok: true };
@@ -2138,7 +2158,7 @@ export async function supabaseBatchUpsertDetailed(
       try {
         const { error } = await withSupabaseWriteTimeout(
           client.from(table).upsert(rows, { onConflict: 'id' }),
-          0
+          SUPABASE_BATCH_TIMEOUT_MS
         );
         if (!error) {
           batchErrorObj = null;
@@ -2326,19 +2346,21 @@ export async function supabaseDeleteAllFiltered(
 
 export async function supabaseFetchCollectionCount(
   colName: string,
-  filters?: SupabaseFilter[]
+  filters?: SupabaseFilter[],
+  options?: { estimated?: boolean }
 ): Promise<number> {
   const client = getSupabaseClient();
   if (!client) return 0;
   const table = resolveSupabaseTable(colName);
   try {
-    let q = client.from(table).select('id', { count: 'exact', head: true });
+    const countMode = options?.estimated && (!filters || filters.length === 0) ? 'estimated' : 'exact';
+    let q = client.from(table).select('id', { count: countMode, head: true });
     if (filters && filters.length > 0) {
       for (const f of filters) {
         q = applySupabaseFilter(q, table, f);
       }
     }
-    const { count, error } = await q;
+    const { count, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
     if (error) return 0;
     return Number(count || 0);
   } catch {
@@ -2383,7 +2405,7 @@ export async function supabaseFetchCollectionPage<T = any>(
       });
     }
     q = q.order(orderCol, { ascending }).range(offset, offset + pageSize);
-    const { data, error } = await q;
+    const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
     const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
     if (error) {
       if (options?.signal?.aborted) {
@@ -2485,7 +2507,7 @@ export async function fetchAllRows<T = any>(
         }
         q = q.range(from, to);
 
-        const { data, error } = await q;
+        const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
         if (error || !Array.isArray(data)) {
           if (error && !options?.signal?.aborted) {
             console.warn(`[Supabase] Falha na paginação de ${table} (${from}-${to}):`, error.message);

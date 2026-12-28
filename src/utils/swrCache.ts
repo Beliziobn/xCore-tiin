@@ -153,6 +153,47 @@ export function getSwrSync<T = any>(key: string, maxAgeMs: number = DEFAULT_MAX_
 }
 
 /**
+ * Synchronous L1 lookup for a single record by ID across cached lists of `table`.
+ * Used to avoid redundant sequential GET-before-UPDATE network round-trips.
+ */
+export function findSwrRecordById<T extends Record<string, any>>(
+  table: string,
+  recordId: string,
+  maxAgeMs: number = DEFAULT_MAX_AGE_MS
+): T | null {
+  const normTable = String(table || '').trim().toLowerCase();
+  const cleanId = String(recordId || '').trim();
+  if (!normTable || !cleanId) return null;
+
+  const now = Date.now();
+  const keys = tableKeysIndex.get(normTable);
+  const checkEntry = (entry: SwrCacheEntry | undefined): T | null => {
+    if (!entry || now - entry.updatedAt > maxAgeMs) return null;
+    if (Array.isArray(entry.data)) {
+      const found = entry.data.find((item: any) => String(item?.id || '').trim() === cleanId);
+      if (found && typeof found === 'object') return found as T;
+    } else if (entry.data && typeof entry.data === 'object' && String((entry.data as any).id || '').trim() === cleanId) {
+      return entry.data as T;
+    }
+    return null;
+  };
+
+  if (keys) {
+    for (const k of keys) {
+      const match = checkEntry(memoryL1.get(k));
+      if (match) return match;
+    }
+  }
+  for (const [k, entry] of memoryL1.entries()) {
+    if (entry.table === normTable || k.startsWith(`${normTable}::`)) {
+      const match = checkEntry(entry);
+      if (match) return match;
+    }
+  }
+  return null;
+}
+
+/**
  * Asynchronous read checking L1 -> IndexedDB -> sessionStorage fallback.
  */
 export async function getSwrCache<T = any>(

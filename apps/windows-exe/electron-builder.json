@@ -21,11 +21,13 @@
     "requestedExecutionLevel": "asInvoker",
     "legalTrademarks": "SIGRE Quêssua — Sigre Tech",
     "publisherName": "Sigre Tech",
-    "signingHashAlgorithms": ["sha256"],
-    "rfc3161TimeStampServer": "http://timestamp.digicert.com",
     "target": [
       {
         "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
         "arch": ["x64"]
       }
     ]

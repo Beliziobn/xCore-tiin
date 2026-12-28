@@ -37,12 +37,17 @@ fi
 echo "=== [2/2] A compilar APK Android ($BUILD_TYPE) — Sigre Tech ==="
 if [[ "$BUILD_TYPE" == "release" ]]; then
   if [[ -z "${SIGRE_KEYSTORE_PATH:-}" ]]; then
-    echo "Aviso: SIGRE_KEYSTORE_PATH não definido. Para evitar avisos do Google Play Protect,"
-    echo "assine o APK com a keystore oficial permanente da Sigre Tech."
+    echo "Nota: SIGRE_KEYSTORE_PATH não definido; a assinar com certificado de desenvolvimento instalável."
   fi
   ./gradlew assembleRelease --no-daemon
-  ls -lh app/build/outputs/apk/release/
+  mkdir -p "$ROOT_DIR/downloads"
+  APK_OUT="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+  if [[ -n "$APK_OUT" ]]; then
+    cp -f "$APK_OUT" "$ROOT_DIR/downloads/SIGRE-Quessua-2.4.0.apk"
+    ls -lh "$ROOT_DIR/downloads/SIGRE-Quessua-2.4.0.apk"
+  fi
 else
   ./gradlew assembleDebug --no-daemon
   ls -lh app/build/outputs/apk/debug/
 fi
+

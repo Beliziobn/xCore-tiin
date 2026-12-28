@@ -3,13 +3,17 @@ package com.sigre.quessua
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import android.util.Base64
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -30,7 +34,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -54,7 +62,14 @@ class MainActivity : AppCompatActivity() {
         "accounts.google.com",
         "apis.google.com",
         "oauth2.googleapis.com",
-        "ssl.gstatic.com"
+        "googleapis.com",
+        "googleusercontent.com",
+        "gstatic.com",
+        "ssl.gstatic.com",
+        "supabase.co",
+        "firebaseapp.com",
+        "firebaseio.com",
+        "run.app"
     )
 
     private val fileChooserLauncher =
@@ -146,7 +161,7 @@ class MainActivity : AppCompatActivity() {
             builtInZoomControls = false
             displayZoomControls = false
 
-            // Segurança reforçada contra alertas do Google Play Protect
+            // Segurança reforçada para app autónomo
             allowFileAccess = false
             allowContentAccess = true
             @Suppress("DEPRECATION")
@@ -192,6 +207,21 @@ class MainActivity : AppCompatActivity() {
                 val uri = request?.url ?: return null
                 if (uri.host?.equals(localAppHost, ignoreCase = true) == true) {
                     val path = uri.path ?: "/"
+
+                    // Nunca devolver HTML em chamadas /api/* locais no app autónomo
+                    if (path == "/api" || path.startsWith("/api/") || path.startsWith("/socket.io")) {
+                        val jsonBytes = """{"success":false,"staticCdnMode":true,"error":"standalone_local_api_disabled"}"""
+                            .toByteArray(StandardCharsets.UTF_8)
+                        return WebResourceResponse(
+                            "application/json",
+                            "UTF-8",
+                            404,
+                            "Not Found",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream(jsonBytes)
+                        )
+                    }
+
                     val normalized = when {
                         path.isEmpty() || path == "/" -> "/www/index.html"
                         path.startsWith("/www/") -> path
@@ -297,7 +327,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSystemFilePicker(fileChooserParams: WebChromeClient.FileChooserParams?) {
-        // Usa o seletor nativo do Android (zero permissões perigosas exigidas)
         val intent = try {
             fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -320,12 +349,87 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun sanitizeFileName(rawName: String, fallbackExt: String = "pdf"): String {
+        val cleaned = rawName
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .trim('_')
+            .take(120)
+        if (cleaned.isNotEmpty()) return cleaned
+        return "SIGRE-Quessua-${System.currentTimeMillis()}.$fallbackExt"
+    }
+
+    internal fun saveBase64BytesToDownloads(rawBase64: String, rawFileName: String, rawMimeType: String) {
+        val cleanMime = rawMimeType.trim().ifEmpty { "application/octet-stream" }
+        val defaultExt = when {
+            cleanMime.contains("pdf") -> "pdf"
+            cleanMime.contains("sheet") || cleanMime.contains("excel") -> "xlsx"
+            cleanMime.contains("csv") -> "csv"
+            cleanMime.contains("png") -> "png"
+            else -> "bin"
+        }
+        val safeName = sanitizeFileName(rawFileName, defaultExt)
+
+        val payloadB64 = rawBase64.substringAfter("base64,", rawBase64).trim()
+        if (payloadB64.isEmpty()) return
+
+        try {
+            val bytes = Base64.decode(payloadB64, Base64.DEFAULT)
+            if (bytes.isEmpty()) return
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, cleanMime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/SIGRE Quessua")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = contentResolver
+                val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IOException("MediaStore insert failed")
+                resolver.openOutputStream(itemUri)?.use { out ->
+                    out.write(bytes)
+                } ?: throw IOException("OutputStream unavailable")
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(itemUri, values, null, null)
+            } else {
+                @Suppress("DEPRECATION")
+                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                val targetDir = File(downloadsDir, "SIGRE Quessua")
+                if (!targetDir.exists()) targetDir.mkdirs()
+                val outFile = File(targetDir, safeName)
+                FileOutputStream(outFile).use { out ->
+                    out.write(bytes)
+                }
+            }
+
+            runOnUiThread {
+                Toast.makeText(this, getString(R.string.download_started, safeName), Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) {
+            runOnUiThread {
+                Toast.makeText(this, getString(R.string.download_unsupported), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun enqueueSafeDownload(
         url: String,
         userAgent: String,
         contentDisposition: String,
         mimeType: String
     ) {
+        if (url.startsWith("data:")) {
+            val comma = url.indexOf(',')
+            val meta = if (comma > 5) url.substring(5, comma) else ""
+            val resolvedMime = meta.substringBefore(';').ifBlank { mimeType }
+            val guessed = URLUtil.guessFileName("export", contentDisposition, resolvedMime)
+            if (comma > 0) {
+                saveBase64BytesToDownloads(url.substring(comma + 1), guessed, resolvedMime)
+                return
+            }
+        }
+
         if (!url.startsWith("https://") && !url.startsWith("http://")) {
             Toast.makeText(this, getString(R.string.download_unsupported), Toast.LENGTH_SHORT).show()
             return
@@ -382,6 +486,13 @@ class MainActivity : AppCompatActivity() {
         fun isStandalone(): Boolean = true
 
         @JavascriptInterface
+        fun saveBase64File(base64Data: String, fileName: String, mimeType: String) {
+            Thread {
+                activity.saveBase64BytesToDownloads(base64Data, fileName, mimeType)
+            }.start()
+        }
+
+        @JavascriptInterface
         fun showToast(message: String) {
             val safeMsg = message.take(180).trim()
             if (safeMsg.isEmpty()) return
@@ -411,3 +522,4 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+
