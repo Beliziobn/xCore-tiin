@@ -258,6 +258,7 @@ export const Sliders = createGoogleIcon('tune', 'Sliders', 'spin-once');
 export const SlidersHorizontal = createGoogleIcon('tune', 'SlidersHorizontal', 'spin-once');
 export const Smile = createGoogleIcon('sentiment_satisfied', 'Smile', 'pop-fill');
 export const Sparkles = createGoogleIcon('wand_stars', 'Sparkles', 'pop-fill');
+export const Star = createGoogleIcon('star', 'Star', 'pop-fill');
 export const Sun = createGoogleIcon('light_mode', 'Sun', 'spin-once');
 export const Sunrise = createGoogleIcon('wb_twilight', 'Sunrise', 'nudge-up');
 export const Sunset = createGoogleIcon('wb_twilight', 'Sunset', 'nudge-down');

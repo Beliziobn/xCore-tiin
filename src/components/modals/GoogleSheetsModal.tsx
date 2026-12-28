@@ -285,7 +285,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
         icon="table_view"
         size="lg"
         headerRight={<StatusPill tone="neutral">Nuvem Google</StatusPill>}
-        bodyClassName="flex-1 overflow-hidden flex flex-col bg-[#F2F2F7]"
+        bodyClassName="flex-1 overflow-hidden flex flex-col bg-[#F3F5F8]"
         footer={
           <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-[13px] text-[#383B42]">
             <div className="flex items-center gap-2">
@@ -299,7 +299,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="w-full sm:w-auto h-10 px-5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-[13px] transition-colors cursor-pointer"
+              className="w-full sm:w-auto h-10 px-5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-[13px] transition-colors cursor-pointer"
             >
               Fechar Janela
             </button>
@@ -312,7 +312,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
             <div className="flex items-center gap-2">
               <span className="font-medium text-[#6E6E73]">Conta Google:</span>
               {isConnected && googleUser ? (
-                <div className="flex items-center gap-2 px-3 py-1 bg-[#FBFBFD] ring-1 ring-[#E8E8ED] rounded-full text-[#232529] font-medium">
+                <div className="flex items-center gap-2 px-3 py-1 bg-[#F8F9FA] ring-1 ring-[#E8E8ED] rounded-full text-[#232529] font-medium">
                   {googleUser.photoURL ? (
                     <img
                       src={googleUser.photoURL}
@@ -321,7 +321,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+                    <span className="w-2 h-2 rounded-full bg-[#E05A4F]" />
                   )}
                   <span className="text-[12.5px] font-semibold">{googleUser.displayName || googleUser.email}</span>
                   <StatusPill tone="coral">Ligada</StatusPill>
@@ -336,7 +336,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                 <button
                   type="button"
                   onClick={handleDisconnect}
-                  className="text-[12.5px] font-semibold text-[#6E6E73] hover:text-[#f75142] flex items-center gap-1.5 cursor-pointer transition-colors h-8 px-3 rounded-full hover:bg-[#f75142]/10"
+                  className="text-[12.5px] font-semibold text-[#6E6E73] hover:text-[#E05A4F] flex items-center gap-1.5 cursor-pointer transition-colors h-8 px-3 rounded-full hover:bg-[#E05A4F]/10"
                   title="Terminar sessão Google"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -375,9 +375,9 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
           {authError && (
             <div
               role="alert"
-              className="p-4 bg-[#f75142]/10 rounded-[20px] text-[#f75142] text-[13px] flex items-start gap-3"
+              className="p-4 bg-[#E05A4F]/10 rounded-[20px] text-[#E05A4F] text-[13px] flex items-start gap-3"
             >
-              <AlertCircle className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-[#E05A4F] shrink-0 mt-0.5" />
               <div>
                 <span className="font-semibold">Atenção:</span> {authError}
               </div>
@@ -408,7 +408,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
               {exportResult ? (
                 <div className="p-6 rounded-[28px] bg-white shadow-[0_8px_24px_-14px_rgba(35,37,41,0.12)] ring-1 ring-[#E8E8ED] space-y-4">
                   <div className="flex items-start gap-3 text-[#232529]">
-                    <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-full bg-[#F3F5F8] text-[#232529] flex items-center justify-center shrink-0">
                       <CheckCircle2 className="w-5 h-5" />
                     </div>
                     <div>
@@ -426,7 +426,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                       href={exportResult.spreadsheetUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="h-10 px-5 bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold rounded-full flex items-center gap-2 transition-all cursor-pointer no-underline"
+                      className="h-10 px-5 bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold rounded-full flex items-center gap-2 transition-all cursor-pointer no-underline"
                     >
                       <ExternalLink className="w-4 h-4" />
                       <span>Abrir no Google Folhas de Cálculo</span>
@@ -434,7 +434,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleCopyLink(exportResult.spreadsheetUrl)}
-                      className="h-10 px-4 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-medium rounded-full transition-all flex items-center gap-1.5 cursor-pointer"
+                      className="h-10 px-4 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-medium rounded-full transition-all flex items-center gap-1.5 cursor-pointer"
                     >
                       {copiedLink ? <Check className="w-4 h-4 text-[#232529]" /> : <Copy className="w-4 h-4" />}
                       <span>{copiedLink ? 'Ligação copiada' : 'Copiar Ligação'}</span>
@@ -442,7 +442,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setExportResult(null)}
-                      className="h-10 px-4 text-[13px] font-medium text-[#6E6E73] hover:text-[#232529] rounded-full hover:bg-[#F2F2F7] transition-colors cursor-pointer"
+                      className="h-10 px-4 text-[13px] font-medium text-[#6E6E73] hover:text-[#232529] rounded-full hover:bg-[#F3F5F8] transition-colors cursor-pointer"
                     >
                       Criar outra folha de cálculo
                     </button>
@@ -460,7 +460,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                       value={spreadsheetTitle}
                       onChange={(e) => setSpreadsheetTitle(e.target.value)}
                       placeholder="Ex: SIGE 2026/2027 - Estatística Oficial de Quêssua"
-                      className="w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition"
+                      className="w-full h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition"
                     />
                   </div>
 
@@ -484,14 +484,14 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         }}
                         className={`p-4 rounded-[20px] transition-all cursor-pointer flex flex-col justify-between ${
                           exportScope === 'sige_official'
-                            ? 'bg-[#FBFBFD] ring-2 ring-[#f75142] text-[#232529]'
-                            : 'bg-[#FBFBFD] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]/60 text-[#383B42]'
+                            ? 'bg-[#F8F9FA] ring-2 ring-[#E05A4F] text-[#232529]'
+                            : 'bg-[#F8F9FA] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]/60 text-[#383B42]'
                         }`}
                       >
                         <div className="space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <ShieldCheck className={`w-4 h-4 ${exportScope === 'sige_official' ? 'text-[#f75142]' : 'text-[#232529]'}`} />
+                              <ShieldCheck className={`w-4 h-4 ${exportScope === 'sige_official' ? 'text-[#E05A4F]' : 'text-[#232529]'}`} />
                               <span className="text-[14px] font-semibold text-[#232529]">Instrumento Oficial SIGE</span>
                             </div>
                             <StatusPill tone={exportScope === 'sige_official' ? 'coral' : 'neutral'}>
@@ -507,7 +507,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                           </div>
                         </div>
                         <span className="text-[11.5px] font-semibold text-[#232529] mt-3 flex items-center gap-1.5">
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${exportScope === 'sige_official' ? 'bg-[#f75142]' : 'bg-[#232529]'}`} aria-hidden="true" />
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${exportScope === 'sige_official' ? 'bg-[#E05A4F]' : 'bg-[#232529]'}`} aria-hidden="true" />
                           Recomendado para o Ministério da Educação
                         </span>
                       </div>
@@ -520,14 +520,14 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         }}
                         className={`p-4 rounded-[20px] transition-all cursor-pointer flex flex-col justify-between ${
                           exportScope === 'all'
-                            ? 'bg-[#FBFBFD] ring-2 ring-[#f75142] text-[#232529]'
-                            : 'bg-[#FBFBFD] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]/60 text-[#383B42]'
+                            ? 'bg-[#F8F9FA] ring-2 ring-[#E05A4F] text-[#232529]'
+                            : 'bg-[#F8F9FA] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]/60 text-[#383B42]'
                         }`}
                       >
                         <div className="space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <Layers className={`w-4 h-4 ${exportScope === 'all' ? 'text-[#f75142]' : 'text-[#383B42]'}`} />
+                              <Layers className={`w-4 h-4 ${exportScope === 'all' ? 'text-[#E05A4F]' : 'text-[#383B42]'}`} />
                               <span className="text-[14px] font-semibold text-[#232529]">Listagem de Gestão Interna</span>
                             </div>
                             <StatusPill tone={exportScope === 'all' ? 'coral' : 'neutral'}>
@@ -557,8 +557,8 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         }}
                         className={`px-4 h-10 rounded-full text-[12.5px] cursor-pointer flex items-center justify-between transition-all ${
                           exportScope === 'students'
-                            ? 'bg-[#f75142] text-white font-semibold'
-                            : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] font-medium'
+                            ? 'bg-[#E05A4F] text-white font-semibold'
+                            : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] font-medium'
                         }`}
                       >
                         <span className="flex items-center gap-2">
@@ -578,8 +578,8 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         }}
                         className={`px-4 h-10 rounded-full text-[12.5px] cursor-pointer flex items-center justify-between transition-all ${
                           exportScope === 'teachers'
-                            ? 'bg-[#f75142] text-white font-semibold'
-                            : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] font-medium'
+                            ? 'bg-[#E05A4F] text-white font-semibold'
+                            : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] font-medium'
                         }`}
                       >
                         <span className="flex items-center gap-2">
@@ -599,7 +599,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                       type="button"
                       onClick={handleExecuteExport}
                       disabled={isExporting}
-                      className="h-11 px-6 bg-[#f75142] hover:brightness-95 text-white text-[13.5px] font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2.5 disabled:opacity-50"
+                      className="h-11 px-6 bg-[#E05A4F] hover:brightness-95 text-white text-[13.5px] font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2.5 disabled:opacity-50"
                     >
                       {isExporting ? (
                         <>
@@ -622,15 +622,15 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
           {/* TAB 2: SINCRONIZAR EXISTENTE */}
           {activeTab === 'sync' && (
             <div className="p-6 rounded-[28px] bg-white shadow-[0_8px_24px_-14px_rgba(35,37,41,0.12)] space-y-5">
-              <div className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] text-[13px] text-[#232529]">
+              <div className="p-4 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] text-[13px] text-[#232529]">
                 <div className="font-semibold flex items-center gap-2">
-                  <RefreshCw className="w-4 h-4 text-[#f75142]" />
+                  <RefreshCw className="w-4 h-4 text-[#E05A4F]" />
                   <span>Sincronizar Folha de Cálculo Existente</span>
                 </div>
               </div>
 
               {syncSuccessMsg && (
-                <div className="p-3.5 bg-[#FBFBFD] ring-1 ring-[#E8E8ED] rounded-[14px] text-[#232529] text-[13px] flex items-center gap-2">
+                <div className="p-3.5 bg-[#F8F9FA] ring-1 ring-[#E8E8ED] rounded-[14px] text-[#232529] text-[13px] flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
                   <span>{syncSuccessMsg}</span>
                 </div>
@@ -646,13 +646,13 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                     value={targetSpreadsheetId}
                     onChange={(e) => setTargetSpreadsheetId(e.target.value)}
                     placeholder="Ex: https://docs.google.com/spreadsheets/d/1BxiMVs... ou o ID"
-                    className="flex-1 h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition font-mono"
+                    className="flex-1 h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[13px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition font-mono"
                   />
                   <button
                     type="button"
                     onClick={handleInitiateSync}
                     disabled={isSyncing || !targetSpreadsheetId.trim()}
-                    className="h-11 px-6 bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                    className="h-11 px-6 bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
                   >
                     <RefreshCw className={`w-4 h-4 text-white ${isSyncing ? 'animate-spin' : ''}`} />
                     <span>{isSyncing ? 'A sincronizar...' : 'Sincronizar'}</span>
@@ -669,7 +669,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                     {syncHistory.map((item) => (
                       <div
                         key={item.id}
-                        className="p-3.5 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] flex items-center justify-between gap-3 text-[13px]"
+                        className="p-3.5 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] flex items-center justify-between gap-3 text-[13px]"
                       >
                         <div className="min-w-0">
                           <div className="font-semibold text-[#232529] truncate">{item.title}</div>
@@ -681,7 +681,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                           <button
                             type="button"
                             onClick={() => setTargetSpreadsheetId(item.id)}
-                            className="h-8 px-3.5 text-[12px] font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
+                            className="h-8 px-3.5 text-[12px] font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
                           >
                             Seleccionar
                           </button>
@@ -689,7 +689,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                             href={item.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="w-8 h-8 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors"
+                            className="w-8 h-8 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
@@ -715,13 +715,13 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                     value={previewId}
                     onChange={(e) => setPreviewId(e.target.value)}
                     placeholder="Ex: 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms ou URL completa"
-                    className="flex-1 h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition font-mono"
+                    className="flex-1 h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[13px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition font-mono"
                   />
                   <button
                     type="button"
                     onClick={() => handleLoadPreview()}
                     disabled={isLoadingPreview || !previewId.trim()}
-                    className="h-11 px-6 bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                    className="h-11 px-6 bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
                   >
                     <Eye className="w-4 h-4 text-white" />
                     <span>{isLoadingPreview ? 'A carregar...' : 'Ler Folha'}</span>
@@ -730,14 +730,14 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
               </div>
 
               {previewError && (
-                <div className="p-3.5 bg-[#f75142]/10 rounded-[14px] text-[13px] text-[#f75142]">
+                <div className="p-3.5 bg-[#E05A4F]/10 rounded-[14px] text-[13px] text-[#E05A4F]">
                   {previewError}
                 </div>
               )}
 
               {previewMetadata && (
                 <div className="space-y-3.5 pt-2">
-                  <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED]">
                     <div>
                       <div className="text-[14px] font-semibold text-[#232529]">{previewMetadata.title}</div>
                       <div className="text-[12px] text-[#6E6E73]">
@@ -748,7 +748,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                       href={`https://docs.google.com/spreadsheets/d/${previewMetadata.id}/edit`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="h-9 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[12.5px] font-semibold text-[#232529] flex items-center gap-1.5 no-underline transition-colors"
+                      className="h-9 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[12.5px] font-semibold text-[#232529] flex items-center gap-1.5 no-underline transition-colors"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>Abrir no Google Folhas de Cálculo</span>
@@ -764,8 +764,8 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         onClick={() => handleSelectPreviewSheet(sheet.title)}
                         className={`px-3.5 h-8 rounded-full text-[12px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                           previewSelectedSheet === sheet.title
-                            ? 'bg-[#f75142] text-white'
-                            : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42]'
+                            ? 'bg-[#E05A4F] text-white'
+                            : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42]'
                         }`}
                       >
                         {sheet.title} ({sheet.rowCount} lins)
@@ -778,7 +778,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                     <div className="rounded-[20px] ring-1 ring-[#E8E8ED] overflow-hidden bg-white">
                       <div className="max-h-72 overflow-auto">
                         <table className="w-full text-left text-[12.5px] border-collapse">
-                          <thead className="bg-[#FBFBFD] text-[#6E6E73] border-b border-[#E8E8ED] sticky top-0">
+                          <thead className="bg-[#F8F9FA] text-[#6E6E73] border-b border-[#E8E8ED] sticky top-0">
                             <tr>
                               {previewValues.headers.map((h, i) => (
                                 <th key={i} className="px-3.5 py-2.5 font-semibold whitespace-nowrap border-r border-[#E8E8ED] last:border-r-0">
@@ -789,7 +789,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                           </thead>
                           <tbody className="divide-y divide-[#E8E8ED] bg-white">
                             {previewValues.rows.map((row, rIdx) => (
-                              <tr key={rIdx} className="hover:bg-[#FBFBFD] transition-colors">
+                              <tr key={rIdx} className="hover:bg-[#F8F9FA] transition-colors">
                                 {row.map((cell, cIdx) => (
                                   <td key={cIdx} className="px-3.5 py-2 whitespace-nowrap text-[#383B42] border-r border-[#E8E8ED] last:border-r-0 text-[12px]">
                                     {cell}
@@ -824,7 +824,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
               </div>
 
               {syncHistory.length === 0 ? (
-                <div className="p-8 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] text-[13px] text-[#6E6E73]">
+                <div className="p-8 text-center bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] text-[13px] text-[#6E6E73]">
                   Ainda não gerou folhas de cálculo no Google Drive nesta sessão. Utilize a aba "Criar e Exportar".
                 </div>
               ) : (
@@ -832,7 +832,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                   {syncHistory.map((item) => (
                     <div
                       key={item.id}
-                      className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                      className="p-4 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2">
@@ -844,7 +844,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         </p>
                         <div className="flex flex-wrap gap-1.5 pt-0.5">
                           {item.sheets.map((s, idx) => (
-                            <span key={idx} className="text-[11px] px-2.5 py-0.5 bg-[#F2F2F7] text-[#383B42] rounded-full font-medium">
+                            <span key={idx} className="text-[11px] px-2.5 py-0.5 bg-[#F3F5F8] text-[#383B42] rounded-full font-medium">
                               {s}
                             </span>
                           ))}
@@ -859,7 +859,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                             setActiveTab('preview');
                             handleLoadPreview(item.id);
                           }}
-                          className="h-9 px-4 text-[12.5px] font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
+                          className="h-9 px-4 text-[12.5px] font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
                         >
                           Visualizar
                         </button>
@@ -867,7 +867,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                           href={item.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="h-9 px-4 text-[12.5px] font-semibold text-white bg-[#f75142] hover:brightness-95 rounded-full transition-colors inline-flex items-center gap-1.5 no-underline"
+                          className="h-9 px-4 text-[12.5px] font-semibold text-white bg-[#E05A4F] hover:brightness-95 rounded-full transition-colors inline-flex items-center gap-1.5 no-underline"
                         >
                           <ExternalLink className="w-3.5 h-3.5 text-white" />
                           <span>Abrir</span>

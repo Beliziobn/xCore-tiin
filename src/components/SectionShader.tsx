@@ -69,7 +69,7 @@ export const SectionShader: React.FC<SectionShaderProps> = React.memo(({
     variant === 'coral'
       ? {
           backgroundImage:
-            'radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px), linear-gradient(135deg, #f75142 0%, #f75142 50%, #f75142 100%)',
+            'radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px), linear-gradient(135deg, #E05A4F 0%, #E05A4F 50%, #E05A4F 100%)',
           backgroundSize: '24px 24px, 100% 100%',
         }
       : variant === 'amber'

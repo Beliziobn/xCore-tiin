@@ -44,6 +44,8 @@ export const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, string[]> = {
     'admin-aprovacoes',
     'admin-inscricoes',
     'admin-anuncios',
+    'admin-aplicativos',
+    'aplicativos',
     'admin-perfil',
     'admin-servicos-rapidos',
     'servicos-rapidos',
@@ -347,6 +349,8 @@ export function getViewTitle(view: string): string {
     'admin-aprovacoes': 'Central de Homologação & Inscrições (Admin)',
     'admin-inscricoes': 'Central de Homologação & Inscrições (Admin)',
     'admin-anuncios': 'Demandas & Editais Oficiais (Admin)',
+    'admin-aplicativos': 'Aplicativos (Exclusivo Admin Principal)',
+    'aplicativos': 'Aplicativos (Exclusivo Admin Principal)',
     'admin-servicos-rapidos': 'Serviços Rápidos & Despachos de Cidadãos (Admin)',
     'diretor-servicos-rapidos': 'Serviços Rápidos & Boletins (Direção)',
     'servicos-rapidos': 'Serviços Rápidos ao Cidadão',
@@ -474,6 +478,22 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
 
   const role = (user.role || '').toLowerCase() as UserRole;
   const userOwnProfile = getOwnProfileViewForUser(user);
+
+  // Strict exclusivity: Aplicativos page is ONLY for dmedoquessua@gmail.com (admin)
+  if (view === 'admin-aplicativos' || view === 'aplicativos') {
+    const emailNorm = String(user.email || '').trim().toLowerCase();
+    if (role === 'admin' && emailNorm === 'dmedoquessua@gmail.com') {
+      return { allowed: true, userOwnProfileView: userOwnProfile };
+    }
+    return {
+      allowed: false,
+      reason:
+        'Acesso Exclusivo: A página Aplicativos está disponível apenas para a conta administrativa principal dmedoquessua@gmail.com.',
+      targetRole: 'admin',
+      targetViewTitle: 'Aplicativos',
+      userOwnProfileView: userOwnProfile,
+    };
+  }
 
   // Master Admin (Director Municipal / Admin Sistema / dmedoquessua@gmail.com) has full municipal access
   if (isMasterAdminUser && role === 'admin') {

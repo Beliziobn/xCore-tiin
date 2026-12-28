@@ -14,7 +14,7 @@ interface GenderDonutChartProps {
 }
 
 const GENDER_COLORS = {
-  female: '#f75142',
+  female: '#E05A4F',
   male: '#232529',
 };
 
@@ -173,7 +173,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
             cy="120"
             r="60"
             fill="none"
-            stroke="#F2F2F7"
+            stroke="#F3F5F8"
             strokeWidth="2"
             className="sigre-center-halo pointer-events-none"
             style={{ transformOrigin: '120px 120px' }}
@@ -184,7 +184,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
             cy="120"
             r={RADIUS}
             fill="none"
-            stroke="#F2F2F7"
+            stroke="#F3F5F8"
             strokeWidth="22"
           />
 
@@ -229,7 +229,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
               : calculatedTotal.toLocaleString('pt-AO')}
           </span>
           <span className="text-[11px] font-medium text-[#6E6E73] flex items-center gap-1.5 mt-0.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] sigre-line-alive" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#E05A4F] sigre-line-alive" />
             {selectedGender ? 'Clique p/ limpar' : 'Activos no ano'}
           </span>
         </div>
@@ -246,10 +246,10 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
               type="button"
               className={`p-3 rounded-[18px] text-left border-0 transition-all duration-200 cursor-pointer ${
                 isSelected
-                  ? 'bg-[#F2F2F7] ring-1 ring-[#232529]/15'
+                  ? 'bg-[#F3F5F8] ring-1 ring-[#232529]/15'
                   : isHighlighted
-                    ? 'bg-[#F2F2F7]'
-                    : 'bg-[#FBFBFD] hover:bg-[#F2F2F7]'
+                    ? 'bg-[#F3F5F8]'
+                    : 'bg-[#F8F9FA] hover:bg-[#F3F5F8]'
               }`}
               onClick={() => handleGenderClick(item.name)}
               onMouseEnter={() => setHoveredIndex(idx)}

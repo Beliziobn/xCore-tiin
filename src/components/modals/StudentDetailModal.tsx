@@ -166,7 +166,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsDeleteOpen(true)}
-                  className="h-10 px-4 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/15 text-[13px] font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-10 px-4 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] hover:bg-[#E05A4F]/15 text-[13px] font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <SigreIcon name="delete" size={16} />
                   <span>Apagar</span>
@@ -187,7 +187,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   void loadBoletimMatriculaModal();
                   setIsBoletimOpen(true);
                 }}
-                className="h-10 px-4 rounded-full bg-white text-[#232529] border border-[#E8E8ED] text-[13.5px] font-medium hover:bg-[#F2F2F7] active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
+                className="h-10 px-4 rounded-full bg-white text-[#232529] border border-[#E8E8ED] text-[13.5px] font-medium hover:bg-[#F3F5F8] active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
               >
                 <SigreIcon name="description" size={16} />
                 <span>Emitir Boletim</span>
@@ -209,7 +209,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                     onClose();
                     onEdit(current);
                   }}
-                  className="h-10 px-5 rounded-full bg-[#f75142] text-white text-[13.5px] font-semibold hover:brightness-95 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
+                  className="h-10 px-5 rounded-full bg-[#E05A4F] text-white text-[13.5px] font-semibold hover:brightness-95 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
                 >
                   <SigreIcon name="edit" size={16} />
                   <span>Editar</span>
@@ -224,11 +224,11 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
           <SoftCard variant="inset" padding="md">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4 min-w-0">
-                <div className="w-16 h-16 rounded-full bg-[#F2F2F7] text-[#232529] overflow-hidden flex items-center justify-center shrink-0 ring-1 ring-[#E8E8ED]">
+                <div className="w-16 h-16 rounded-full bg-[#F3F5F8] text-[#232529] overflow-hidden flex items-center justify-center shrink-0 ring-1 ring-[#E8E8ED]">
                   {current.foto ? (
                     <img src={current.foto} alt={fullName} className="w-full h-full object-cover" />
                   ) : isHydrating ? (
-                    <div className="w-full h-full bg-[#F2F2F7] animate-pulse" />
+                    <div className="w-full h-full bg-[#F3F5F8] animate-pulse" />
                   ) : (
                     <span className="text-[17px] font-bold">{getInitials(fullName)}</span>
                   )}
@@ -242,12 +242,12 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                       </span>
                     )}
                     {hasSpecialEdu && (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f75142]/10 text-[#f75142]">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#E05A4F]/10 text-[#E05A4F]">
                         Educação Especial
                       </span>
                     )}
                     {current.albinismo && (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#F2F2F7] text-[#383B42]">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#F3F5F8] text-[#383B42]">
                         Albinismo
                       </span>
                     )}
@@ -357,7 +357,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   {current.cursosCiclo2.map((curso) => (
                     <span
                       key={curso}
-                      className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]"
+                      className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#383B42]"
                     >
                       {curso}
                     </span>
@@ -375,7 +375,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   {current.tiposDeficiencia.map((def) => (
                     <span
                       key={def}
-                      className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#f75142]/10 text-[#f75142]"
+                      className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#E05A4F]/10 text-[#E05A4F]"
                     >
                       {def}
                     </span>
@@ -409,7 +409,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             {current.anexoDocumentoNome && (
               <div className="mt-4 pt-4 border-t border-[#E8E8ED] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <SigreIcon name="description" size={18} className="text-[#f75142] shrink-0" />
+                  <SigreIcon name="description" size={18} className="text-[#E05A4F] shrink-0" />
                   <div className="min-w-0">
                     <span className="block text-[12px] font-medium text-[#6E6E73]">
                       Documento Anexo
@@ -423,7 +423,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   <a
                     href={current.anexoDocumento}
                     download={current.anexoDocumentoNome}
-                    className="h-8 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                    className="h-8 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
                   >
                     <SigreIcon name="download" size={14} />
                     <span>Transferir</span>

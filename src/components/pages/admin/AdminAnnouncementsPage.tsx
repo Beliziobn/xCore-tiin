@@ -202,7 +202,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
   };
 
   return (
-    <div id="admin-announcements-page" className="w-full min-h-screen bg-[#F2F2F7]">
+    <div id="admin-announcements-page" className="w-full min-h-screen bg-[#FFFFFF] pb-24 md:pb-12">
       {/* Harmonious Hero Header */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -219,7 +219,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
               setEditingAnnouncement(null);
               setIsCreateModalOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] bg-[#E05A4F] hover:brightness-95 text-white text-[13px] sm:text-sm font-medium px-5 py-2.5 rounded-full transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Publicar edital</span>
@@ -227,32 +227,32 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
         </div>
 
         {/* Banner Discreto de Regra: Bloqueio Automático */}
-        <div className="p-4 sm:px-5 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#383B42]">
+        <div className="p-4 sm:px-5 bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px] text-[#1F1F1F]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Lock className="w-4 h-4 text-[#f75142] shrink-0" />
-            <p className="text-xs text-[#383B42] leading-snug">
-              <strong className="font-semibold text-[#232529]">Bloqueio automático:</strong> O sistema suspende o lançamento de notas ou matrículas nas 31 escolas quando o prazo expira.
+            <Lock className="w-4 h-4 text-[#E05A4F] shrink-0" />
+            <p className="text-[13px] text-[#5F6368] leading-snug">
+              <strong className="font-semibold text-[#1F1F1F]">Bloqueio automático:</strong> O sistema suspende o lançamento de notas ou matrículas nas 31 escolas quando o prazo expira.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-auto">
             {onNavigateToGrades && (
               <button
                 onClick={onNavigateToGrades}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-[11px] font-semibold transition-colors cursor-pointer active:scale-[0.97]"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] rounded-full text-[13px] font-medium transition-colors cursor-pointer active:scale-[0.97]"
                 title="Aceder à pauta de notas"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[#6E6E73]" />
+                <FileSpreadsheet className="w-4 h-4 text-[#5F6368]" />
                 <span>Pauta de Notas</span>
               </button>
             )}
             {onNavigateToMatriculas && (
               <button
                 onClick={onNavigateToMatriculas}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-[11px] font-semibold transition-colors cursor-pointer active:scale-[0.97]"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] rounded-full text-[13px] font-medium transition-colors cursor-pointer active:scale-[0.97]"
                 title="Aceder ao formulário de matrículas"
               >
-                <UserCheck className="w-3.5 h-3.5 text-[#6E6E73]" />
+                <UserCheck className="w-4 h-4 text-[#5F6368]" />
                 <span>Matrículas</span>
               </button>
             )}
@@ -260,64 +260,65 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
         </div>
 
         {/* Indicadores em linha única compacta */}
-        <div className="flex flex-wrap items-center gap-3 sm:gap-5 py-3 px-4 sm:px-5 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-xs text-[#6E6E73]">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-5 py-3 px-4 sm:px-5 bg-[#F3F5F8] rounded-[20px] border border-[#E1E3E8] text-[13px] text-[#5F6368]">
           <div className="flex items-center gap-1.5 font-medium">
             <span>Total</span>
-            <strong className="text-[#232529] font-semibold tabular-nums">{totalCount}</strong>
+            <strong className="text-[#1F1F1F] font-semibold tabular-nums">{totalCount}</strong>
           </div>
 
           <div className="flex items-center gap-1.5 font-medium">
-            <span className="w-2 h-2 rounded-full bg-[#f75142]"></span>
+            <span className="w-2 h-2 rounded-full bg-[#E05A4F]"></span>
             <span>Em andamento</span>
-            <strong className="text-[#232529] font-semibold tabular-nums">{activeCount}</strong>
+            <strong className="text-[#1F1F1F] font-semibold tabular-nums">{activeCount}</strong>
           </div>
 
           <div className="flex items-center gap-1.5 font-medium">
-            <span className="w-2 h-2 rounded-full bg-[#E8E8ED]"></span>
+            <span className="w-2 h-2 rounded-full bg-[#9AA0A6]"></span>
             <span>Encerrados</span>
-            <strong className="text-[#232529] font-semibold tabular-nums">{expiredCount}</strong>
+            <strong className="text-[#1F1F1F] font-semibold tabular-nums">{expiredCount}</strong>
           </div>
 
           <div className="flex items-center gap-1.5 font-medium">
-            <School className="w-3.5 h-3.5 text-[#6E6E73]" />
+            <School className="w-4 h-4 text-[#5F6368]" />
             <span>Escolas</span>
-            <strong className="text-[#232529] font-semibold tabular-nums">31</strong>
+            <strong className="text-[#1F1F1F] font-semibold tabular-nums">31</strong>
           </div>
         </div>
 
         {/* Pesquisa e Filtros */}
-        <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 space-y-3.5">
+        <div className="bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] p-4 sm:p-5 space-y-3.5">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6E6E73] pointer-events-none" />
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5F6368] pointer-events-none" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Pesquisar por título, escolas ou tema..."
-                className="w-full h-10 pl-10 pr-9 bg-[#F2F2F7] border-0 rounded-full text-xs sm:text-sm font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-all"
+                className="w-full min-h-[48px] h-12 pl-11 pr-11 bg-[#F3F5F8] border-0 rounded-full text-[16px] font-normal text-[#1F1F1F] placeholder:text-[#5F6368] focus:outline-none focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#E05A4F]/30 transition-all"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] p-0.5 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer"
                   title="Limpar pesquisa"
+                  aria-label="Limpar pesquisa"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-medium text-[#6E6E73] hidden sm:inline-flex items-center gap-1">
-                <ArrowUpDown className="w-3.5 h-3.5 text-[#6E6E73]" />
+              <span className="text-[13px] font-medium text-[#5F6368] hidden sm:inline-flex items-center gap-1">
+                <ArrowUpDown className="w-4 h-4 text-[#5F6368]" />
                 <span>Ordenar</span>
               </span>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                className="soft-toolbar-select h-10 cursor-pointer"
+                className="soft-toolbar-select min-h-[44px] text-[16px] md:text-[13px] cursor-pointer"
               >
                 <option value="recent">Mais recentes</option>
                 <option value="deadline">Prazo mais próximo</option>
@@ -326,9 +327,9 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-[#E8E8ED]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-[#E1E3E8]">
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F2F2F7]">
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F3F5F8]">
                 {[
                   { id: 'all', label: `Todos (${totalCount})` },
                   { id: 'active', label: `Activos (${activeCount})` },
@@ -338,10 +339,10 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setStatusFilter(opt.id as any)}
-                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-all cursor-pointer tabular-nums active:scale-[0.97] ${
+                    className={`min-h-[40px] px-3.5 py-1.5 text-[13px] font-medium rounded-full transition-all cursor-pointer tabular-nums active:scale-[0.97] ${
                       statusFilter === opt.id
-                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                        : 'text-[#6E6E73] hover:text-[#232529]'
+                        ? 'bg-[#FFFFFF] text-[#1F1F1F] border border-[#E1E3E8]'
+                        : 'text-[#5F6368] hover:text-[#1F1F1F]'
                     }`}
                   >
                     {opt.label}
@@ -349,7 +350,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                 ))}
               </div>
 
-              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F2F2F7]">
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F3F5F8]">
                 {[
                   { id: 'all', label: 'Todas' },
                   { id: 'notas', label: `Notas (${notasCount})` },
@@ -359,10 +360,10 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setCategoryFilter(opt.id as any)}
-                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-all cursor-pointer tabular-nums active:scale-[0.97] ${
+                    className={`min-h-[40px] px-3.5 py-1.5 text-[13px] font-medium rounded-full transition-all cursor-pointer tabular-nums active:scale-[0.97] ${
                       categoryFilter === opt.id
-                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                        : 'text-[#6E6E73] hover:text-[#232529]'
+                        ? 'bg-[#FFFFFF] text-[#1F1F1F] border border-[#E1E3E8]'
+                        : 'text-[#5F6368] hover:text-[#1F1F1F]'
                     }`}
                   >
                     {opt.label}
@@ -379,7 +380,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                   setCategoryFilter('all');
                   setSortBy('recent');
                 }}
-                className="text-xs font-semibold text-[#f75142] hover:opacity-85 self-start lg:self-auto cursor-pointer"
+                className="min-h-[44px] px-3 text-[13px] font-medium text-[#C94237] hover:opacity-85 self-start lg:self-auto cursor-pointer"
               >
                 Limpar filtros
               </button>
@@ -389,12 +390,12 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
 
         {/* 4. CARDS ORIENTADOS À AÇÃO */}
         {filteredAnnouncements.length === 0 ? (
-          <div className="p-12 text-center bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
-            <div className="w-12 h-12 rounded-full bg-[#F2F2F7] text-[#6E6E73] flex items-center justify-center mx-auto mb-3">
+          <div className="p-12 text-center bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8]">
+            <div className="w-12 h-12 rounded-full bg-[#F3F5F8] text-[#5F6368] flex items-center justify-center mx-auto mb-3">
               <Filter className="w-5 h-5" />
             </div>
-            <h3 className="text-sm font-bold text-[#232529]">Nenhum edital encontrado</h3>
-            <p className="text-xs text-[#6E6E73] mt-1 max-w-sm mx-auto">
+            <h3 className="text-[15px] font-semibold text-[#1F1F1F]">Nenhum edital encontrado</h3>
+            <p className="text-[13px] text-[#5F6368] mt-1 max-w-sm mx-auto">
               Não foram encontrados editais correspondentes aos filtros seleccionados.
             </p>
           </div>

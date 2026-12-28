@@ -85,7 +85,7 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
+            className="px-5 py-2 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
           >
             Fechar
           </button>
@@ -104,13 +104,13 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Pesquisar por nome do aluno ou número de chamada..."
-            className="w-full pl-10 pr-4 py-2.5 text-xs bg-[#FBFBFD] border border-[#E8E8ED] rounded-[14px] text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] transition-all"
+            className="w-full pl-10 pr-4 py-2.5 text-xs bg-[#F8F9FA] border border-[#E8E8ED] rounded-[14px] text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/20 focus:border-[#E05A4F] transition-all"
           />
         </div>
 
         <div className="space-y-2.5">
           {filteredStudents.length === 0 ? (
-            <div className="text-center py-12 px-4 rounded-[20px] bg-[#FBFBFD]">
+            <div className="text-center py-12 px-4 rounded-[20px] bg-[#F8F9FA]">
               <SigreIcon name="person_search" size={32} className="text-[#6E6E73] mx-auto mb-2.5" />
               <p className="text-sm font-semibold text-[#232529]">Nenhum estudante encontrado</p>
               <p className="text-xs text-[#6E6E73] mt-1">
@@ -136,7 +136,7 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
                     onSelectStudent?.(s.id);
                     onClose();
                   }}
-                  className="w-full text-left p-3.5 rounded-[20px] bg-[#FBFBFD] hover:bg-[#F2F2F7] ring-1 ring-[#232529]/[0.04] flex items-center justify-between gap-3 transition-all duration-200 cursor-pointer group border-0"
+                  className="w-full text-left p-3.5 rounded-[20px] bg-[#F8F9FA] hover:bg-[#F3F5F8] ring-1 ring-[#232529]/[0.04] flex items-center justify-between gap-3 transition-all duration-200 cursor-pointer group border-0"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-full bg-white ring-1 ring-[#E8E8ED] flex items-center justify-center text-xs font-semibold text-[#232529] shrink-0 overflow-hidden tabular-nums">

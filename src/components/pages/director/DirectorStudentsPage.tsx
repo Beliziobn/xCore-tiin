@@ -36,6 +36,8 @@ import {
   doesStudentBelongToSchool,
 } from '../../../utils/schoolMatcher';
 import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
+import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
+import { safeArray } from '../../../utils/gradeDataSanitizer';
 
 interface DirectorStudentsPageProps {
   onOpenGetStarted: () => void;
@@ -67,6 +69,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [docFilter, setDocFilter] = useState<'all' | 'with-docs' | 'without-docs' | 'albino'>('all');
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
+  const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTurmaPdfModalOpen, setIsTurmaPdfModalOpen] = useState(false);
   const [turmaPdfClass, setTurmaPdfClass] = useState('4ª Classe');
@@ -596,7 +599,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
   };
 
   return (
-    <div id="director-students-page" className="w-full min-h-screen bg-[#F2F2F7]">
+    <div id="director-students-page" className="w-full min-h-screen bg-[#FFFFFF]">
       {/* Hero: "Meus alunos" matching 13.png */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -615,7 +618,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 min-w-0">
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <School className="w-4 h-4 text-[#f75142] shrink-0" />
+                <School className="w-4 h-4 text-[#E05A4F] shrink-0" />
                 <h3 className="text-xs sm:text-sm font-bold text-[#232529] break-words">
                   Direcção Escolar Activa: {directorSchoolQuota.schoolName}
                 </h3>
@@ -628,34 +631,34 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                   type="button"
                   id="btn-matricular-aluno-topo"
                   onClick={() => setIsModalOpen(true)}
-                  className="w-full sm:w-auto bg-[#f75142] hover:brightness-95 text-white font-bold text-xs px-5 py-2.5 min-h-[42px] rounded-full transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="w-full sm:w-auto bg-[#E05A4F] hover:brightness-95 text-white font-bold text-xs px-5 py-2.5 min-h-[42px] rounded-full transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
                   <span>Matricular Aluno</span>
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
-                <div className="px-3 py-2 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
+                <div className="px-3 py-2 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
                   <span className="block text-[11px] font-semibold text-[#6E6E73] truncate">Declarados</span>
                   <span className="text-sm font-bold text-[#232529] tabular-nums">{directorSchoolQuota.declaredTotal}</span>
                 </div>
-                <div className="px-3 py-2 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
+                <div className="px-3 py-2 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
                   <span className="block text-[11px] font-semibold text-[#6E6E73] truncate">Registados</span>
                   <span className="text-sm font-bold text-[#232529] tabular-nums">{directorSchoolQuota.registeredCount}</span>
                 </div>
-                <div className="px-3 py-2 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
+                <div className="px-3 py-2 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
                   <span className="block text-[11px] font-semibold text-[#6E6E73] truncate">Feminino</span>
                   <span className="text-sm font-bold text-[#232529] tabular-nums">{directorSchoolQuota.registeredFemaleCount}</span>
                 </div>
-                <div className="px-3 py-2 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
+                <div className="px-3 py-2 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
                   <span className="block text-[11px] font-semibold text-[#6E6E73] truncate">Masculino</span>
                   <span className="text-sm font-bold text-[#232529] tabular-nums">{directorSchoolQuota.registeredMaleCount}</span>
                 </div>
-                <div className="px-3 py-2 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
+                <div className="px-3 py-2 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
                   <span className="block text-[11px] font-semibold text-[#6E6E73] truncate">Albinismo</span>
                   <span className="text-sm font-bold text-[#232529] tabular-nums">{directorSchoolQuota.registeredAlbinoCount}</span>
                 </div>
-                <div className="px-3 py-2 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
+                <div className="px-3 py-2 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
                   <span className="block text-[11px] font-semibold text-[#6E6E73] truncate">Pendentes</span>
                   <span className="text-sm font-bold text-[#232529] tabular-nums">{directorSchoolQuota.pendingCount}</span>
                 </div>
@@ -664,17 +667,43 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
           </div>
         </div>
 
-        {/* Filter Bar: Filtro: Alunos, Search, PDF A-Z */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] min-w-0">
+        {/* Mobile Search + Quick Filter Chips (< 768px) */}
+        <div className="md:hidden space-y-2.5 mb-5">
+          <div className="relative">
+            <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Pesquisar aluno, classe, sala..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full min-h-[48px] pl-10 pr-4 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] focus:outline-none focus:border-2 focus:border-[#E05A4F]"
+            />
+          </div>
+          <MobileFilterChips
+            activeId={docFilter}
+            onChange={(id) => setDocFilter(id as 'all' | 'with-docs' | 'without-docs' | 'albino')}
+            onOpenFilters={() => setIsMobileFilterSheetOpen(true)}
+            activeFilterCount={docFilter !== 'all' ? 1 : 0}
+            chips={[
+              { id: 'all', label: 'Todos', count: schoolScopedStudents.length },
+              { id: 'with-docs', label: 'Com Docs', count: schoolScopedStudents.filter((s) => s.hasDocuments).length },
+              { id: 'without-docs', label: 'Sem Docs', count: schoolScopedStudents.filter((s) => !s.hasDocuments).length },
+              { id: 'albino', label: 'Albinismo', count: schoolScopedStudents.filter((s) => Boolean(s.albinismo || s.registrationData?.albinismo)).length },
+            ]}
+          />
+        </div>
+
+        {/* Filter Bar (Desktop >= 768px): Filtro: Alunos, Search, PDF A-Z */}
+        <div className="hidden md:flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] min-w-0">
           {/* Left: Filtro Dropdown */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setFilterDropdownOpen((prev) => !prev)}
-              className="w-full md:w-auto inline-flex items-center justify-between md:justify-start gap-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-4 py-2.5 min-h-[42px] rounded-full text-xs font-semibold transition-colors cursor-pointer"
+              className="w-full md:w-auto inline-flex items-center justify-between md:justify-start gap-2 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] px-4 py-2.5 min-h-[42px] rounded-full text-xs font-semibold transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
-                <Filter className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                <Filter className="w-3.5 h-3.5 text-[#E05A4F] shrink-0" />
                 <span className="truncate">
                   Filtro: {docFilter === 'all' ? 'Alunos' : docFilter === 'with-docs' ? 'Com Documentos' : docFilter === 'without-docs' ? 'Sem Documentos' : 'Com Albinismo'}
                 </span>
@@ -690,7 +719,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                     setDocFilter('all');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] cursor-pointer"
                 >
                   Todos os Alunos ({schoolScopedStudents.length})
                 </button>
@@ -700,7 +729,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                     setDocFilter('with-docs');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] flex items-center justify-between cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] flex items-center justify-between cursor-pointer"
                 >
                   <span>Com Documentos</span>
                   <span className="text-xs text-[#6E6E73] font-semibold tabular-nums">{schoolScopedStudents.filter((s) => s.hasDocuments).length}</span>
@@ -711,7 +740,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                     setDocFilter('without-docs');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] flex items-center justify-between cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] flex items-center justify-between cursor-pointer"
                 >
                   <span>Sem Documentos</span>
                   <span className="text-xs text-[#6E6E73] font-semibold tabular-nums">{schoolScopedStudents.filter((s) => !s.hasDocuments).length}</span>
@@ -722,7 +751,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                     setDocFilter('albino');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] flex items-center justify-between cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] flex items-center justify-between cursor-pointer"
                 >
                   <span>Com Albinismo</span>
                   <span className="text-xs text-[#6E6E73] font-semibold tabular-nums">
@@ -741,7 +770,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
               placeholder="Pesquisar aluno por nome, classe, encarregado ou sala..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-11 pr-4 py-2.5 min-h-[42px] rounded-full border-0 focus:ring-2 focus:ring-[#f75142]/25 outline-none text-xs text-[#232529] placeholder:text-[#6E6E73] transition-all bg-[#F2F2F7]"
+              className="w-full pl-11 pr-4 py-2.5 min-h-[42px] rounded-full border-0 focus:ring-2 focus:ring-[#E05A4F]/25 outline-none text-xs text-[#232529] placeholder:text-[#6E6E73] transition-all bg-[#F3F5F8]"
             />
           </div>
 
@@ -751,10 +780,10 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
               type="button"
               id="btn-baixar-listas-turma-director"
               onClick={() => setIsTurmaPdfModalOpen(true)}
-              className="w-full sm:w-auto bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs px-4 py-2.5 min-h-[42px] rounded-full transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+              className="w-full sm:w-auto bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs px-4 py-2.5 min-h-[42px] rounded-full transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
               title="Descarregar listas de alunos por turma em PDF"
             >
-              <FileDown className="w-4 h-4 text-[#f75142] shrink-0" />
+              <FileDown className="w-4 h-4 text-[#E05A4F] shrink-0" />
               <span>Listas PDF A-Z</span>
             </button>
           </div>
@@ -766,7 +795,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
           id="director-students-table"
           className="mt-8 bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden"
         >
-          <div className="p-4 sm:p-5 border-b border-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#FBFBFD]">
+          <div className="p-4 sm:p-5 border-b border-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#F8F9FA]">
             <h4 className="text-xs font-bold text-[#232529] tabular-nums">
               Alunos Matriculados ({filteredStudents.length})
             </h4>
@@ -784,9 +813,104 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-[#FBFBFD] text-[#6E6E73] font-bold text-[11px] border-b border-[#E8E8ED]">
+            <>
+              {/* Mobile Native Cards (< 768px) */}
+              <div className="md:hidden p-3 space-y-3 bg-[#FFFFFF]">
+                {safeArray(paginatedStudents).map((st) => {
+                  const isAlbino = Boolean(st?.albinismo || st?.registrationData?.albinismo);
+                  return (
+                    <article
+                      key={st?.id}
+                      onClick={() => st?.id && setSelectedStudentId(st.id)}
+                      className="rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-4 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0 flex-1">
+                          <h5 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug break-words">
+                            {st?.name || 'Aluno'}
+                          </h5>
+                          <p className="text-[12px] font-mono text-[#5F6368] mt-0.5 truncate">
+                            {st?.registrationData?.codigoMatricula || st?.id}
+                            {st?.idade ? ` · ${st.idade} anos` : ''}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                            st?.hasDocuments
+                              ? 'bg-[#F3F5F8] text-[#1F1F1F]'
+                              : 'bg-[#FDECEB] text-[#C94237]'
+                          }`}
+                        >
+                          {st?.hasDocuments ? st?.documentType || 'BI' : 'Sem Doc'}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug">
+                        <p className="font-medium text-[#1F1F1F]/80 truncate">
+                          {st?.gradeClass || '—'} · {st?.turma || 'Turma A'} · {st?.room || 'Sala 01'}
+                        </p>
+                        <p className="truncate">
+                          Encarregado: {st?.guardianName || '—'}
+                        </p>
+                        {isAlbino && (
+                          <p className="text-[#C94237] font-semibold">
+                            Albinismo: Sim
+                          </p>
+                        )}
+                      </div>
+
+                      <div
+                        className="flex items-center gap-2 pt-2 border-t border-[#E1E3E8]/70"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStudentId(st.id);
+                            setIsDetailModalOpen(true);
+                          }}
+                          className="flex-1 min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] text-[13px] font-semibold text-[#1F1F1F] cursor-pointer"
+                        >
+                          Ver Ficha
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStudentId(st.id);
+                            setEditingStudent(getRegistrationDataFromDirectorStudent(st));
+                            setIsEditModalOpen(true);
+                          }}
+                          className="min-h-[44px] px-4 rounded-[12px] bg-[#F3F5F8] text-[13px] font-semibold text-[#1F1F1F] cursor-pointer"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStudentToDelete({ id: st.id, name: st.name })}
+                          className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                          aria-label={`Apagar ${st?.name}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+                <div className="pt-1">
+                  <PaginationControls
+                    currentPage={currentPage}
+                    totalItems={filteredStudents.length}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={setCurrentPage}
+                    itemLabel="alunos"
+                  />
+                </div>
+              </div>
+
+              {/* Desktop Table (>= 768px) */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-[#F8F9FA] text-[#6E6E73] font-bold text-[11px] border-b border-[#E8E8ED]">
                   <tr>
                     <th className="py-3 px-4">Aluno(a)</th>
                     <th className="py-3 px-4">Classe & Turma</th>
@@ -806,7 +930,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                         key={st.id}
                         onClick={() => setSelectedStudentId(st.id)}
                         className={`cursor-pointer transition-colors ${
-                          isSelected ? 'bg-[#F2F2F7]/70' : 'hover:bg-[#FBFBFD]'
+                          isSelected ? 'bg-[#F3F5F8]/70' : 'hover:bg-[#F8F9FA]'
                         }`}
                       >
                         <td className="py-3 px-4">
@@ -818,7 +942,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                                 className="w-8 h-8 rounded-full object-cover ring-1 ring-[#E8E8ED] shrink-0"
                               />
                             ) : (
-                              <div className="w-8 h-8 rounded-full bg-[#f75142] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                              <div className="w-8 h-8 rounded-full bg-[#E05A4F] text-white flex items-center justify-center font-bold text-xs shrink-0">
                                 {(st.name || 'A').charAt(0).toUpperCase()}
                               </div>
                             )}
@@ -842,8 +966,8 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                               isAlbino
-                                ? 'bg-[#f75142] text-white'
-                                : 'bg-[#F2F2F7] text-[#383B42]'
+                                ? 'bg-[#E05A4F] text-white'
+                                : 'bg-[#F3F5F8] text-[#383B42]'
                             }`}
                           >
                             {isAlbino ? 'Sim' : 'Não'}
@@ -856,8 +980,8 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                               st.hasDocuments
-                                ? 'bg-[#F2F2F7] text-[#232529]'
-                                : 'bg-[#f75142]/10 text-[#f75142]'
+                                ? 'bg-[#F3F5F8] text-[#232529]'
+                                : 'bg-[#E05A4F]/10 text-[#E05A4F]'
                             }`}
                           >
                             {st.hasDocuments ? st.documentType || 'BI' : 'Sem Documento'}
@@ -871,7 +995,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                                 setSelectedStudentId(st.id);
                                 setIsDetailModalOpen(true);
                               }}
-                              className="px-3 py-1 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold cursor-pointer transition-colors"
+                              className="px-3 py-1 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold cursor-pointer transition-colors"
                             >
                               Ficha
                             </button>
@@ -882,14 +1006,14 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                                 setEditingStudent(getRegistrationDataFromDirectorStudent(st));
                                 setIsEditModalOpen(true);
                               }}
-                              className="px-3 py-1 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold cursor-pointer transition-colors"
+                              className="px-3 py-1 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold cursor-pointer transition-colors"
                             >
                               Editar
                             </button>
                             <button
                               type="button"
                               onClick={() => setStudentToDelete({ id: st.id, name: st.name })}
-                              className="p-1.5 rounded-full bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] cursor-pointer transition-colors"
+                              className="p-1.5 rounded-full bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] cursor-pointer transition-colors"
                               title="Apagar aluno"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -910,33 +1034,37 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                   itemLabel="alunos"
                 />
               </div>
-            </div>
+              </div>
+            </>
           )}
         </div>
       </div>
 
-      <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha do aluno..." />}>
       {/* Registration Modal */}
       {isModalOpen && (
-        <DirectorRegistrationModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          entityType="alunos"
-          onSuccess={handleCreateSuccess}
-          schoolName={activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName}
-          schoolId={activeDirectorSchool?.id || currentUser?.schoolId}
-          schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
-          lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir formulário de matrícula..." />}>
+          <DirectorRegistrationModal
+            isOpen={isModalOpen}
+            onClose={() => setIsModalOpen(false)}
+            entityType="alunos"
+            onSuccess={handleCreateSuccess}
+            schoolName={activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName}
+            schoolId={activeDirectorSchool?.id || currentUser?.schoolId}
+            schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
+            lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
+          />
+        </Suspense>
       )}
 
       {/* Analytical Matrix Modal */}
       {isMatrixModalOpen && (
-        <StudentAnalyticalMatrixModal
-          isOpen={isMatrixModalOpen}
-          onClose={() => setIsMatrixModalOpen(false)}
-          students={consolidatedStudentsForMatrix}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar matriz de alunos..." />}>
+          <StudentAnalyticalMatrixModal
+            isOpen={isMatrixModalOpen}
+            onClose={() => setIsMatrixModalOpen(false)}
+            students={consolidatedStudentsForMatrix}
+          />
+        </Suspense>
       )}
 
       {/* Modal de Confirmação para Apagar 1 Aluno */}
@@ -955,61 +1083,116 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
 
       {/* Student Detail Modal */}
       {isDetailModalOpen && (
-        <StudentDetailModal
-          isOpen={isDetailModalOpen}
-          onClose={() => setIsDetailModalOpen(false)}
-          student={currentStudent ? getRegistrationDataFromDirectorStudent(currentStudent) : null}
-          onEdit={(st) => {
-            setEditingStudent(st);
-            setIsEditModalOpen(true);
-          }}
-          onDelete={(st) => {
-            deleteStudent(st.id, st.nomeCompleto || st.name);
-            setStudents((prev) => {
-              const next = prev.filter((s) => s.id !== st.id);
-              try {
-                localStorage.setItem('ucore_director_students', JSON.stringify(next));
-              } catch {}
-              return next;
-            });
-          }}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha do aluno..." />}>
+          <StudentDetailModal
+            isOpen={isDetailModalOpen}
+            onClose={() => setIsDetailModalOpen(false)}
+            student={currentStudent ? getRegistrationDataFromDirectorStudent(currentStudent) : null}
+            onEdit={(st) => {
+              setIsDetailModalOpen(false);
+              setEditingStudent(st);
+              setIsEditModalOpen(true);
+            }}
+            onDelete={(st) => {
+              deleteStudent(st.id, st.nomeCompleto || st.name);
+              setStudents((prev) => {
+                const next = prev.filter((s) => s.id !== st.id);
+                try {
+                  localStorage.setItem('ucore_director_students', JSON.stringify(next));
+                } catch {}
+                return next;
+              });
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Student Edit Modal */}
       {isEditModalOpen && (
-        <StudentRegistrationModal
-          isOpen={isEditModalOpen}
-          onClose={() => {
-            setIsEditModalOpen(false);
-            setEditingStudent(null);
-          }}
-          initialData={editingStudent}
-          onSuccess={async (updated) => {
-            if (updated) {
-              await handleCreateSuccess(updated);
-            }
-            setIsEditModalOpen(false);
-            setEditingStudent(null);
-          }}
-          schoolName={editingStudent?.escola || activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName || ''}
-          schoolId={editingStudent?.schoolId || activeDirectorSchool?.id || currentUser?.schoolId}
-          schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
-          lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir edição do aluno..." />}>
+          <StudentRegistrationModal
+            isOpen={isEditModalOpen}
+            onClose={() => {
+              setIsEditModalOpen(false);
+              setEditingStudent(null);
+            }}
+            initialData={editingStudent}
+            onSuccess={async (updated) => {
+              if (updated) {
+                await handleCreateSuccess(updated);
+              }
+              setIsEditModalOpen(false);
+              setEditingStudent(null);
+            }}
+            schoolName={editingStudent?.escola || activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName || ''}
+            schoolId={editingStudent?.schoolId || activeDirectorSchool?.id || currentUser?.schoolId}
+            schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
+            lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
+          />
+        </Suspense>
       )}
 
       {/* Turma Student List PDF Modal (A-Z) */}
       {isTurmaPdfModalOpen && (
-        <TurmaStudentListPdfModal
-          isOpen={isTurmaPdfModalOpen}
-          onClose={() => setIsTurmaPdfModalOpen(false)}
-          initialClass={turmaPdfClass}
-          initialTurma={turmaPdfTurma}
-          schoolName={directorSchoolQuota.schoolName || 'Unidade Escolar Municipal'}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar lista de turma em PDF..." />}>
+          <TurmaStudentListPdfModal
+            isOpen={isTurmaPdfModalOpen}
+            onClose={() => setIsTurmaPdfModalOpen(false)}
+            initialClass={turmaPdfClass}
+            initialTurma={turmaPdfTurma}
+            schoolName={directorSchoolQuota.schoolName || 'Unidade Escolar Municipal'}
+          />
+        </Suspense>
       )}
-      </Suspense>
+
+      {/* Mobile Advanced Filters & PDF Sheet (< 768px) */}
+      <NativeBottomSheet
+        isOpen={isMobileFilterSheetOpen}
+        onClose={() => setIsMobileFilterSheetOpen(false)}
+        title="Opções e Filtros"
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="block text-[13px] font-semibold text-[#1F1F1F]">Documentação / Perfil</label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: 'all', label: 'Todos os Alunos' },
+                { id: 'with-docs', label: 'Com Documentos' },
+                { id: 'without-docs', label: 'Sem Documentos' },
+                { id: 'albino', label: 'Com Albinismo' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setDocFilter(opt.id as any);
+                    setIsMobileFilterSheetOpen(false);
+                  }}
+                  className={`min-h-[44px] px-3 rounded-[12px] text-[13px] font-semibold border cursor-pointer ${
+                    docFilter === opt.id
+                      ? 'bg-[#FDECEB] border-[#E05A4F] text-[#C94237]'
+                      : 'bg-[#FFFFFF] border-[#E1E3E8] text-[#1F1F1F]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileFilterSheetOpen(false);
+              setIsTurmaPdfModalOpen(true);
+            }}
+            className="w-full min-h-[48px] px-4 rounded-[12px] bg-[#F3F5F8] text-[#1F1F1F] text-[14px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <FileDown className="w-4 h-4 text-[#E05A4F]" />
+            <span>Descarregar Listas PDF A-Z</span>
+          </button>
+        </div>
+      </NativeBottomSheet>
     </div>
   );
 });

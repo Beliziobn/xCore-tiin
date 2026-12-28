@@ -36,6 +36,7 @@ import {
   computeRealApprovalRate,
   computeRealAttendanceRate,
 } from '../../../utils/networkCounts';
+import { safeArray } from '../../../utils/gradeDataSanitizer';
 const SigeOfficialViewerModal = lazyWithChunkRetry(() =>
   import('../../sige/SigeOfficialViewerModal').then((m) => ({ default: m.SigeOfficialViewerModal }))
 );
@@ -476,7 +477,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
           : 0;
 
     return [
-      { label: 'Aprovação', value: overallApprovalRate, icon: 'task_alt', color: '#f75142' },
+      { label: 'Aprovação', value: overallApprovalRate, icon: 'task_alt', color: '#E05A4F' },
       { label: 'Assiduidade', value: averageAttendanceRate, icon: 'how_to_reg', color: '#232529' },
       { label: 'Doc. Civil', value: docsPct, icon: 'badge', color: '#383B42' },
       { label: 'Docentes', value: teacherCoveragePct, icon: 'groups', color: '#6E6E73' },
@@ -496,7 +497,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
   ]);
 
   const capsulePerformanceData = useMemo(() => {
-    const palette = ['#f75142', '#232529', '#383B42', '#6E6E73'];
+    const palette = ['#E05A4F', '#232529', '#383B42', '#6E6E73'];
     return performanceChartData.map((d, idx) => ({
       label: d.period.replace(/\s+Trimestre/i, 'T').replace(/\s+Semestre/i, 'S'),
       value: Math.max(0, Math.min(100, Math.round(d.aprovacao))),
@@ -509,18 +510,18 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
   const semiDonutSegments = useMemo(() => {
     if (semiDonutTab === 'docs') {
       return [
-        { label: 'Com docs', value: totalStudentsWithDocs, count: totalStudentsWithDocs, color: '#f75142' },
+        { label: 'Com docs', value: totalStudentsWithDocs, count: totalStudentsWithDocs, color: '#E05A4F' },
         { label: 'Pendentes', value: totalStudentsWithoutDocs, count: totalStudentsWithoutDocs, color: '#232529' },
       ];
     }
     return [
-      { label: 'Feminino', value: femaleStudentsCount, count: femaleStudentsCount, color: '#f75142' },
+      { label: 'Feminino', value: femaleStudentsCount, count: femaleStudentsCount, color: '#E05A4F' },
       { label: 'Masculino', value: maleStudentsCount, count: maleStudentsCount, color: '#232529' },
     ];
   }, [semiDonutTab, totalStudentsWithDocs, totalStudentsWithoutDocs, femaleStudentsCount, maleStudentsCount]);
 
   return (
-    <div id="admin-statistics-page" className="w-full min-h-screen bg-[#F2F2F7] text-[#232529]">
+    <div id="admin-statistics-page" className="w-full min-h-screen bg-[#FFFFFF] text-[#232529]">
       {/* Interactive Chart Drill-Down Modal */}
       <ChartDrillDownModal
         isOpen={isDrillDownOpen}
@@ -574,7 +575,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 type="button"
                 id="btn-admin-open-sige-viewer"
                 onClick={() => setIsSigeViewerOpen(true)}
-                className="w-full sm:w-auto h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] border-0 text-[#232529] font-medium text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.97] whitespace-nowrap"
+                className="w-full sm:w-auto h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] border-0 text-[#232529] font-medium text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.97] whitespace-nowrap"
                 title="Visualizar as 10 abas oficiais do Relatório SIGE 2026/2027"
               >
                 <SigreIcon name="table_chart" size={17} className="text-[#383B42]" />
@@ -586,7 +587,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 id="btn-admin-export-sige-excel"
                 onClick={handleExportOfficialSige}
                 disabled={isExportingSige}
-                className="w-full sm:w-auto h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 border-0 shadow-[var(--shadow-soft-cta)] active:scale-[0.97] whitespace-nowrap"
+                className="w-full sm:w-auto h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 border-0 shadow-[var(--shadow-soft-cta)] active:scale-[0.97] whitespace-nowrap"
                 title={`Descarregar folha oficial ${officialMacroFileName}`}
               >
                 <SigreIcon name="download" size={17} />
@@ -662,7 +663,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               <h2 className="text-[15px] font-semibold text-[#232529] m-0">
                 Distribuição
               </h2>
-              <div className="inline-flex items-center p-0.5 rounded-full bg-[#F2F2F7]">
+              <div className="inline-flex items-center p-0.5 rounded-full bg-[#F3F5F8]">
                 <button
                   type="button"
                   onClick={() => setSemiDonutTab('genero')}
@@ -785,7 +786,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                   value={schoolTableSearch}
                   onChange={(e) => setSchoolTableSearch(e.target.value)}
                   placeholder="Pesquisar escola"
-                  className="w-full h-9 pl-10 pr-3 bg-[#F2F2F7] border-0 rounded-full text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors"
+                  className="w-full h-9 pl-10 pr-3 bg-[#F3F5F8] border-0 rounded-full text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors"
                 />
               </div>
               {!filters.schools.includes('all') && (
@@ -799,7 +800,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       turma: 'all',
                     }))
                   }
-                  className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium shrink-0 cursor-pointer border-0 transition-colors whitespace-nowrap"
+                  className="h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium shrink-0 cursor-pointer border-0 transition-colors whitespace-nowrap"
                 >
                   Ver todas
                 </button>
@@ -807,11 +808,97 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
             </div>
           </div>
 
-          {/* Table */}
-          <div className="w-full overflow-x-auto">
+          {/* Mobile Comparative School Native Cards (< 768px) */}
+          <div className="md:hidden px-4 pb-4 space-y-3">
+            {safeArray(paginatedSchoolComparativeRows).length === 0 ? (
+              <div className="rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-8 text-center text-[14px] text-[#5F6368]">
+                Nenhuma escola encontrada.
+              </div>
+            ) : (
+              safeArray(paginatedSchoolComparativeRows).map((row) => {
+                const isFocused =
+                  !filters.schools.includes('all') &&
+                  filters.schools.length === 1 &&
+                  (filters.schools[0] === row.school?.id ||
+                    filters.schools[0] === row.school?.name);
+
+                return (
+                  <article
+                    key={row.school?.id}
+                    className={`rounded-[16px] bg-[#FFFFFF] border p-4 space-y-3 ${
+                      isFocused ? 'border-[#E05A4F]' : 'border-[#E1E3E8]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <h3 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug flex-1 break-words">
+                        {row.school?.name || 'Unidade Escolar'}
+                      </h3>
+                      <span
+                        className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold tabular-nums ${
+                          row.approvalPct >= 50
+                            ? 'bg-[#F3F5F8] text-[#1F1F1F]'
+                            : row.approvalPct > 0
+                            ? 'bg-[#FDECEB] text-[#C94237]'
+                            : 'bg-[#F3F5F8] text-[#5F6368]'
+                        }`}
+                      >
+                        Aprov. {row.approvalPct}%
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug tabular-nums">
+                      <p className="truncate">
+                        {row.school?.directorName || 'Sem director'} · {row.school?.codigoSIGE || 'SIGE'}
+                      </p>
+                      <p>
+                        Alunos: <strong className="text-[#1F1F1F]">{row.studentsCount}</strong> ({row.femaleCount} F) · Docentes: <strong className="text-[#1F1F1F]">{row.teachersCount}</strong>
+                      </p>
+                      <p>
+                        Turmas {row.turmasCount} · Salas {row.roomsCount} · Docs {row.withDocs}/{row.withoutDocs} pend.
+                      </p>
+                    </div>
+
+                    <div className="pt-2 border-t border-[#E1E3E8]/70">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isFocused) {
+                            setFilters((prev) => ({
+                              ...prev,
+                              schools: ['all'],
+                              gradeClass: 'all',
+                              turma: 'all',
+                            }));
+                          } else {
+                            setFilters((prev) => ({
+                              ...prev,
+                              schools: [row.school.id],
+                              gradeClass: 'all',
+                              turma: 'all',
+                            }));
+                          }
+                        }}
+                        className={`w-full min-h-[44px] rounded-[12px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                          isFocused
+                            ? 'bg-[#E05A4F] text-white'
+                            : 'bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F]'
+                        }`}
+                      >
+                        <SigreIcon name={isFocused ? 'filter_alt' : 'visibility'} size={16} hoverEffect="none" />
+                        <span>{isFocused ? 'Escola Filtrada (Tocar p/ Limpar)' : 'Focar nesta Escola'}</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block w-full overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#FBFBFD] border-y border-[#E8E8ED] text-[11px] font-medium text-[#6E6E73]">
+                <tr className="bg-[#F8F9FA] border-y border-[#E8E8ED] text-[11px] font-medium text-[#6E6E73]">
                   <th className="py-2.5 pl-5 sm:pl-6 pr-3 text-left font-medium">Escola</th>
                   <th className="py-2.5 px-3 text-right font-medium">Alunos</th>
                   <th className="py-2.5 px-3 text-right font-medium">Doc. civil</th>
@@ -842,7 +929,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       <tr
                         key={row.school.id}
                         className={`transition-colors ${
-                          isFocused ? 'bg-[#f75142]/[0.05]' : 'hover:bg-[#FBFBFD]'
+                          isFocused ? 'bg-[#E05A4F]/[0.05]' : 'hover:bg-[#F8F9FA]'
                         }`}
                       >
                         <td className="py-3 pl-5 sm:pl-6 pr-3 max-w-[260px]">
@@ -872,7 +959,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                           </span>
                           <span className="text-[#6E6E73] mx-1">/</span>
                           <span
-                            className={row.withoutDocs > 0 ? 'font-medium text-[#f75142]' : 'text-[#6E6E73]'}
+                            className={row.withoutDocs > 0 ? 'font-medium text-[#E05A4F]' : 'text-[#6E6E73]'}
                             title="Sem documento civil"
                           >
                             {row.withoutDocs}
@@ -902,7 +989,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                                 ? 'text-[#6E6E73]'
                                 : row.approvalPct >= 50
                                   ? 'text-[#232529]'
-                                  : 'text-[#f75142]'
+                                  : 'text-[#E05A4F]'
                             }`}
                           >
                             {row.approvalPct}%
@@ -935,8 +1022,8 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                             }}
                             className={`inline-flex items-center justify-center gap-1 h-7 px-3 rounded-full text-[11px] font-medium transition-colors cursor-pointer border-0 whitespace-nowrap ${
                               isFocused
-                                ? 'bg-[#f75142] text-white'
-                                : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
+                                ? 'bg-[#E05A4F] text-white'
+                                : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
                             }`}
                           >
                             <SigreIcon name={isFocused ? 'filter_alt' : 'visibility'} size={13} />
@@ -950,7 +1037,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               </tbody>
               {schoolComparativeRows.length > 0 && (
                 <tfoot>
-                  <tr className="bg-[#FBFBFD] border-t border-[#E8E8ED] text-xs font-semibold text-[#232529] tabular-nums">
+                  <tr className="bg-[#F8F9FA] border-t border-[#E8E8ED] text-xs font-semibold text-[#232529] tabular-nums">
                     <td className="py-3 pl-5 sm:pl-6 pr-3">
                       Total ({schoolComparativeRows.length})
                     </td>
@@ -976,7 +1063,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsSigeViewerOpen(true)}
-                        className="text-[11px] font-semibold text-[#f75142] hover:underline cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap"
+                        className="text-[11px] font-semibold text-[#E05A4F] hover:underline cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap"
                       >
                         Ver matriz
                       </button>

@@ -7,7 +7,6 @@ import {
   Calendar,
   School,
   RefreshCw,
-  Search,
 } from 'lucide-react';
 import type { MeetingRoomSummary } from '../../types/meeting';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../../utils/apiAvailability';
@@ -15,6 +14,11 @@ import { listActiveFirestoreMeetingRooms } from '../../utils/firestoreMeetingsSe
 import { MeetingsRoomsListSkeleton } from '../common/ViewSkeletons';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { ModalShell } from '../ui/SigrePrimitives';
+import {
+  NativeActionButton,
+  NativeActionButtons,
+  NativeOutlinedInput,
+} from '../mobile-native';
 
 interface MeetingsHubPageProps {
   currentUser: {
@@ -136,103 +140,112 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
   }, [rooms, searchQuery]);
 
   return (
-    <div id="meetings-hub-page" className="min-h-screen bg-[#FBFBFD] text-[#232529]">
-      {/* Cabeçalho Institucional Coral da Marca */}
-      <section className="bg-[#f75142] text-white py-8 px-4 sm:px-6 lg:px-8">
+    <div id="meetings-hub-page" className="min-h-screen bg-[#FFFFFF] text-[#1F1F1F] pb-24 md:pb-12">
+      {/* Cabeçalho Nativo MD3 sobre fundo branco */}
+      <section className="bg-[#FFFFFF] border-b border-[#E1E3E8] px-4 sm:px-6 lg:px-8 pt-6 pb-5">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-left">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+          <div className="min-w-0">
+            <h1 className="text-[22px] sm:text-[26px] font-semibold tracking-tight text-[#1F1F1F]">
               Reuniões e Salas Virtuais
             </h1>
+            <p className="text-[13px] sm:text-[14px] text-[#5F6368] mt-1">
+              Inicie videoconferências ou entre numa sala activa com código institucional.
+            </p>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
+          <NativeActionButtons direction="row" className="shrink-0">
+            <NativeActionButton
               type="button"
+              variant="tonal"
               onClick={() => setShowScheduleModal(true)}
-              className="px-4 py-2.5 rounded-full bg-white/20 hover:bg-white/30 text-white font-semibold text-xs border border-white/35 transition-colors inline-flex items-center gap-2 cursor-pointer"
             >
-              <Calendar className="w-4 h-4 text-white" />
+              <Calendar className="w-4 h-4" />
               <span>Preparar Sala</span>
-            </button>
+            </NativeActionButton>
 
-            <button
+            <NativeActionButton
               type="button"
+              variant="primary"
               onClick={handleStartInstantMeeting}
-              className="px-5 py-2.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#f75142] font-semibold text-xs transition-colors inline-flex items-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Nova Reunião</span>
-            </button>
-          </div>
+            </NativeActionButton>
+          </NativeActionButtons>
         </div>
       </section>
 
       {/* Conteúdo Principal */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 text-left">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5 text-left">
         {/* Painel de Acesso Rápido por Código */}
-        <div className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#E8E8ED]">
+        <div className="bg-[#F3F5F8] rounded-[20px] p-4 sm:p-5 border border-[#E1E3E8]">
           <form
             onSubmit={handleJoinWithCode}
             className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
           >
             <div>
-              <h2 className="text-sm font-bold text-[#232529]">
+              <h2 className="text-[15px] font-semibold text-[#1F1F1F]">
                 Entrar com Código da Sala
               </h2>
+              <p className="text-[12px] text-[#5F6368] mt-0.5">
+                Introduza o código partilhado pela Direcção ou pelo docente anfitrião.
+              </p>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <input
-                type="text"
-                value={meetingCodeInput}
-                onChange={(e) => setMeetingCodeInput(e.target.value)}
-                placeholder="Ex: sigre-conselho"
-                className="w-full sm:w-64 px-3.5 py-2.5 bg-white border border-[#E8E8ED] rounded-[12px] text-xs font-mono text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/15 transition-colors"
-              />
-              <button
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+              <div className="w-full sm:w-64">
+                <NativeOutlinedInput
+                  label="Código da sala"
+                  type="text"
+                  value={meetingCodeInput}
+                  onChange={(e) => setMeetingCodeInput(e.target.value)}
+                  placeholder="Ex: sigre-conselho"
+                  className="font-mono bg-[#FFFFFF]"
+                />
+              </div>
+              <NativeActionButton
                 type="submit"
+                variant="primary"
                 disabled={!meetingCodeInput.trim()}
-                className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-full transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0 disabled:opacity-40"
+                className="shrink-0 sm:min-h-[52px]"
               >
                 <span>Entrar</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+                <ArrowRight className="w-4 h-4" />
+              </NativeActionButton>
             </div>
           </form>
         </div>
 
         {/* Lista de Salas Virtuais */}
-        <section className="bg-white rounded-[24px] border border-[#E8E8ED] p-5 sm:p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
+        <section className="bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] p-4 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E1E3E8]">
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
+              <h2 className="text-[16px] font-semibold text-[#1F1F1F]">
                 Salas Activas ({filteredRooms.length})
               </h2>
-              <p className="text-xs text-[#6E6E73]">
+              <p className="text-[13px] text-[#5F6368] mt-0.5">
                 Sessões abertas na escola para conselhos de turma, direcção ou atendimento.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 min-w-0 sm:w-56">
-                <Search className="w-3.5 h-3.5 text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
+            <div className="flex items-center gap-2.5">
+              <div className="relative flex-1 min-w-0 sm:w-64">
+                <NativeOutlinedInput
+                  label="Pesquisar sala"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Pesquisar sala..."
-                  className="w-full pl-9 pr-3 py-2 bg-white border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:border-[#f75142]"
+                  placeholder="Título, escola ou código..."
                 />
               </div>
 
               <button
                 type="button"
                 onClick={fetchRooms}
-                className="px-4 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+                className="min-h-[44px] h-[52px] px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingRooms ? 'animate-spin' : ''}`} />
-                <span>Actualizar</span>
+                <RefreshCw className={`w-4 h-4 ${isLoadingRooms ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Actualizar</span>
               </button>
             </div>
           </div>
@@ -240,14 +253,14 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
           {isLoadingRooms && filteredRooms.length === 0 ? (
             <MeetingsRoomsListSkeleton />
           ) : filteredRooms.length === 0 ? (
-            <div className="py-10 text-center space-y-2">
-              <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#6E6E73] flex items-center justify-center mx-auto">
-                <Video className="w-5 h-5" />
+            <div className="py-12 text-center space-y-2">
+              <div className="w-12 h-12 rounded-full bg-[#F3F5F8] text-[#5F6368] flex items-center justify-center mx-auto">
+                <Video className="w-6 h-6" />
               </div>
-              <p className="text-xs font-semibold text-[#232529]">
+              <p className="text-[14px] font-semibold text-[#1F1F1F]">
                 Nenhuma sala activa neste momento.
               </p>
-              <p className="text-xs text-[#6E6E73] max-w-sm mx-auto">
+              <p className="text-[13px] text-[#5F6368] max-w-sm mx-auto">
                 Inicie uma nova reunião ou entre através do código da sala partilhado pela direcção.
               </p>
             </div>
@@ -256,44 +269,45 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
               {filteredRooms.map((room) => (
                 <div
                   key={room.id}
-                  className="border border-[#E8E8ED] rounded-[20px] p-4 hover:bg-[#FBFBFD] transition-colors flex items-center justify-between gap-4 bg-white"
+                  className="border border-[#E1E3E8] rounded-[16px] p-4 hover:bg-[#F3F5F8]/60 transition-colors flex items-center justify-between gap-4 bg-[#FFFFFF]"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2.5">
-                      <span className="text-[11px] font-mono text-[#6E6E73]">
+                      <span className="text-[12px] font-mono text-[#5F6368]">
                         {room.id.toUpperCase()}
                       </span>
                       {room.participantCount > 0 && (
-                        <span className="text-[11px] font-semibold text-[#232529]">
+                        <span className="text-[12px] font-medium text-[#C94237] bg-[#FDECEB] px-2 py-0.5 rounded-full">
                           {room.participantCount} participante(s)
                         </span>
                       )}
                     </div>
 
-                    <h3 className="text-sm font-bold text-[#232529] truncate">
+                    <h3 className="text-[15px] font-semibold text-[#1F1F1F] truncate">
                       {room.title}
                     </h3>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6E6E73]">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#5F6368]">
                       <span className="inline-flex items-center gap-1 truncate">
-                        <School className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
+                        <School className="w-3.5 h-3.5 text-[#5F6368] shrink-0" />
                         {room.schoolName}
                       </span>
                       <span className="inline-flex items-center gap-1 truncate">
-                        <Users className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
+                        <Users className="w-3.5 h-3.5 text-[#5F6368] shrink-0" />
                         {room.hostName}
                       </span>
                     </div>
                   </div>
 
-                  <button
+                  <NativeActionButton
                     type="button"
+                    variant="primary"
                     onClick={() => onJoinMeeting(room.id, room.title, true)}
-                    className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="shrink-0"
                   >
                     <span>Entrar</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                    <ArrowRight className="w-4 h-4" />
+                  </NativeActionButton>
                 </div>
               ))}
             </div>
@@ -310,42 +324,37 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
         icon={<Video className="w-5 h-5" />}
         size="sm"
         footer={
-          <div className="flex items-center justify-end gap-2 w-full">
-            <button
+          <NativeActionButtons direction="row" className="justify-end w-full">
+            <NativeActionButton
               type="button"
+              variant="outlined"
               onClick={() => setShowScheduleModal(false)}
-              className="px-4 py-2 rounded-full text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] transition-colors cursor-pointer"
             >
               Cancelar
-            </button>
-            <button
+            </NativeActionButton>
+            <NativeActionButton
               type="submit"
               form="schedule-meeting-form"
-              className="px-5 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer"
+              variant="primary"
             >
               Abrir Sala Agora
-            </button>
-          </div>
+            </NativeActionButton>
+          </NativeActionButtons>
         }
       >
-        <form id="schedule-meeting-form" onSubmit={handleCreateScheduledRoom} className="space-y-3.5 text-left">
-          <div>
-            <label className="block text-xs font-semibold text-[#383B42] mb-1">
-              Título / Pauta da Reunião
-            </label>
-            <input
-              type="text"
-              required
-              value={scheduleData.title}
-              onChange={(e) => setScheduleData({ ...scheduleData, title: e.target.value })}
-              placeholder="Ex: Conselho de Notas (1.º Trimestre)"
-              className="w-full px-3.5 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
-            />
-          </div>
+        <form id="schedule-meeting-form" onSubmit={handleCreateScheduledRoom} className="space-y-4 text-left">
+          <NativeOutlinedInput
+            label="Título / Pauta da Reunião"
+            type="text"
+            required
+            value={scheduleData.title}
+            onChange={(e) => setScheduleData({ ...scheduleData, title: e.target.value })}
+            placeholder="Ex: Conselho de Notas (1.º Trimestre)"
+          />
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-semibold text-[#383B42] mb-1">
+              <label className="block text-[12px] font-medium text-[#5F6368] mb-1.5">
                 Data de referência
               </label>
               <SigreDatePicker
@@ -354,33 +363,25 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
                 aria-label="Data de referência"
               />
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                Hora de referência
-              </label>
-              <input
+            <div className="sm:pt-[22px]">
+              <NativeOutlinedInput
+                label="Hora de referência"
                 type="time"
                 value={scheduleData.time}
                 onChange={(e) => setScheduleData({ ...scheduleData, time: e.target.value })}
-                className="w-full px-3 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
               />
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[#383B42] mb-1">
-              Participantes (opcional)
-            </label>
-            <input
-              type="text"
-              value={scheduleData.participants}
-              onChange={(e) =>
-                setScheduleData({ ...scheduleData, participants: e.target.value })
-              }
-              placeholder="Ex: Professores da 5.ª e 6.ª Classe"
-              className="w-full px-3.5 py-2.5 border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] focus:outline-none focus:border-[#f75142]"
-            />
-          </div>
+          <NativeOutlinedInput
+            label="Participantes (opcional)"
+            type="text"
+            value={scheduleData.participants}
+            onChange={(e) =>
+              setScheduleData({ ...scheduleData, participants: e.target.value })
+            }
+            placeholder="Ex: Professores da 5.ª e 6.ª Classe"
+          />
         </form>
       </ModalShell>
     </div>

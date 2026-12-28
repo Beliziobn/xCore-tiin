@@ -125,7 +125,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
   if (duplicateGroups.length === 0 && localFeedback) {
     return (
       <div className="p-4 rounded-[20px] bg-white border border-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-2.5 shadow-[var(--shadow-soft-card)]">
-        <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
+        <CheckCircle2 className="w-4 h-4 text-[#E05A4F] shrink-0" />
         <span>{localFeedback}</span>
       </div>
     );
@@ -135,7 +135,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
     <div className="bg-white rounded-[24px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] overflow-hidden">
       <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] flex items-center justify-center shrink-0">
             <AlertCircle className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -155,7 +155,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="px-4 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            className="px-4 py-2 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
           >
             <span>{expanded ? 'Ocultar' : 'Rever grupos'}</span>
             {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -166,7 +166,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
               type="button"
               disabled={mergingAll}
               onClick={handleMergeAll}
-              className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+              className="px-4 py-2 rounded-full bg-[#E05A4F] hover:brightness-95 active:scale-[0.97] text-white text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
             >
               <GitMerge className="w-3.5 h-3.5" />
               <span>{mergingAll ? 'A unificar...' : 'Unificar todos'}</span>
@@ -176,7 +176,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
               type="button"
               disabled={Boolean(mergingKey)}
               onClick={() => handleMergeGroup(duplicateGroups[0])}
-              className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
+              className="px-4 py-2 rounded-full bg-[#E05A4F] hover:brightness-95 active:scale-[0.97] text-white text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
             >
               <GitMerge className="w-3.5 h-3.5" />
               <span>{mergingKey ? 'A unificar...' : 'Unificar registos'}</span>
@@ -186,7 +186,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
       </div>
 
       {expanded && (
-        <div className="border-t border-[#E8E8ED] bg-[#FBFBFD] p-4 sm:p-5 space-y-4">
+        <div className="border-t border-[#E8E8ED] bg-[#F8F9FA] p-4 sm:p-5 space-y-4">
           {duplicateGroups.map((group) => {
             const sig = getGroupSignature(group);
             const activeMasterId = pickDefaultMasterId(group);
@@ -198,7 +198,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142] text-[11px] font-bold">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] text-[11px] font-bold">
                       {KEY_TYPE_LABEL[group.keyType]}
                     </span>
                     <span className="text-xs font-mono font-semibold text-[#232529] truncate">
@@ -213,7 +213,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
                     type="button"
                     disabled={mergingKey === sig || mergingAll}
                     onClick={() => handleMergeGroup(group)}
-                    className="px-3.5 py-1.5 rounded-full bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white text-[11px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
+                    className="px-3.5 py-1.5 rounded-full bg-[#E05A4F] hover:brightness-95 active:scale-[0.97] text-white text-[11px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
                   >
                     <GitMerge className="w-3 h-3" />
                     <span>{mergingKey === sig ? 'A unificar...' : 'Unificar grupo'}</span>
@@ -239,7 +239,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
                         }
                         className={`rounded-[16px] p-3 border cursor-pointer transition-all flex flex-col gap-1.5 ${
                           isMaster
-                            ? 'bg-[#FBFBFD] border-[#232529]'
+                            ? 'bg-[#F8F9FA] border-[#232529]'
                             : 'bg-white border-[#E8E8ED] hover:border-[#383B42]/40'
                         }`}
                       >
@@ -255,7 +255,7 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
                                   [sig]: recId,
                                 }))
                               }
-                              className="accent-[#f75142] shrink-0"
+                              className="accent-[#E05A4F] shrink-0"
                             />
                             <span className="text-xs font-bold text-[#232529] truncate">
                               {getRecordDisplayName(rec)}

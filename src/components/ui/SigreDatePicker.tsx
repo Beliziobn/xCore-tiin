@@ -263,7 +263,7 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
               type="button"
               onClick={handlePrev}
               aria-label="Anterior"
-              className="w-8 h-8 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <SigreIcon name="keyboard_arrow_left" size={18} hoverEffect="none" />
             </button>
@@ -274,8 +274,8 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
                 onClick={() => setViewMode((v) => (v === 'months' ? 'days' : 'months'))}
                 className={`h-8 px-2.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-0.5 ${
                   viewMode === 'months'
-                    ? 'bg-[#f75142]/10 text-[#f75142]'
-                    : 'text-[#232529] hover:bg-[#F2F2F7]'
+                    ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
+                    : 'text-[#232529] hover:bg-[#F3F5F8]'
                 }`}
               >
                 <span>{MONTHS_PT[cursorMonth]}</span>
@@ -295,8 +295,8 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
                 }}
                 className={`h-8 px-2.5 rounded-full text-[13px] font-semibold tabular-nums transition-colors cursor-pointer inline-flex items-center gap-0.5 ${
                   viewMode === 'years'
-                    ? 'bg-[#f75142]/10 text-[#f75142]'
-                    : 'text-[#232529] hover:bg-[#F2F2F7]'
+                    ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
+                    : 'text-[#232529] hover:bg-[#F3F5F8]'
                 }`}
               >
                 <span>{cursorYear}</span>
@@ -313,7 +313,7 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
               type="button"
               onClick={handleNext}
               aria-label="Seguinte"
-              className="w-8 h-8 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <SigreIcon name="keyboard_arrow_right" size={18} hoverEffect="none" />
             </button>
@@ -340,12 +340,12 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
                     onClick={() => handleSelectDate(date)}
                     className={`h-9 w-9 mx-auto rounded-full text-[13px] tabular-nums flex items-center justify-center transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? 'bg-[#f75142] text-white font-semibold shadow-[0_4px_12px_-4px_rgba(247,81,66,0.55)]'
+                        ? 'bg-[#E05A4F] text-white font-semibold shadow-[0_4px_12px_-4px_rgba(247,81,66,0.55)]'
                         : isToday
-                        ? 'bg-[#f75142]/12 text-[#f75142] font-semibold hover:bg-[#f75142]/20'
+                        ? 'bg-[#E05A4F]/12 text-[#E05A4F] font-semibold hover:bg-[#E05A4F]/20'
                         : inCurrentMonth
-                        ? 'text-[#232529] hover:bg-[#F2F2F7] font-medium'
-                        : 'text-[#6E6E73]/45 hover:bg-[#F2F2F7]/70'
+                        ? 'text-[#232529] hover:bg-[#F3F5F8] font-medium'
+                        : 'text-[#6E6E73]/45 hover:bg-[#F3F5F8]/70'
                     }`}
                   >
                     {date.getDate()}
@@ -370,8 +370,8 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
                     }}
                     className={`h-11 rounded-[14px] text-[13px] font-medium transition-all cursor-pointer ${
                       active
-                        ? 'bg-[#f75142] text-white font-semibold'
-                        : 'bg-[#FBFBFD] text-[#232529] hover:bg-[#F2F2F7]'
+                        ? 'bg-[#E05A4F] text-white font-semibold'
+                        : 'bg-[#F8F9FA] text-[#232529] hover:bg-[#F3F5F8]'
                     }`}
                   >
                     {label}
@@ -398,8 +398,8 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
                     }}
                     className={`h-11 rounded-[14px] text-[13px] tabular-nums font-medium transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
                       active
-                        ? 'bg-[#f75142] text-white font-semibold'
-                        : 'bg-[#FBFBFD] text-[#232529] hover:bg-[#F2F2F7]'
+                        ? 'bg-[#E05A4F] text-white font-semibold'
+                        : 'bg-[#F8F9FA] text-[#232529] hover:bg-[#F3F5F8]'
                     }`}
                   >
                     {yr}
@@ -417,14 +417,14 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
                 onChange('');
                 setIsOpen(false);
               }}
-              className="h-8 px-3 rounded-full text-[12px] font-medium text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
+              className="h-8 px-3 rounded-full text-[12px] font-medium text-[#6E6E73] hover:text-[#232529] hover:bg-[#F3F5F8] transition-colors cursor-pointer"
             >
               Limpar
             </button>
             <button
               type="button"
               onClick={() => handleSelectDate(today)}
-              className="h-8 px-3.5 rounded-full text-[12px] font-semibold text-[#f75142] bg-[#f75142]/10 hover:bg-[#f75142]/15 transition-colors cursor-pointer"
+              className="h-8 px-3.5 rounded-full text-[12px] font-semibold text-[#E05A4F] bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 transition-colors cursor-pointer"
             >
               Hoje
             </button>
@@ -448,8 +448,8 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
         onClick={() => !disabled && setIsOpen((v) => !v)}
         className={`sigre-date-trigger w-full h-11 px-3.5 rounded-[14px] flex items-center justify-between gap-2 text-left text-[14px] transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
           isOpen
-            ? 'bg-[#FFFFFF] ring-1 ring-[#f75142] shadow-[0_0_0_3px_rgba(247,81,66,0.14)]'
-            : 'bg-[#F2F2F7] hover:bg-[#E8E8ED]/80'
+            ? 'bg-[#FFFFFF] ring-1 ring-[#E05A4F] shadow-[0_0_0_3px_rgba(247,81,66,0.14)]'
+            : 'bg-[#F3F5F8] hover:bg-[#E8E8ED]/80'
         } ${className}`}
       >
         <span className={`tabular-nums truncate ${displayLabel ? 'text-[#232529] font-medium' : 'text-[#6E6E73]'}`}>
@@ -459,7 +459,7 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
           name="calendar_month"
           size={18}
           hoverEffect="none"
-          className={`shrink-0 transition-colors ${isOpen ? 'text-[#f75142]' : 'text-[#6E6E73]'}`}
+          className={`shrink-0 transition-colors ${isOpen ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}`}
         />
       </button>
       {popover}

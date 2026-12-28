@@ -47,7 +47,7 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
           onClick={() => setIsOpen(!isOpen)}
         >
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-full bg-[#F3F5F8] text-[#232529] flex items-center justify-center shrink-0">
               <Megaphone className="w-4 h-4" />
             </div>
             <div>
@@ -66,7 +66,7 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
             </span>
             <button
               type="button"
-              className="w-7 h-7 rounded-full hover:bg-[#F2F2F7] flex items-center justify-center text-[#6E6E73] hover:text-[#232529] transition-colors"
+              className="w-7 h-7 rounded-full hover:bg-[#F3F5F8] flex items-center justify-center text-[#6E6E73] hover:text-[#232529] transition-colors"
               aria-label={isOpen ? 'Recolher mural' : 'Expandir mural'}
             >
               {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}

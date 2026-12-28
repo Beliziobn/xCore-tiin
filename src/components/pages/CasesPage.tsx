@@ -13,9 +13,9 @@ export const CasesPage: React.FC<CasesPageProps> = ({
   onOpenGetStarted,
 }) => {
   return (
-    <div id="sigre-cases-page" className="min-h-screen bg-[#F2F2F7] text-[#232529]">
+    <div id="sigre-cases-page" className="min-h-screen bg-[#FFFFFF] text-[#232529]">
       {/* Brand Coral Banner */}
-      <section className="relative -mt-px bg-[#f75142] text-white border-b border-white/15 py-8 px-4 sm:px-6 lg:px-8">
+      <section className="relative -mt-px bg-[#E05A4F] text-white border-b border-white/15 py-8 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto space-y-3 text-left">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white max-w-3xl">
             Escolas de Quêssua
@@ -30,7 +30,7 @@ export const CasesPage: React.FC<CasesPageProps> = ({
               type="button"
               id="cases-btn-return-home"
               onClick={onNavigateHome}
-              className="px-5 py-2.5 rounded-full bg-white hover:bg-white/90 text-[#f75142] text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-white hover:bg-white/90 text-[#E05A4F] text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Voltar</span>
@@ -59,9 +59,9 @@ export const CasesPage: React.FC<CasesPageProps> = ({
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-            <div className="p-4 rounded-[16px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-1.5">
+            <div className="p-4 rounded-[16px] bg-[#F3F5F8] border border-[#E8E8ED] space-y-1.5">
               <h3 className="font-semibold text-[#232529] flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#f75142]" />
+                <Calendar className="w-4 h-4 text-[#E05A4F]" />
                 <span>Notas e Pautas</span>
               </h3>
               <p className="text-xs text-[#6E6E73]">
@@ -69,9 +69,9 @@ export const CasesPage: React.FC<CasesPageProps> = ({
               </p>
             </div>
 
-            <div className="p-4 rounded-[16px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-1.5">
+            <div className="p-4 rounded-[16px] bg-[#F3F5F8] border border-[#E8E8ED] space-y-1.5">
               <h3 className="font-semibold text-[#232529] flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#f75142]" />
+                <ShieldCheck className="w-4 h-4 text-[#E05A4F]" />
                 <span>Livro de Ponto</span>
               </h3>
               <p className="text-xs text-[#6E6E73]">
@@ -79,9 +79,9 @@ export const CasesPage: React.FC<CasesPageProps> = ({
               </p>
             </div>
 
-            <div className="p-4 rounded-[16px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-1.5">
+            <div className="p-4 rounded-[16px] bg-[#F3F5F8] border border-[#E8E8ED] space-y-1.5">
               <h3 className="font-semibold text-[#232529] flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#f75142]" />
+                <Users className="w-4 h-4 text-[#E05A4F]" />
                 <span>Serviços Rápidos</span>
               </h3>
               <p className="text-xs text-[#6E6E73]">
@@ -102,7 +102,7 @@ export const CasesPage: React.FC<CasesPageProps> = ({
               type="button"
               id="cases-cta-join-meeting"
               onClick={onNavigateMeetings}
-              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer shrink-0"
+              className="px-5 py-2.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-2 cursor-pointer shrink-0"
             >
               <Video className="w-4 h-4" />
               <span>Abrir Salas</span>

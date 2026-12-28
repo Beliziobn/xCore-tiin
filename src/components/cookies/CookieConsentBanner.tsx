@@ -122,7 +122,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
           className="fixed bottom-[88px] sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-xl z-50 bg-white/98 text-[#232529] backdrop-blur-md rounded-[24px] p-5 sm:p-6 shadow-[0_16px_40px_rgba(35,37,41,0.14)] border border-[#E8E8ED] animate-in fade-in slide-in-from-bottom-5 duration-300"
         >
           <div className="flex items-start gap-3.5 sm:gap-4">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] flex items-center justify-center shrink-0">
               <Cookie className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
 
@@ -141,7 +141,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 {onNavigateToPrivacy && (
                   <button
                     onClick={onNavigateToPrivacy}
-                    className="text-[#f75142] hover:opacity-75 underline font-semibold transition-colors cursor-pointer"
+                    className="text-[#E05A4F] hover:opacity-75 underline font-semibold transition-colors cursor-pointer"
                   >
                     Política de Privacidade
                   </button>
@@ -169,7 +169,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 <button
                   id="btn-cookie-accept-all"
                   onClick={handleAcceptAll}
-                  className="px-4 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                   <span>Aceitar Todos</span>
@@ -178,7 +178,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 <button
                   id="btn-cookie-reject"
                   onClick={handleRejectNonEssential}
-                  className="px-4 py-2.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium transition-all border border-[#E8E8ED] active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium transition-all border border-[#E8E8ED] active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>Apenas Essenciais</span>
@@ -187,7 +187,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 <button
                   id="btn-cookie-preferences"
                   onClick={() => setIsPreferencesOpen(true)}
-                  className="px-3.5 py-2.5 rounded-full text-[#383B42] hover:text-[#232529] hover:bg-[#F2F2F7] text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2.5 rounded-full text-[#383B42] hover:text-[#232529] hover:bg-[#F3F5F8] text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span>Configurar</span>
@@ -223,14 +223,14 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
               <button
                 type="button"
                 onClick={handleRejectNonEssential}
-                className="flex-1 sm:flex-none px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white text-[#383B42] hover:bg-[#F2F2F7] text-xs font-medium transition-colors cursor-pointer"
+                className="flex-1 sm:flex-none px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white text-[#383B42] hover:bg-[#F3F5F8] text-xs font-medium transition-colors cursor-pointer"
               >
                 Recusar Opcionais
               </button>
               <button
                 type="button"
                 onClick={handleSaveCustomPreferences}
-                className="flex-1 sm:flex-none px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
+                className="flex-1 sm:flex-none px-5 py-2.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
               >
                 Guardar Preferências
               </button>
@@ -244,13 +244,13 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
           </p>
 
               {/* Category 1: Strictly Necessary (Always Active) */}
-              <div className="p-4 rounded-[18px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-2">
+              <div className="p-4 rounded-[18px] bg-[#F3F5F8] border border-[#E8E8ED] space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Lock className="w-4 h-4 text-[#232529] shrink-0" />
                     <span className="font-semibold text-[#232529] text-sm">Cookies Estritamente Necessários</span>
                   </div>
-                  <span className="text-[11px] font-semibold bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full border border-[#E8E8ED]">
+                  <span className="text-[11px] font-semibold bg-[#F3F5F8] text-[#383B42] px-2.5 py-0.5 rounded-full border border-[#E8E8ED]">
                     Sempre Activos
                   </span>
                 </div>
@@ -260,7 +260,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
               </div>
 
               {/* Category 2: Functional & School Preferences */}
-              <div className="p-4 rounded-[18px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-2">
+              <div className="p-4 rounded-[18px] bg-[#F3F5F8] border border-[#E8E8ED] space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Eye className="w-4 h-4 text-[#232529] shrink-0" />
@@ -275,7 +275,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                       }
                       className="sr-only peer"
                     />
-                    <div className="w-10 h-6 bg-[#E8E8ED] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-[#E8E8ED] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#f75142]"></div>
+                    <div className="w-10 h-6 bg-[#E8E8ED] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-[#E8E8ED] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#E05A4F]"></div>
                   </label>
                 </div>
                 <p className="text-xs text-[#6E6E73] leading-relaxed">
@@ -284,10 +284,10 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
               </div>
 
               {/* Category 3: Analytics & Pedagogical Quality */}
-              <div className="p-4 rounded-[18px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-2">
+              <div className="p-4 rounded-[18px] bg-[#F3F5F8] border border-[#E8E8ED] space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <BarChart3 className="w-4 h-4 text-[#f75142] shrink-0" />
+                    <BarChart3 className="w-4 h-4 text-[#E05A4F] shrink-0" />
                     <span className="font-semibold text-[#232529] text-sm">Métricas de Qualidade e Estabilidade</span>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -299,7 +299,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                       }
                       className="sr-only peer"
                     />
-                    <div className="w-10 h-6 bg-[#E8E8ED] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-[#E8E8ED] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#f75142]"></div>
+                    <div className="w-10 h-6 bg-[#E8E8ED] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-[#E8E8ED] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#E05A4F]"></div>
                   </label>
                 </div>
                 <p className="text-xs text-[#6E6E73] leading-relaxed">
@@ -307,8 +307,8 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 </p>
               </div>
 
-              <div className="p-3.5 bg-[#F2F2F7] border border-[#E8E8ED] rounded-[16px] text-xs text-[#383B42] flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-[#F3F5F8] border border-[#E8E8ED] rounded-[16px] text-xs text-[#383B42] flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-[#E05A4F] shrink-0 mt-0.5" />
                 <span>
                   <strong className="text-[#232529]">Compromisso de Protecção à Infância:</strong> Nenhum dado de registo de menores de idade ou histórico disciplinar é monitorizado ou fornecido a redes de anunciantes.
                 </span>

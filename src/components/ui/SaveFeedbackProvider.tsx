@@ -264,7 +264,7 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
               cy="32"
               r="26"
               fill="none"
-              stroke="#f75142"
+              stroke="#E05A4F"
               strokeWidth="4.2"
               strokeLinecap="round"
               strokeDasharray="112 220"
@@ -277,7 +277,7 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
       {toasts.length > 0 && (
         <div
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-[1110] flex flex-col gap-2.5 max-w-[min(92vw,380px)] pointer-events-none"
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] left-4 right-4 md:left-auto md:bottom-6 md:right-6 z-[1110] flex flex-col gap-2.5 md:max-w-[380px] pointer-events-none"
         >
           {toasts.map((toast) => {
             const isSuccess = toast.variant === 'success';
@@ -286,11 +286,11 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
               <div
                 key={toast.id}
                 role={isError ? 'alert' : 'status'}
-                className="pointer-events-auto flex items-start gap-2.5 px-4 py-3 bg-white/95 backdrop-blur-sm rounded-[18px] shadow-lg ring-1 ring-[#232529]/[0.08] text-[#232529] transition-all duration-200"
+                className="pointer-events-auto flex items-start gap-2.5 px-4 py-3 bg-white/95 backdrop-blur-sm rounded-[18px] shadow-sm border border-[#E1E3E8] text-[#1F1F1F] transition-all duration-200"
               >
                 <span
                   className={`mt-0.5 shrink-0 ${
-                    isError ? 'text-[#f75142]' : isSuccess ? 'text-[#232529]' : 'text-[#6E6E73]'
+                    isError ? 'text-[#E05A4F]' : isSuccess ? 'text-[#232529]' : 'text-[#6E6E73]'
                   }`}
                 >
                   <SigreIcon

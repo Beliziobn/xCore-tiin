@@ -80,9 +80,7 @@ import {
 import { ActionProgressDock } from './components/common/ActionProgressDock';
 import {
   loadAuthPage,
-  loadPublicLandingPage,
   loadPendingApprovalPage,
-  loadCloudFooter,
   loadSchoolTeamSection,
   loadAboutPlatformPage,
   loadTermsOfUsePage,
@@ -114,6 +112,7 @@ import {
   loadAdminDirectorsPage,
   loadAdminProfilePage,
   loadAdminAnnouncementsPage,
+  loadAdminAplicativosPage,
   loadAdminApprovalsPage,
   loadTeacherStatisticsPage,
   loadTeacherClassPage,
@@ -171,11 +170,9 @@ import { lazyWithChunkRetry, scheduleIdleLocalStorageWrite } from './utils/runti
 import { logoutGoogle } from './utils/googleAuth';
 import { X } from 'lucide-react';
 
-// Auth, public landing, pending approval & footer split into dedicated lazy chunks (rendered inside Suspense)
+// Auth & pending approval split into dedicated lazy chunks (rendered inside Suspense)
 const AuthPage = lazyWithChunkRetry(loadAuthPage);
-const PublicLandingPage = lazyWithChunkRetry(loadPublicLandingPage);
 const PendingApprovalPage = lazyWithChunkRetry(loadPendingApprovalPage);
-const CloudFooter = lazyWithChunkRetry(loadCloudFooter);
 const SchoolTeamSection = lazyWithChunkRetry(loadSchoolTeamSection);
 const TeacherCompleteProfileCard = lazyWithChunkRetry(() =>
   import('./components/profile/TeacherCompleteProfileCard').then((m) => ({
@@ -183,8 +180,11 @@ const TeacherCompleteProfileCard = lazyWithChunkRetry(() =>
   }))
 );
 import { MobileFloatingNav } from './components/MobileFloatingNav';
+import { MobileAppShell, PullToRefresh } from './components/mobile-native';
+import { DesktopAppShell } from './components/layout/DesktopAppShell';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
-import { CookieConsentBanner } from './components/cookies/CookieConsentBanner';
+import { BrandFlameIcon } from './components/ui/BrandFlameIcon';
+import { CLOSE_ALL_OVERLAYS_EVENT, closeAllOverlays } from './utils/modalStack';
 import {
   ModalLoadingSkeleton,
   PageRouteSkeleton,
@@ -209,6 +209,7 @@ const AdminStudentsPage = lazyWithChunkRetry(loadAdminStudentsPage);
 const AdminDirectorsPage = lazyWithChunkRetry(loadAdminDirectorsPage);
 const AdminProfilePage = lazyWithChunkRetry(loadAdminProfilePage);
 const AdminAnnouncementsPage = lazyWithChunkRetry(loadAdminAnnouncementsPage);
+const AdminAplicativosPage = lazyWithChunkRetry(loadAdminAplicativosPage);
 const AdminApprovalsPage = lazyWithChunkRetry(loadAdminApprovalsPage);
 
 const TeacherStatisticsPage = lazyWithChunkRetry(loadTeacherStatisticsPage);
@@ -283,6 +284,20 @@ export default function App() {
   });
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [authLoadingAction, setAuthLoadingAction] = useState<'login' | 'register' | null>(null);
+  const [showBootSplash, setShowBootSplash] = useState<boolean>(() => {
+    try {
+      const isSessionActive = sessionStorage.getItem('ucore_session_active') === 'true';
+      const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
+      return !(isSessionActive && hasUser);
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    if (!showBootSplash) return;
+    const timer = window.setTimeout(() => setShowBootSplash(false), 320);
+    return () => window.clearTimeout(timer);
+  }, [showBootSplash]);
   const [currentView, setCurrentView] = useState<string>(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -317,6 +332,7 @@ export default function App() {
   // para que o <PageRouteSkeleton /> surja no frame seguinte (<16ms) em qualquer rota não aquecida.
   const navigateInstant = useCallback(
     (nextView: string, nextPage: 'home' | 'login' | 'register' = 'home') => {
+      closeAllOverlays();
       const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
       setNavHighlightView(nextView);
       setCurrentPage(nextPage);
@@ -2425,7 +2441,29 @@ export default function App() {
     initialAudio: true,
   });
 
+  const closeAllAppOverlayStates = useCallback(() => {
+    setIsDemoModalOpen(false);
+    setSelectedCard(null);
+    setSettingsModalOpen(false);
+    setAdminModalType(null);
+    setInfoModalType(null);
+    setIsExcelExportModalOpen(false);
+    setIsGoogleSheetsModalOpen(false);
+    setIsAuditLogsModalOpen(false);
+    setIsChatOpen(false);
+    setIsGlobalBackupModalOpen(false);
+    setActiveMeeting((prev) => (prev.isOpen ? { ...prev, isOpen: false } : prev));
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener(CLOSE_ALL_OVERLAYS_EVENT, closeAllAppOverlayStates);
+    return () => {
+      window.removeEventListener(CLOSE_ALL_OVERLAYS_EVENT, closeAllAppOverlayStates);
+    };
+  }, [closeAllAppOverlayStates]);
+
   const handleOpenMeeting = (roomId: string, roomTitle?: string, initialVideo = true, initialAudio = true) => {
+    closeAllOverlays();
     setActiveMeeting({
       isOpen: true,
       roomId,
@@ -2605,6 +2643,8 @@ export default function App() {
       'admin-professores': 'Quadro Docente Municipal',
       'admin-alunos': 'Registo Geral de Alunos',
       'admin-anuncios': 'Demandas, Circulares e Editais',
+      'admin-aplicativos': 'Aplicativos (Admin)',
+      aplicativos: 'Aplicativos (Admin)',
       'admin-aprovacoes': 'Central de Homologações',
       'admin-inscricoes': 'Homologação de Inscrições',
       'admin-perfil': 'Perfil do Administrador',
@@ -2650,20 +2690,6 @@ export default function App() {
     }, 60);
     return () => clearTimeout(timer);
   }, [currentPage, currentView]);
-
-  // Prompt Mestre v4 Seção 18.4: Fecho previsível de modais informativos via tecla Escape
-  useEffect(() => {
-    const handleGlobalEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (selectedCard) setSelectedCard(null);
-        else if (infoModalType) setInfoModalType(null);
-        else if (settingsModalOpen) setSettingsModalOpen(false);
-        else if (isDemoModalOpen) setIsDemoModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleGlobalEscape);
-    return () => window.removeEventListener('keydown', handleGlobalEscape);
-  }, [selectedCard, infoModalType, settingsModalOpen, isDemoModalOpen]);
 
   const unreadChatCount = useMemo(() => {
     return chatChannels.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
@@ -3036,9 +3062,7 @@ export default function App() {
   forceRefreshHandlerRef.current = handleForceCloudSync;
 
   const handleOpenAuth = (mode: 'login' | 'register' = 'login') => {
-    setInfoModalType(null);
-    setSelectedCard(null);
-    setSettingsModalOpen(false);
+    closeAllOverlays();
     setCurrentPage(mode);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -3425,11 +3449,13 @@ export default function App() {
       pageId === 'admin-professores' ||
       pageId === 'admin-alunos' ||
       pageId === 'admin-anuncios' ||
+      pageId === 'admin-aplicativos' ||
+      pageId === 'aplicativos' ||
       pageId === 'admin-aprovacoes' ||
       pageId === 'admin-inscricoes' ||
       pageId === 'admin-perfil'
     ) {
-      navigateInstant(pageId);
+      navigateInstant(pageId === 'aplicativos' ? 'admin-aplicativos' : pageId);
       return;
     }
 
@@ -3440,6 +3466,9 @@ export default function App() {
       }
       if (pageId === 'anuncios' || pageId === 'editais' || pageId === 'demandas') {
         navigateInstant('admin-anuncios'); return;
+      }
+      if (pageId === 'aplicativos' || pageId === 'apps') {
+        navigateInstant('admin-aplicativos'); return;
       }
       if (pageId === 'escolas') { navigateInstant('admin-escolas'); return; }
       if (pageId === 'directores' || pageId === 'diretores') { navigateInstant('admin-directores'); return; }
@@ -3606,24 +3635,26 @@ export default function App() {
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 220);
   }, [navigateInstant]);
-  const stableOpenDemoModal = useCallback(() => setIsDemoModalOpen(true), []);
-  const stableOpenGoogleSheets = useCallback(() => setIsGoogleSheetsModalOpen(true), []);
-  const stableOpenBackupManager = useCallback(() => setIsGlobalBackupModalOpen(true), []);
+  const stableOpenDemoModal = useCallback(() => {
+    closeAllOverlays();
+    setIsDemoModalOpen(true);
+  }, []);
+  const stableOpenGoogleSheets = useCallback(() => {
+    closeAllOverlays();
+    setIsGoogleSheetsModalOpen(true);
+  }, []);
+  const stableOpenBackupManager = useCallback(() => {
+    closeAllOverlays();
+    setIsGlobalBackupModalOpen(true);
+  }, []);
   const stableOpenQuickServices = useCallback(() => navigateInstant('servicos-rapidos', 'home'), [navigateInstant]);
   const stableForceCloudSync = useCallback(() => {
     void shellActionsRef.current.handleForceCloudSync();
   }, []);
-  const stableOpenAdminModal = useCallback((type: AdminModalType) => setAdminModalType(type), []);
-  const stableFooterAbout = useCallback(() => navigateInstant('sobre'), [navigateInstant]);
-  const stableFooterTerms = useCallback(() => navigateInstant('termos'), [navigateInstant]);
-  const stableFooterPrivacy = useCallback(() => navigateInstant('privacidade'), [navigateInstant]);
-  const stableFooterSecurity = useCallback(() => navigateInstant('seguranca'), [navigateInstant]);
-  const stableFooterFAQ = useCallback(() => navigateInstant('faq'), [navigateInstant]);
-  const stableFooterMaps = useCallback(() => navigateInstant('mapas'), [navigateInstant]);
-  const stableFooterCookies = useCallback(
-    () => window.dispatchEvent(new CustomEvent('open-sigre-cookie-preferences')),
-    []
-  );
+  const stableOpenAdminModal = useCallback((type: AdminModalType) => {
+    closeAllOverlays();
+    setAdminModalType(type);
+  }, []);
 
   const isSessionStarted = Boolean(currentUser);
 
@@ -3634,7 +3665,7 @@ export default function App() {
 
   // Render view router based on currentView and currentPage
   const renderCurrentView = () => {
-    // 0. Dedicated Login and Registration Pages (shares the global Navbar)
+    // 0. Dedicated Login and Registration Pages
     if (currentPage === 'login' || currentPage === 'register') {
       return (
         <AuthPage
@@ -3643,7 +3674,8 @@ export default function App() {
           schools={adminSchools}
           onLoginSuccess={handleLoginSuccess}
           onBackToHome={() => navigateInstant('home', 'home')}
-          hideHeader={true}
+          onOpenQuickServices={() => navigateInstant('servicos-rapidos', 'home')}
+          onNavigateMaps={() => navigateInstant('mapas', 'home')}
           onAuthLoadingChange={(loading, action) => {
             setIsAuthLoading(loading);
             setAuthLoadingAction(loading ? (action || null) : null);
@@ -3652,8 +3684,7 @@ export default function App() {
       );
     }
 
-    // 0.1 Public Pre-contact / Pre-session Landing Page
-    // "antes do usario entrar contacto com o nosso sistema devemos exibir uma pagina, assim que ele iniciar a sessão poderá ver"
+    // 0.1 Unauthenticated Native Entry: Splash coral flame -> AuthPage (with discreet access to public services)
     if (!currentUser) {
       const isPublicView =
         currentView === 'sobre' ||
@@ -3685,10 +3716,37 @@ export default function App() {
         currentView === 'pedidos-rapidos';
 
       if (!isPublicView) {
+        if (showBootSplash) {
+          return (
+            <div
+              id="sigre-boot-splash"
+              className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-[#FFFFFF] animate-in fade-in duration-150"
+              aria-label="A iniciar SIGRE"
+            >
+              <div className="flex flex-col items-center gap-3">
+                <div className="animate-pulse">
+                  <BrandFlameIcon size={58} flameColor="#E05A4F" />
+                </div>
+                <span className="text-[20px] font-semibold tracking-[-0.02em] text-[#1F1F1F]">
+                  SIGRE
+                </span>
+              </div>
+            </div>
+          );
+        }
         return (
-          <PublicLandingPage
-            onAcessarPlataforma={() => handleOpenAuth('login')}
+          <AuthPage
+            initialMode="login"
+            onModeChange={(newMode) => setCurrentPage(newMode)}
+            schools={adminSchools}
+            onLoginSuccess={handleLoginSuccess}
+            onBackToHome={() => navigateInstant('servicos-rapidos', 'home')}
             onOpenQuickServices={() => navigateInstant('servicos-rapidos', 'home')}
+            onNavigateMaps={() => navigateInstant('mapas', 'home')}
+            onAuthLoadingChange={(loading, action) => {
+              setIsAuthLoading(loading);
+              setAuthLoadingAction(loading ? (action || null) : null);
+            }}
           />
         );
       }
@@ -4115,6 +4173,19 @@ export default function App() {
           onNavigateToMatriculas={() => {
             navigateInstant('admin-alunos');
           }}
+        />
+      );
+    }
+    if (currentView === 'admin-aplicativos' || currentView === 'aplicativos') {
+      return (
+        <AdminAplicativosPage
+          currentUser={currentUser}
+          onNavigateView={(viewId) => navigateInstant(viewId)}
+          onOpenGoogleSheets={stableOpenGoogleSheets}
+          onOpenBackupManager={stableOpenBackupManager}
+          onOpenChat={stableOpenChat}
+          onOpenSettings={stableOpenSettings}
+          onGoHome={() => navigateInstant('admin-dashboard')}
         />
       );
     }
@@ -5798,22 +5869,49 @@ export default function App() {
             { view: 'professor-perfil', label: 'Meu Perfil', icon: 'account_circle' },
           ];
 
+    const activeRolePillLabel =
+      isSessionStarted && currentUser
+        ? activeRole === 'admin'
+          ? 'Administração'
+          : activeRole === 'diretor'
+          ? currentUser.cargo || 'Direcção'
+          : activeRole === 'aluno'
+          ? 'Aluno'
+          : 'Docente'
+        : undefined;
+    const activeUnitPillLabel =
+      isSessionStarted && currentUser
+        ? activeSession.unit || currentUser.schoolName || (activeRole === 'admin' ? 'DME Quêssua' : undefined)
+        : undefined;
+    const rawUserName =
+      isSessionStarted && currentUser
+        ? (currentUser.firstName || currentUser.name || '').trim()
+        : '';
+    const heroGreeting =
+      isSessionStarted && rawUserName
+        ? `Olá, ${rawUserName.split(/\s+/)[0]}!`
+        : isSessionStarted
+        ? activeSession.greeting
+        : undefined;
+
     return (
       <>
-        {/* Hero Section with Dynamic Greeting for the Active Session */}
+        {/* Hero Section with Dynamic Native Greeting for the Active Session */}
         <Hero
           onOpenGetStarted={() => handleOpenAuth('login')}
-          greeting={isSessionStarted ? activeSession.greeting : undefined}
+          greeting={heroGreeting}
+          roleLabel={activeRolePillLabel}
+          unitLabel={activeUnitPillLabel}
           isLoggedIn={isSessionStarted}
         />
 
-        {/* Main Content Area */}
-        <main className="flex-1 w-full bg-[#F2F2F7] relative">
+        {/* Main Content Area — unified pure white MD3 surface */}
+        <main className="flex-1 w-full bg-[#FFFFFF] relative">
           {isSessionStarted && activeRole === 'professor' && currentUser && (
-            <div className="max-w-[1400px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-5">
+            <div className="max-w-[1400px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-4">
               <Suspense
                 fallback={
-                  <div className="h-[74px] w-full rounded-[24px] bg-white border border-[#E8E8ED] animate-pulse" />
+                  <div className="h-[74px] w-full rounded-[20px] bg-[#F3F5F8] border border-[#E1E3E8] animate-pulse" />
                 }
               >
                 <TeacherCompleteProfileCard currentUser={currentUser} compact />
@@ -5915,17 +6013,50 @@ export default function App() {
     );
   };
 
+  const isAuthRoute = currentPage === 'login' || currentPage === 'register';
+  const useDesktopRailShell = Boolean(isSessionStarted && currentUser && !isAuthRoute);
+
+  const mainRoutedContent = (
+    <PullToRefresh
+      onRefresh={stableForceCloudSync}
+      isRefreshing={isForceSyncing}
+      disabled={isAuthRoute || !isSessionStarted}
+    >
+      <div
+        id="main-content"
+        tabIndex={-1}
+        className="w-full flex-1 flex flex-col focus:outline-none pb-0"
+      >
+        <GlobalErrorBoundary onResetToHome={stableNavigateHome}>
+          <Suspense
+            fallback={
+              <PageRouteSkeleton
+                view={currentView}
+                page={currentPage}
+                isSessionStarted={isSessionStarted}
+              />
+            }
+          >
+            <div key={`${currentPage}::${currentView}`} className="sigre-view-enter w-full flex-1 flex flex-col">
+              {renderCurrentView()}
+            </div>
+          </Suspense>
+        </GlobalErrorBoundary>
+      </div>
+    </PullToRefresh>
+  );
+
   return (
-    <div className="min-h-screen bg-[#F2F2F7] text-[#232529] flex flex-col font-sans selection:bg-[#f75142] selection:text-white relative">
+    <MobileAppShell bare={isAuthRoute}>
       {gmpQuotaExceeded && (
-        <div className="bg-[#f75142]/10 border-b border-[#f75142]/20 text-[#232529] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50">
+        <div className="bg-[#E05A4F]/10 border-b border-[#E05A4F]/20 text-[#232529] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50">
           <span>
             Limite de utilização do Google Maps atingido. Se for o administrador da plataforma, aceda ao{' '}
             <a
               href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
               target="_blank"
               rel="noopener noreferrer"
-              className="underline font-semibold text-[#f75142] hover:opacity-75"
+              className="underline font-semibold text-[#E05A4F] hover:opacity-75"
             >
               portal de programadores Google Maps
             </a>{' '}
@@ -5937,7 +6068,7 @@ export default function App() {
         <div
           id="cloud-write-error-alert"
           role="alert"
-          className="fixed top-[72px] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-xl z-[60] bg-[#f75142] text-white px-4 py-3 rounded-[20px] shadow-[0_12px_32px_rgba(255,87,87,0.28)] border border-[#f75142] text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
+          className="fixed top-[72px] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-xl z-[60] bg-[#E05A4F] text-white px-4 py-3 rounded-[20px] shadow-[0_12px_32px_rgba(255,87,87,0.28)] border border-[#E05A4F] text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
         >
           <span className="leading-snug flex-1">{cloudWriteErrorBanner}</span>
           {getSigreFailedOutboxCount() > 0 && (
@@ -5951,7 +6082,7 @@ export default function App() {
                   }
                 });
               }}
-              className="px-3 py-1.5 rounded-full bg-white text-[#f75142] hover:bg-white/90 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+              className="px-3 py-1.5 rounded-full bg-white text-[#E05A4F] hover:bg-white/90 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
             >
               Reenviar pendentes
             </button>
@@ -5974,17 +6105,17 @@ export default function App() {
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className="fixed bottom-[92px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 sm:max-w-sm bg-white/95 backdrop-blur-md text-[#232529] pl-4 pr-3 py-3 rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] border border-[#E8E8ED] text-xs font-medium animate-in fade-in slide-in-from-bottom-5 flex items-center justify-between gap-3 pointer-events-auto"
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] left-3 right-3 md:left-auto md:bottom-6 md:right-6 z-50 md:max-w-sm bg-white text-[#1F1F1F] md:bg-white/95 md:backdrop-blur-md md:text-[#232529] pl-4 pr-3 py-3 rounded-[16px] md:rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] border border-[#E8E8ED] text-xs font-medium animate-in fade-in slide-in-from-bottom-5 flex items-center justify-between gap-3 pointer-events-auto"
         >
           <div className="flex items-center gap-2.5">
-            <span className="w-2 h-2 rounded-full bg-[#f75142] shrink-0" aria-hidden="true" />
+            <span className="w-2 h-2 rounded-full bg-[#E05A4F] shrink-0" aria-hidden="true" />
             <span className="leading-snug">{toastMessage}</span>
           </div>
           <button
             id="btn-dismiss-toast"
             type="button"
             onClick={() => setToastMessage(null)}
-            className="p-1.5 text-[#6E6E73] hover:text-[#232529] rounded-full hover:bg-[#F2F2F7] transition-colors shrink-0 cursor-pointer"
+            className="p-1.5 text-[#6E6E73] hover:text-[#232529] rounded-full hover:bg-[#F3F5F8] transition-colors shrink-0 cursor-pointer"
             title="Fechar notificação"
             aria-label="Fechar notificação"
           >
@@ -5993,91 +6124,64 @@ export default function App() {
         </div>
       )}
 
-      {/* Persistent Memoized Floating Navbar across all views (instant active highlight via navHighlightView) */}
-      <Navbar
-        onOpenGetStarted={stableOpenLogin}
-        onNavigateToLogin={stableOpenLogin}
-        onNavigateToRegister={stableOpenRegister}
-        onNavigateToHome={stableNavigateHome}
-        currentPage={currentPage}
-        currentView={navHighlightView}
-        isAuthLoading={isAuthLoading}
-        authLoadingAction={authLoadingAction}
-        onOpenAbout={stableOpenAboutModal}
-        onOpenProfile={stableOpenProfile}
-        onOpenSupport={stableOpenSupportModal}
-        onOpenChat={stableOpenChat}
-        unreadChatCount={unreadChatCount}
-        onSelectPage={handleSelectPage}
-        currentUser={currentUser}
-        onLogout={stableLogout}
-        activeRole={activeRole}
-        onOpenSettings={stableOpenSettings}
-        onOpenDemoModal={stableOpenDemoModal}
-        onOpenGoogleSheets={stableOpenGoogleSheets}
-        onOpenBackupManager={stableOpenBackupManager}
-        onOpenQuickServices={stableOpenQuickServices}
-        onForceCloudSync={stableForceCloudSync}
-        isForceSyncing={isForceSyncing}
-      />
-
-      {/* Main Routed View — strict conditional rendering (ONLY active view in DOM, zero double-unmount skeleton, zero #main-content remount key) */}
-      <div
-        id="main-content"
-        tabIndex={-1}
-        className="w-full flex-1 flex flex-col focus:outline-none pb-24 md:pb-0"
-      >
-        <GlobalErrorBoundary onResetToHome={stableNavigateHome}>
-          <Suspense
-            fallback={
-              <PageRouteSkeleton
-                view={currentView}
-                page={currentPage}
-                isSessionStarted={isSessionStarted}
-              />
-            }
-          >
-            <div key={`${currentPage}::${currentView}`} className="sigre-view-enter w-full flex-1 flex flex-col">
-              {renderCurrentView()}
-            </div>
-          </Suspense>
-        </GlobalErrorBoundary>
-      </div>
-
-      {/* Organic Cloud Wave Footer (only visible when session is started, memoized with stable callbacks) */}
-      {isSessionStarted && (
-        <Suspense fallback={null}>
-          <CloudFooter
-            onOpenAbout={stableFooterAbout}
-            onOpenTerms={stableFooterTerms}
-            onOpenPrivacy={stableFooterPrivacy}
-            onOpenSecurity={stableFooterSecurity}
-            onOpenFAQ={stableFooterFAQ}
-            onOpenMaps={stableFooterMaps}
-            onOpenQuickServices={stableOpenQuickServices}
-            onOpenCookieSettings={stableFooterCookies}
-            onOpenSupport={stableOpenSupportModal}
-          />
-        </Suspense>
+      {/* Persistent Navbar: hidden completely on Auth screens; desktop coral bar replaced by DesktopAppShell when authenticated */}
+      {!isAuthRoute && (
+        <Navbar
+          onOpenGetStarted={stableOpenLogin}
+          onNavigateToLogin={stableOpenLogin}
+          onNavigateToRegister={stableOpenRegister}
+          onNavigateToHome={stableNavigateHome}
+          currentPage={currentPage}
+          currentView={navHighlightView}
+          isAuthLoading={isAuthLoading}
+          authLoadingAction={authLoadingAction}
+          onOpenAbout={stableOpenAboutModal}
+          onOpenProfile={stableOpenProfile}
+          onOpenSupport={stableOpenSupportModal}
+          onOpenChat={stableOpenChat}
+          unreadChatCount={unreadChatCount}
+          onSelectPage={handleSelectPage}
+          currentUser={currentUser}
+          onLogout={stableLogout}
+          activeRole={activeRole}
+          onOpenSettings={stableOpenSettings}
+          onOpenDemoModal={stableOpenDemoModal}
+          onOpenGoogleSheets={stableOpenGoogleSheets}
+          onOpenBackupManager={stableOpenBackupManager}
+          onOpenQuickServices={stableOpenQuickServices}
+          onForceCloudSync={stableForceCloudSync}
+          isForceSyncing={isForceSyncing}
+          hideDesktopBar={useDesktopRailShell}
+        />
       )}
 
-      {/* Cookie Consent Banner & Preferences Modal */}
-      <Suspense fallback={null}>
-        <CookieConsentBanner
-          onNavigateToPrivacy={() => {
-            setCurrentView('privacidade');
-            scrollToTop(true);
-          }}
-          onNavigateToTerms={() => {
-            setCurrentView('termos');
-            scrollToTop(true);
-          }}
-          onNavigateToSecurity={() => {
-            setCurrentView('seguranca');
-            scrollToTop(true);
-          }}
-        />
-      </Suspense>
+      {/* Main Routed View — wrapped in native DesktopAppShell (Rail + Utility Top Bar) when authenticated */}
+      {useDesktopRailShell && currentUser ? (
+        <DesktopAppShell
+          currentUser={currentUser}
+          activeRole={activeRole}
+          currentPage={currentPage}
+          currentView={navHighlightView}
+          onSelectPage={handleSelectPage}
+          onNavigateToHome={stableNavigateHome}
+          onOpenProfile={stableOpenProfile}
+          onOpenSettings={stableOpenSettings}
+          onOpenSupport={stableOpenSupportModal}
+          onOpenAbout={stableOpenAboutModal}
+          onOpenChat={stableOpenChat}
+          unreadChatCount={unreadChatCount}
+          onOpenGoogleSheets={stableOpenGoogleSheets}
+          onOpenBackupManager={stableOpenBackupManager}
+          onOpenQuickServices={stableOpenQuickServices}
+          onForceCloudSync={stableForceCloudSync}
+          isForceSyncing={isForceSyncing}
+          onLogout={stableLogout}
+        >
+          {mainRoutedContent}
+        </DesktopAppShell>
+      ) : (
+        mainRoutedContent
+      )}
 
       {/* Lazy-mounted Modals — rendered with instant skeleton feedback while downloading */}
       {isDemoModalOpen && (
@@ -6119,6 +6223,8 @@ export default function App() {
             onClose={() => setSettingsModalOpen(false)}
             session={activeSession}
             onSaveSettings={handleSaveSettings}
+            onOpenChangePassword={stableOpenSettings}
+            onOpenBackupManager={stableOpenBackupManager}
           />
         </Suspense>
       )}
@@ -6298,7 +6404,10 @@ export default function App() {
             students={adminStudents}
             currentUser={currentUser}
             activeRole={activeRole}
-            onOpenGoogleSheets={() => setIsGoogleSheetsModalOpen(true)}
+            onOpenGoogleSheets={() => {
+              setIsExcelExportModalOpen(false);
+              setIsGoogleSheetsModalOpen(true);
+            }}
           />
         </Suspense>
       )}
@@ -6336,6 +6445,7 @@ export default function App() {
             messages={chatMessages}
             onSendMessage={handleSendMessage}
             onStartCall={(roomId, title, isVideo) => {
+              setIsChatOpen(false);
               handleOpenMeeting(roomId, title, isVideo);
             }}
           />
@@ -6380,6 +6490,6 @@ export default function App() {
         onOpenQuickServices={stableOpenQuickServices}
         onOpenAdminModal={stableOpenAdminModal}
       />
-    </div>
+    </MobileAppShell>
   );
 }

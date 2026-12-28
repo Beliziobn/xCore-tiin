@@ -706,14 +706,14 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
       subtitle={[schoolName, directorName].filter(Boolean).join(' — ') || undefined}
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
-          <div className="text-[12px] font-semibold text-[#f75142] min-w-0">
+          <div className="text-[12px] font-semibold text-[#E05A4F] min-w-0">
             {submitError || (activeConflict?.hasConflict ? 'Turma duplicada detectada' : '')}
           </div>
           <div className="flex items-center gap-2 ml-auto">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold transition-colors cursor-pointer"
             >
               Cancelar
             </button>
@@ -741,7 +741,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {/* Mode switcher when opened fresh from Minhas Salas */}
         {!activeEditingRoom && !activeEditingTurma && initialMode === 'room_and_turma' && (
-          <div className="inline-flex items-center p-1 rounded-full bg-[#F2F2F7] gap-1">
+          <div className="inline-flex items-center p-1 rounded-full bg-[#F3F5F8] gap-1">
             <button
               type="button"
               onClick={() => setActiveMode('room_and_turma')}
@@ -769,9 +769,9 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
 
         {/* Duplicate Turma Conflict Card */}
         {activeConflict?.hasConflict && (
-          <div className="rounded-[20px] bg-[#f75142]/[0.07] ring-1 ring-[#f75142]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-[20px] bg-[#E05A4F]/[0.07] ring-1 ring-[#E05A4F]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
-              <SigreIcon name="error" size={18} className="text-[#f75142] shrink-0 mt-0.5" />
+              <SigreIcon name="error" size={18} className="text-[#E05A4F] shrink-0 mt-0.5" />
               <div className="text-xs text-[#232529] leading-relaxed font-semibold">
                 {activeConflict.message}
               </div>
@@ -779,7 +779,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
             <button
               type="button"
               onClick={handleOpenConflictingTurma}
-              className="shrink-0 h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-all cursor-pointer"
+              className="shrink-0 h-9 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold transition-all cursor-pointer"
             >
               Abrir turma
             </button>
@@ -835,7 +835,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
         ) : (
           <>
             {/* Room picker (physical room — shared rooms explicitly allowed!) */}
-            <div className="rounded-[20px] bg-[#FBFBFD] p-4 space-y-3">
+            <div className="rounded-[20px] bg-[#F8F9FA] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#232529]">Sala Física</span>
                 {activeEditingTurma && (
@@ -920,10 +920,10 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label className="text-[13px] font-semibold text-[#232529]">
-                  Nível de Ensino e Classe / Módulo / Etapa / Curso <span className="text-[#f75142]">*</span>
+                  Nível de Ensino e Classe / Módulo / Etapa / Curso <span className="text-[#E05A4F]">*</span>
                 </label>
                 {nivelSelection && (
-                  <span className="text-[11.5px] font-semibold text-[#f75142]">
+                  <span className="text-[11.5px] font-semibold text-[#E05A4F]">
                     {nivelSelection.levelId === 'secundario_ii_ciclo'
                       ? `${nivelSelection.curso} · ${nivelSelection.classe}`
                       : nivelSelection.optionId}
@@ -978,13 +978,13 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
 
             {/* Regime Pedagógico obrigatório para 5.ª e 6.ª Classes */}
             {is5Or6Class && (
-              <div className="rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] p-4 space-y-3">
+              <div className="rounded-[20px] max-md:rounded-[16px] bg-[#F8F9FA] max-md:bg-[#FFFFFF] ring-1 ring-[#E8E8ED] max-md:ring-0 max-md:border max-md:border-[#E1E3E8] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-[13px] font-semibold text-[#232529]">
-                    Regime Pedagógico ({classe}) <span className="text-[#f75142]">*</span>
+                  <label className="text-[13px] font-semibold text-[#232529] max-md:text-[#1F1F1F]">
+                    Regime Pedagógico ({classe}) <span className="text-[#E05A4F]">*</span>
                   </label>
-                  <span className="text-[11px] font-semibold text-[#6E6E73] tabular-nums">
-                    {previewDisciplinas.length} disciplinas oficiais
+                  <span className="text-[11px] font-semibold text-[#6E6E73] max-md:text-[#5F6368] tabular-nums">
+                    {(Array.isArray(previewDisciplinas) ? previewDisciplinas : []).length} disciplinas oficiais
                   </span>
                 </div>
 
@@ -997,27 +997,27 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                         prev ? { ...prev, levelId: 'primario_regular' } : prev
                       );
                     }}
-                    className={`p-3 rounded-[14px] text-left transition-all cursor-pointer border ${
+                    className={`min-h-[52px] p-3 rounded-[14px] text-left transition-all cursor-pointer border ${
                       regimePedagogico === 'REGIME_REGULAR'
-                        ? 'bg-white border-[#f75142] ring-2 ring-[#f75142]/15 text-[#232529]'
-                        : 'bg-[#F2F2F7] border-transparent text-[#383B42] hover:bg-white hover:border-[#E8E8ED]'
+                        ? 'bg-white border-[#E05A4F] max-md:border-[#E05A4F] max-md:bg-[#FDECEB]/40 ring-2 ring-[#E05A4F]/15 text-[#232529]'
+                        : 'bg-[#F3F5F8] max-md:bg-[#FFFFFF] border-transparent max-md:border-[#C4C7C5] text-[#383B42] hover:bg-white hover:border-[#E8E8ED]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold">Regime Regular</span>
+                      <span className="text-xs max-md:text-[13.5px] font-bold">Regime Regular</span>
                       <span
                         className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
                           regimePedagogico === 'REGIME_REGULAR'
-                            ? 'border-[#f75142]'
+                            ? 'border-[#E05A4F]'
                             : 'border-[#C7C7CC]'
                         }`}
                       >
                         {regimePedagogico === 'REGIME_REGULAR' && (
-                          <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+                          <span className="w-2 h-2 rounded-full bg-[#E05A4F]" />
                         )}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#6E6E73] mt-0.5">
+                    <p className="text-[11px] max-md:text-[12px] text-[#6E6E73] mt-0.5">
                       9 disciplinas (Ensino Primário Regular)
                     </p>
                   </button>
@@ -1030,27 +1030,27 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                         prev ? { ...prev, levelId: 'primario_monodocencia_assistida' } : prev
                       );
                     }}
-                    className={`p-3 rounded-[14px] text-left transition-all cursor-pointer border ${
+                    className={`min-h-[52px] p-3 rounded-[14px] text-left transition-all cursor-pointer border ${
                       regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
-                        ? 'bg-white border-[#f75142] ring-2 ring-[#f75142]/15 text-[#232529]'
-                        : 'bg-[#F2F2F7] border-transparent text-[#383B42] hover:bg-white hover:border-[#E8E8ED]'
+                        ? 'bg-white border-[#E05A4F] max-md:border-[#E05A4F] max-md:bg-[#FDECEB]/40 ring-2 ring-[#E05A4F]/15 text-[#232529]'
+                        : 'bg-[#F3F5F8] max-md:bg-[#FFFFFF] border-transparent max-md:border-[#C4C7C5] text-[#383B42] hover:bg-white hover:border-[#E8E8ED]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold">Monodocência Assistida / Co-adjuvada</span>
+                      <span className="text-xs max-md:text-[13.5px] font-bold">Monodocência Assistida / Co-adjuvada</span>
                       <span
                         className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
                           regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
-                            ? 'border-[#f75142]'
+                            ? 'border-[#E05A4F]'
                             : 'border-[#C7C7CC]'
                         }`}
                       >
                         {regimePedagogico === 'MONODOCENCIA_ASSISTIDA' && (
-                          <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+                          <span className="w-2 h-2 rounded-full bg-[#E05A4F]" />
                         )}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#6E6E73] mt-0.5">
+                    <p className="text-[11px] max-md:text-[12px] text-[#6E6E73] mt-0.5">
                       7 disciplinas (com Língua Francesa e Língua de Angola)
                     </p>
                   </button>
@@ -1064,9 +1064,9 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                     {(Array.isArray(previewDisciplinas) ? previewDisciplinas : []).map((disc, idx) => (
                       <span
                         key={disc}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] text-[11px] font-medium text-[#232529]"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white max-md:bg-[#FDECEB]/60 ring-1 ring-[#E8E8ED] max-md:ring-0 max-md:border max-md:border-[#E05A4F]/25 text-[11px] font-medium text-[#232529] max-md:text-[#C94237]"
                       >
-                        <span className="text-[#6E6E73] tabular-nums">{idx + 1}.</span>
+                        <span className="text-[#6E6E73] max-md:text-[#C94237]/70 tabular-nums">{idx + 1}.</span>
                         {disc}
                       </span>
                     ))}
@@ -1127,7 +1127,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
             </div>
 
             {needsCapacityReason && (
-              <div className="rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
+              <div className="rounded-[20px] bg-[#F8F9FA] p-4 ring-1 ring-[#E8E8ED]">
                 <ValidatedField
                   label="Justificação para limite acima de 45 alunos"
                   htmlFor="rm-turma-cap-reason"

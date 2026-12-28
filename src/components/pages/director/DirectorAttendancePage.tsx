@@ -15,6 +15,8 @@ import {
 import { getStoredTeachers } from '../../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 import { ModalShell } from '../../ui/SigrePrimitives';
+import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
+import { safeArray } from '../../../utils/gradeDataSanitizer';
 
 interface DirectorAttendancePageProps {
   onBackToTeachers?: () => void;
@@ -84,23 +86,23 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       return areSameCanonicalSchool({ name: tSchool }, { name: targetSchoolName });
     });
   }, [propTeachers, schoolName]);
-  // Default date: 2026-09-07 or today
-  const [selectedDate, setSelectedDate] = useState<string>('2026-09-07');
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const calendarContainerRef = useRef<HTMLDivElement>(null);
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(() => {
-    return {
-      from: new Date(2026, 8, 7),
-      to: new Date(2026, 8, 11),
-    };
-  });
-
   const formatYMD = (d: Date) => {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
   };
+  const [selectedDate, setSelectedDate] = useState<string>(() => formatYMD(new Date()));
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarContainerRef = useRef<HTMLDivElement>(null);
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return {
+      from: today,
+      to: today,
+    };
+  });
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -121,6 +123,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [shiftFilter, setShiftFilter] = useState<'all' | 'Manhã' | 'Tarde' | 'Noite'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'presente' | 'falta'>('all');
+  const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [justificationModalTeacher, setJustificationModalTeacher] = useState<DirectorTeacher | null>(null);
   const [tempObservation, setTempObservation] = useState('');
@@ -340,7 +343,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       {/* Toast message */}
       {toastMessage && (
         <div className="fixed bottom-[88px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-white/95 backdrop-blur-md text-[#232529] text-xs font-semibold px-4 py-3 rounded-[16px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] border border-[#E8E8ED] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2">
-          <ShieldCheck className="w-4 h-4 text-[#f75142] shrink-0" />
+          <ShieldCheck className="w-4 h-4 text-[#E05A4F] shrink-0" />
           <span className="break-words">{toastMessage}</span>
         </div>
       )}
@@ -354,12 +357,12 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <button
               type="button"
               onClick={() => setCalendarOpen((prev) => !prev)}
-              className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 text-xs font-semibold text-[#383B42] hover:text-[#f75142] transition-colors cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 text-xs font-semibold text-[#383B42] hover:text-[#E05A4F] transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
-                <CalendarIcon className="w-4 h-4 text-[#f75142] shrink-0" />
+                <CalendarIcon className="w-4 h-4 text-[#E05A4F] shrink-0" />
                 <span className="shrink-0">Data Lectiva:</span>
-                <span className="text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] px-3 py-1 rounded-full font-semibold transition-colors truncate">
+                <span className="text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] px-3 py-1 rounded-full font-semibold transition-colors truncate">
                   {dateRange?.from
                     ? dateRange.from.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
                     : selectedDate}
@@ -377,19 +380,20 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <div className="absolute right-0 top-full mt-2 z-50 bg-white rounded-[24px] ring-1 ring-[#232529]/[0.06] shadow-[0_18px_48px_rgba(35,37,41,0.16)] p-4 w-[330px] sm:w-[350px] max-w-[calc(100vw-2rem)] select-none">
               <div className="flex items-center justify-between pb-2.5 mb-1.5 border-b border-[#E8E8ED]">
                 <div className="flex items-center gap-1.5">
-                  <CalendarIcon className="w-3.5 h-3.5 text-[#f75142]" />
+                  <CalendarIcon className="w-3.5 h-3.5 text-[#E05A4F]" />
                   <span className="text-xs font-bold text-[#232529]">Período Lectivo / Frequência</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    const d = new Date(2026, 8, 7);
+                    const d = new Date();
+                    d.setHours(0, 0, 0, 0);
                     setDateRange({ from: d, to: d });
-                    setSelectedDate('2026-09-07');
+                    setSelectedDate(formatYMD(d));
                   }}
-                  className="text-[11px] font-semibold text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer px-2 py-0.5 rounded-full hover:bg-[#F2F2F7]"
+                  className="text-[11px] font-semibold text-[#232529] hover:text-[#E05A4F] transition-colors cursor-pointer px-2 py-0.5 rounded-full hover:bg-[#F3F5F8]"
                 >
-                  7 Set 2026
+                  Hoje
                 </button>
               </div>
 
@@ -397,7 +401,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                 <CalendarPicker
                   mode="range"
                   locale={ptBR}
-                  defaultMonth={dateRange?.from || new Date(2026, 8, 1)}
+                  defaultMonth={dateRange?.from || new Date()}
                   selected={dateRange}
                   onSelect={(range) => {
                     setDateRange(range);
@@ -407,12 +411,12 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                   }}
                   className="w-full p-0"
                   classNames={{
-                    range_start: "bg-[#F2F2F7] rounded-l-full",
-                    range_end: "bg-[#F2F2F7] rounded-r-full",
+                    range_start: "bg-[#F3F5F8] rounded-l-full",
+                    range_end: "bg-[#F3F5F8] rounded-r-full",
                     day_button:
-                      "data-[range-end=true]:rounded-full! data-[range-start=true]:rounded-full! data-[range-start=true]:bg-[#f75142]! data-[range-start=true]:text-white! data-[range-start=true]:group-data-[focused=true]/day:ring-[#f75142]/25 data-[range-end=true]:bg-[#f75142]! data-[range-end=true]:text-white! data-[range-end=true]:group-data-[focused=true]/day:ring-[#f75142]/25 data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-[#F2F2F7] hover:rounded-full",
+                      "data-[range-end=true]:rounded-full! data-[range-start=true]:rounded-full! data-[range-start=true]:bg-[#E05A4F]! data-[range-start=true]:text-white! data-[range-start=true]:group-data-[focused=true]/day:ring-[#E05A4F]/25 data-[range-end=true]:bg-[#E05A4F]! data-[range-end=true]:text-white! data-[range-end=true]:group-data-[focused=true]/day:ring-[#E05A4F]/25 data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-[#F3F5F8] hover:rounded-full",
                     today:
-                      "data-[selected=true]:rounded-l-none! rounded-full bg-accent! data-[selected=true]:bg-[#F2F2F7]! [&_button[data-range-middle=true]]:bg-transparent!",
+                      "data-[selected=true]:rounded-l-none! rounded-full bg-accent! data-[selected=true]:bg-[#F3F5F8]! [&_button[data-range-middle=true]]:bg-transparent!",
                   }}
                 />
               </div>
@@ -438,14 +442,14 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                       setDateRange({ from: today, to: today });
                       setSelectedDate(formatYMD(today));
                     }}
-                    className="px-3 py-1 text-[11px] font-semibold text-[#383B42] hover:text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
+                    className="px-3 py-1 text-[11px] font-semibold text-[#383B42] hover:text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
                   >
                     Hoje
                   </button>
                   <button
                     type="button"
                     onClick={() => setCalendarOpen(false)}
-                    className="px-3.5 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold transition-all cursor-pointer"
+                    className="px-3.5 py-1 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-xs font-semibold transition-all cursor-pointer"
                   >
                     Confirmar
                   </button>
@@ -477,9 +481,9 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
         <div className="bg-white p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[11px] font-semibold text-[#6E6E73]">Ausências / Faltas</span>
-            <XCircle className={`w-4 h-4 ${metrics.faltas > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`} />
+            <XCircle className={`w-4 h-4 ${metrics.faltas > 0 ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}`} />
           </div>
-          <p className={`text-2xl font-bold tabular-nums ${metrics.faltas > 0 ? 'text-[#f75142]' : 'text-[#232529]'}`}>{metrics.faltas}</p>
+          <p className={`text-2xl font-bold tabular-nums ${metrics.faltas > 0 ? 'text-[#E05A4F]' : 'text-[#232529]'}`}>{metrics.faltas}</p>
         </div>
 
         <div className="bg-white p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
@@ -487,7 +491,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <span className="text-[11px] font-semibold text-[#6E6E73]">Pendentes</span>
             <Clock className="w-4 h-4 text-[#6E6E73]" />
           </div>
-          <p className={`text-2xl font-bold tabular-nums ${metrics.pendentes > 0 ? 'text-[#f75142]' : 'text-[#232529]'}`}>
+          <p className={`text-2xl font-bold tabular-nums ${metrics.pendentes > 0 ? 'text-[#E05A4F]' : 'text-[#232529]'}`}>
             {metrics.pendentes}
           </p>
         </div>
@@ -502,12 +506,12 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                 {formattedDateFriendly}
               </span>
               {metrics.isDayFullyClosed ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#f75142] text-white">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#E05A4F] text-white">
                   <Lock className="w-3 h-3" />
                   <span>Livro Homologado</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#232529]">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[#232529]">
                   <Clock className="w-3 h-3" />
                   <span>Ponto Aberto</span>
                 </span>
@@ -524,7 +528,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
               <>
                 <button
                   onClick={handleMarkAllPresent}
-                  className="w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
+                  className="w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
                 >
                   <CheckCheck className="w-4 h-4 text-[#6E6E73] shrink-0" />
                   <span>Marcar Pendentes Presentes</span>
@@ -534,7 +538,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                   disabled={Object.keys(pendingMarks).length === 0}
                   className={`w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold px-5 py-2 rounded-full transition-all ${
                     Object.keys(pendingMarks).length > 0
-                      ? 'bg-[#f75142] hover:brightness-95 text-white cursor-pointer active:scale-95'
+                      ? 'bg-[#E05A4F] hover:brightness-95 text-white cursor-pointer active:scale-95'
                       : 'bg-[#E8E8ED] text-[#6E6E73] cursor-not-allowed'
                   }`}
                 >
@@ -546,8 +550,34 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
           </div>
         </div>
 
-        {/* Search & Shift/Status Filters */}
-        <div className="mt-4 pt-4 border-t border-[#E8E8ED] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        {/* Mobile Search + Quick Filter Chips (< 768px) */}
+        <div className="md:hidden mt-4 pt-4 border-t border-[#E8E8ED] space-y-2.5">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5F6368]" />
+            <input
+              type="text"
+              placeholder="Pesquisar professor, sala ou turma..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full min-h-[48px] pl-10 pr-4 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] focus:outline-none focus:border-2 focus:border-[#E05A4F]"
+            />
+          </div>
+          <MobileFilterChips
+            activeId={statusFilter}
+            onChange={(id) => setStatusFilter(id as 'all' | 'pending' | 'presente' | 'falta')}
+            onOpenFilters={() => setIsMobileFilterSheetOpen(true)}
+            activeFilterCount={shiftFilter !== 'all' ? 1 : 0}
+            chips={[
+              { id: 'all', label: 'Todos', count: metrics.total },
+              { id: 'pending', label: 'Pendentes', count: metrics.pendentes },
+              { id: 'presente', label: 'Presentes', count: metrics.presentes },
+              { id: 'falta', label: 'Faltas', count: metrics.faltas },
+            ]}
+          />
+        </div>
+
+        {/* Search & Shift/Status Filters (Desktop >= 768px) */}
+        <div className="hidden md:flex mt-4 pt-4 border-t border-[#E8E8ED] flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6E6E73]" />
             <input
@@ -555,7 +585,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
               placeholder="Pesquisar por professor, disciplina, sala ou turma..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-10 pl-10 pr-4 bg-[#F2F2F7] border-0 rounded-full text-xs font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+              className="w-full h-10 pl-10 pr-4 bg-[#F3F5F8] border-0 rounded-full text-xs font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
             />
           </div>
 
@@ -568,8 +598,8 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                 onClick={() => setShiftFilter(shift)}
                 className={`px-3 py-1.5 rounded-full transition-all cursor-pointer font-semibold ${
                   shiftFilter === shift
-                    ? 'bg-[#f75142] text-white shadow-[0_4px_12px_-3px_rgba(247,81,66,0.3)]'
-                    : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                    ? 'bg-[#E05A4F] text-white shadow-[0_4px_12px_-3px_rgba(247,81,66,0.3)]'
+                    : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
                 }`}
               >
                 {shift === 'all' ? 'Todos' : shift}
@@ -585,8 +615,8 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                 onClick={() => setStatusFilter(status)}
                 className={`px-3 py-1.5 rounded-full transition-colors cursor-pointer tabular-nums ${
                   statusFilter === status
-                    ? 'bg-[#f75142] text-white'
-                    : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                    ? 'bg-[#E05A4F] text-white'
+                    : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
                 }`}
               >
                 {status === 'all'
@@ -602,8 +632,130 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
         </div>
       </div>
 
-      {/* Teacher Attendance List */}
-      <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden mb-6">
+      {/* Mobile Native Attendance Cards (< 768px) */}
+      <div className="md:hidden space-y-3 mb-6">
+        {safeArray(filteredTeachers).length === 0 ? (
+          <div className="rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-8 text-center">
+            <Briefcase className="w-9 h-9 text-[#E1E3E8] mx-auto mb-2" />
+            <p className="text-[14px] font-semibold text-[#1F1F1F]">Nenhum professor encontrado</p>
+            <p className="text-[13px] text-[#5F6368] mt-0.5">Tente alterar os termos de pesquisa ou filtros.</p>
+          </div>
+        ) : (
+          safeArray(filteredTeachers).map(({ teacher, currentStatus, isLocked, observacao, recordedAt, recordedBy }) => {
+            const isMarkedPresent = currentStatus === 'presente';
+            const isMarkedFalta = currentStatus === 'falta';
+            return (
+              <article
+                key={teacher?.id}
+                className="rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug break-words">
+                      {teacher?.name || 'Docente'}
+                    </h4>
+                  </div>
+                  {isLocked ? (
+                    <span
+                      className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                        isMarkedPresent
+                          ? 'bg-[#E05A4F] text-white'
+                          : 'bg-[#FDECEB] text-[#C94237]'
+                      }`}
+                    >
+                      <Lock className="w-3 h-3" />
+                      <span>{isMarkedPresent ? 'Presença' : 'Falta'}</span>
+                    </span>
+                  ) : isMarkedPresent ? (
+                    <span className="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#E05A4F] text-white">
+                      Presente
+                    </span>
+                  ) : isMarkedFalta ? (
+                    <span className="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FDECEB] text-[#C94237]">
+                      Falta
+                    </span>
+                  ) : (
+                    <span className="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F3F5F8] text-[#5F6368]">
+                      Pendente
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug">
+                  <p className="font-medium text-[#1F1F1F]/80 truncate">
+                    {teacher?.subject || 'Disciplina'} · Turma {teacher?.turma || '—'}
+                  </p>
+                  <p className="truncate">
+                    Turno {teacher?.shift || 'Manhã'} · {teacher?.gradeClass || '—'} · {teacher?.room || '—'}
+                  </p>
+                  {observacao && <p className="text-[#1F1F1F] truncate">Obs: {observacao}</p>}
+                  {isLocked && (
+                    <p className="text-[11px] font-mono text-[#5F6368] truncate">
+                      {recordedAt
+                        ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} · ${recordedBy || 'Direcção'}`
+                        : 'Registo definitivo'}
+                    </p>
+                  )}
+                </div>
+
+                {!isLocked && (
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E1E3E8]/70">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectStatus(teacher.id, 'presente')}
+                      className={`flex-1 min-h-[44px] px-3 rounded-[12px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                        isMarkedPresent
+                          ? 'bg-[#E05A4F] text-white'
+                          : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Presente</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectStatus(teacher.id, 'falta')}
+                      className={`flex-1 min-h-[44px] px-3 rounded-[12px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                        isMarkedFalta
+                          ? 'bg-[#E05A4F] text-white'
+                          : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                      }`}
+                    >
+                      <XCircle className="w-4 h-4" />
+                      <span>Falta</span>
+                    </button>
+                    {isMarkedFalta && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setJustificationModalTeacher(teacher);
+                          setTempObservation(observacao || '');
+                        }}
+                        className="min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] text-[13px] font-semibold text-[#1F1F1F] cursor-pointer"
+                      >
+                        {observacao ? 'Motivo' : '+ Motivo'}
+                      </button>
+                    )}
+                    {(isMarkedPresent || isMarkedFalta) && (
+                      <button
+                        type="button"
+                        onClick={() => handleLockSingleRecord(teacher)}
+                        className="min-h-[44px] px-3.5 rounded-[12px] bg-[#FDECEB] text-[#C94237] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Homologar</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      {/* Teacher Attendance List (Desktop >= 768px) */}
+      <div className="hidden md:block bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden mb-6">
         <div className="divide-y divide-[#E8E8ED]">
           {filteredTeachers.length === 0 ? (
             <div className="p-12 text-center">
@@ -619,20 +771,20 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
               return (
                 <div
                   key={teacher.id}
-                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors bg-white hover:bg-[#FBFBFD]"
+                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors bg-white hover:bg-[#F8F9FA]"
                 >
                   {/* Teacher Info */}
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="relative">
-                      <div className="w-11 h-11 rounded-full bg-[#f75142] text-white flex items-center justify-center font-bold text-sm shrink-0">
+                      <div className="w-11 h-11 rounded-full bg-[#E05A4F] text-white flex items-center justify-center font-bold text-sm shrink-0">
                         {teacher.name.charAt(0)}
                       </div>
                       {isLocked && (
                         <div
-                          className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center"
+                          className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full bg-[#F3F5F8] text-[#232529] flex items-center justify-center"
                           title="Ponto homologado e trancado pela Direcção"
                         >
-                          <Lock className="w-2.5 h-2.5 text-[#f75142]" />
+                          <Lock className="w-2.5 h-2.5 text-[#E05A4F]" />
                         </div>
                       )}
                     </div>
@@ -649,7 +801,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                         {teacher.subject}, Turma {teacher.turma}
                       </p>
                       {observacao && (
-                        <p className="text-[11px] text-[#232529] bg-[#F2F2F7] px-2.5 py-0.5 rounded-full mt-1 inline-block">
+                        <p className="text-[11px] text-[#232529] bg-[#F3F5F8] px-2.5 py-0.5 rounded-full mt-1 inline-block">
                           Obs: {observacao}
                         </p>
                       )}
@@ -663,19 +815,19 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                       <div className="flex flex-col items-start md:items-end gap-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {isMarkedPresent ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#f75142] text-white">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#E05A4F] text-white">
                               <CheckCircle2 className="w-4 h-4 text-white" />
                               <span>PRESENÇA</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#f75142]/10 text-[#f75142]">
-                              <XCircle className="w-4 h-4 text-[#f75142]" />
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-[#E05A4F]/10 text-[#E05A4F]">
+                              <XCircle className="w-4 h-4 text-[#E05A4F]" />
                               <span>FALTA</span>
                             </span>
                           )}
 
                           <div
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#F2F2F7] text-[#383B42] text-xs font-semibold cursor-not-allowed select-none"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#F3F5F8] text-[#383B42] text-xs font-semibold cursor-not-allowed select-none"
                             title="Ponto trancado e auditado pela direcção."
                           >
                             <Lock className="w-3.5 h-3.5 text-[#6E6E73]" />
@@ -696,8 +848,8 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                           onClick={() => handleSelectStatus(teacher.id, 'presente')}
                           className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                             isMarkedPresent
-                              ? 'bg-[#f75142] text-white'
-                              : 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED]'
+                              ? 'bg-[#E05A4F] text-white'
+                              : 'bg-[#F3F5F8] text-[#232529] hover:bg-[#E8E8ED]'
                           }`}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -708,8 +860,8 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                           onClick={() => handleSelectStatus(teacher.id, 'falta')}
                           className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                             isMarkedFalta
-                              ? 'bg-[#f75142] text-white'
-                              : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                              ? 'bg-[#E05A4F] text-white'
+                              : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
                           }`}
                         >
                           <XCircle className="w-3.5 h-3.5" />
@@ -733,10 +885,10 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                         {(isMarkedPresent || isMarkedFalta) && (
                           <button
                             onClick={() => handleLockSingleRecord(teacher)}
-                            className="min-h-[38px] px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] transition-all cursor-pointer flex items-center gap-1"
+                            className="min-h-[38px] px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] transition-all cursor-pointer flex items-center gap-1"
                             title="Homologar este registo definitivamente e trancar"
                           >
-                            <Lock className="w-3 h-3 text-[#f75142]" />
+                            <Lock className="w-3 h-3 text-[#E05A4F]" />
                             <span>Homologar</span>
                           </button>
                         )}
@@ -763,14 +915,14 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <button
               type="button"
               onClick={() => setConfirmModalOpen(false)}
-              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#F3F5F8] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
             >
               Voltar e Revisar
             </button>
             <button
               type="button"
               onClick={handleBatchLockAll}
-              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
+              className="h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
             >
               <Lock className="w-3.5 h-3.5 text-white" />
               <span>Sim, Homologar e Trancar</span>
@@ -784,9 +936,9 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <strong>{Object.keys(pendingMarks).length}</strong> professor(es).
           </p>
 
-          <div className="p-3.5 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04] text-left">
-            <p className="text-xs font-bold text-[#f75142] flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0" />
+          <div className="p-3.5 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#232529]/[0.04] text-left">
+            <p className="text-xs font-bold text-[#E05A4F] flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-[#E05A4F] shrink-0" />
               <span>Regra Inalterável do Livro de Ponto</span>
             </p>
             <p className="text-[11px] text-[#383B42] mt-1 leading-relaxed">
@@ -810,7 +962,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <button
               type="button"
               onClick={() => setJustificationModalTeacher(null)}
-              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#F3F5F8] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
             >
               Cancelar
             </button>
@@ -828,7 +980,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                 setJustificationModalTeacher(null);
                 showToast('Justificativa anotada. Não se esqueça de homologar o ponto.');
               }}
-              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold transition-all cursor-pointer"
             >
               Guardar Nota
             </button>
@@ -840,9 +992,38 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
           value={tempObservation}
           onChange={(e) => setTempObservation(e.target.value)}
           placeholder="Ex: Atestado médico entregue na secretaria, comissão externa pelo MED, etc."
-          className="w-full rounded-[14px] bg-[#F2F2F7] border-0 text-xs text-[#232529] placeholder:text-[#6E6E73] p-3.5 focus-visible:ring-2 focus-visible:ring-[#f75142]/25 resize-none"
+          className="w-full rounded-[14px] bg-[#F3F5F8] border-0 text-xs text-[#232529] placeholder:text-[#6E6E73] p-3.5 focus-visible:ring-2 focus-visible:ring-[#E05A4F]/25 resize-none"
         />
       </ModalShell>
+
+      {/* Mobile Shift Filter Sheet (< 768px) */}
+      <NativeBottomSheet
+        isOpen={isMobileFilterSheetOpen}
+        onClose={() => setIsMobileFilterSheetOpen(false)}
+        title="Filtrar por Turno"
+      >
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            {(['all', 'Manhã', 'Tarde', 'Noite'] as const).map((shift) => (
+              <button
+                key={shift}
+                type="button"
+                onClick={() => {
+                  setShiftFilter(shift);
+                  setIsMobileFilterSheetOpen(false);
+                }}
+                className={`min-h-[44px] px-3 rounded-[12px] text-[13px] font-semibold border cursor-pointer ${
+                  shiftFilter === shift
+                    ? 'bg-[#FDECEB] border-[#E05A4F] text-[#C94237]'
+                    : 'bg-[#FFFFFF] border-[#E1E3E8] text-[#1F1F1F]'
+                }`}
+              >
+                {shift === 'all' ? 'Todos os Turnos' : `Turno ${shift}`}
+              </button>
+            ))}
+          </div>
+        </div>
+      </NativeBottomSheet>
     </div>
   );
 };

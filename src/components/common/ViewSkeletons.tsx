@@ -35,7 +35,7 @@ const PageHeroBandSkeleton: React.FC<{ compact?: boolean }> = ({
   compact = false,
 }) => (
   <div
-    className={`w-full bg-[#f75142] border-b border-[#f75142] px-4 sm:px-8 lg:px-16 overflow-hidden ${
+    className={`w-full bg-[#E05A4F] border-b border-[#E05A4F] px-4 sm:px-8 lg:px-16 overflow-hidden ${
       compact ? 'pt-5 sm:pt-6 pb-6 sm:pb-8 min-h-[140px]' : 'pt-8 sm:pt-10 pb-8 sm:pb-12'
     }`}
   >
@@ -86,7 +86,7 @@ export const AuthPageSkeleton: React.FC = () => (
   <div
     role="status"
     aria-label="A carregar autenticação"
-    className="min-h-screen w-full bg-[#F2F2F7] flex flex-col"
+    className="min-h-screen w-full bg-[#FFFFFF] flex flex-col"
   >
     {/* Sticky Header mirror (72px) */}
     <div className="w-full h-[72px] bg-white border-b border-[#E8E8ED] px-4 sm:px-6 lg:px-8">
@@ -122,7 +122,7 @@ export const AuthPageSkeleton: React.FC = () => (
       {/* Right Form Card */}
       <div className="lg:col-span-7 bg-white rounded-[28px] border border-[#E8E8ED] p-6 sm:p-8 space-y-6">
         {/* Login / Register segmented switch */}
-        <div className="grid grid-cols-2 gap-2 p-1.5 rounded-full bg-[#F2F2F7]">
+        <div className="grid grid-cols-2 gap-2 p-1.5 rounded-full bg-[#F3F5F8]">
           <Sk className="h-10 rounded-xl" tone="strong" />
           <Sk className="h-10 rounded-xl" tone="soft" delay={1} />
         </div>
@@ -152,7 +152,7 @@ export const AuthPageSkeleton: React.FC = () => (
 /* ---------- 2. Students Page (Admin & Director) ---------- */
 
 export const StudentsPageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar gestão de alunos" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar gestão de alunos" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
       {/* School Institutional Strip */}
@@ -185,7 +185,7 @@ export const StudentsPageSkeleton: React.FC = () => (
 
       {/* Students Table Block */}
       <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#E8E8ED] grid grid-cols-12 gap-3 bg-[#FBFBFD]">
+        <div className="px-5 py-3.5 border-b border-[#E8E8ED] grid grid-cols-12 gap-3 bg-[#F8F9FA]">
           <Sk className="col-span-4 h-3.5 w-28 rounded-md" tone="soft" />
           <Sk className="col-span-2 h-3.5 w-16 rounded-md" tone="soft" delay={1} />
           <Sk className="col-span-2 h-3.5 w-20 rounded-md" tone="soft" delay={1} />
@@ -220,7 +220,7 @@ export const StudentsPageSkeleton: React.FC = () => (
 /* ---------- 3. Admin Schools Page (Map + Metrics + Cards) ---------- */
 
 export const SchoolsPageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar rede de escolas" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar rede de escolas" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
       {/* Map + Regional Summary Split (7 / 5) */}
@@ -240,7 +240,7 @@ export const SchoolsPageSkeleton: React.FC = () => (
           </div>
           <div className="grid grid-cols-2 gap-3">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="p-3 rounded-[20px] bg-[#FBFBFD] border border-[#E8E8ED] space-y-2">
+              <div key={i} className="p-3 rounded-[20px] bg-[#F8F9FA] border border-[#E8E8ED] space-y-2">
                 <Sk className="h-3 w-16 rounded-md" tone="soft" delay={((i % 4) as 0 | 1 | 2 | 3)} />
                 <Sk className="h-6 w-12 rounded-md" delay={(((i + 1) % 4) as 0 | 1 | 2 | 3)} />
               </div>
@@ -286,7 +286,7 @@ export const SchoolsPageSkeleton: React.FC = () => (
 /* ---------- 4. Directory Table (Teachers / Directors / Turma) ---------- */
 
 export const DirectoryTableSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar listagem" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar listagem" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
       <KpiStripSkeleton count={4} />
@@ -323,7 +323,7 @@ export const DirectoryTableSkeleton: React.FC = () => (
 /* ---------- 5. Statistics & Charts Page ---------- */
 
 export const StatisticsPageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar estatísticas" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar estatísticas" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
       <KpiStripSkeleton count={4} />
@@ -397,7 +397,7 @@ export const StatisticsPageSkeleton: React.FC = () => (
 /* ---------- 6. Pautas & Mini-Pautas Page (Decreto 424/25 MAC/NT/MT) ---------- */
 
 export const PautasPageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar pautas oficiais" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar pautas oficiais" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-5">
       {/* Mode Switch Tabs + Class/Turma/Trimester Filters */}
@@ -426,7 +426,7 @@ export const PautasPageSkeleton: React.FC = () => (
 
         {/* Grade Matrix (N.º | Nome | MAC | NT | MT | Obs) */}
         <div className="border border-[#E8E8ED] rounded-[20px] overflow-hidden">
-          <div className="grid grid-cols-12 gap-2 px-4 py-3 bg-[#FBFBFD] border-b border-[#E8E8ED]">
+          <div className="grid grid-cols-12 gap-2 px-4 py-3 bg-[#F8F9FA] border-b border-[#E8E8ED]">
             <Sk className="col-span-1 h-3.5 w-6 rounded-sm" tone="strong" />
             <Sk className="col-span-5 h-3.5 w-32 rounded-sm" tone="strong" delay={1} />
             <Sk className="col-span-1 h-3.5 w-10 rounded-sm mx-auto" tone="strong" delay={1} />
@@ -455,7 +455,7 @@ export const PautasPageSkeleton: React.FC = () => (
 /* ---------- 7. Approvals & Applications Queue ---------- */
 
 export const ApprovalsPageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar aprovações e candidaturas" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar aprovações e candidaturas" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-5">
       {/* Status Tabs + Search */}
@@ -500,7 +500,7 @@ export const ApprovalsPageSkeleton: React.FC = () => (
 /* ---------- 8. Attendance Roll-Call Page ---------- */
 
 export const AttendancePageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar livro de chamada" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar livro de chamada" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-5">
       {/* Date & Class Selector */}
@@ -541,7 +541,7 @@ export const AttendancePageSkeleton: React.FC = () => (
 /* ---------- 9. Profile Page (Admin / Director / Teacher / Student) ---------- */
 
 export const ProfilePageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar perfil institucional" className="w-full min-h-screen bg-[#F2F2F7] pt-24 pb-16">
+  <div role="status" aria-label="A carregar perfil institucional" className="w-full min-h-screen bg-[#FFFFFF] pt-24 pb-16">
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
       {/* Profile Header Banner Card */}
       <div className="bg-white rounded-[28px] border border-[#E8E8ED] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
@@ -578,7 +578,7 @@ export const ProfilePageSkeleton: React.FC = () => (
         <div className="lg:col-span-4 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 space-y-4">
           <Sk className="h-5 w-36 rounded-lg" delay={1} />
           {[0, 1, 2].map((i) => (
-            <div key={i} className="p-3.5 rounded-[20px] bg-[#FBFBFD] border border-[#E8E8ED] space-y-2">
+            <div key={i} className="p-3.5 rounded-[20px] bg-[#F8F9FA] border border-[#E8E8ED] space-y-2">
               <Sk className="h-3.5 w-28 rounded-md" delay={((i + 1) as 1 | 2 | 3)} />
               <Sk className="h-3 w-full rounded-md" tone="soft" delay={((i + 1) as 1 | 2 | 3)} />
             </div>
@@ -648,7 +648,7 @@ export const OfficialDocumentTabSkeleton: React.FC = () => (
 );
 
 export const OfficialDocumentPageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar balcão de documentos" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar balcão de documentos" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
       {/* Service Tabs Strip */}
@@ -670,7 +670,7 @@ export const OfficialDocumentPageSkeleton: React.FC = () => (
 /* ---------- 11. Card Grid Pages (Rooms / Classes / Announcements / Cases) ---------- */
 
 export const CardGridPageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar grelha" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar grelha" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
       <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -707,7 +707,7 @@ export const MeetingsRoomsListSkeleton: React.FC = () => (
     {[0, 1, 2, 3].map((i) => (
       <div
         key={i}
-        className="rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-4 flex items-center justify-between gap-4 bg-[#FBFBFD]"
+        className="rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-4 flex items-center justify-between gap-4 bg-[#F8F9FA]"
       >
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-center gap-2">
@@ -727,7 +727,7 @@ export const MeetingsRoomsListSkeleton: React.FC = () => (
 );
 
 export const MeetingsHubSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar centro de reuniões" className="w-full min-h-screen bg-[#F2F2F7] pt-24 pb-16">
+  <div role="status" aria-label="A carregar centro de reuniões" className="w-full min-h-screen bg-[#FFFFFF] pt-24 pb-16">
     <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-5">
       {/* Header + Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
@@ -765,7 +765,7 @@ export const MeetingsHubSkeleton: React.FC = () => (
 /* ---------- 13. Maps & Routes Page ---------- */
 
 export const MapsRoutesSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar mapa escolar" className="w-full min-h-screen bg-[#F2F2F7] pt-24 pb-12">
+  <div role="status" aria-label="A carregar mapa escolar" className="w-full min-h-screen bg-[#FFFFFF] pt-24 pb-12">
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-2">
@@ -831,7 +831,7 @@ export const QuickRequestsListSkeleton: React.FC = () => (
 );
 
 export const EditorialPageSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar conteúdo" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar conteúdo" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton compact />
     <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 space-y-5">
       {[0, 1, 2].map((s) => (
@@ -868,7 +868,7 @@ export const TeamSectionSkeleton: React.FC = () => (
 );
 
 export const HomeDashboardSkeleton: React.FC = () => (
-  <div role="status" aria-label="A carregar painel inicial" className="w-full min-h-screen bg-[#F2F2F7] pb-16">
+  <div role="status" aria-label="A carregar painel inicial" className="w-full min-h-screen bg-[#FFFFFF] pb-16">
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8">
       <KpiStripSkeleton count={4} />
@@ -881,7 +881,7 @@ export const PublicLandingSkeleton: React.FC = () => (
   <div
     role="status"
     aria-label="A carregar página inicial"
-    className="w-full min-h-[calc(100vh-70px)] bg-[#F2F2F7] flex flex-col items-center justify-center px-4 pt-28 pb-24"
+    className="w-full min-h-[calc(100vh-70px)] bg-[#F3F5F8] flex flex-col items-center justify-center px-4 pt-28 pb-24"
   >
     <div className="max-w-4xl w-full flex flex-col items-center gap-8">
       <div className="space-y-3 w-full flex flex-col items-center">
@@ -905,6 +905,7 @@ export const ModalLoadingSkeleton: React.FC<{ label?: string }> = ({
 }) => (
   <div
     role="status"
+    data-modal-loading="true"
     aria-label={label}
     className="fixed inset-0 z-[90] flex items-center justify-center bg-[#232529]/45 backdrop-blur-xs p-4"
   >

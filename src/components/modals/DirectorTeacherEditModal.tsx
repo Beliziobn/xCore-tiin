@@ -846,14 +846,14 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[42px] px-4 py-2 text-xs sm:text-sm font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer whitespace-nowrap"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="min-h-[42px] px-6 py-2 text-xs sm:text-sm font-semibold bg-[#f75142] hover:brightness-95 text-white rounded-full cursor-pointer shadow-[var(--shadow-soft-cta)] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+              className="min-h-[42px] px-6 py-2 text-xs sm:text-sm font-semibold bg-[#E05A4F] hover:brightness-95 text-white rounded-full cursor-pointer shadow-[var(--shadow-soft-cta)] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
             >
               <Save className="w-4 h-4" />
               <span>
@@ -868,13 +868,13 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     >
       <div className="space-y-5 text-sm">
         {/* 3-Tab Navigation */}
-        <div className="flex items-center gap-1.5 p-1 bg-[#F2F2F7] rounded-full overflow-x-auto">
+        <div className="flex items-center gap-1.5 p-1 bg-[#F3F5F8] rounded-full overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab('alocacao')}
             className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-full transition-colors cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeTab === 'alocacao'
-                ? 'bg-[#f75142] text-white'
+                ? 'bg-[#E05A4F] text-white'
                 : 'text-[#6E6E73] hover:text-[#232529]'
             }`}
           >
@@ -887,7 +887,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
             onClick={() => setActiveTab('horario')}
             className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-full transition-colors cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeTab === 'horario'
-                ? 'bg-[#f75142] text-white'
+                ? 'bg-[#E05A4F] text-white'
                 : 'text-[#6E6E73] hover:text-[#232529]'
             }`}
           >
@@ -900,7 +900,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
             onClick={() => setActiveTab('dossie')}
             className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-full transition-colors cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
               activeTab === 'dossie'
-                ? 'bg-[#f75142] text-white'
+                ? 'bg-[#E05A4F] text-white'
                 : 'text-[#6E6E73] hover:text-[#232529]'
             }`}
           >
@@ -912,9 +912,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         {errorMsg && (
           <div
             role="alert"
-            className="p-3.5 rounded-[16px] bg-[#f75142]/8 ring-1 ring-[#f75142]/25 text-[#f75142] flex items-start gap-2.5 text-xs sm:text-sm"
+            className="p-3.5 rounded-[16px] bg-[#E05A4F]/8 ring-1 ring-[#E05A4F]/25 text-[#E05A4F] flex items-start gap-2.5 text-xs sm:text-sm"
           >
-            <AlertCircle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
+            <AlertCircle className="w-5 h-5 text-[#E05A4F] shrink-0 mt-0.5" />
             <span className="font-medium leading-relaxed">{errorMsg}</span>
           </div>
         )}
@@ -922,9 +922,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         {justAddedNotice && (
           <div
             role="status"
-            className="p-3.5 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] text-[#232529] flex items-start gap-2.5 text-xs sm:text-sm"
+            className="p-3.5 rounded-[16px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] text-[#232529] flex items-start gap-2.5 text-xs sm:text-sm"
           >
-            <CheckCircle2 className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-5 h-5 text-[#E05A4F] shrink-0 mt-0.5" />
             <span className="font-medium leading-relaxed">{justAddedNotice}</span>
           </div>
         )}
@@ -933,7 +933,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         {activeTab === 'alocacao' && (
           <div className="space-y-6">
             {isNonTeaching ? (
-              <div className="p-5 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] text-[#383B42] space-y-1">
+              <div className="p-5 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] text-[#383B42] space-y-1">
                 <p className="font-bold text-[#232529] text-sm">
                   Cargo Directivo ({roleProf.cargoLabel})
                 </p>
@@ -956,7 +956,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   </div>
 
                   {assignedTurmas.length === 0 ? (
-                    <div className="p-4 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] text-[#6E6E73] text-xs sm:text-sm">
+                    <div className="p-4 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] text-[#6E6E73] text-xs sm:text-sm">
                       Sem turmas atribuídas.
                     </div>
                   ) : (
@@ -972,7 +972,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                         return (
                           <div
                             key={asg.id || idx}
-                            className="p-4 space-y-3 hover:bg-[#FBFBFD] transition-colors"
+                            className="p-4 space-y-3 hover:bg-[#F8F9FA] transition-colors"
                           >
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <div className="space-y-1 min-w-0">
@@ -1007,8 +1007,8 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                   }
                                   className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors cursor-pointer whitespace-nowrap ${
                                     isEditingThis
-                                      ? 'bg-[#f75142] text-white'
-                                      : 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED]'
+                                      ? 'bg-[#E05A4F] text-white'
+                                      : 'bg-[#F3F5F8] text-[#232529] hover:bg-[#E8E8ED]'
                                   }`}
                                 >
                                   Disciplinas ({turmaDiscsActive.length})
@@ -1017,7 +1017,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                   <button
                                     type="button"
                                     onClick={() => handleSetPrimaryTurma(idx)}
-                                    className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer whitespace-nowrap"
+                                    className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer whitespace-nowrap"
                                   >
                                     Principal
                                   </button>
@@ -1028,7 +1028,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                     if (editingAssignedIdx === idx) setEditingAssignedIdx(null);
                                     handleRemoveAssignedTurma(idx);
                                   }}
-                                  className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-[#f75142] bg-[#f75142]/10 hover:bg-[#f75142]/15 rounded-full transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                                  className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-[#E05A4F] bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 rounded-full transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                   <span>Retirar</span>
@@ -1037,7 +1037,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                             </div>
 
                             {isEditingThis && (
-                              <div className="p-3.5 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] space-y-2.5">
+                              <div className="p-3.5 rounded-[16px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] space-y-2.5">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <span className="text-xs font-bold text-[#232529]">
                                     Disciplinas atribuídas ({turmaDiscsActive.length} de {turmaDiscPool.length})
@@ -1046,14 +1046,14 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                     <button
                                       type="button"
                                       onClick={() => handleSetExistingTurmaSubjects(idx, turmaDiscPool)}
-                                      className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7] text-[11px] font-semibold text-[#232529] cursor-pointer"
+                                      className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8] text-[11px] font-semibold text-[#232529] cursor-pointer"
                                     >
                                       Todas ({turmaDiscPool.length})
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => handleSetExistingTurmaSubjects(idx, [])}
-                                      className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7] text-[11px] font-semibold text-[#6E6E73] cursor-pointer"
+                                      className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8] text-[11px] font-semibold text-[#6E6E73] cursor-pointer"
                                     >
                                       Limpar (0)
                                     </button>
@@ -1069,15 +1069,15 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                         onClick={() => handleToggleExistingTurmaSubject(idx, disc)}
                                         className={`flex items-center gap-2 px-3 py-2 rounded-[12px] text-left text-xs font-semibold transition cursor-pointer ${
                                           checked
-                                            ? 'bg-[#f75142] text-white'
-                                            : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]'
+                                            ? 'bg-[#E05A4F] text-white'
+                                            : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]'
                                         }`}
                                       >
                                         <span
                                           className={`w-4 h-4 rounded-[4px] grid place-items-center shrink-0 ${
                                             checked
-                                              ? 'bg-white text-[#f75142]'
-                                              : 'ring-1 ring-[#E8E8ED] bg-[#F2F2F7]'
+                                              ? 'bg-white text-[#E05A4F]'
+                                              : 'ring-1 ring-[#E8E8ED] bg-[#F3F5F8]'
                                           }`}
                                         >
                                           {checked && <Check className="w-2.5 h-2.5" />}
@@ -1112,7 +1112,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   </div>
 
                   {realSchoolTurmas.length === 0 ? (
-                    <div className="p-4 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="p-4 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-0.5">
                         <p className="text-xs sm:text-sm font-bold text-[#232529]">
                           Nenhuma turma criada nesta escola
@@ -1133,7 +1133,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                             );
                           }
                         }}
-                        className="h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer shrink-0"
+                        className="h-9 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold cursor-pointer shrink-0"
                       >
                         Ir para Minhas Salas
                       </button>
@@ -1194,7 +1194,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                 }
                               }
                             }}
-                            className="w-full min-h-[42px] px-3.5 py-2 bg-[#F2F2F7] ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                            className="w-full min-h-[42px] px-3.5 py-2 bg-[#F3F5F8] ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                           >
                             {realSchoolTurmas.map((rt) => {
                               const alreadyMine = hasInternalDuplicate(rt.classe, rt.nome);
@@ -1236,7 +1236,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                 ? `${selectedRealTurmaObj.salaNome}, ${selectedRealTurmaObj.turno}`
                                 : '---'
                             }
-                            className="w-full min-h-[42px] px-3.5 py-2 bg-[#FBFBFD] ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#383B42] cursor-default select-none"
+                            className="w-full min-h-[42px] px-3.5 py-2 bg-[#F8F9FA] ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#383B42] cursor-default select-none"
                           />
                         </div>
                       </div>
@@ -1247,7 +1247,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                     <div className="space-y-3">
 
                     {/* Multi-discipline picker */}
-                    <div className="p-4 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] space-y-2.5">
+                    <div className="p-4 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="text-xs font-bold text-[#232529] tabular-nums">
                           Disciplinas ({selectedSubjects.length} de {availableSubjectsForGrade.length})
@@ -1259,7 +1259,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                               setHasTouchedPendingSubjects(true);
                               setSelectedSubjects([...availableSubjectsForGrade]);
                             }}
-                            className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7] text-[11px] font-semibold text-[#232529] cursor-pointer"
+                            className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8] text-[11px] font-semibold text-[#232529] cursor-pointer"
                           >
                             Todas ({availableSubjectsForGrade.length})
                           </button>
@@ -1269,7 +1269,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                               setHasTouchedPendingSubjects(true);
                               setSelectedSubjects([]);
                             }}
-                            className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7] text-[11px] font-semibold text-[#6E6E73] cursor-pointer"
+                            className="px-3 py-1 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8] text-[11px] font-semibold text-[#6E6E73] cursor-pointer"
                           >
                             Limpar (0)
                           </button>
@@ -1286,15 +1286,15 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                               onClick={() => handleTogglePendingSubject(dName)}
                               className={`flex items-center gap-2 px-3 py-2 rounded-[12px] text-left text-xs font-semibold transition cursor-pointer ${
                                 checked
-                                  ? 'bg-[#f75142] text-white'
-                                  : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]'
+                                  ? 'bg-[#E05A4F] text-white'
+                                  : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]'
                               }`}
                             >
                               <span
                                 className={`w-4 h-4 rounded-[4px] grid place-items-center shrink-0 ${
                                   checked
-                                    ? 'bg-white text-[#f75142]'
-                                    : 'ring-1 ring-[#E8E8ED] bg-[#F2F2F7]'
+                                    ? 'bg-white text-[#E05A4F]'
+                                    : 'ring-1 ring-[#E8E8ED] bg-[#F3F5F8]'
                                 }`}
                               >
                                 {checked && <Check className="w-2.5 h-2.5" />}
@@ -1306,7 +1306,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                       </div>
                     </div>
                     {/* CONFIRMATION STRIP */}
-                    <div className="p-4 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="p-4 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-0.5">
                         <p className="text-xs text-[#6E6E73] font-medium">Resumo da escolha:</p>
                         {canAddSelected ? (
@@ -1325,7 +1325,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                         type="button"
                         disabled={!canAddSelected}
                         onClick={handleAddAssignedTurma}
-                        className="min-h-[42px] px-5 py-2.5 bg-[#f75142] hover:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                        className="min-h-[42px] px-5 py-2.5 bg-[#E05A4F] hover:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                       >
                         <Plus className="w-4 h-4" />
                         <span>Adicionar esta Turma</span>
@@ -1342,7 +1342,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         {/* TAB 2: HORÁRIO SEMANAL */}
         {activeTab === 'horario' && (
           <div className="space-y-5">
-            <div className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-3">
+            <div className="p-4 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-3">
               <h4 className="font-bold text-[#232529] text-sm">
                 Adicionar aula ao horário semanal
               </h4>
@@ -1355,7 +1355,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   <select
                     value={newDay}
                     onChange={(e) => setNewDay(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                   >
                     {COMMON_DAYS.map((d) => (
                       <option key={d} value={d}>
@@ -1372,7 +1372,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   <select
                     value={newPeriod}
                     onChange={(e) => setNewPeriod(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                   >
                     {PERIOD_PRESETS.map((p) => (
                       <option key={p} value={p}>
@@ -1390,7 +1390,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                     type="text"
                     value={newSubject}
                     onChange={(e) => setNewSubject(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                   />
                 </div>
 
@@ -1401,7 +1401,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   <select
                     value={newRoom}
                     onChange={(e) => setNewRoom(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                    className="w-full min-h-[42px] px-3 py-2 bg-white ring-1 ring-[#E8E8ED] rounded-[14px] text-xs sm:text-sm font-semibold text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                   >
                     {ROOM_PRESETS.map((r) => (
                       <option key={r} value={r}>
@@ -1416,7 +1416,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                 <button
                   type="button"
                   onClick={handleAddScheduleItem}
-                  className="min-h-[40px] px-5 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
+                  className="min-h-[40px] px-5 py-2 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Adicionar Aula</span>
@@ -1435,7 +1435,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
               </div>
 
               {schedule.length === 0 ? (
-                <div className="p-6 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] text-[#6E6E73] text-xs sm:text-sm">
+                <div className="p-6 text-center bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] text-[#6E6E73] text-xs sm:text-sm">
                   Nenhuma aula registada no horário semanal.
                 </div>
               ) : (
@@ -1443,10 +1443,10 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   {schedule.map((item, idx) => (
                     <div
                       key={idx}
-                      className="p-3.5 flex items-center justify-between gap-3 hover:bg-[#FBFBFD]"
+                      className="p-3.5 flex items-center justify-between gap-3 hover:bg-[#F8F9FA]"
                     >
                       <div className="flex items-center gap-3 flex-wrap text-xs sm:text-sm">
-                        <span className="font-bold text-[#f75142] min-w-[76px]">{item.day}</span>
+                        <span className="font-bold text-[#E05A4F] min-w-[76px]">{item.day}</span>
                         <span className="font-mono font-semibold text-[#383B42] tabular-nums">
                           {item.period}
                         </span>
@@ -1457,7 +1457,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                       <button
                         type="button"
                         onClick={() => handleRemoveScheduleItem(idx)}
-                        className="w-9 h-9 flex items-center justify-center text-[#6E6E73] hover:text-[#f75142] rounded-full hover:bg-[#f75142]/10 transition-colors cursor-pointer"
+                        className="w-9 h-9 flex items-center justify-center text-[#6E6E73] hover:text-[#E05A4F] rounded-full hover:bg-[#E05A4F]/10 transition-colors cursor-pointer"
                         title="Remover aula"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1482,7 +1482,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full min-h-[42px] px-3.5 py-2 bg-[#F2F2F7] ring-1 ring-[#E8E8ED] rounded-[14px] text-sm font-semibold text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                  className="w-full min-h-[42px] px-3.5 py-2 bg-[#F3F5F8] ring-1 ring-[#E8E8ED] rounded-[14px] text-sm font-semibold text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                 />
               </div>
 
@@ -1494,7 +1494,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   type="text"
                   value={targetSchool}
                   readOnly
-                  className="w-full min-h-[42px] px-3.5 py-2 bg-[#F2F2F7] ring-1 ring-[#E8E8ED] rounded-[14px] text-sm text-[#6E6E73]"
+                  className="w-full min-h-[42px] px-3.5 py-2 bg-[#F3F5F8] ring-1 ring-[#E8E8ED] rounded-[14px] text-sm text-[#6E6E73]"
                 />
               </div>
 
@@ -1507,7 +1507,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="9XX XXX XXX"
-                  className="w-full min-h-[42px] px-3.5 py-2 bg-[#F2F2F7] ring-1 ring-[#E8E8ED] rounded-[14px] text-sm font-mono text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                  className="w-full min-h-[42px] px-3.5 py-2 bg-[#F3F5F8] ring-1 ring-[#E8E8ED] rounded-[14px] text-sm font-mono text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                 />
               </div>
 
@@ -1520,7 +1520,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="professor@escola.ao"
-                  className="w-full min-h-[42px] px-3.5 py-2 bg-[#F2F2F7] ring-1 ring-[#E8E8ED] rounded-[14px] text-sm text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                  className="w-full min-h-[42px] px-3.5 py-2 bg-[#F3F5F8] ring-1 ring-[#E8E8ED] rounded-[14px] text-sm text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]"
                 />
               </div>
             </div>
@@ -1530,15 +1530,15 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
               const isSub = isSubdirectorOrNonTeachingRole(teacher);
               const isComplete = dossierComp.status === 'completa';
               return (
-                <div className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-3">
+                <div className="p-4 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <GraduationCap className="w-4 h-4 text-[#f75142] shrink-0" />
+                        <GraduationCap className="w-4 h-4 text-[#E05A4F] shrink-0" />
                         <span className="font-bold text-[#232529] text-sm">
                           Dossiê Oficial Completo (SIGE/MED)
                         </span>
-                        <span className="text-xs font-semibold text-[#f75142] tabular-nums">
+                        <span className="text-xs font-semibold text-[#E05A4F] tabular-nums">
                           {dossierComp.percent}%
                         </span>
                         {(isSub || isComplete) && (
@@ -1573,8 +1573,8 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                         }}
                         className={`min-h-[42px] px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                           isComplete
-                            ? 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
-                            : 'bg-[#f75142] hover:brightness-95 text-white'
+                            ? 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
+                            : 'bg-[#E05A4F] hover:brightness-95 text-white'
                         }`}
                       >
                         <Edit3 className="w-4 h-4" />
@@ -1584,9 +1584,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                     )}
                   </div>
 
-                  <div className="w-full h-2 rounded-full bg-[#F2F2F7] overflow-hidden">
+                  <div className="w-full h-2 rounded-full bg-[#F3F5F8] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#f75142] transition-all duration-300"
+                      className="h-full rounded-full bg-[#E05A4F] transition-all duration-300"
                       style={{ width: `${Math.max(4, Math.min(100, dossierComp.percent))}%` }}
                     />
                   </div>

@@ -9,25 +9,32 @@ export interface BreadcrumbItem {
 interface HeroProps {
   onOpenGetStarted: () => void;
   greeting?: string;
+  roleLabel?: string;
+  unitLabel?: string;
   isLoggedIn?: boolean;
   customTitle?: string;
   customSubtitle?: string;
   breadcrumbs?: BreadcrumbItem[];
   badge?: string;
   compact?: boolean | 'ultra';
+  onBack?: () => void;
 }
 
 export const Hero: React.FC<HeroProps> = React.memo(({
   onOpenGetStarted,
   greeting,
+  roleLabel,
+  unitLabel,
   isLoggedIn,
   customTitle,
   customSubtitle,
   breadcrumbs,
   badge,
+  onBack,
 }) => {
   /* ---------------------------------------------------------------------
-   * Shared inner-page title header strip (brand coral #f75142 with seamless edge).
+   * Shared inner-page title header strip (pure white MD3 surface).
+   * Authenticated views omit traditional web breadcrumbs.
    * ------------------------------------------------------------------- */
   if (customTitle) {
     const normalizedTitleMap: Record<string, string> = {
@@ -41,30 +48,30 @@ export const Hero: React.FC<HeroProps> = React.memo(({
     return (
       <section
         id="sigre-page-header"
-        className="relative -mt-px w-full bg-[#f75142] text-white border-b border-white/15 py-6"
+        className="relative w-full bg-[#FFFFFF] text-[#1F1F1F] border-b border-[#E1E3E8] py-4 sm:py-5"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {(badge || (breadcrumbs && breadcrumbs.length > 0)) && (
-            <div className="flex flex-wrap items-center gap-2 mb-1.5 text-xs font-medium text-white/95">
+          {!isLoggedIn && (badge || (breadcrumbs && breadcrumbs.length > 0)) && (
+            <div className="flex flex-wrap items-center gap-2 mb-1 text-xs font-medium text-[#5F6368]">
               {badge && <span>{badge}</span>}
               {badge && breadcrumbs && breadcrumbs.length > 0 && (
-                <span aria-hidden="true" className="text-white/60">/</span>
+                <span aria-hidden="true" className="text-[#C4C7C5]">/</span>
               )}
               {breadcrumbs && breadcrumbs.length > 0 && (
                 <nav aria-label="Breadcrumb" className="flex items-center gap-2 flex-wrap">
                   {breadcrumbs.map((crumb, i) => (
                     <React.Fragment key={i}>
-                      {i > 0 && <span aria-hidden="true" className="text-white/60">/</span>}
+                      {i > 0 && <span aria-hidden="true" className="text-[#C4C7C5]">/</span>}
                       {crumb.onClick ? (
                         <button
                           type="button"
                           onClick={crumb.onClick}
-                          className="text-white/90 hover:text-white transition-colors cursor-pointer font-medium"
+                          className="text-[#5F6368] hover:text-[#E05A4F] transition-colors cursor-pointer font-medium"
                         >
                           {crumb.label}
                         </button>
                       ) : (
-                        <span className="text-white font-semibold">{crumb.label}</span>
+                        <span className="text-[#1F1F1F] font-semibold">{crumb.label}</span>
                       )}
                     </React.Fragment>
                   ))}
@@ -73,32 +80,54 @@ export const Hero: React.FC<HeroProps> = React.memo(({
             </div>
           )}
 
-          <h1 className="text-[24px] font-semibold tracking-[-0.02em] leading-snug text-white break-words">
-            {displayTitle}
-          </h1>
-          {customSubtitle && (
-            <p className="mt-1 text-sm font-medium text-white/95 leading-relaxed max-w-2xl break-words">
-              {customSubtitle}
-            </p>
-          )}
+          <div className="flex items-center gap-2.5 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Voltar"
+                className="w-11 h-11 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1F1F1F] inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer -ml-1"
+              >
+                <SigreIcon name="arrow_back" size={20} />
+              </button>
+            )}
+            <div className="min-w-0">
+              <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.02em] leading-snug text-[#1F1F1F] break-words m-0">
+                {displayTitle}
+              </h1>
+              {customSubtitle && (
+                <p className="mt-1 text-sm font-normal text-[#5F6368] leading-relaxed max-w-2xl break-words">
+                  {customSubtitle}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       </section>
     );
   }
 
   /* ---------------------------------------------------------------------
-   * Compact Dashboard Greeting Header (clean surface, zero giant illustration).
+   * Compact Dashboard Greeting Header (pure white MD3 native surface).
    * ------------------------------------------------------------------- */
+  const pillParts = [roleLabel, unitLabel].filter(Boolean).join(' · ');
+
   return (
     <section
       id="sigre-hero-section"
-      className="relative w-full bg-[#F2F2F7] px-4 sm:px-6 lg:px-8 pt-7 sm:pt-9 pb-3 sm:pb-4"
+      className="relative w-full bg-[#FFFFFF] px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-3 sm:pb-4"
     >
-      <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="text-left space-y-1 min-w-0">
-          <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] leading-[1.15] text-[#232529] text-balance break-words m-0">
+      <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+        <div className="text-left space-y-2 min-w-0">
+          <h1 className="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F1F1F] text-balance break-words m-0">
             {greeting || 'SIGRE'}
           </h1>
+          {pillParts && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3F5F8] border border-[#E1E3E8] px-3 py-1 text-[13px] font-medium text-[#5F6368] max-w-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#E05A4F] shrink-0" aria-hidden="true" />
+              <span className="truncate">{pillParts}</span>
+            </span>
+          )}
         </div>
 
         {!isLoggedIn && (
@@ -107,7 +136,7 @@ export const Hero: React.FC<HeroProps> = React.memo(({
               id="hero-comecar-btn"
               type="button"
               onClick={onOpenGetStarted}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm px-7 py-2.5 min-h-[44px] rounded-full shadow-[var(--shadow-soft-cta)] transition-all duration-200 cursor-pointer active:scale-[0.97]"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-sm px-7 py-2.5 min-h-[44px] rounded-full transition-colors duration-200 cursor-pointer active:scale-[0.97]"
             >
               <span>Entrar no Portal</span>
               <SigreIcon name="arrow_forward" size={16} className="text-white" />

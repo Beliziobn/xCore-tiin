@@ -29,7 +29,7 @@ export const InlineProgressBar: React.FC<InlineProgressBarProps> = ({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-label={label || 'A processar operação'}
-      className={`w-full rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] ${
+      className={`w-full rounded-[16px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] ${
         compact ? 'px-3 py-2' : 'px-3.5 py-2.5'
       } ${className}`}
     >
@@ -41,9 +41,9 @@ export const InlineProgressBar: React.FC<InlineProgressBarProps> = ({
           {pct}%
         </span>
       </div>
-      <div className="h-1.5 w-full rounded-full bg-[#F2F2F7] overflow-hidden">
+      <div className="h-1.5 w-full rounded-full bg-[#F3F5F8] overflow-hidden">
         <div
-          className="h-full rounded-full bg-[#f75142] transition-all duration-300 ease-out"
+          className="h-full rounded-full bg-[#E05A4F] transition-all duration-300 ease-out"
           style={{ width: `${pct}%` }}
         />
       </div>

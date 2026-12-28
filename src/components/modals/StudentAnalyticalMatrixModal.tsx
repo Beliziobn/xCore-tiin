@@ -155,18 +155,18 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
             <SoftTableShell>
               <table className="w-full text-left text-[12.5px] border-collapse">
                 <thead>
-                  <tr className="bg-[#FBFBFD] text-[#383B42] font-semibold border-b border-[#E8E8ED]">
+                  <tr className="bg-[#F8F9FA] text-[#383B42] font-semibold border-b border-[#E8E8ED]">
                     <th className="py-3 px-4">Modalidade Oficial</th>
                     <th className="py-3 px-3 text-center">Código</th>
                     <th className="py-3 px-3.5 text-center">Pública</th>
                     <th className="py-3 px-3.5 text-center">Público-Privada</th>
                     <th className="py-3 px-3.5 text-center">Privada</th>
-                    <th className="py-3 px-4 text-center bg-[#F2F2F7] text-[#232529]">Total Geral</th>
+                    <th className="py-3 px-4 text-center bg-[#F3F5F8] text-[#232529]">Total Geral</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8E8ED]">
                   {matrix.byNaturezaAndModalidade.map((row) => (
-                    <tr key={row.modalidadeKey} className="hover:bg-[#FBFBFD] transition-colors">
+                    <tr key={row.modalidadeKey} className="hover:bg-[#F8F9FA] transition-colors">
                       <td className="py-2.5 px-4 font-semibold text-[#232529]">
                         {row.modalidadeLabel}
                       </td>
@@ -182,20 +182,20 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
                       <td className="py-2.5 px-3.5 text-center font-mono tabular-nums font-semibold text-[#232529]">
                         {row.privada}
                       </td>
-                      <td className="py-2.5 px-4 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#FBFBFD]">
+                      <td className="py-2.5 px-4 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#F8F9FA]">
                         {row.total}
                       </td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-[#F2F2F7] text-[#232529] font-bold text-[12.5px] border-t border-[#E8E8ED]">
+                  <tr className="bg-[#F3F5F8] text-[#232529] font-bold text-[12.5px] border-t border-[#E8E8ED]">
                     <td className="py-3 px-4">TOTAIS CONSOLIDADOS</td>
                     <td className="py-3 px-3 text-center text-[#6E6E73]">—</td>
                     <td className="py-3 px-3.5 text-center font-mono tabular-nums">{totalPublica}</td>
                     <td className="py-3 px-3.5 text-center font-mono tabular-nums">{totalPublicoPrivada}</td>
                     <td className="py-3 px-3.5 text-center font-mono tabular-nums">{totalPrivada}</td>
-                    <td className="py-3 px-4 text-center font-mono tabular-nums bg-[#f75142] text-white">
+                    <td className="py-3 px-4 text-center font-mono tabular-nums bg-[#E05A4F] text-white">
                       {matrix.totalStudents}
                     </td>
                   </tr>
@@ -287,7 +287,7 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <SoftCard variant="inset" padding="sm" className="space-y-3">
                 <h4 className="text-[13px] font-bold text-[#232529] flex items-center gap-2">
-                  <SigreIcon name="verified_user" size={17} className="text-[#f75142]" />
+                  <SigreIcon name="verified_user" size={17} className="text-[#E05A4F]" />
                   <span>Tipos de Documento Apresentados</span>
                 </h4>
                 <div className="space-y-2">
@@ -309,9 +309,9 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
                       {matrix.byDocumentType.passaporte}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[13px] px-3 py-2.5 bg-[#F2F2F7] rounded-[16px]">
+                  <div className="flex items-center justify-between text-[13px] px-3 py-2.5 bg-[#F3F5F8] rounded-[16px]">
                     <span className="font-semibold text-[#232529]">Sem Documento (Em Processo)</span>
-                    <span className="font-mono tabular-nums font-bold text-[#f75142]">
+                    <span className="font-mono tabular-nums font-bold text-[#E05A4F]">
                       {matrix.byDocumentType.semDocumento}
                     </span>
                   </div>
@@ -320,7 +320,7 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
 
               <SoftCard variant="inset" padding="sm" className="space-y-3">
                 <h4 className="text-[13px] font-bold text-[#232529] flex items-center gap-2">
-                  <SigreIcon name="groups" size={17} className="text-[#f75142]" />
+                  <SigreIcon name="groups" size={17} className="text-[#E05A4F]" />
                   <span>Distribuição por Sexo</span>
                 </h4>
                 <div className="space-y-2">

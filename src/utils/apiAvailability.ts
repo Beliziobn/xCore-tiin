@@ -43,6 +43,29 @@ export function isExpressApiAvailable(): boolean {
   return expressApiState !== 'static-only';
 }
 
+export function isExpressApiConfirmed(): boolean {
+  return expressApiState === 'available';
+}
+
+let probePromise: Promise<boolean> | null = null;
+export async function probeExpressApiAvailability(): Promise<boolean> {
+  if (expressApiState === 'static-only') return false;
+  if (expressApiState === 'available') return true;
+  if (probePromise) return probePromise;
+  probePromise = (async () => {
+    try {
+      const res = await fetch('/api/health', { method: 'GET', cache: 'no-store' });
+      return checkExpressApiResponse(res);
+    } catch {
+      markExpressApiStaticOnly();
+      return false;
+    } finally {
+      probePromise = null;
+    }
+  })();
+  return probePromise;
+}
+
 export function markExpressApiStaticOnly(): void {
   // Never lock out the live Express server on localhost or Cloud Run / AI Studio hosts
   if (!isStaticCloudflareAssetsHost()) {

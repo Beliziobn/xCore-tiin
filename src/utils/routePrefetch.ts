@@ -53,6 +53,8 @@ export const loadAdminProfilePage = () =>
   import('../components/pages/admin/AdminProfilePage').then((m) => ({ default: m.AdminProfilePage }));
 export const loadAdminAnnouncementsPage = () =>
   import('../components/pages/admin/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage }));
+export const loadAdminAplicativosPage = () =>
+  import('../components/pages/admin/AdminAplicativosPage').then((m) => ({ default: m.AdminAplicativosPage }));
 export const loadAdminApprovalsPage = () =>
   import('../components/pages/admin/AdminApprovalsPage').then((m) => ({ default: m.AdminApprovalsPage }));
 
@@ -199,6 +201,8 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   'admin-directores': loadAdminDirectorsPage,
   'admin-perfil': loadAdminProfilePage,
   'admin-anuncios': loadAdminAnnouncementsPage,
+  'admin-aplicativos': loadAdminAplicativosPage,
+  aplicativos: loadAdminAplicativosPage,
   'admin-aprovacoes': loadAdminApprovalsPage,
   'admin-servicos-rapidos': loadQuickServicesPage,
 

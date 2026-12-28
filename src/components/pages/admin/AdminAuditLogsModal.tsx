@@ -161,7 +161,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
             type="button"
             onClick={loadData}
             title="Actualizar registos"
-            className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer"
           >
             <SigreIcon name="refresh" size={18} spinning={isRefreshing} />
           </button>
@@ -182,7 +182,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
           <button
             type="button"
             onClick={onClose}
-            className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+            className="h-10 px-5 rounded-full bg-[#F3F5F8] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
           >
             Fechar
           </button>
@@ -191,7 +191,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
       bodyClassName="flex-1 flex flex-col overflow-hidden"
     >
       {/* Top Controls */}
-      <div className="px-6 sm:px-7 py-4 bg-[#FBFBFD] border-b border-[#E8E8ED] space-y-3.5 shrink-0">
+      <div className="px-6 sm:px-7 py-4 bg-[#F8F9FA] border-b border-[#E8E8ED] space-y-3.5 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SoftTabs
             activeId={activeTab}
@@ -239,14 +239,14 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
 
       {/* Feedback banners */}
       {rollbackStatusMessage && (
-        <div className="mx-6 sm:mx-7 mt-4 p-3.5 rounded-[16px] bg-[#F2F2F7] text-[#232529] text-[12.5px] font-medium flex items-center gap-2">
-          <SigreIcon name="check_circle" size={18} filled className="text-[#f75142] shrink-0" />
+        <div className="mx-6 sm:mx-7 mt-4 p-3.5 rounded-[16px] bg-[#F3F5F8] text-[#232529] text-[12.5px] font-medium flex items-center gap-2">
+          <SigreIcon name="check_circle" size={18} filled className="text-[#E05A4F] shrink-0" />
           <span>{rollbackStatusMessage}</span>
         </div>
       )}
 
       {rollbackErrorMessage && (
-        <div className="mx-6 sm:mx-7 mt-4 p-3.5 rounded-[16px] bg-[#f75142]/10 text-[#f75142] text-[12.5px] font-medium flex items-center justify-between gap-2">
+        <div className="mx-6 sm:mx-7 mt-4 p-3.5 rounded-[16px] bg-[#E05A4F]/10 text-[#E05A4F] text-[12.5px] font-medium flex items-center justify-between gap-2">
           <span className="flex items-center gap-2">
             <SigreIcon name="error" size={18} className="shrink-0" />
             {rollbackErrorMessage}
@@ -254,7 +254,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
           <button
             type="button"
             onClick={() => setRollbackErrorMessage(null)}
-            className="text-[#f75142] hover:opacity-75 cursor-pointer"
+            className="text-[#E05A4F] hover:opacity-75 cursor-pointer"
           >
             <SigreIcon name="close" size={16} />
           </button>
@@ -266,7 +266,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
         <div className="flex-1 overflow-y-auto px-6 sm:px-7 py-5">
           {filteredLogs.length === 0 ? (
             <div className="text-center py-12 text-[#6E6E73]">
-              <div className="w-12 h-12 rounded-full bg-[#F2F2F7] flex items-center justify-center mx-auto mb-3">
+              <div className="w-12 h-12 rounded-full bg-[#F3F5F8] flex items-center justify-center mx-auto mb-3">
                 <SigreIcon name="description" size={24} className="text-[#6E6E73]" />
               </div>
               <p className="text-[15px] font-semibold text-[#232529]">
@@ -314,7 +314,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
         <div className="flex-1 overflow-y-auto px-6 sm:px-7 py-5">
           {filteredTransactions.length === 0 ? (
             <div className="text-center py-12 text-[#6E6E73]">
-              <div className="w-12 h-12 rounded-full bg-[#F2F2F7] flex items-center justify-center mx-auto mb-3">
+              <div className="w-12 h-12 rounded-full bg-[#F3F5F8] flex items-center justify-center mx-auto mb-3">
                 <SigreIcon name="history" size={24} className="text-[#6E6E73]" />
               </div>
               <p className="text-[15px] font-semibold text-[#232529]">
@@ -367,14 +367,14 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
                             <button
                               type="button"
                               onClick={() => handleConfirmRollback(tx.id)}
-                              className="px-3 py-1 rounded-full bg-[#f75142] text-white text-[11.5px] font-semibold cursor-pointer"
+                              className="px-3 py-1 rounded-full bg-[#E05A4F] text-white text-[11.5px] font-semibold cursor-pointer"
                             >
                               Sim, reverter
                             </button>
                             <button
                               type="button"
                               onClick={() => setPendingRollbackTxId(null)}
-                              className="px-3 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-[11.5px] font-semibold cursor-pointer"
+                              className="px-3 py-1 rounded-full bg-[#F3F5F8] text-[#383B42] text-[11.5px] font-semibold cursor-pointer"
                             >
                               Cancelar
                             </button>
@@ -383,7 +383,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
                           <button
                             type="button"
                             onClick={() => setPendingRollbackTxId(tx.id)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/15 text-[12px] font-semibold transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] hover:bg-[#E05A4F]/15 text-[12px] font-semibold transition-colors cursor-pointer"
                           >
                             <SigreIcon name="undo" size={14} />
                             Desfazer alteração

@@ -294,10 +294,10 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
         onClick={() => !disabled && setIsOpen((v) => !v)}
         className={`group w-full h-11 px-3.5 rounded-[14px] text-[14px] text-left flex items-center justify-between gap-2.5 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none ${
           invalid
-            ? 'bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/40'
+            ? 'bg-[#E05A4F]/[0.04] ring-2 ring-[#E05A4F]/40'
             : isOpen
             ? 'bg-white ring-4 ring-[#232529]/[0.07]'
-            : 'bg-[#F2F2F7] hover:bg-[#E8E8ED]/80'
+            : 'bg-[#F3F5F8] hover:bg-[#E8E8ED]/80'
         } ${className}`}
       >
         <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -307,9 +307,9 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
             hoverEffect="none"
             className={`shrink-0 transition-colors ${
               invalid
-                ? 'text-[#f75142]'
+                ? 'text-[#E05A4F]'
                 : isOpen || displayLabel
-                ? 'text-[#f75142]'
+                ? 'text-[#E05A4F]'
                 : 'text-[#6E6E73]'
             }`}
           />
@@ -327,7 +327,7 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
           size={18}
           hoverEffect="none"
           className={`shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isOpen ? 'rotate-180 text-[#f75142]' : 'text-[#6E6E73]'
+            isOpen ? 'rotate-180 text-[#E05A4F]' : 'text-[#6E6E73]'
           }`}
         />
       </button>
@@ -355,7 +355,7 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
             }`}
           >
             {/* Cabeçalho contextual + barra de pesquisa de opções */}
-            <div className="p-3 bg-[#FBFBFD] border-b border-[#E8E8ED] space-y-2.5">
+            <div className="p-3 bg-[#F8F9FA] border-b border-[#E8E8ED] space-y-2.5">
               <div className="flex items-center justify-between gap-2 px-0.5">
                 <span className="text-[12px] font-semibold text-[#232529] truncate">
                   {headerTitle}
@@ -388,7 +388,7 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
                       ? 'Procurar município...'
                       : 'Procurar bairro na lista...'
                   }
-                  className="w-full h-9 pl-10 pr-8 rounded-[12px] bg-[#F2F2F7] text-[13px] text-[#232529] placeholder:text-[#6E6E73]/75 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#232529]/10 transition"
+                  className="w-full h-9 pl-10 pr-8 rounded-[12px] bg-[#F3F5F8] text-[13px] text-[#232529] placeholder:text-[#6E6E73]/75 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#232529]/10 transition"
                 />
                 {filterText && (
                   <button
@@ -414,8 +414,8 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
                         onClick={() => handleSelectOption(chip)}
                         className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium transition cursor-pointer ${
                           isActive
-                            ? 'bg-[#f75142] text-white'
-                            : 'bg-white border border-[#E8E8ED] text-[#383B42] hover:bg-[#F2F2F7]'
+                            ? 'bg-[#E05A4F] text-white'
+                            : 'bg-white border border-[#E8E8ED] text-[#383B42] hover:bg-[#F3F5F8]'
                         }`}
                       >
                         {chip.label}
@@ -449,7 +449,7 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
                         className={`px-2.5 py-1 rounded-[10px] text-[11.5px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
                           active
                             ? 'bg-[#232529] text-white'
-                            : 'text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#232529]'
+                            : 'text-[#6E6E73] hover:bg-[#F3F5F8] hover:text-[#232529]'
                         }`}
                       >
                         {shortLabel}
@@ -493,16 +493,16 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
                           onClick={() => handleSelectOption(opt)}
                           className={`w-full px-3 py-2 rounded-[12px] text-left flex items-center justify-between gap-2 transition cursor-pointer ${
                             isSelected
-                              ? 'bg-[#f75142]/10 text-[#232529]'
+                              ? 'bg-[#E05A4F]/10 text-[#232529]'
                               : isHighlighted
-                              ? 'bg-[#F2F2F7] text-[#232529]'
-                              : 'text-[#383B42] hover:bg-[#F2F2F7]'
+                              ? 'bg-[#F3F5F8] text-[#232529]'
+                              : 'text-[#383B42] hover:bg-[#F3F5F8]'
                           }`}
                         >
                           <div className="min-w-0 flex-1">
                             <div
                               className={`text-[13.5px] truncate ${
-                                isSelected ? 'font-semibold text-[#f75142]' : 'font-medium text-[#232529]'
+                                isSelected ? 'font-semibold text-[#E05A4F]' : 'font-medium text-[#232529]'
                               }`}
                             >
                               {opt.label}
@@ -518,7 +518,7 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
                               name="check"
                               size={17}
                               hoverEffect="none"
-                              className="text-[#f75142] shrink-0"
+                              className="text-[#E05A4F] shrink-0"
                             />
                           )}
                         </button>

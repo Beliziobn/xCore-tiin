@@ -104,27 +104,33 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
         }
       }}
       aria-label={`${card.title}: ${card.value}`}
-      className={`group select-none w-full h-full min-w-0 overflow-hidden flex flex-col justify-between bg-white rounded-[28px] ${
-        compact ? 'px-5 py-4' : 'p-5 sm:p-6'
-      } border-0 transition-all duration-200 ${
-        isClickable
-          ? 'cursor-pointer hover:-translate-y-0.5 active:scale-[0.99] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:shadow-[var(--shadow-soft-hover)]'
-          : 'shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]'
+      className={`group select-none w-full h-full min-w-0 overflow-hidden flex flex-col justify-between rounded-[20px] border ${
+        compact ? 'px-4 py-3.5' : 'p-4 sm:p-5'
+      } transition-colors duration-150 ${
+        featured && !isZeroValue
+          ? 'bg-[#FDECEB] border-[#E05A4F]/25'
+          : 'bg-[#F3F5F8] border-[#E1E3E8]'
       } ${
-        featured && !isZeroValue ? 'ring-1 ring-[#f75142]/20' : ''
+        isClickable
+          ? featured && !isZeroValue
+            ? 'cursor-pointer hover:bg-[#FADFD9] active:scale-[0.99]'
+            : 'cursor-pointer hover:bg-[#EAECEF] active:scale-[0.99]'
+          : ''
       } ${
         compact
           ? 'min-h-[92px]'
           : isSmall
-          ? 'min-h-[124px]'
+          ? 'min-h-[118px]'
           : isLarge
-          ? 'min-h-[156px]'
-          : 'min-h-[136px]'
+          ? 'min-h-[152px]'
+          : 'min-h-[128px]'
       } ${className}`}
     >
-      <div className="flex items-start justify-between gap-3 min-w-0">
+      <div className="flex items-start justify-between gap-2 min-w-0">
         <span
-          className="text-[13px] font-medium leading-snug text-[#6E6E73] truncate"
+          className={`text-[13px] font-medium leading-snug line-clamp-2 ${
+            featured && !isZeroValue ? 'text-[#8E2B23]' : 'text-[#5F6368]'
+          }`}
           title={card.title}
         >
           {card.title}
@@ -132,27 +138,31 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
 
         {isClickable && (
           <span
-            className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-200 ${
+            className={`shrink-0 w-11 h-11 -mr-1.5 -mt-1.5 rounded-full flex items-center justify-center transition-colors duration-150 ${
               featured && !isZeroValue
-                ? 'bg-[#f75142]/10 text-[#f75142] group-hover:bg-[#f75142]/15'
-                : 'bg-[#F2F2F7] text-[#383B42] group-hover:bg-[#E8E8ED] group-hover:text-[#232529]'
+                ? 'bg-[#FFFFFF]/80 text-[#C94237] group-hover:bg-[#FFFFFF]'
+                : 'bg-[#FFFFFF] text-[#5F6368] group-hover:text-[#1F1F1F]'
             }`}
           >
-            <SigreIcon name="arrow_outward" size={16} hoverEffect="nudge" />
+            <SigreIcon name="arrow_outward" size={18} hoverEffect="nudge" />
           </span>
         )}
       </div>
 
-      <div className={compact ? 'mt-2 min-w-0' : 'mt-4 min-w-0'}>
+      <div className={compact ? 'mt-2 min-w-0' : 'mt-3 min-w-0'}>
         <span
           className={`tabular-nums font-semibold tracking-[-0.03em] leading-[1.08] block break-words ${
-            isZeroValue ? 'text-[#6E6E73]' : 'text-[#232529]'
+            isZeroValue
+              ? 'text-[#5F6368]'
+              : featured
+              ? 'text-[#1F1F1F]'
+              : 'text-[#1F1F1F]'
           } ${getValueFontSize(card.value)}`}
         >
           {card.value}
         </span>
         {card.subtitle && (
-          <span className="mt-1.5 block text-[12px] font-medium text-[#6E6E73] truncate">
+          <span className="mt-1.5 block text-[12px] font-medium text-[#5F6368] truncate">
             {card.subtitle}
           </span>
         )}

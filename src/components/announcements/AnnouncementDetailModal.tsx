@@ -79,13 +79,13 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
       icon="campaign"
       title={announcement.title}
       subtitle={announcement.badgeText || 'Circular Oficial — MED'}
-      bodyClassName="flex-1 overflow-y-auto px-6 sm:px-7 py-5 space-y-5"
+      bodyClassName="px-6 sm:px-7 py-5 space-y-5"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold transition-colors cursor-pointer"
+            className="min-h-[44px] h-11 px-5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-[13px] font-medium transition-colors cursor-pointer"
           >
             Fechar
           </button>
@@ -97,7 +97,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
                 onClose();
                 onNavigateToSection(announcement);
               }}
-              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+              className="min-h-[44px] h-11 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <span>{announcement.ctaText || 'Aceder ao módulo'}</span>
               <SigreIcon name="chevron_right" size={18} hoverEffect="none" />
@@ -107,21 +107,21 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
       }
     >
       {announcement.coverImage && (
-        <div className="w-full h-44 sm:h-52 rounded-[20px] bg-[#F2F2F7] relative overflow-hidden">
+        <div className="w-full h-44 sm:h-52 rounded-[20px] bg-[#F3F5F8] relative overflow-hidden">
           <img
             src={announcement.coverImage}
             alt={announcement.headline}
             className={`w-full h-full object-cover ${isExpired ? 'grayscale opacity-75' : ''}`}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#232529]/75 via-transparent to-transparent flex items-end p-4">
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1F1F1F]/75 via-transparent to-transparent flex items-end p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-white/95 text-[#232529]">
+              <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-white/95 text-[#1F1F1F]">
                 {demandLabel}
               </span>
-              <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-white/95 text-[#383B42]">
+              <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-white/95 text-[#1F1F1F]">
                 {priorityLabel}
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[#f75142] text-white">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[#E05A4F] text-white">
                 <SigreIcon name={isExpired ? 'lock' : 'schedule'} size={14} hoverEffect="none" />
                 <span>{timeRemainingText}</span>
               </span>
@@ -132,15 +132,15 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
 
       {!announcement.coverImage && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[#F2F2F7] text-[#232529]">
+          <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[#F3F5F8] text-[#1F1F1F]">
             {demandLabel}
           </span>
-          <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[#F2F2F7] text-[#383B42]">
+          <span className="px-2.5 py-1 rounded-full text-[11.5px] font-semibold bg-[#F3F5F8] text-[#1F1F1F]">
             {priorityLabel}
           </span>
           <span
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11.5px] font-semibold ${
-              isExpired ? 'bg-[#f75142] text-white' : 'bg-[#F2F2F7] text-[#232529]'
+              isExpired ? 'bg-[#E05A4F] text-white' : 'bg-[#F3F5F8] text-[#1F1F1F]'
             }`}
           >
             <SigreIcon name={isExpired ? 'lock' : 'schedule'} size={14} hoverEffect="none" />
@@ -150,64 +150,64 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
       )}
 
       <div>
-        <h2 className="text-[19px] sm:text-[21px] font-bold text-[#232529] leading-snug">
+        <h2 className="text-[19px] sm:text-[21px] font-bold text-[#1F1F1F] leading-snug">
           {announcement.headline}
         </h2>
-        <p className="mt-1 text-[12px] text-[#6E6E73] font-mono break-all">
+        <p className="mt-1 text-[12px] text-[#5F6368] font-mono break-all">
           {announcement.displayUrl}
         </p>
       </div>
 
-      <div className="bg-[#FBFBFD] rounded-[18px] p-4 sm:p-5">
-        <p className="text-[14px] text-[#383B42] leading-relaxed whitespace-pre-line">
+      <div className="bg-[#F3F5F8] rounded-[18px] p-4 sm:p-5 border border-[#E1E3E8]">
+        <p className="text-[14px] text-[#1F1F1F] leading-relaxed whitespace-pre-line">
           {announcement.description}
         </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="p-4 rounded-[16px] bg-[#FBFBFD] flex items-start gap-3">
-          <SigreIcon name="school" size={18} className="text-[#6E6E73] mt-0.5 shrink-0" hoverEffect="none" />
+        <div className="p-4 rounded-[16px] bg-[#F3F5F8] flex items-start gap-3">
+          <SigreIcon name="school" size={18} className="text-[#5F6368] mt-0.5 shrink-0" hoverEffect="none" />
           <div className="min-w-0">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F6368]">
               Âmbito
             </span>
-            <p className="text-[13.5px] font-semibold text-[#232529] mt-0.5">
+            <p className="text-[13.5px] font-semibold text-[#1F1F1F] mt-0.5">
               {announcement.targetSchools}
             </p>
           </div>
         </div>
 
-        <div className="p-4 rounded-[16px] bg-[#FBFBFD] flex items-start gap-3">
-          <SigreIcon name="calendar_today" size={18} className="text-[#6E6E73] mt-0.5 shrink-0" hoverEffect="none" />
+        <div className="p-4 rounded-[16px] bg-[#F3F5F8] flex items-start gap-3">
+          <SigreIcon name="calendar_today" size={18} className="text-[#5F6368] mt-0.5 shrink-0" hoverEffect="none" />
           <div className="min-w-0">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F6368]">
               Prazo limite
             </span>
-            <p className={`text-[13.5px] font-semibold mt-0.5 tabular-nums ${isExpired ? 'text-[#f75142]' : 'text-[#232529]'}`}>
+            <p className={`text-[13.5px] font-semibold mt-0.5 tabular-nums ${isExpired ? 'text-[#E05A4F]' : 'text-[#1F1F1F]'}`}>
               {formattedExpDate}
             </p>
           </div>
         </div>
 
-        <div className="p-4 rounded-[16px] bg-[#FBFBFD] flex items-start gap-3">
-          <SigreIcon name="verified_user" size={18} className="text-[#6E6E73] mt-0.5 shrink-0" hoverEffect="none" />
+        <div className="p-4 rounded-[16px] bg-[#F3F5F8] flex items-start gap-3">
+          <SigreIcon name="verified_user" size={18} className="text-[#5F6368] mt-0.5 shrink-0" hoverEffect="none" />
           <div className="min-w-0">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F6368]">
               Publicado por
             </span>
-            <p className="text-[13.5px] font-semibold text-[#232529] mt-0.5">
+            <p className="text-[13.5px] font-semibold text-[#1F1F1F] mt-0.5">
               {announcement.createdBy} em {formattedCreatedDate}
             </p>
           </div>
         </div>
 
-        <div className="p-4 rounded-[16px] bg-[#FBFBFD] flex items-start gap-3">
-          <SigreIcon name="description" size={18} className="text-[#6E6E73] mt-0.5 shrink-0" hoverEffect="none" />
+        <div className="p-4 rounded-[16px] bg-[#F3F5F8] flex items-start gap-3">
+          <SigreIcon name="description" size={18} className="text-[#5F6368] mt-0.5 shrink-0" hoverEffect="none" />
           <div className="min-w-0">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F6368]">
               Estado
             </span>
-            <p className="text-[13.5px] font-semibold text-[#232529] mt-0.5">
+            <p className="text-[13.5px] font-semibold text-[#1F1F1F] mt-0.5">
               {isExpired ? 'Bloqueio activo no sistema' : 'Aberto para submissões'}
             </p>
           </div>
@@ -215,11 +215,11 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
       </div>
 
       {isExpired && (
-        <div className="p-4 rounded-[16px] bg-[#f75142]/[0.06] flex items-start gap-3 text-[13px] text-[#383B42]">
-          <SigreIcon name="error" size={18} className="text-[#f75142] shrink-0 mt-0.5" hoverEffect="none" />
+        <div className="p-4 rounded-[16px] bg-[#FDECEB] flex items-start gap-3 text-[13px] text-[#1F1F1F]">
+          <SigreIcon name="error" size={18} className="text-[#E05A4F] shrink-0 mt-0.5" hoverEffect="none" />
           <div>
-            <strong className="font-semibold text-[#232529]">Prazo regulamentar encerrado</strong>
-            <p className="mt-0.5 leading-relaxed text-[#6E6E73]">
+            <strong className="font-semibold text-[#1F1F1F]">Prazo regulamentar encerrado</strong>
+            <p className="mt-0.5 leading-relaxed text-[#5F6368]">
               Novas submissões ou alterações de{' '}
               {announcement.demandType === 'notas' ? 'notas' : 'matrículas'} estão bloqueadas. Para prorrogação excepcional, contacte o Administrador Municipal.
             </p>

@@ -80,12 +80,12 @@ export const SigreCheckbox: React.FC<SigreCheckboxProps> = ({
         // Borda base que transiciona suavemente ao seleccionar / deseleccionar
         'border transition-[border-color,background-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
         checked
-          ? 'border-[#f75142] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(247,81,66,0.22)]'
-          : 'border-[#232529]/22 bg-[#FFFFFF] group-hover/sigre-cb:border-[#232529]/45 group-hover/sigre-cb:bg-[#FBFBFD]',
+          ? 'border-[#E05A4F] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(247,81,66,0.22)]'
+          : 'border-[#232529]/22 bg-[#FFFFFF] group-hover/sigre-cb:border-[#232529]/45 group-hover/sigre-cb:bg-[#F8F9FA]',
         // Micro-reacção física ao clicar
         'group-active/sigre-cb:scale-[0.86]',
         // Foco acessível via teclado
-        'peer-focus-visible:ring-[3px] peer-focus-visible:ring-[#f75142]/25 peer-focus-visible:border-[#f75142]',
+        'peer-focus-visible:ring-[3px] peer-focus-visible:ring-[#E05A4F]/25 peer-focus-visible:border-[#E05A4F]',
         // Keyframes de bounce na entrada e recolha suave na saída
         pulsePhase === 'checking' && 'sigre-cb-pop-in',
         pulsePhase === 'unchecking' && 'sigre-cb-pop-out',
@@ -108,7 +108,7 @@ export const SigreCheckbox: React.FC<SigreCheckboxProps> = ({
       {/* Preenchimento coral que cresce do centro (check) e retrai suavemente (uncheck) */}
       <span
         className={cn(
-          'pointer-events-none absolute inset-[-1px] rounded-[7px] bg-[#f75142] transition-[transform,opacity] will-change-[transform,opacity]',
+          'pointer-events-none absolute inset-[-1px] rounded-[7px] bg-[#E05A4F] transition-[transform,opacity] will-change-[transform,opacity]',
           checked
             ? 'scale-100 opacity-100 duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)]'
             : 'scale-[0.38] opacity-0 duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]'
@@ -210,8 +210,8 @@ export const SigreCheckbox: React.FC<SigreCheckboxProps> = ({
       className={cn(
         'group/sigre-cb flex items-center gap-3 rounded-[14px] px-3.5 py-3 select-none cursor-pointer border transition-[background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
         checked
-          ? 'bg-[#f75142]/[0.045] border-[#f75142]/28 shadow-[0_2px_10px_rgba(247,81,66,0.08)]'
-          : 'bg-[#F2F2F7]/75 border-transparent hover:bg-[#E8E8ED]/70 hover:border-[#232529]/10',
+          ? 'bg-[#E05A4F]/[0.045] border-[#E05A4F]/28 shadow-[0_2px_10px_rgba(247,81,66,0.08)]'
+          : 'bg-[#F3F5F8]/75 border-transparent hover:bg-[#E8E8ED]/70 hover:border-[#232529]/10',
         disabled && 'cursor-not-allowed opacity-60 pointer-events-none',
         containerClassName,
         className

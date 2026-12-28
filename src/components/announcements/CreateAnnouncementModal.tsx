@@ -6,14 +6,12 @@ import { compressImageFileToDataUrl } from '../../utils/imageCompressor';
 import { ModalShell, ActionProgressButton } from '../ui/SigrePrimitives';
 import { SigreIcon } from '../ui/SigreIcon';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
-import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
 import {
   ValidatedField,
-  validatedInputClass,
-  validatedTextareaClass,
   useFormValidation,
   focusFieldByKey,
 } from '../ui/ValidatedField';
+import { NativeOutlinedInput, NativeOutlinedTextarea } from '../mobile-native';
 
 interface CreateAnnouncementModalProps {
   isOpen: boolean;
@@ -278,13 +276,13 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       icon="campaign"
       title={editingAnnouncement ? 'Editar Anúncio' : 'Novo Anúncio'}
       subtitle="Demanda oficial com regra de prazo e bloqueio automático"
-      bodyClassName="flex-1 overflow-y-auto px-6 sm:px-7 py-5 space-y-5"
+      bodyClassName="px-6 sm:px-7 py-5 space-y-5"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold transition-colors cursor-pointer"
+            className="min-h-[44px] h-11 px-5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-[13px] font-medium transition-colors cursor-pointer"
           >
             Cancelar
           </button>
@@ -296,6 +294,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             label={editingAnnouncement ? 'Guardar alterações' : 'Publicar anúncio'}
             loadingLabel="A guardar..."
             icon="send"
+            className="min-h-[44px]"
           />
         </div>
       }
@@ -303,7 +302,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       {validationError && (
         <div
           role="alert"
-          className="px-4 py-3 rounded-[14px] bg-[#f75142]/[0.08] text-[#f75142] text-[13px] font-medium flex items-center gap-2"
+          className="px-4 py-3 rounded-[14px] bg-[#FDECEB] text-[#C94237] text-[13px] font-medium flex items-center gap-2"
         >
           <SigreIcon name="error" size={18} hoverEffect="none" className="shrink-0" />
           <span>{validationError}</span>
@@ -313,7 +312,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       <form id="form-create-announcement" onSubmit={handleSubmit} noValidate className="space-y-5">
         {/* 1. Tipo de Demanda */}
         <div>
-          <label className="block text-[13px] font-medium text-[#383B42] mb-2">
+          <label className="block text-[13px] font-medium text-[#1F1F1F] mb-2">
             Tipo de demanda
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -343,17 +342,17 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   key={item.id}
                   type="button"
                   onClick={() => handleDemandTypeChange(item.id)}
-                  className={`p-4 rounded-[18px] text-left transition-all cursor-pointer flex flex-col justify-between ${
+                  className={`p-4 rounded-[18px] text-left transition-all cursor-pointer flex flex-col justify-between min-h-[44px] ${
                     active
-                      ? 'bg-[#f75142] text-white'
-                      : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
+                      ? 'bg-[#E05A4F] text-white'
+                      : 'bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <span className="text-[13px] font-semibold">{item.label}</span>
                     <span
-                      className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full ${
-                        active ? 'bg-white/20 text-white' : 'bg-white text-[#6E6E73]'
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                        active ? 'bg-white/20 text-white' : 'bg-white text-[#5F6368]'
                       }`}
                     >
                       {item.tag}
@@ -361,7 +360,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   </div>
                   <p
                     className={`text-[12px] leading-snug ${
-                      active ? 'text-white/85' : 'text-[#6E6E73]'
+                      active ? 'text-white/85' : 'text-[#5F6368]'
                     }`}
                   >
                     {item.desc}
@@ -374,50 +373,38 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
 
         {/* 2. Conteúdo */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <ValidatedField
-            label="Título interno da demanda"
-            required
+          <NativeOutlinedInput
+            label="Título interno da demanda *"
+            type="text"
+            data-announcement-field="title"
+            value={title}
             error={fieldErrors.title}
-            valid={validation.fieldState('title', Boolean(title.trim())) === 'valid'}
-          >
-            <input
-              type="text"
-              data-announcement-field="title"
-              value={title}
-              onBlur={() =>
-                validation.handleBlur('title', () => (!title.trim() ? 'Campo obrigatório' : undefined))
-              }
-              onChange={(e) => {
-                const v = e.target.value;
-                setTitle(v);
-                validation.handleChangeRevalidate('title', () => (!v.trim() ? 'Campo obrigatório' : undefined));
-              }}
-              placeholder="Lançamento de Notas - 1.º Trimestre"
-              className={validatedInputClass(validation.fieldState('title', Boolean(title.trim())))}
-            />
-          </ValidatedField>
+            onBlur={() =>
+              validation.handleBlur('title', () => (!title.trim() ? 'Campo obrigatório' : undefined))
+            }
+            onChange={(e) => {
+              const v = e.target.value;
+              setTitle(v);
+              validation.handleChangeRevalidate('title', () => (!v.trim() ? 'Campo obrigatório' : undefined));
+            }}
+            placeholder="Lançamento de Notas - 1.º Trimestre"
+          />
 
-          <ValidatedField label="Etiqueta oficial">
-            <input
-              type="text"
-              value={badgeText}
-              onChange={(e) => setBadgeText(e.target.value)}
-              placeholder="Anúncio Oficial, MED"
-              className={validatedInputClass('idle')}
-            />
-          </ValidatedField>
+          <NativeOutlinedInput
+            label="Etiqueta oficial"
+            type="text"
+            value={badgeText}
+            onChange={(e) => setBadgeText(e.target.value)}
+            placeholder="Anúncio Oficial, MED"
+          />
 
-          <ValidatedField
-            label="Título principal do edital"
-            required
-            error={fieldErrors.headline}
-            valid={validation.fieldState('headline', Boolean(headline.trim())) === 'valid'}
-            className="md:col-span-2"
-          >
-            <input
+          <div className="md:col-span-2">
+            <NativeOutlinedInput
+              label="Título principal do edital *"
               type="text"
               data-announcement-field="headline"
               value={headline}
+              error={fieldErrors.headline}
               onBlur={() =>
                 validation.handleBlur('headline', () => (!headline.trim() ? 'Campo obrigatório' : undefined))
               }
@@ -429,45 +416,38 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                 );
               }}
               placeholder="Período regulamentar de inserção de notas e médias"
-              className={validatedInputClass(
-                validation.fieldState('headline', Boolean(headline.trim())),
-                'font-medium'
-              )}
             />
-          </ValidatedField>
+          </div>
 
-          <ValidatedField label="Descrição do comunicado" className="md:col-span-2">
-            <SigreAutoTextarea
-              minRows={3}
+          <div className="md:col-span-2">
+            <NativeOutlinedTextarea
+              label="Descrição do comunicado"
+              rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Descreva as instruções obrigatórias que as escolas devem seguir antes do encerramento"
-              className={validatedTextareaClass('idle')}
             />
-          </ValidatedField>
+          </div>
 
-          <ValidatedField label="URL de referência">
-            <input
-              type="text"
-              value={displayUrl}
-              onChange={(e) => setDisplayUrl(e.target.value)}
-              placeholder="sigredmedoquessua.com > secretarias > notas"
-              className={validatedInputClass('idle', 'font-mono text-[13px]')}
-            />
-          </ValidatedField>
+          <NativeOutlinedInput
+            label="URL de referência"
+            type="text"
+            value={displayUrl}
+            onChange={(e) => setDisplayUrl(e.target.value)}
+            placeholder="sigredmedoquessua.com > secretarias > notas"
+            className="font-mono"
+          />
 
-          <ValidatedField label="Escolas abrangidas">
-            <input
-              type="text"
-              value={targetSchools}
-              onChange={(e) => setTargetSchools(e.target.value)}
-              placeholder="Todas as Escolas Municipais do Quêssua"
-              className={validatedInputClass('idle')}
-            />
-          </ValidatedField>
+          <NativeOutlinedInput
+            label="Escolas abrangidas"
+            type="text"
+            value={targetSchools}
+            onChange={(e) => setTargetSchools(e.target.value)}
+            placeholder="Todas as Escolas Municipais do Quêssua"
+          />
 
           <div className="md:col-span-2">
-            <label className="block text-[13px] font-medium text-[#383B42] mb-1.5">Prioridade</label>
+            <label className="block text-[13px] font-medium text-[#1F1F1F] mb-1.5">Prioridade</label>
             <div className="flex flex-wrap gap-2">
               {[
                 { id: 'urgente' as const, label: 'Urgente' },
@@ -480,10 +460,10 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                     key={p.id}
                     type="button"
                     onClick={() => setPriority(p.id)}
-                    className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-medium transition cursor-pointer ${
+                    className={`min-h-[44px] px-4 rounded-full text-[13px] font-medium transition cursor-pointer ${
                       active
-                        ? 'bg-[#f75142] text-white'
-                        : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                        ? 'bg-[#E05A4F] text-white'
+                        : 'bg-[#F3F5F8] text-[#1F1F1F] hover:bg-[#E1E3E8]'
                     }`}
                   >
                     {p.label}
@@ -495,18 +475,18 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
         </div>
 
         {/* 3. Prazo Limite */}
-        <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-4">
+        <div className="p-4 sm:p-5 rounded-[20px] bg-[#F3F5F8] border border-[#E1E3E8] space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
-              <SigreIcon name="schedule" size={18} className="text-[#f75142]" hoverEffect="none" />
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#1F1F1F]">
+              <SigreIcon name="schedule" size={18} className="text-[#E05A4F]" hoverEffect="none" />
               <span>Prazo limite de expiração</span>
             </div>
-            <span className="text-[11.5px] font-medium text-[#6E6E73]">
+            <span className="text-[11.5px] font-medium text-[#5F6368]">
               Bloqueio automático
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
             <ValidatedField
               label="Data limite"
               required
@@ -527,17 +507,16 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
               />
             </ValidatedField>
 
-            <ValidatedField label="Hora limite">
-              <input
-                type="time"
-                value={expirationTimeOnly}
-                onChange={(e) => setExpirationTimeOnly(e.target.value)}
-                className={validatedInputClass('idle', 'font-mono tabular-nums')}
-              />
-            </ValidatedField>
+            <NativeOutlinedInput
+              label="Hora limite"
+              type="time"
+              value={expirationTimeOnly}
+              onChange={(e) => setExpirationTimeOnly(e.target.value)}
+              className="font-mono tabular-nums"
+            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {[
               { label: '+3 dias', days: 3 },
               { label: '+7 dias', days: 7 },
@@ -548,7 +527,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                 key={shortcut.days}
                 type="button"
                 onClick={() => setExpirationInDays(shortcut.days)}
-                className="px-3 py-1 rounded-full bg-white hover:bg-[#E8E8ED] text-[#383B42] text-[12px] font-medium transition-colors cursor-pointer"
+                className="min-h-[40px] px-3.5 rounded-full bg-white hover:bg-[#E1E3E8] text-[#1F1F1F] text-[12.5px] font-medium border border-[#E1E3E8] transition-colors cursor-pointer"
               >
                 {shortcut.label}
               </button>
@@ -556,7 +535,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             <button
               type="button"
               onClick={setExpiredNow}
-              className="px-3 py-1 rounded-full bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] text-[12px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+              className="min-h-[40px] px-3.5 rounded-full bg-[#FDECEB] hover:bg-[#E05A4F]/20 text-[#C94237] text-[12.5px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
             >
               <SigreIcon name="lock" size={14} hoverEffect="none" />
               <span>Expirar agora</span>
@@ -565,9 +544,9 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
         </div>
 
         {/* 4. Capa */}
-        <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-3">
-          <div className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
-            <SigreIcon name="image" size={18} className="text-[#f75142]" hoverEffect="none" />
+        <div className="p-4 sm:p-5 rounded-[20px] bg-[#F3F5F8] border border-[#E1E3E8] space-y-3">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-[#1F1F1F]">
+            <SigreIcon name="image" size={18} className="text-[#E05A4F]" hoverEffect="none" />
             <span>Capa do anúncio</span>
           </div>
 
@@ -575,7 +554,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
-            className="rounded-[16px] bg-white border border-dashed border-[#E8E8ED] hover:border-[#f75142] p-4 text-center cursor-pointer transition-colors"
+            className="rounded-[16px] bg-white border border-dashed border-[#E1E3E8] hover:border-[#E05A4F] p-4 text-center cursor-pointer transition-colors"
           >
             <input
               id={fileInputId}
@@ -590,11 +569,11 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
               className="hidden"
             />
             <div className="flex flex-col items-center justify-center gap-1">
-              <SigreIcon name="upload" size={20} className="text-[#6E6E73]" hoverEffect="none" />
-              <p className="text-[12.5px] font-semibold text-[#383B42]">
+              <SigreIcon name="upload" size={20} className="text-[#5F6368]" hoverEffect="none" />
+              <p className="text-[12.5px] font-semibold text-[#1F1F1F]">
                 Clique ou arraste uma imagem de capa
               </p>
-              <p className="text-[11px] text-[#6E6E73]">
+              <p className="text-[11px] text-[#5F6368]">
                 PNG, JPG ou WebP (optimizada automaticamente)
               </p>
             </div>
@@ -612,7 +591,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                     setCoverImageName(preset.name);
                   }}
                   className={`relative aspect-[16/10] rounded-[12px] overflow-hidden transition-all cursor-pointer ${
-                    selected ? 'ring-2 ring-[#f75142]' : 'opacity-85 hover:opacity-100'
+                    selected ? 'ring-2 ring-[#E05A4F]' : 'opacity-85 hover:opacity-100'
                   }`}
                 >
                   <img
@@ -620,7 +599,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                     alt={preset.name}
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#232529]/75 via-transparent to-transparent flex items-end p-1.5">
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#1F1F1F]/75 via-transparent to-transparent flex items-end p-1.5">
                     <span className="text-[11px] font-medium text-white leading-tight truncate">
                       {preset.name}
                     </span>
@@ -631,14 +610,14 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
           </div>
 
           {coverImage && (
-            <div className="flex items-center justify-between gap-3 px-3 py-2 bg-white rounded-[12px] text-[12px]">
+            <div className="flex items-center justify-between gap-3 px-3 py-2 bg-white border border-[#E1E3E8] rounded-[12px] text-[12px]">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={coverImage}
                   alt="Capa seleccionada"
                   className="w-12 h-8 rounded-[8px] object-cover shrink-0"
                 />
-                <span className="font-medium text-[#232529] truncate">{coverImageName}</span>
+                <span className="font-medium text-[#1F1F1F] truncate">{coverImageName}</span>
               </div>
               <button
                 type="button"
@@ -646,10 +625,10 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   setCoverImage('');
                   setCoverImageName('');
                 }}
-                className="w-8 h-8 rounded-full hover:bg-[#F2F2F7] text-[#6E6E73] hover:text-[#f75142] flex items-center justify-center transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full hover:bg-[#F3F5F8] text-[#5F6368] hover:text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
                 aria-label="Remover capa"
               >
-                <SigreIcon name="delete" size={16} hoverEffect="none" />
+                <SigreIcon name="delete" size={18} hoverEffect="none" />
               </button>
             </div>
           )}
@@ -657,11 +636,11 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
 
         {/* 5. Pré-visualização */}
         <div className="space-y-2.5">
-          <div className="flex items-center gap-2 text-[13px] font-semibold text-[#383B42]">
-            <SigreIcon name="visibility" size={18} className="text-[#6E6E73]" hoverEffect="none" />
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-[#1F1F1F]">
+            <SigreIcon name="visibility" size={18} className="text-[#5F6368]" hoverEffect="none" />
             <span>Pré-visualização</span>
           </div>
-          <div className="bg-[#F2F2F7] p-3 sm:p-4 rounded-[20px]">
+          <div className="bg-[#F3F5F8] p-3 sm:p-4 rounded-[20px] border border-[#E1E3E8]">
             <GoogleAnnouncementCard announcement={previewAnnouncement} isAdminView={false} />
           </div>
         </div>

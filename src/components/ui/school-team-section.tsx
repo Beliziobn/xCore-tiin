@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { SigreIcon } from "./SigreIcon";
 import { acquireModalBodyScrollLock } from "./SigrePrimitives";
+import { useModalStackEntry } from "../../utils/modalStack";
 
 export interface SchoolMember {
   id: string;
@@ -57,16 +58,17 @@ export default function SchoolTeamSection({
     return [first, second, third].filter((row) => row.length > 0);
   }, [activeMembers]);
 
+  const { zIndex: modalStackZ } = useModalStackEntry({
+    isOpen: Boolean(selected),
+    onClose: () => setSelected(null),
+    baseZIndex: 110,
+  });
+
   useEffect(() => {
     if (!selected) return;
     const releaseLock = acquireModalBodyScrollLock();
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelected(null);
-    };
-    window.addEventListener("keydown", handleKey);
     return () => {
       releaseLock();
-      window.removeEventListener("keydown", handleKey);
     };
   }, [selected]);
 
@@ -84,6 +86,7 @@ export default function SchoolTeamSection({
           data-modal-shell="true"
           data-no-sheet="true"
           className="fixed inset-0 z-[110] flex items-center justify-center p-4"
+          style={{ zIndex: modalStackZ }}
         >
           <motion.button
             type="button"
@@ -108,14 +111,14 @@ export default function SchoolTeamSection({
             <button
               type="button"
               onClick={() => setSelected(null)}
-              className="close-btn absolute top-4 right-4 w-9 h-9 rounded-full border-0 bg-[#F2F2F7] text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center cursor-pointer transition-colors"
+              className="close-btn absolute top-4 right-4 w-9 h-9 rounded-full border-0 bg-[#F3F5F8] text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center cursor-pointer transition-colors"
               aria-label="Fechar"
             >
               <SigreIcon name="close" size={18} />
             </button>
 
             <div className="flex items-center gap-4 mb-5 pr-8">
-              <div className="w-16 h-16 rounded-full overflow-hidden border-0 bg-[#F2F2F7] shrink-0">
+              <div className="w-16 h-16 rounded-full overflow-hidden border-0 bg-[#F3F5F8] shrink-0">
                 <MemberImage
                   src={selected.photo}
                   alt={selected.name}
@@ -134,17 +137,17 @@ export default function SchoolTeamSection({
             </div>
 
             <div className="flex flex-wrap gap-2 mb-5">
-              <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#F2F2F7] text-[#232529]">
+              <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#F3F5F8] text-[#232529]">
                 {selected.schoolName || "Rede Municipal de Quêssua"}
               </span>
               {(selected.subject || selected.department) && (
-                <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#f75142]/10 text-[#f75142]">
+                <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#E05A4F]/10 text-[#E05A4F]">
                   {selected.subject || selected.department}
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-[#F2F2F7] rounded-[20px] p-4 mb-5 border-0">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-[#F3F5F8] rounded-[20px] p-4 mb-5 border-0">
               <div>
                 <span className="text-[11px] text-[#6E6E73] block">Assiduidade</span>
                 <span className="text-sm font-semibold text-[#232529] tabular-nums">
@@ -202,7 +205,7 @@ export default function SchoolTeamSection({
                 onClick={() => {
                   window.location.href = `mailto:${selected.email}`;
                 }}
-                className="w-full bg-[#f75142] hover:brightness-95 text-white border-0 rounded-full py-3 text-sm font-semibold cursor-pointer transition-all active:scale-[0.97]"
+                className="w-full bg-[#E05A4F] hover:brightness-95 text-white border-0 rounded-full py-3 text-sm font-semibold cursor-pointer transition-all active:scale-[0.97]"
               >
                 Contactar Docente
               </button>
@@ -216,16 +219,14 @@ export default function SchoolTeamSection({
   return (
     <section
       id="equipa"
-      className="relative w-full overflow-x-clip overflow-y-visible bg-transparent py-10 pb-14 text-[#232529]"
+      className="relative w-full overflow-x-clip overflow-y-visible bg-[#FFFFFF] py-6 md:py-10 pb-24 md:pb-14 text-[#1F1F1F]"
     >
-      <div className="mx-auto mb-6 max-w-7xl px-4 sm:px-6 lg:px-8 text-left flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#232529] sm:text-2xl m-0">
-            {title}
-          </h2>
-        </div>
+      <div className="mx-auto mb-4 md:mb-6 max-w-7xl px-4 sm:px-6 lg:px-8 text-left flex items-center justify-between gap-3">
+        <h2 className="text-[17px] md:text-xl font-semibold tracking-[-0.015em] text-[#1F1F1F] sm:text-2xl m-0 truncate">
+          {title}
+        </h2>
 
-        <span className="inline-flex items-center rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] px-3.5 py-1 text-xs font-medium text-[#6E6E73] tabular-nums">
+        <span className="inline-flex items-center rounded-full bg-[#F3F5F8] border border-[#E1E3E8] px-3 py-1 text-[12px] font-medium text-[#5F6368] tabular-nums shrink-0">
           {activeMembers.length} {activeMembers.length === 1 ? "docente" : "docentes"}
         </span>
       </div>
@@ -233,43 +234,80 @@ export default function SchoolTeamSection({
       <div className="relative w-full">
         {rows.length === 0 ? (
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-2 text-left">
-            <div className="rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-white p-8 flex items-center gap-4">
-              <div className="w-11 h-11 rounded-full bg-[#F2F2F7] text-[#6E6E73] flex items-center justify-center shrink-0">
+            <div className="rounded-[20px] border border-[#E1E3E8] bg-[#F3F5F8] p-5 md:p-7 flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-full bg-[#FFFFFF] text-[#5F6368] flex items-center justify-center shrink-0">
                 <SigreIcon name="groups" size={22} />
               </div>
               <div>
-                <p className="text-sm font-semibold text-[#232529] m-0">
+                <p className="text-sm font-semibold text-[#1F1F1F] m-0">
                   Nenhum professor registado no momento
                 </p>
               </div>
             </div>
           </div>
         ) : (
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="relative z-10 overflow-hidden py-3 rounded-[24px]">
-              <div
-                className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 z-20"
-                style={{ background: "linear-gradient(to right, #F2F2F7 0%, rgba(242,242,247,0) 100%)" }}
-                aria-hidden="true"
-              />
-              <div
-                className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 z-20"
-                style={{ background: "linear-gradient(to left, #F2F2F7 0%, rgba(242,242,247,0) 100%)" }}
-                aria-hidden="true"
-              />
-              <div className="flex flex-col gap-4">
-              {rows.map((row, rowIndex) => (
-                <React.Fragment key={rowIndex}>
-                  <MarqueeRow
-                    row={row}
-                    rowIndex={rowIndex}
-                    onSelect={handleSelect}
-                  />
-                </React.Fragment>
+          <>
+            {/* Mobile (< 768px): compact horizontal peek carousel */}
+            <div className="md:hidden flex overflow-x-auto snap-x snap-mandatory gap-3 px-4 pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {activeMembers.slice(0, 24).map((member, index) => (
+                <button
+                  key={`mobile-peek-${member.id}-${index}`}
+                  type="button"
+                  onClick={() => handleSelect(member)}
+                  className="snap-start shrink-0 w-[68vw] max-w-[236px] rounded-[16px] bg-[#F3F5F8] border border-[#E1E3E8] p-3.5 text-left flex items-center gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+                >
+                  <div className="relative w-12 h-12 shrink-0 overflow-hidden rounded-full bg-[#FFFFFF]">
+                    <MemberImage
+                      src={member.photo}
+                      alt={member.name}
+                      name={member.name}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </div>
+                  <span className="flex min-w-0 flex-col leading-tight">
+                    <span className="truncate text-[14px] font-semibold text-[#1F1F1F]">
+                      {member.name}
+                    </span>
+                    <span className="mt-0.5 truncate text-[12px] font-medium text-[#E05A4F]">
+                      {member.subject || member.role}
+                    </span>
+                    {member.schoolName && (
+                      <span className="mt-0.5 truncate text-[12px] text-[#5F6368]">
+                        {member.schoolName}
+                      </span>
+                    )}
+                  </span>
+                </button>
               ))}
+            </div>
+
+            {/* Desktop (>= 768px): smooth marquee showcase */}
+            <div className="hidden md:block mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+              <div className="relative z-10 overflow-hidden py-3 rounded-[24px]">
+                <div
+                  className="pointer-events-none absolute inset-y-0 left-0 w-14 z-20"
+                  style={{ background: "linear-gradient(to right, #FFFFFF 0%, rgba(255,255,255,0) 100%)" }}
+                  aria-hidden="true"
+                />
+                <div
+                  className="pointer-events-none absolute inset-y-0 right-0 w-14 z-20"
+                  style={{ background: "linear-gradient(to left, #FFFFFF 0%, rgba(255,255,255,0) 100%)" }}
+                  aria-hidden="true"
+                />
+                <div className="flex flex-col gap-4">
+                  {rows.map((row, rowIndex) => (
+                    <React.Fragment key={rowIndex}>
+                      <MarqueeRow
+                        row={row}
+                        rowIndex={rowIndex}
+                        onSelect={handleSelect}
+                      />
+                    </React.Fragment>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
+          </>
         )}
       </div>
 
@@ -349,9 +387,9 @@ function MemberCapsule({
       id={id}
       type="button"
       onClick={onClick}
-      className="group flex shrink-0 items-center gap-3 rounded-full border-0 bg-white p-2 pr-6 text-left shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.98] hover:shadow-[var(--shadow-soft-hover)] sm:gap-3.5 sm:pr-7 cursor-pointer"
+      className="group flex shrink-0 items-center gap-3 rounded-full border border-[#E1E3E8] bg-[#F3F5F8] hover:bg-[#EAECEF] p-2 pr-6 text-left transition-colors duration-150 active:scale-[0.98] sm:gap-3.5 sm:pr-7 cursor-pointer"
     >
-      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full border-0 bg-[#F2F2F7] sm:h-14 sm:w-14">
+      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-[#FFFFFF] sm:h-14 sm:w-14">
         <MemberImage
           src={member.photo}
           alt={member.name}
@@ -361,14 +399,14 @@ function MemberCapsule({
       </div>
 
       <span className="flex min-w-0 flex-col leading-tight">
-        <span className="max-w-[210px] truncate text-sm font-semibold text-[#232529] group-hover:text-[#f75142] transition-colors">
+        <span className="max-w-[210px] truncate text-sm font-semibold text-[#1F1F1F] group-hover:text-[#E05A4F] transition-colors">
           {member.name}
         </span>
-        <span className="mt-0.5 max-w-[210px] truncate text-xs font-medium text-[#f75142]">
+        <span className="mt-0.5 max-w-[210px] truncate text-xs font-medium text-[#E05A4F]">
           {member.subject || member.role}
         </span>
         {member.schoolName && (
-          <span className="mt-0.5 max-w-[210px] truncate text-[11px] text-[#6E6E73]">
+          <span className="mt-0.5 max-w-[210px] truncate text-[12px] text-[#5F6368]">
             {member.schoolName}
           </span>
         )}
@@ -405,7 +443,7 @@ function MemberImage({
 
   if (hasError || !imgSrc) {
     return (
-      <div className={`flex items-center justify-center bg-[#f75142]/10 text-[#f75142] font-semibold text-sm ${className}`}>
+      <div className={`flex items-center justify-center bg-[#E05A4F]/10 text-[#E05A4F] font-semibold text-sm ${className}`}>
         <span>{initials}</span>
       </div>
     );

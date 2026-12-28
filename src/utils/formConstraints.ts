@@ -174,3 +174,32 @@ export function validateTrimestre(trimestre: number | string): ValidationResult 
   }
   return { isValid: true, sanitizedValue: num };
 }
+
+/**
+ * Formata telefone móvel angolano para o padrão visual 9XX XXX XXX (ou +244 9XX XXX XXX).
+ */
+export function formatAngolaPhone(raw?: string): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const digits = trimmed.replace(/\D/g, '');
+  const hasIntl = trimmed.startsWith('+') || digits.startsWith('244');
+  const local =
+    digits.startsWith('244') && digits.length >= 12
+      ? digits.slice(3, 12)
+      : digits.slice(0, 9);
+  if (local.length === 9 && local.startsWith('9')) {
+    const formatted = `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6, 9)}`;
+    return hasIntl && trimmed.startsWith('+244') ? `+244 ${formatted}` : formatted;
+  }
+  return trimmed;
+}
+
+/**
+ * Normaliza Bilhete de Identidade angolano (14 caracteres maiúsculos sem espaços).
+ */
+export function formatAngolaBI(raw?: string): string {
+  if (!raw) return '';
+  return raw.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14);
+}
+

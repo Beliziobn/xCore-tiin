@@ -1,6 +1,7 @@
 import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { User, ArrowLeft, CheckCircle, Save, Award, BookOpen, ChevronLeft, ChevronRight, FileText, Calendar, FileCheck, MapPin, Lock, ChevronDown, ChevronUp, Megaphone, LayoutDashboard, GraduationCap, Download, Pencil } from 'lucide-react';
 import { StudentProfile, StudentGrade, defaultDisciplinasList } from '../../data/teacherData';
+import { GroupedActionList, MobileFilterChips } from '../mobile-native';
 import { getDemandStatus, getStoredAnnouncements } from '../../utils/announcementStorage';
 import { ProfilePhotoUploader } from '../ProfilePhotoUploader';
 import { AnnouncementDetailModal } from '../announcements/AnnouncementDetailModal';
@@ -62,10 +63,10 @@ export const QUALITATIVE_RATINGS: {
   score: number;
   badgeClass: string;
 }[] = [
-  { label: 'Excelente', sigla: 'E', score: 9, badgeClass: 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]' },
-  { label: 'Bom', sigla: 'B', score: 7, badgeClass: 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]' },
-  { label: 'Suficiente', sigla: 'S', score: 5, badgeClass: 'bg-[#FBFBFD] text-[#383B42] border-[#E8E8ED]' },
-  { label: 'Insuficiente', sigla: 'I', score: 3, badgeClass: 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25 font-bold' },
+  { label: 'Excelente', sigla: 'E', score: 9, badgeClass: 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]' },
+  { label: 'Bom', sigla: 'B', score: 7, badgeClass: 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]' },
+  { label: 'Suficiente', sigla: 'S', score: 5, badgeClass: 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]' },
+  { label: 'Insuficiente', sigla: 'I', score: 3, badgeClass: 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/25 font-bold' },
 ];
 
 export function getRegimeForClass(classeStr: string = ''): EducationalRegime {
@@ -886,16 +887,16 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const displayCurrentNum = currentIndex >= 0 ? currentIndex + 1 : 1;
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-20 font-sans">
+    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-20 font-sans bg-[#FFFFFF]">
       {/* -------------------------------------------------------------
           1. Linha de Retorno e Navegação Superior
           ------------------------------------------------------------- */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6 pb-3 sm:pb-4 border-b border-[#E8E8ED]">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6 pb-3 sm:pb-4 border-b border-[#E1E3E8]">
         <button
           onClick={handleBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[#232529] bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer group"
+          className="inline-flex items-center gap-2 text-[13px] font-medium text-[#1F1F1F] bg-[#F3F5F8] hover:bg-[#E1E3E8] px-4 py-2 min-h-[44px] rounded-full transition-colors cursor-pointer group"
         >
-          <ArrowLeft className="w-3.5 h-3.5 text-[#383B42] group-hover:-translate-x-0.5 transition-transform" />
+          <ArrowLeft className="w-4 h-4 text-[#1F1F1F] group-hover:-translate-x-0.5 transition-transform" />
           <span>Turma</span>
         </button>
 
@@ -903,33 +904,118 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           {hasPrev && onSelectAnotherStudent && (
             <button
               onClick={() => onSelectAnotherStudent(allStudents[currentIndex - 1])}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#232529] bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-[#1F1F1F] bg-[#F3F5F8] hover:bg-[#E1E3E8] px-3.5 py-2 min-h-[44px] rounded-full transition-colors cursor-pointer"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <ChevronLeft className="w-4 h-4" />
               <span>Anterior</span>
             </button>
           )}
 
-          <div className="text-xs font-medium text-[#6E6E73] px-2 tabular-nums">
-            Ficha <strong className="text-[#232529]">{displayCurrentNum}</strong> / <strong className="text-[#232529]">{totalStudents}</strong>
+          <div className="text-[12px] font-medium text-[#5F6368] px-2 tabular-nums">
+            Ficha <strong className="text-[#1F1F1F]">{displayCurrentNum}</strong> / <strong className="text-[#1F1F1F]">{totalStudents}</strong>
           </div>
 
           {hasNext && onSelectAnotherStudent && (
             <button
               onClick={() => onSelectAnotherStudent(allStudents[currentIndex + 1])}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#232529] bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] px-3.5 py-1.5 rounded-full transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-[#1F1F1F] bg-[#F3F5F8] hover:bg-[#E1E3E8] px-3.5 py-2 min-h-[44px] rounded-full transition-colors cursor-pointer"
             >
               <span>Próximo</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
           )}
         </div>
       </div>
 
+      {/* Mobile Compact Profile & Actions (< 768px) */}
+      <div className="md:hidden space-y-4 mb-5">
+        <div className="rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-4 space-y-3.5">
+          <div className="flex items-center gap-3.5">
+            <div className="w-16 h-16 rounded-full bg-[#FDECEB]/60 border border-[#E1E3E8] shrink-0 overflow-hidden flex items-center justify-center">
+              <ProfilePhotoUploader
+                id="student-photo-uploader-mobile"
+                photo={studentPhoto}
+                onPhotoChange={handlePhotoChange}
+                fallbackIcon={<User className="w-7 h-7 text-[#E05A4F]" strokeWidth={2.2} />}
+                shape="circle"
+                badgePosition="bottom-right"
+                className="w-full h-full rounded-full flex items-center justify-center cursor-pointer"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug truncate">
+                {currentStudent.name}
+              </h2>
+              <p className="text-[13px] text-[#5F6368] mt-0.5 truncate">
+                {currentStudent.classe} · Turma {currentStudent.turma} · {currentStudent.periodo}
+              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[11px] font-semibold">
+                  {overallApproved ? 'Aprovado' : 'Recuperação'}
+                </span>
+                <span className="text-[11px] font-medium text-[#5F6368]">
+                  Média: {activeRegime === 'iniciacao' ? numberToQualitativeGrade(overallAverage, 10) : overallAverage.toFixed(1).replace('.', ',')}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#E1E3E8] text-center">
+            <div className="rounded-[12px] bg-[#F8F9FA] py-2 px-1">
+              <span className="block text-[11px] text-[#5F6368]">Disciplinas</span>
+              <strong className="text-[14px] font-semibold text-[#1F1F1F] tabular-nums">{safeArray(grades).length}</strong>
+            </div>
+            <div className="rounded-[12px] bg-[#F8F9FA] py-2 px-1">
+              <span className="block text-[11px] text-[#5F6368]">Frequência</span>
+              <strong className="text-[14px] font-semibold text-[#1F1F1F] tabular-nums">{currentStudent.presencaPercent ?? 94}%</strong>
+            </div>
+            <div className="rounded-[12px] bg-[#F8F9FA] py-2 px-1">
+              <span className="block text-[11px] text-[#5F6368]">Sala</span>
+              <strong className="text-[14px] font-semibold text-[#1F1F1F] truncate">{currentStudent.sala}</strong>
+            </div>
+          </div>
+        </div>
+
+        <GroupedActionList
+          heading="Acções rápidas e resumo"
+          items={[
+            ...(currentStudent.id !== 'student-empty'
+              ? [
+                  {
+                    id: 'mobile-edit-matricula',
+                    title: 'Editar matrícula do aluno',
+                    subtitle: `ID UC-${currentStudent.numeroChamada || 1}-2026`,
+                    icon: <Pencil className="w-4 h-4" />,
+                    showChevron: true,
+                    onClick: () => setIsEditMatriculaOpen(true),
+                  },
+                ]
+              : []),
+            {
+              id: 'mobile-download-boletim',
+              title: isExportingBoletim ? 'A gerar boletim PDF...' : officialReportMeta.shortTitle,
+              subtitle: `Ano Lectivo 2026 · ${currentStudent.classe}`,
+              icon: <Download className="w-4 h-4" />,
+              showChevron: true,
+              disabled: isExportingBoletim,
+              onClick: handleDownloadBoletim,
+            },
+            {
+              id: 'mobile-encarregado',
+              title: encarregado || currentStudent.encarregado || 'Encarregado não registado',
+              subtitle: `Contacto: ${telefone || currentStudent.telefone || 'Sem telefone'}`,
+              icon: <User className="w-4 h-4" />,
+              showChevron: true,
+              onClick: () => setActiveTab('dados-pessoais'),
+            },
+          ]}
+        />
+      </div>
+
       {/* -------------------------------------------------------------
           2. Identidade do Aluno + Matrícula (Lado a Lado)
           ------------------------------------------------------------- */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6 items-stretch">
+      <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6 items-stretch">
         {/* Cartão Coral de Identidade (Fundo claro com faixa coral lateral) */}
         <div className="lg:col-span-4 flex flex-col">
           <div className="student-card flex-1 flex flex-col justify-between">
@@ -940,7 +1026,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   id="student-photo-uploader"
                   photo={studentPhoto}
                   onPhotoChange={handlePhotoChange}
-                  fallbackIcon={<User className="w-8 h-8 text-[#f75142]" strokeWidth={2.4} />}
+                  fallbackIcon={<User className="w-8 h-8 text-[#E05A4F]" strokeWidth={2.4} />}
                   shape="circle"
                   badgePosition="bottom-right"
                   className="w-full h-full rounded-full flex items-center justify-center cursor-pointer"
@@ -953,8 +1039,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               </h2>
 
               {/* Status & Género */}
-              <div className="flex items-center gap-2 flex-wrap mt-2 text-xs text-[#6E6E73]">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] font-semibold">
+              <div className="flex items-center gap-2 flex-wrap mt-2 text-xs text-[#5F6368]">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[#1F1F1F] border border-[#E1E3E8] font-semibold">
                   Aluno activo
                 </span>
                 <span>, {currentStudent.genero === 'F' ? 'Feminino' : 'Masculino'}
@@ -964,22 +1050,22 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             </div>
 
             {/* Informações de contexto integradas */}
-            <div className="pt-5 mt-5 border-t border-[#E8E8ED] text-xs space-y-2 text-[#6E6E73]">
+            <div className="pt-5 mt-5 border-t border-[#E1E3E8] text-xs space-y-2 text-[#5F6368]">
               <div className="flex items-center justify-between">
                 <span>Enquadramento:</span>
-                <strong className="text-[#232529] font-bold">
+                <strong className="text-[#1F1F1F] font-bold">
                   Turma {currentStudent.turma}, {currentStudent.classe}
                 </strong>
               </div>
               <div className="flex items-center justify-between">
                 <span>Turno / Sala:</span>
-                <span className="font-semibold text-[#383B42]">
+                <span className="font-semibold text-[#1F1F1F]">
                   {currentStudent.periodo}, {currentStudent.sala}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span>Condição:</span>
-                <span className="font-semibold text-[#383B42]">
+                <span className="font-semibold text-[#1F1F1F]">
                   {currentStudent.condicaoMatricula === 'repetente' ? 'Repetente' : 'Pela Primeira Vez'}
                 </span>
               </div>
@@ -990,15 +1076,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         {/* Cartão de Matrícula (Grade Uniforme de 3 Colunas) */}
         <div className="lg:col-span-8 flex flex-col">
           <div className="enrollment-card flex-1 flex flex-col justify-between">
-            <div className="pb-3 border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-2">
+            <div className="pb-3 border-b border-[#E1E3E8] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <GraduationCap className="w-4 h-4 text-[#f75142]" />
-                <span className="text-xs font-bold text-[#232529]">
+                <GraduationCap className="w-4 h-4 text-[#E05A4F]" />
+                <span className="text-xs font-bold text-[#1F1F1F]">
                   Dados da Matrícula Escolar
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-[#6E6E73]">
+                <span className="text-xs font-semibold text-[#5F6368]">
                   Ano Lectivo 2026
                 </span>
                 {currentStudent.id !== 'student-empty' && (
@@ -1006,10 +1092,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     {...getPrefetchHandlers('modal-student-registration')}
                     onClick={() => setIsEditMatriculaOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-[11px] font-semibold transition-colors cursor-pointer"
                     title="Actualizar dados da matrícula do aluno"
                   >
-                    <Pencil className="w-3 h-3 text-[#6E6E73]" />
+                    <Pencil className="w-3 h-3 text-[#5F6368]" />
                     <span>Editar matrícula</span>
                   </button>
                 )}
@@ -1048,7 +1134,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   type="text"
                   value={encarregado}
                   onChange={(e) => setEncarregado(e.target.value)}
-                  className="w-full mt-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED]/70 focus:bg-white border border-[#E8E8ED] rounded-[14px] px-3 py-1.5 text-xs font-bold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142] transition-colors"
+                  className="w-full mt-1.5 bg-[#F3F5F8] hover:bg-[#E1E3E8]/70 focus:bg-white border border-[#E1E3E8] rounded-[14px] px-3 py-1.5 text-xs font-bold text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#E05A4F] transition-colors"
                   placeholder="Nome do encarregado"
                 />
               </div>
@@ -1060,14 +1146,14 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   type="text"
                   value={telefone}
                   onChange={(e) => setTelefone(e.target.value)}
-                  className="w-full mt-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED]/70 focus:bg-white border border-[#E8E8ED] rounded-[14px] px-3 py-1.5 text-xs font-mono font-bold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142] transition-colors"
+                  className="w-full mt-1.5 bg-[#F3F5F8] hover:bg-[#E1E3E8]/70 focus:bg-white border border-[#E1E3E8] rounded-[14px] px-3 py-1.5 text-xs font-mono font-bold text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#E05A4F] transition-colors"
                   placeholder="+244..."
                 />
               </div>
             </div>
 
-            <div className="mt-5 pt-3 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E6E73]">
-              <span>ID Matrícula: <strong className="font-mono text-[#232529]">UC-{currentStudent.numeroChamada || 1}-2026</strong></span>
+            <div className="mt-5 pt-3 border-t border-[#E1E3E8] flex flex-wrap items-center justify-between gap-2 text-xs text-[#5F6368]">
+              <span>ID Matrícula: <strong className="font-mono text-[#1F1F1F]">UC-{currentStudent.numeroChamada || 1}-2026</strong></span>
               <span className="font-medium">Documento: {currentStudent.tipoDocumento || (currentStudent.temDocumentos ? 'Bilhete de Identidade' : 'Aguardando')}</span>
             </div>
           </div>
@@ -1075,9 +1161,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       </div>
 
       {/* -------------------------------------------------------------
-          3. Indicadores Acadêmicos Rápidos (Linha de 4 Cartões)
+          3. Indicadores Acadêmicos Rápidos (Linha de 4 Cartões - Desktop)
           ------------------------------------------------------------- */}
-      <div className="summary-metrics">
+      <div className="summary-metrics max-md:!hidden">
         {/* 1. Média Geral */}
         <div className="metric-card highlight">
           <div className="label">Média Geral</div>
@@ -1087,7 +1173,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             ) : (
               <>
                 {overallAverage.toFixed(1).replace('.', ',')}
-                <span className="text-xs font-bold uppercase tracking-wider text-[#f75142] ml-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#E05A4F] ml-1.5">
                   {activeRegime === 'primario_1_6' ? '/ 10' : '/ 20'}
                 </span>
               </>
@@ -1113,8 +1199,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="mt-2">
             <span className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold border ${
               overallApproved
-                ? 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]'
-                : 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25'
+                ? 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]'
+                : 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/25'
             }`}>
               {overallApproved ? 'Aprovado' : 'Recuperação'}
             </span>
@@ -1123,68 +1209,60 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       </div>
 
       {/* -------------------------------------------------------------
-          4. Abas de Navegação
+          4. Abas de Navegação (Mobile FilterChips + Desktop Pills)
           ------------------------------------------------------------- */}
-      <div className="mt-8 mb-6 flex items-center gap-2 overflow-x-auto pb-2 border-b border-[#E8E8ED] tabular-nums">
-        <button
-          onClick={() => setActiveTab('resumo')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-            activeTab === 'resumo'
-              ? 'bg-[#f75142] text-white'
-              : 'bg-white text-[#6E6E73] hover:text-[#232529] border border-[#E8E8ED]'
-          }`}
-        >
-          <LayoutDashboard className="w-3.5 h-3.5" />
-          <span>Resumo</span>
-        </button>
+      <div className="md:hidden mb-4">
+        <MobileFilterChips
+          chips={[
+            { id: 'resumo', label: 'Resumo' },
+            { id: 'dados-pessoais', label: 'Dados pessoais' },
+            { id: 'desempenho', label: 'Desempenho', count: safeArray(grades).length },
+            { id: 'documentos', label: 'Documentos' },
+            { id: 'avisos', label: 'Avisos', count: safeArray(classAnnouncements).length },
+          ]}
+          activeId={activeTab}
+          onChange={(id) => setActiveTab(id as StudentProfileTab)}
+        />
+      </div>
 
-        <button
-          onClick={() => setActiveTab('dados-pessoais')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-            activeTab === 'dados-pessoais'
-              ? 'bg-[#f75142] text-white'
-              : 'bg-white text-[#6E6E73] hover:text-[#232529] border border-[#E8E8ED]'
-          }`}
-        >
-          <User className="w-3.5 h-3.5" />
-          <span>Dados pessoais</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('desempenho')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-            activeTab === 'desempenho'
-              ? 'bg-[#f75142] text-white'
-              : 'bg-white text-[#6E6E73] hover:text-[#232529] border border-[#E8E8ED]'
-          }`}
-        >
-          <Award className="w-3.5 h-3.5" />
-          <span>Desempenho ({grades.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('documentos')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-            activeTab === 'documentos'
-              ? 'bg-[#f75142] text-white'
-              : 'bg-white text-[#6E6E73] hover:text-[#232529] border border-[#E8E8ED]'
-          }`}
-        >
-          <FileCheck className="w-3.5 h-3.5" />
-          <span>Documentos</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('avisos')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-            activeTab === 'avisos'
-              ? 'bg-[#f75142] text-white'
-              : 'bg-white text-[#6E6E73] hover:text-[#232529] border border-[#E8E8ED]'
-          }`}
-        >
-          <Megaphone className="w-3.5 h-3.5" />
-          <span>Avisos{classAnnouncements.length > 0 ? ` (${classAnnouncements.length})` : ''}</span>
-        </button>
+      <div
+        role="tablist"
+        aria-label="Secções da ficha do aluno"
+        className="hidden md:flex mt-8 mb-6 items-center gap-1 overflow-x-auto border-b border-[#E1E3E8] tabular-nums"
+      >
+        {(
+          [
+            { id: 'resumo', label: 'Resumo', icon: LayoutDashboard },
+            { id: 'dados-pessoais', label: 'Dados pessoais', icon: User },
+            { id: 'desempenho', label: `Desempenho (${grades.length})`, icon: Award },
+            { id: 'documentos', label: 'Documentos', icon: FileCheck },
+            {
+              id: 'avisos',
+              label: `Avisos${classAnnouncements.length > 0 ? ` (${classAnnouncements.length})` : ''}`,
+              icon: Megaphone,
+            },
+          ] as const
+        ).map(({ id, label, icon: Icon }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(id)}
+              className={`relative flex items-center gap-2 px-4 min-h-[44px] text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                active ? 'text-[#C94237]' : 'text-[#5F6368] hover:text-[#1F1F1F]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{label}</span>
+              {active && (
+                <span className="absolute left-3 right-3 bottom-0 h-[3px] rounded-t-full bg-[#E05A4F]" />
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* -------------------------------------------------------------
@@ -1193,22 +1271,22 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
       {/* Alerta se lançamento de notas estiver bloqueado ou em modo consulta */}
       {isGradeEntryLocked && (activeTab === 'resumo' || activeTab === 'desempenho') && (
-        <div className="mb-5 p-4 rounded-[20px] bg-white border border-[#f75142]/25 flex items-center gap-3 text-xs text-[#383B42]">
-          <div className="w-9 h-9 rounded-full bg-[#f75142]/10 flex items-center justify-center shrink-0">
-            <Lock className="w-4 h-4 text-[#f75142]" />
+        <div className="mb-5 p-4 rounded-[20px] bg-white border border-[#E05A4F]/25 flex items-center gap-3 text-xs text-[#1F1F1F]">
+          <div className="w-9 h-9 rounded-full bg-[#FDECEB] flex items-center justify-center shrink-0">
+            <Lock className="w-4 h-4 text-[#E05A4F]" />
           </div>
-          <p className="font-bold text-[#232529] text-xs sm:text-sm">
+          <p className="font-bold text-[#1F1F1F] text-xs sm:text-sm">
             {demandStatus.message || `Prazo de lançamento encerrado em ${demandStatus.formattedExpirationDate}.`}
           </p>
         </div>
       )}
 
       {!isGradeEntryLocked && !canEditAnyGrade && (activeTab === 'resumo' || activeTab === 'desempenho') && (
-        <div className="mb-5 p-4 rounded-[20px] bg-white border border-[#E8E8ED] flex items-center gap-3 text-xs text-[#383B42]">
-          <div className="w-9 h-9 rounded-full bg-[#F2F2F7] flex items-center justify-center shrink-0">
-            <Lock className="w-4 h-4 text-[#232529]" />
+        <div className="mb-5 p-4 rounded-[20px] bg-white border border-[#E1E3E8] flex items-center gap-3 text-xs text-[#1F1F1F]">
+          <div className="w-9 h-9 rounded-full bg-[#F3F5F8] flex items-center justify-center shrink-0">
+            <Lock className="w-4 h-4 text-[#1F1F1F]" />
           </div>
-          <p className="font-semibold text-[#232529] text-xs sm:text-sm">
+          <p className="font-semibold text-[#1F1F1F] text-xs sm:text-sm">
             {!isProfessorUser
               ? 'Modo de consulta — edição exclusiva do professor titular.'
               : `${currentStudent.classe}, ${currentStudent.turma} — apenas consulta.`}
@@ -1218,11 +1296,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
       {/* Adaptações de Avaliação (Art. 29.º — Albinismo / NEE) */}
       {evaluationAccommodations.length > 0 && (activeTab === 'resumo' || activeTab === 'desempenho') && (
-        <div className="mb-6 p-4 rounded-[20px] bg-white border border-[#E8E8ED] text-xs text-[#383B42]">
-          <div className="font-bold text-[#232529] text-xs mb-1.5">
+        <div className="mb-6 p-4 rounded-[20px] bg-white border border-[#E1E3E8] text-xs text-[#1F1F1F]">
+          <div className="font-bold text-[#1F1F1F] text-xs mb-1.5">
             Adaptações de Avaliação — Art. 29.º ({studentAlbinismo ? 'Albinismo' : 'Educação Especial'})
           </div>
-          <ul className="space-y-1 text-[#6E6E73] list-disc pl-4">
+          <ul className="space-y-1 text-[#5F6368] list-disc pl-4">
             {evaluationAccommodations.map((item, i) => (
               <li key={i}>{item}</li>
             ))}
@@ -1244,15 +1322,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           />
 
           {/* Pauta de Notas Unificada */}
-          <div className="bg-white rounded-[28px] border border-[#E8E8ED] overflow-hidden">
+          <div className="bg-white rounded-[28px] border border-[#E1E3E8] overflow-hidden">
             {/* Barra superior da Pauta */}
-            <div className="px-4 sm:px-6 py-4 bg-[#FBFBFD] border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
+            <div className="px-4 sm:px-6 py-4 bg-[#F3F5F8] border-b border-[#E1E3E8] flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <BookOpen className="w-4 h-4 text-[#f75142] shrink-0" />
-                <span className="text-xs font-bold text-[#232529]">
+                <BookOpen className="w-4 h-4 text-[#E05A4F] shrink-0" />
+                <span className="text-xs font-bold text-[#1F1F1F]">
                   Pauta de Avaliação Curricular
                 </span>
-                <span className="text-[11px] font-semibold text-[#383B42] bg-white border border-[#E8E8ED] px-2.5 py-0.5 rounded-full max-w-full break-words">
+                <span className="text-[11px] font-semibold text-[#1F1F1F] bg-white border border-[#E1E3E8] px-2.5 py-0.5 rounded-full max-w-full break-words">
                   {activeRegime === 'primario_1_6' && '2ª, 5ª e 6ª Classe · Escala Quantitativa 0 a 10 (Positiva ≥ 5)'}
                   {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe · Escala 0 a 20 (Positiva ≥ 10)'}
                   {activeRegime === 'iniciacao' && 'Pré-Escolar, 1ª, 3ª e 4ª Classe · Qualitativa (Anexo I)'}
@@ -1261,7 +1339,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
                 {/* Seletor de Trimestre (I, II, III) vinculado à Mini-Pauta */}
-                <div className="inline-flex items-center bg-[#F2F2F7] border border-[#E8E8ED] rounded-full p-0.5">
+                <div className="inline-flex items-center bg-[#F3F5F8] border border-[#E1E3E8] rounded-full p-0.5">
                   {(['I', 'II', 'III'] as const).map((trim) => (
                     <button
                       key={trim}
@@ -1269,8 +1347,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       onClick={() => setSelectedTrimestre(trim)}
                       className={`px-3 py-1.5 min-h-[34px] rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
                         selectedTrimestre === trim
-                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
-                          : 'text-[#6E6E73] hover:text-[#232529]'
+                          ? 'bg-white text-[#1F1F1F] shadow-[var(--shadow-soft-pill)]'
+                          : 'text-[#5F6368] hover:text-[#1F1F1F]'
                       }`}
                     >
                       {trim}º Trim.
@@ -1279,13 +1357,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </div>
 
                 {/* Seletor de Regime Avaliativo */}
-                <div className="flex items-center gap-1.5 text-xs bg-white border border-[#E8E8ED] rounded-full px-3 py-1.5 w-full sm:w-auto max-w-full min-w-0">
-                  <span className="text-[11px] font-semibold text-[#6E6E73] shrink-0">Escala:</span>
+                <div className="flex items-center gap-1.5 text-xs bg-white border border-[#E1E3E8] rounded-full px-3 py-1.5 w-full sm:w-auto max-w-full min-w-0">
+                  <span className="text-[11px] font-semibold text-[#5F6368] shrink-0">Escala:</span>
                   <select
                     value={activeRegime}
                     disabled={!canEditAnyGrade}
                     onChange={(e) => handleRegimeChange(e.target.value as EducationalRegime)}
-                    className="flex-1 min-w-0 max-w-full text-xs font-bold text-[#232529] bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-0.5 pr-1 truncate"
+                    className="flex-1 min-w-0 max-w-full text-[16px] md:text-xs font-bold text-[#1F1F1F] bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-1 md:py-0.5 pr-1 truncate"
                     title="Alterar regime avaliativo"
                   >
                     <option value="iniciacao">Pré-Escolar, 1ª, 3ª e 4ª Classe (Qualitativa Anexo I)</option>
@@ -1344,18 +1422,18 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           key={grade.subject}
                           onClick={() => setSelectedSubject(grade.subject)}
                           className={`cursor-pointer transition-colors ${
-                            isSelected ? 'is-selected font-bold' : 'hover:bg-[#FBFBFD]'
+                            isSelected ? 'is-selected font-bold' : 'hover:bg-[#F3F5F8]'
                           }`}
                         >
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2">
-                              <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-mono font-bold bg-[#F2F2F7] text-[#383B42]">
+                              <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-mono font-bold bg-[#F3F5F8] text-[#1F1F1F]">
                                 {idx + 1}
                               </span>
-                              <span className="text-xs text-[#232529] truncate">{grade.subject}</span>
+                              <span className="text-xs text-[#1F1F1F] truncate">{grade.subject}</span>
                               {lockInfo.reason === 'workflow_locked' && (
                                 <span title="Mini-pauta submetida ou homologada">
-                                  <Lock className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
+                                  <Lock className="w-3.5 h-3.5 text-[#5F6368] shrink-0" />
                                 </span>
                               )}
                             </div>
@@ -1365,8 +1443,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                               value={qP1}
                               disabled={!lockInfo.editable}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'p1', e.target.value as QualitativeGrade)}
-                              className={`text-xs font-bold py-1.5 px-2.5 rounded-[14px] border border-[#E8E8ED] bg-white focus:outline-none focus:ring-1 focus:ring-[#232529] disabled:bg-[#F2F2F7] disabled:text-[#6E6E73] disabled:cursor-not-allowed cursor-pointer ${
-                                qP1 === 'Insuficiente' ? 'text-[#f75142]' : 'text-[#232529]'
+                              className={`text-[16px] md:text-xs font-bold py-2 md:py-1.5 px-2.5 rounded-[10px] md:rounded-[14px] border border-[#C4C7C5] md:border-[#E1E3E8] bg-white focus:outline-none focus:ring-1 focus:ring-[#1F1F1F] disabled:bg-[#F3F5F8] disabled:text-[#5F6368] disabled:cursor-not-allowed cursor-pointer ${
+                                qP1 === 'Insuficiente' ? 'text-[#E05A4F]' : 'text-[#1F1F1F]'
                               }`}
                             >
                               <option value="" disabled>Avaliar…</option>
@@ -1380,8 +1458,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                               value={qTrab}
                               disabled={!lockInfo.editable}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'trabalho', e.target.value as QualitativeGrade)}
-                              className={`text-xs font-bold py-1.5 px-2.5 rounded-[14px] border border-[#E8E8ED] bg-white focus:outline-none focus:ring-1 focus:ring-[#232529] disabled:bg-[#F2F2F7] disabled:text-[#6E6E73] disabled:cursor-not-allowed cursor-pointer ${
-                                qTrab === 'Insuficiente' ? 'text-[#f75142]' : 'text-[#232529]'
+                              className={`text-[16px] md:text-xs font-bold py-2 md:py-1.5 px-2.5 rounded-[10px] md:rounded-[14px] border border-[#C4C7C5] md:border-[#E1E3E8] bg-white focus:outline-none focus:ring-1 focus:ring-[#1F1F1F] disabled:bg-[#F3F5F8] disabled:text-[#5F6368] disabled:cursor-not-allowed cursor-pointer ${
+                                qTrab === 'Insuficiente' ? 'text-[#E05A4F]' : 'text-[#1F1F1F]'
                               }`}
                             >
                               <option value="" disabled>Avaliar…</option>
@@ -1392,7 +1470,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                              ratingConfig?.badgeClass || 'bg-[#F2F2F7] text-[#6E6E73] border-[#E8E8ED]'
+                              ratingConfig?.badgeClass || 'bg-[#F3F5F8] text-[#5F6368] border-[#E1E3E8]'
                             }`}>
                               {hasAnyQualGrade ? qFinal : '—'}
                             </span>
@@ -1400,10 +1478,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           <td className="py-2.5 px-3 text-center">
                             <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                               !hasAnyQualGrade
-                                ? 'bg-[#F2F2F7] text-[#6E6E73] border-[#E8E8ED]'
+                                ? 'bg-[#F3F5F8] text-[#5F6368] border-[#E1E3E8]'
                                 : isQualApproved
-                                  ? 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]'
-                                  : 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25'
+                                  ? 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]'
+                                  : 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/25'
                             }`}>
                               {!hasAnyQualGrade ? 'Em Avaliação' : isQualApproved ? 'Positiva' : 'Negativa'}
                             </span>
@@ -1421,18 +1499,18 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                         key={grade.subject}
                         onClick={() => setSelectedSubject(grade.subject)}
                         className={`cursor-pointer transition-colors ${
-                          isSelected ? 'is-selected font-bold' : 'hover:bg-[#FBFBFD]'
+                          isSelected ? 'is-selected font-bold' : 'hover:bg-[#F3F5F8]'
                         }`}
                       >
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-mono font-bold bg-[#F2F2F7] text-[#383B42]">
+                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-mono font-bold bg-[#F3F5F8] text-[#1F1F1F]">
                               {idx + 1}
                             </span>
-                            <span className="text-xs text-[#232529] truncate">{grade.subject}</span>
+                            <span className="text-xs text-[#1F1F1F] truncate">{grade.subject}</span>
                             {lockInfo.reason === 'workflow_locked' && (
                               <span title="Mini-pauta submetida ou homologada">
-                                <Lock className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
+                                <Lock className="w-3.5 h-3.5 text-[#5F6368] shrink-0" />
                               </span>
                             )}
                           </div>
@@ -1446,8 +1524,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             value={roundOfficialUnit(grade.p1)}
                             disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'p1', parseFloat(e.target.value))}
-                            className={`w-16 text-center font-bold py-1.5 px-2 rounded-[14px] border border-[#E8E8ED] text-xs focus:outline-none focus:ring-1 focus:ring-[#232529] disabled:bg-[#F2F2F7] disabled:cursor-not-allowed transition-colors ${
-                              isMacNeg ? 'text-[#f75142]' : 'text-[#232529]'
+                            className={`w-16 text-center font-bold py-2 md:py-1.5 px-2 rounded-[10px] md:rounded-[14px] border border-[#C4C7C5] md:border-[#E1E3E8] text-[16px] md:text-xs focus:outline-none focus:ring-1 focus:ring-[#1F1F1F] disabled:bg-[#F3F5F8] disabled:cursor-not-allowed transition-colors ${
+                              isMacNeg ? 'text-[#E05A4F]' : 'text-[#1F1F1F]'
                             }`}
                           />
                         </td>
@@ -1460,30 +1538,30 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             value={roundOfficialUnit(grade.trabalho)}
                             disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'trabalho', parseFloat(e.target.value))}
-                            className={`w-16 text-center font-bold py-1.5 px-2 rounded-[14px] border border-[#E8E8ED] text-xs focus:outline-none focus:ring-1 focus:ring-[#232529] disabled:bg-[#F2F2F7] disabled:cursor-not-allowed transition-colors ${
-                              isNptNeg ? 'text-[#f75142]' : 'text-[#232529]'
+                            className={`w-16 text-center font-bold py-2 md:py-1.5 px-2 rounded-[10px] md:rounded-[14px] border border-[#C4C7C5] md:border-[#E1E3E8] text-[16px] md:text-xs focus:outline-none focus:ring-1 focus:ring-[#1F1F1F] disabled:bg-[#F3F5F8] disabled:cursor-not-allowed transition-colors ${
+                              isNptNeg ? 'text-[#E05A4F]' : 'text-[#1F1F1F]'
                             }`}
                           />
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           <span className={`font-bold text-xs px-2.5 py-1 rounded-full border ${
                             !isApproved && roundedMedia > 0
-                              ? 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25'
-                              : 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]'
+                              ? 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/25'
+                              : 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]'
                           }`}>
                             {roundedMedia}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <span className={`text-xs ${!isApproved && roundedMedia > 0 ? 'font-bold text-[#f75142]' : 'font-medium text-[#383B42]'}`}>
+                          <span className={`text-xs ${!isApproved && roundedMedia > 0 ? 'font-bold text-[#E05A4F]' : 'font-medium text-[#1F1F1F]'}`}>
                             {roundedMedia > 0 ? officialMention : '—'}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                             isApproved
-                              ? 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]'
-                              : 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25'
+                              ? 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]'
+                              : 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/25'
                           }`}>
                             {isApproved ? 'Positiva' : 'Negativa'}
                           </span>
@@ -1496,8 +1574,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             </div>
 
             {/* Apreciação Pedagógica Descritiva (Art. 16.º, n.º 3) */}
-            <div className="px-5 py-4 border-t border-[#E8E8ED] bg-white">
-              <label className="block text-[11px] font-bold text-[#383B42] mb-1.5">
+            <div className="px-5 py-4 border-t border-[#E1E3E8] bg-white">
+              <label className="block text-[11px] font-bold text-[#1F1F1F] mb-1.5">
                 Apreciação Pedagógica Descritiva (Art. 16.º, n.º 3)
               </label>
               <SigreAutoTextarea
@@ -1506,17 +1584,17 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 disabled={!canEditAnyGrade}
                 onChange={(e) => setApreciacaoDescritiva(e.target.value)}
                 placeholder="Registe a apreciação qualitativa descritiva sobre o aproveitamento e comportamento do aluno..."
-                className="w-full rounded-[14px] border border-[#E8E8ED] bg-[#FBFBFD] focus:bg-white px-3.5 py-2.5 text-xs text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#232529] disabled:bg-[#F2F2F7] disabled:text-[#6E6E73]"
+                className="w-full rounded-[10px] md:rounded-[14px] border border-[#C4C7C5] md:border-[#E1E3E8] bg-[#FFFFFF] md:bg-[#F3F5F8] focus:bg-white px-3.5 py-2.5 text-[16px] md:text-xs text-[#1F1F1F] md:text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#1F1F1F] disabled:bg-[#F3F5F8] disabled:text-[#5F6368]"
               />
             </div>
 
             {/* Rodapé da Pauta de Notas com Média Geral e Botão Guardar */}
-            <div className="px-5 py-4 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-4">
+            <div className="px-5 py-4 bg-[#F3F5F8] border-t border-[#E1E3E8] flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-4 text-xs">
-                <span className="text-[#6E6E73]">Total: <strong className="text-[#232529]">{grades.length}</strong> disciplinas</span>
-                <span className="text-[#6E6E73]">
+                <span className="text-[#5F6368]">Total: <strong className="text-[#1F1F1F]">{grades.length}</strong> disciplinas</span>
+                <span className="text-[#5F6368]">
                   Média Geral:{' '}
-                  <strong className={`text-sm ${!overallApproved && overallAverage > 0 ? 'text-[#f75142] font-bold' : 'text-[#232529]'}`}>
+                  <strong className={`text-sm ${!overallApproved && overallAverage > 0 ? 'text-[#E05A4F] font-bold' : 'text-[#1F1F1F]'}`}>
                     {activeRegime === 'iniciacao'
                       ? numericToQualitativeLabel(overallAverage, 10)
                       : `${overallAverage} / ${activeRegime === 'primario_1_6' ? '10' : '20'} (${getOfficialQualitativeLabel(overallAverage, currentStudent.classe)})`}
@@ -1526,15 +1604,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
               <div className="flex flex-wrap items-center gap-3">
                 {isSavedRecently && (
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#232529] animate-in fade-in">
-                    <CheckCircle className="w-4 h-4 text-[#f75142]" />
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#1F1F1F] animate-in fade-in">
+                    <CheckCircle className="w-4 h-4 text-[#E05A4F]" />
                     <span>Notas guardadas e sincronizadas</span>
                   </div>
                 )}
                 {gradeSaveError && (
                   <div
                     role="alert"
-                    className="px-3.5 py-1.5 rounded-full bg-[#f75142] text-white text-xs font-bold"
+                    className="px-3.5 py-1.5 rounded-full bg-[#E05A4F] text-white text-xs font-bold"
                   >
                     {gradeSaveError}
                   </div>
@@ -1543,7 +1621,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   type="button"
                   onClick={handleDownloadBoletim}
                   disabled={isExportingBoletim}
-                  className="px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-[#232529] cursor-pointer active:scale-95 disabled:opacity-60"
+                  className="px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] cursor-pointer active:scale-95 disabled:opacity-60"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{isExportingBoletim ? 'A gerar PDF...' : officialReportMeta.shortTitle}</span>
@@ -1553,13 +1631,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     disabled={isSavingGrades}
                     onClick={() => void handleSave()}
-                    className="px-6 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all bg-[#f75142] hover:brightness-95 disabled:opacity-55 text-white cursor-pointer active:scale-95"
+                    className="px-6 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all bg-[#E05A4F] hover:brightness-95 disabled:opacity-55 text-white cursor-pointer active:scale-95"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>{isSavingGrades ? 'A gravar...' : 'Guardar Notas'}</span>
                   </button>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-[#F2F2F7] text-[#6E6E73]">
+                  <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-[#F3F5F8] text-[#5F6368]">
                     <Lock className="w-3.5 h-3.5" />
                     <span>Modo Consulta</span>
                   </span>
@@ -1572,16 +1650,16 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           {activeTab === 'resumo' && (
             <>
               {/* Ficha Biográfica em 2 Colunas Amplas */}
-              <div className="bg-white rounded-[28px] border border-[#E8E8ED] overflow-hidden">
-            <div className="px-6 py-4 bg-[#FBFBFD] border-b border-[#E8E8ED] flex items-center justify-between">
+              <div className="bg-white rounded-[28px] border border-[#E1E3E8] overflow-hidden">
+            <div className="px-6 py-4 bg-[#F3F5F8] border-b border-[#E1E3E8] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#f75142]" />
-                <span className="text-xs font-bold text-[#232529]">
+                <FileText className="w-4 h-4 text-[#E05A4F]" />
+                <span className="text-xs font-bold text-[#1F1F1F]">
                   Ficha Biográfica e Documentação
                 </span>
               </div>
               <span className={`px-3 py-0.5 rounded-full text-[11px] font-semibold border ${
-                currentStudent.temDocumentos ? 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]' : 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25'
+                currentStudent.temDocumentos ? 'bg-[#F3F5F8] text-[#1F1F1F] border-[#E1E3E8]' : 'bg-[#FDECEB] text-[#C94237] border-[#E05A4F]/25'
               }`}>
                 {currentStudent.temDocumentos ? 'Válida' : 'Pendente'}
               </span>
@@ -1590,27 +1668,27 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             <div className="biographic-grid">
               {/* 1. Documento de Identificação */}
               <div className="biographic-item space-y-1.5">
-                <div className="text-[11px] font-semibold text-[#6E6E73]">
+                <div className="text-[11px] font-semibold text-[#5F6368]">
                   Documento de Identificação
                 </div>
-                <div className="font-bold text-[#232529] text-sm">
+                <div className="font-bold text-[#1F1F1F] text-sm">
                   {currentStudent.tipoDocumento === 'Cedula pessoal' 
                     ? 'Cédula Pessoal' 
                     : currentStudent.tipoDocumento || (currentStudent.temDocumentos ? 'Bilhete de Identidade (BI)' : 'Sem Documento')}
                 </div>
                 {currentStudent.numeroDocumento ? (
-                  <div className="text-xs font-mono font-bold text-[#383B42] pt-1 flex items-center gap-1.5">
-                    <span className="text-[#6E6E73] font-sans font-medium text-[11px]">N.º:</span>
+                  <div className="text-xs font-mono font-bold text-[#1F1F1F] pt-1 flex items-center gap-1.5">
+                    <span className="text-[#5F6368] font-sans font-medium text-[11px]">N.º:</span>
                     <span>{currentStudent.numeroDocumento}</span>
                   </div>
                 ) : (
-                  <div className="text-xs text-[#6E6E73] italic">
+                  <div className="text-xs text-[#5F6368] italic">
                     {currentStudent.temDocumentos ? 'Documento Regularizado' : 'Aguardando registo civil'}
                   </div>
                 )}
                 {currentStudent.anexoDocumentoNome && (
-                  <div className="pt-1 text-xs text-[#232529] font-bold flex items-center gap-1.5">
-                    <FileCheck className="w-3.5 h-3.5 text-[#f75142]" />
+                  <div className="pt-1 text-xs text-[#1F1F1F] font-bold flex items-center gap-1.5">
+                    <FileCheck className="w-3.5 h-3.5 text-[#E05A4F]" />
                     <span className="truncate">{currentStudent.anexoDocumentoNome}</span>
                   </div>
                 )}
@@ -1618,91 +1696,91 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
               {/* 2. Nascimento & Idade */}
               <div className="biographic-item space-y-1.5">
-                <div className="text-[11px] font-semibold text-[#6E6E73]">
+                <div className="text-[11px] font-semibold text-[#5F6368]">
                   Nascimento & Idade
                 </div>
-                <div className="font-bold text-[#232529] text-sm flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#f75142]" />
+                <div className="font-bold text-[#1F1F1F] text-sm flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#E05A4F]" />
                   <span>
                     {currentStudent.dataNascimento 
                       ? new Date(currentStudent.dataNascimento).toLocaleDateString('pt-PT') 
                       : '14/05/2016'}
                   </span>
                 </div>
-                <div className="text-xs text-[#6E6E73] pt-1">
-                  Idade: <strong className="text-[#232529]">{currentStudent.idade ?? 10} Anos</strong>
+                <div className="text-xs text-[#5F6368] pt-1">
+                  Idade: <strong className="text-[#1F1F1F]">{currentStudent.idade ?? 10} Anos</strong>
                 </div>
-                <div className="text-xs text-[#6E6E73]">
-                  Condição: <strong className="text-[#232529]">{currentStudent.condicaoMatricula === 'repetente' ? 'Repetente' : 'Pela Primeira Vez'}</strong>
+                <div className="text-xs text-[#5F6368]">
+                  Condição: <strong className="text-[#1F1F1F]">{currentStudent.condicaoMatricula === 'repetente' ? 'Repetente' : 'Pela Primeira Vez'}</strong>
                 </div>
               </div>
 
               {/* 3. Filiação */}
               <div className="biographic-item space-y-1.5">
-                <div className="text-[11px] font-semibold text-[#6E6E73]">
+                <div className="text-[11px] font-semibold text-[#5F6368]">
                   Filiação
                 </div>
-                <div className="text-xs text-[#383B42] space-y-1">
+                <div className="text-xs text-[#1F1F1F] space-y-1">
                   <div>
-                    <span className="text-[#6E6E73]">Pai:</span>{' '}
-                    <strong className="text-[#232529]">{currentStudent.nomePai || 'Manuel Golph'}</strong>
+                    <span className="text-[#5F6368]">Pai:</span>{' '}
+                    <strong className="text-[#1F1F1F]">{currentStudent.nomePai || 'Manuel Golph'}</strong>
                   </div>
                   <div>
-                    <span className="text-[#6E6E73]">Mãe:</span>{' '}
-                    <strong className="text-[#232529]">{currentStudent.nomeMae || 'Francisca Golph'}</strong>
+                    <span className="text-[#5F6368]">Mãe:</span>{' '}
+                    <strong className="text-[#1F1F1F]">{currentStudent.nomeMae || 'Francisca Golph'}</strong>
                   </div>
                 </div>
-                <div className="text-xs text-[#6E6E73] pt-1">
-                  Parentesco do Encarregado: <strong className="text-[#232529]">{currentStudent.parentescoEncarregado || 'Pai'}</strong>
+                <div className="text-xs text-[#5F6368] pt-1">
+                  Parentesco do Encarregado: <strong className="text-[#1F1F1F]">{currentStudent.parentescoEncarregado || 'Pai'}</strong>
                 </div>
               </div>
 
               {/* 4. Residência & Observações */}
               <div className="biographic-item space-y-1.5">
-                <div className="text-[11px] font-semibold text-[#6E6E73]">
+                <div className="text-[11px] font-semibold text-[#5F6368]">
                   Residência & Observações
                 </div>
-                <div className="flex items-start gap-1.5 text-xs text-[#383B42]">
-                  <MapPin className="w-3.5 h-3.5 text-[#f75142] shrink-0 mt-0.5" />
+                <div className="flex items-start gap-1.5 text-xs text-[#1F1F1F]">
+                  <MapPin className="w-3.5 h-3.5 text-[#E05A4F] shrink-0 mt-0.5" />
                   <span>{currentStudent.endereco || 'Quêssua Sede (Bairro Central), Quêssua, Malanje'}</span>
                 </div>
                 {currentStudent.telefoneAlternativo && (
-                  <div className="text-xs text-[#6E6E73]">
-                    Telefone alternativo: <span className="font-mono font-bold text-[#232529]">{currentStudent.telefoneAlternativo}</span>
+                  <div className="text-xs text-[#5F6368]">
+                    Telefone alternativo: <span className="font-mono font-bold text-[#1F1F1F]">{currentStudent.telefoneAlternativo}</span>
                   </div>
                 )}
-                <div className="text-xs text-[#6E6E73] pt-1">
-                  Obs: <span className="italic text-[#383B42]">{currentStudent.observacoes || 'Apto para actividades lectivas e físicas.'}</span>
+                <div className="text-xs text-[#5F6368] pt-1">
+                  Obs: <span className="italic text-[#1F1F1F]">{currentStudent.observacoes || 'Apto para actividades lectivas e físicas.'}</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Mural Oficial Recolhido por Padrão */}
-          <div className="bg-white rounded-[28px] border border-[#E8E8ED] overflow-hidden">
+          <div className="bg-white rounded-[28px] border border-[#E1E3E8] overflow-hidden">
             <div 
               onClick={() => setIsMuralExpanded(!isMuralExpanded)}
-              className="px-6 py-4 flex items-center justify-between cursor-pointer select-none hover:bg-[#FBFBFD] transition-colors"
+              className="px-6 py-4 flex items-center justify-between cursor-pointer select-none hover:bg-[#F3F5F8] transition-colors"
             >
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-full bg-[#F3F5F8] text-[#1F1F1F] flex items-center justify-center shrink-0">
                   <Megaphone className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-[#232529]">
+                  <h4 className="text-xs font-bold text-[#1F1F1F]">
                     Mural Oficial
                   </h4>
-                  <p className="text-xs text-[#6E6E73] mt-0.5">
+                  <p className="text-xs text-[#5F6368] mt-0.5">
                     {classAnnouncements.length} {classAnnouncements.length === 1 ? 'comunicado' : 'comunicados'} para esta turma
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#f75142]">
+                <span className="text-xs font-bold text-[#E05A4F]">
                   {isMuralExpanded ? 'Recolher' : 'Expandir'}
                 </span>
-                <div className="w-7 h-7 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#6E6E73] shrink-0">
+                <div className="w-7 h-7 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#5F6368] shrink-0">
                   {isMuralExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 </div>
               </div>
@@ -1710,24 +1788,24 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
             {/* Conteúdo do Mural Aberto */}
             {isMuralExpanded && (
-              <div className="px-6 pb-6 pt-2 border-t border-[#E8E8ED] space-y-3">
+              <div className="px-6 pb-6 pt-2 border-t border-[#E1E3E8] space-y-3">
                 {classAnnouncements.map((ad) => (
                   <div
                     key={ad.id}
                     onClick={() => setSelectedAnnouncement(ad)}
-                    className="p-3.5 rounded-[20px] bg-[#FBFBFD] hover:bg-[#F2F2F7]/70 transition-all cursor-pointer flex items-center justify-between gap-4"
+                    className="p-3.5 rounded-[20px] bg-[#F3F5F8] hover:bg-[#F3F5F8]/70 transition-all cursor-pointer flex items-center justify-between gap-4"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#232529] border border-[#E8E8ED]">
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#1F1F1F] border border-[#E1E3E8]">
                           {ad.category}
                         </span>
-                        <h5 className="text-xs font-bold text-[#232529]">{ad.title}</h5>
+                        <h5 className="text-xs font-bold text-[#1F1F1F]">{ad.title}</h5>
                       </div>
-                      <p className="text-xs text-[#6E6E73] line-clamp-1">{ad.summary}</p>
+                      <p className="text-xs text-[#5F6368] line-clamp-1">{ad.summary}</p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <span className="text-[11px] font-semibold text-[#6E6E73] block">
+                      <span className="text-[11px] font-semibold text-[#5F6368] block">
                         Prazo: {new Date(ad.expirationDate).toLocaleDateString('pt-PT')}
                       </span>
                     </div>
@@ -1744,91 +1822,91 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       {/* ABA: DADOS PESSOAIS */}
       {activeTab === 'dados-pessoais' && (
         <div className="space-y-6">
-          <div className="bg-white rounded-[28px] border border-[#E8E8ED] p-6">
-            <div className="flex items-center justify-between pb-4 mb-6 border-b border-[#E8E8ED]">
+          <div className="bg-white rounded-[16px] md:rounded-[28px] border border-[#E1E3E8] md:border-[#E1E3E8] p-4 md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 md:mb-6 border-b border-[#E1E3E8]">
               <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-[#f75142]" />
-                <h3 className="text-sm font-bold text-[#232529]">
+                <User className="w-4 h-4 text-[#E05A4F]" />
+                <h3 className="text-sm font-bold text-[#1F1F1F]">
                   Ficha Biográfica e de Contacto
                 </h3>
               </div>
               <button
                 onClick={handleSave}
-                className="px-5 py-2 rounded-full text-xs font-semibold bg-[#f75142] hover:brightness-95 text-white transition-all cursor-pointer"
+                className="px-5 py-2 min-h-[44px] md:min-h-0 rounded-full text-xs font-semibold bg-[#E05A4F] hover:brightness-95 text-white transition-all cursor-pointer"
               >
                 Actualizar Dados
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6 text-xs">
               <div className="space-y-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
                     Nome Completo do Aluno
                   </label>
                   <input
                     type="text"
                     disabled
                     value={currentStudent.name}
-                    className="w-full bg-[#F2F2F7] border border-[#E8E8ED] rounded-[14px] px-3.5 py-2 text-xs font-bold text-[#232529]"
+                    className="w-full min-h-[48px] md:min-h-0 bg-[#F3F5F8] border border-[#E1E3E8] rounded-[10px] md:rounded-[14px] px-3.5 py-2 text-[16px] md:text-xs font-bold text-[#1F1F1F]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
                     Nome do Pai
                   </label>
                   <input
                     type="text"
                     disabled
                     value={currentStudent.nomePai || 'Manuel Golph'}
-                    className="w-full bg-[#F2F2F7] border border-[#E8E8ED] rounded-[14px] px-3.5 py-2 text-xs font-bold text-[#232529]"
+                    className="w-full min-h-[48px] md:min-h-0 bg-[#F3F5F8] border border-[#E1E3E8] rounded-[10px] md:rounded-[14px] px-3.5 py-2 text-[16px] md:text-xs font-bold text-[#1F1F1F]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
                     Nome da Mãe
                   </label>
                   <input
                     type="text"
                     disabled
                     value={currentStudent.nomeMae || 'Francisca Golph'}
-                    className="w-full bg-[#F2F2F7] border border-[#E8E8ED] rounded-[14px] px-3.5 py-2 text-xs font-bold text-[#232529]"
+                    className="w-full min-h-[48px] md:min-h-0 bg-[#F3F5F8] border border-[#E1E3E8] rounded-[10px] md:rounded-[14px] px-3.5 py-2 text-[16px] md:text-xs font-bold text-[#1F1F1F]"
                   />
                 </div>
               </div>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
                     Encarregado de Educação
                   </label>
                   <input
                     type="text"
                     value={encarregado}
                     onChange={(e) => setEncarregado(e.target.value)}
-                    className="w-full bg-[#FBFBFD] focus:bg-white border border-[#E8E8ED] rounded-[14px] px-3.5 py-2 text-xs font-bold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142]"
+                    className="w-full min-h-[48px] md:min-h-0 bg-[#FFFFFF] md:bg-[#F3F5F8] focus:bg-white border border-[#C4C7C5] md:border-[#E1E3E8] rounded-[10px] md:rounded-[14px] px-3.5 py-2 text-[16px] md:text-xs font-bold text-[#1F1F1F] md:text-[#1F1F1F] focus:outline-none focus:border-2 md:focus:border focus:border-[#E05A4F] md:focus:ring-1 md:focus:ring-[#E05A4F]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
                     Telefone do Encarregado
                   </label>
                   <input
                     type="text"
                     value={telefone}
                     onChange={(e) => setTelefone(e.target.value)}
-                    className="w-full bg-[#FBFBFD] focus:bg-white border border-[#E8E8ED] rounded-[14px] px-3.5 py-2 text-xs font-mono font-bold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142]"
+                    className="w-full min-h-[48px] md:min-h-0 bg-[#FFFFFF] md:bg-[#F3F5F8] focus:bg-white border border-[#C4C7C5] md:border-[#E1E3E8] rounded-[10px] md:rounded-[14px] px-3.5 py-2 text-[16px] md:text-xs font-mono font-bold text-[#1F1F1F] md:text-[#1F1F1F] focus:outline-none focus:border-2 md:focus:border focus:border-[#E05A4F] md:focus:ring-1 md:focus:ring-[#E05A4F]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
                     Endereço de Residência
                   </label>
                   <input
                     type="text"
                     disabled
                     value={currentStudent.endereco || 'Quêssua Sede (Bairro Central), Quêssua, Malanje'}
-                    className="w-full bg-[#F2F2F7] border border-[#E8E8ED] rounded-[14px] px-3.5 py-2 text-xs font-bold text-[#232529]"
+                    className="w-full min-h-[48px] md:min-h-0 bg-[#F3F5F8] border border-[#E1E3E8] rounded-[10px] md:rounded-[14px] px-3.5 py-2 text-[16px] md:text-xs font-bold text-[#1F1F1F]"
                   />
                 </div>
               </div>
@@ -1839,44 +1917,70 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
       {/* ABA: DOCUMENTOS */}
       {activeTab === 'documentos' && (
-        <div className="space-y-6">
-          <div className="bg-white rounded-[28px] border border-[#E8E8ED] p-6">
-            <div className="flex items-center justify-between pb-4 mb-6 border-b border-[#E8E8ED]">
+        <div className="space-y-4">
+          <div className="md:hidden space-y-4">
+            <GroupedActionList
+              heading="Registo Civil e Ficheiro Escolar"
+              items={[
+                {
+                  id: 'doc-tipo',
+                  title:
+                    currentStudent.tipoDocumento === 'Cedula pessoal'
+                      ? 'Cédula Pessoal'
+                      : currentStudent.tipoDocumento || 'Bilhete de Identidade',
+                  subtitle: `N.º ${currentStudent.numeroDocumento || 'Não registado'}`,
+                  icon: <FileText className="w-4 h-4" />,
+                  badge: currentStudent.temDocumentos ? 'Regularizado' : 'Pendente',
+                },
+                {
+                  id: 'doc-anexo',
+                  title: currentStudent.anexoDocumentoNome || 'Anexo digital do aluno',
+                  subtitle: currentStudent.temDocumentos
+                    ? 'Verificado pela Secretaria'
+                    : 'Aguardando carregamento',
+                  icon: <FileCheck className="w-4 h-4" />,
+                },
+              ]}
+            />
+          </div>
+
+          <div className="hidden md:block bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] p-6">
+            <div className="flex items-center justify-between pb-4 mb-6 border-b border-[#E1E3E8]">
               <div className="flex items-center gap-2">
-                <FileCheck className="w-4 h-4 text-[#f75142]" />
-                <h3 className="text-sm font-bold text-[#232529]">
+                <FileCheck className="w-4 h-4 text-[#E05A4F]" />
+                <h3 className="text-[14px] font-semibold text-[#1F1F1F]">
                   Registo Civil e Ficheiro Escolar
                 </h3>
               </div>
-              <span className={`px-3 py-0.5 rounded-full text-xs font-semibold border ${
-                currentStudent.temDocumentos ? 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]' : 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25'
+              <span className={`px-3 py-0.5 rounded-full text-[12px] font-medium ${
+                currentStudent.temDocumentos ? 'bg-[#F3F5F8] text-[#1F1F1F]' : 'bg-[#FDECEB] text-[#C94237]'
               }`}>
                 {currentStudent.temDocumentos ? 'Documentação Regularizada' : 'Registo Pendente'}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs">
-              <div className="p-4 rounded-[20px] bg-[#FBFBFD] space-y-2">
-                <span className="text-[11px] font-semibold text-[#6E6E73] block">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13px]">
+              <div className="p-4 rounded-[16px] bg-[#F3F5F8] space-y-2">
+                <span className="text-[12px] font-medium text-[#5F6368] block">
                   Tipo de Documento
                 </span>
-                <p className="font-bold text-[#232529] text-sm">
+                <p className="font-semibold text-[#1F1F1F] text-[14px]">
                   {currentStudent.tipoDocumento === 'Cedula pessoal' ? 'Cédula Pessoal' : (currentStudent.tipoDocumento || 'Bilhete de Identidade')}
                 </p>
-                <p className="text-[#6E6E73]">
-                  N.º Documento: <strong className="font-mono text-[#232529]">{currentStudent.numeroDocumento || '004928192LA049'}</strong>
+                <p className="text-[#5F6368]">
+                  N.º Documento: <strong className="font-mono text-[#1F1F1F]">{currentStudent.numeroDocumento || '004928192LA049'}</strong>
                 </p>
               </div>
 
-              <div className="p-4 rounded-[20px] bg-[#FBFBFD] space-y-2">
-                <span className="text-[11px] font-semibold text-[#6E6E73] block">
+              <div className="p-4 rounded-[16px] bg-[#F3F5F8] space-y-2">
+                <span className="text-[12px] font-medium text-[#5F6368] block">
                   Certidão / Anexo Digital
                 </span>
-                <p className="font-bold text-[#232529] text-sm flex items-center gap-1.5">
-                  <FileCheck className="w-4 h-4 text-[#f75142]" />
+                <p className="font-semibold text-[#1F1F1F] text-[14px] flex items-center gap-1.5">
+                  <FileCheck className="w-4 h-4 text-[#E05A4F]" />
                   <span>{currentStudent.anexoDocumentoNome || 'bi_albert_golph_2026.pdf'}</span>
                 </p>
-                <p className="text-[#6E6E73]">
+                <p className="text-[#5F6368]">
                   Verificado pela Secretaria em 12/02/2026
                 </p>
               </div>
@@ -1888,37 +1992,51 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       {/* ABA: AVISOS */}
       {activeTab === 'avisos' && (
         <div className="space-y-4">
-          <div className="bg-white rounded-[28px] border border-[#E8E8ED] p-6">
-            <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#E8E8ED]">
+          <div className="md:hidden">
+            <GroupedActionList
+              heading={`Mural Oficial (${classAnnouncements.length})`}
+              items={classAnnouncements.map((ad) => ({
+                id: `mobile-ad-${ad.id}`,
+                title: ad.title,
+                subtitle: `${ad.category} · Prazo: ${new Date(ad.expirationDate).toLocaleDateString('pt-PT')}`,
+                icon: <Megaphone className="w-4 h-4" />,
+                showChevron: true,
+                onClick: () => setSelectedAnnouncement(ad),
+              }))}
+            />
+          </div>
+
+          <div className="hidden md:block bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] p-6">
+            <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#E1E3E8]">
               <div className="flex items-center gap-2">
-                <Megaphone className="w-4 h-4 text-[#f75142]" />
-                <h3 className="text-sm font-bold text-[#232529]">
+                <Megaphone className="w-4 h-4 text-[#E05A4F]" />
+                <h3 className="text-[14px] font-semibold text-[#1F1F1F]">
                   Mural Oficial de Comunicados & Editais
                 </h3>
               </div>
-              <span className="text-xs text-[#6E6E73] font-bold">
+              <span className="text-[12px] text-[#5F6368] font-medium">
                 {classAnnouncements.length} comunicados activos
               </span>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {classAnnouncements.map((ad) => (
                 <div
                   key={ad.id}
                   onClick={() => setSelectedAnnouncement(ad)}
-                  className="p-4 rounded-[20px] bg-[#FBFBFD] hover:bg-[#F2F2F7]/70 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-4 rounded-[16px] bg-[#F3F5F8] hover:bg-[#EBEEF2] transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#232529] border border-[#E8E8ED]">
+                      <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FFFFFF] text-[#1F1F1F] border border-[#E1E3E8]">
                         {ad.category}
                       </span>
-                      <h5 className="text-xs font-bold text-[#232529]">{ad.title}</h5>
+                      <h5 className="text-[13px] font-semibold text-[#1F1F1F]">{ad.title}</h5>
                     </div>
-                    <p className="text-xs text-[#6E6E73]">{ad.summary}</p>
+                    <p className="text-[12px] text-[#5F6368]">{ad.summary}</p>
                   </div>
                   <div className="shrink-0 text-left sm:text-right">
-                    <span className="text-[11px] font-semibold text-[#6E6E73]">
+                    <span className="text-[12px] font-medium text-[#5F6368]">
                       Prazo: {new Date(ad.expirationDate).toLocaleDateString('pt-PT')}
                     </span>
                   </div>

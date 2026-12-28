@@ -12,6 +12,8 @@ import {
 } from '../ui/SigrePrimitives';
 import { SigreIcon } from '../ui/SigreIcon';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
+import { Phone } from 'lucide-react';
+import { ContactActionSheet } from '../mobile-native';
 import { formatAngolaPhoneDisplay, formatDateTimeNoSeconds } from '../ui/ValidatedField';
 
 interface TeacherDetailModalProps {
@@ -112,12 +114,14 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
   onEdit,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<TeacherDetailTab>('ficha');
+  const [contactSheetOpen, setContactSheetOpen] = useState(false);
   const [hydratedTeacher, setHydratedTeacher] = useState<TeacherRegistrationData | null>(null);
   const [isHydrating, setIsHydrating] = useState(false);
 
   useEffect(() => {
     setHydratedTeacher(null);
     setActiveSubTab('ficha');
+    setContactSheetOpen(false);
     if (!isOpen || !teacher?.id) return;
     if (teacher.documentosAnexos?.length && teacher.historicoAlteracoes?.length) return;
 
@@ -193,6 +197,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
     <ModalShell
       isOpen={isOpen}
       onClose={onClose}
+      mobileFullScreen
       title={
         <span className="inline-flex items-center gap-1.5 min-w-0">
           <span className="truncate">{fullName}</span>
@@ -206,7 +211,25 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
       subtitle={current.biNif ? <span className="font-mono">{current.biNif}</span> : undefined}
       icon="person"
       size="md"
-      headerRight={<StatusPill tone={statusTone}>{statusLabel}</StatusPill>}
+      headerRight={
+        <div className="flex items-center gap-2">
+          <StatusPill tone={statusTone} className="hidden sm:inline-flex">
+            {statusLabel}
+          </StatusPill>
+          <button
+            type="button"
+            id="teacher-detail-edit-cta"
+            onClick={() => {
+              onClose();
+              onEdit(current);
+            }}
+            className="h-10 min-w-[44px] px-3.5 sm:px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] md:bg-[#E05A4F] md:hover:brightness-95 text-[#1F1F1F] md:text-white text-[13.5px] font-semibold active:scale-[0.98] transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <SigreIcon name="edit" size={16} />
+            <span>Editar</span>
+          </button>
+        </div>
+      }
       footer={
         <>
           <div className="text-[12px] text-[#6E6E73]">
@@ -227,75 +250,76 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
             >
               Imprimir Ficha
             </ActionProgressButton>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onEdit(current);
-              }}
-              className="h-10 px-5 rounded-full bg-[#f75142] text-white text-[13.5px] font-semibold hover:brightness-95 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
-            >
-              <SigreIcon name="edit" size={16} />
-              <span>Editar</span>
-            </button>
           </div>
         </>
       }
     >
       <div className="space-y-5">
-        {/* Top Identity & KPI Strip */}
-        <SoftCard variant="inset" padding="md">
+        {/* App-Store Drill-Down Identity Header + Primary CTA + 3-Column Metric Strip */}
+        <div className="rounded-[20px] border border-[#E1E3E8] bg-white p-4 sm:p-5 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center text-[15px] font-bold shrink-0">
+              <div className="w-14 h-14 rounded-full bg-[#FDECEB] text-[#C94237] flex items-center justify-center text-[17px] font-bold shrink-0">
                 {getInitials(fullName)}
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-white text-[#383B42] ring-1 ring-[#E8E8ED]">
-                    {pedagogicalSummary}
-                  </span>
-                  {funcaoLabel && (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#F2F2F7] text-[#383B42]">
-                      {funcaoLabel}
-                    </span>
-                  )}
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h2 className="text-[17px] font-semibold text-[#1F1F1F] leading-snug truncate">
+                    {fullName}
+                  </h2>
+                  <VerifiedBadge
+                    entity={current}
+                    category={roleProfile.isNonTeaching ? 'subdirector' : 'teacher_complete'}
+                    size={16}
+                  />
                 </div>
-                {schoolName && (
-                  <p className="text-[13px] text-[#6E6E73] mt-1.5 truncate">
-                    {schoolName}
-                  </p>
-                )}
+                <p className="text-[13px] text-[#5F6368] mt-0.5 truncate">
+                  {[funcaoLabel, schoolName].filter(Boolean).join(' · ') || pedagogicalSummary}
+                </p>
+                <p className="text-[12px] font-medium text-[#5F6368] mt-0.5 truncate">
+                  {pedagogicalSummary}
+                </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 sm:gap-5 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#E8E8ED] shrink-0">
-              <div className="text-left sm:text-right">
-                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Serviço</span>
-                <span className="text-[16px] font-semibold text-[#232529] tabular-nums">
-                  {typeof current.anosServico === 'number' ? `${current.anosServico} anos` : '—'}
-                </span>
-              </div>
-              <div className="text-left sm:text-right">
-                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Turmas</span>
-                <span className="text-[16px] font-semibold text-[#232529] tabular-nums">
-                  {roleProfile.isNonTeaching ? '0' : current.numeroTurmas ?? 0}
-                </span>
-              </div>
-              <div className="text-left sm:text-right">
-                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Alunos</span>
-                <span className="text-[16px] font-semibold text-[#232529] tabular-nums">
-                  {roleProfile.isNonTeaching ? '0' : current.numeroAlunosAproximado ?? 0}
-                </span>
-              </div>
+            <button
+              type="button"
+              id="teacher-detail-contact-cta"
+              onClick={() => setContactSheetOpen(true)}
+              className="w-full sm:w-auto h-11 sm:h-10 px-6 rounded-full bg-[#E05A4F] hover:brightness-95 active:scale-[0.98] text-white text-[14px] sm:text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Phone className="w-4 h-4" strokeWidth={2.2} />
+              <span>Contactar</span>
+            </button>
+          </div>
+
+          {/* Horizontal KPI Bar with crisp 1px vertical dividers */}
+          <div className="grid grid-cols-3 pt-4 border-t border-[#E1E3E8] divide-x divide-[#E1E3E8]">
+            <div className="text-center px-2">
+              <span className="block text-[18px] sm:text-[20px] font-semibold text-[#1F1F1F] tabular-nums leading-tight">
+                {roleProfile.isNonTeaching ? '0' : disciplineTags.length}
+              </span>
+              <span className="block text-[11.5px] font-medium text-[#5F6368] mt-1">Disciplinas</span>
+            </div>
+            <div className="text-center px-2">
+              <span className="block text-[18px] sm:text-[20px] font-semibold text-[#1F1F1F] tabular-nums leading-tight">
+                {roleProfile.isNonTeaching ? '0' : current.numeroTurmas ?? 0}
+              </span>
+              <span className="block text-[11.5px] font-medium text-[#5F6368] mt-1">Turmas</span>
+            </div>
+            <div className="text-center px-2">
+              <span className="block text-[18px] sm:text-[20px] font-semibold text-[#1F1F1F] tabular-nums leading-tight">
+                {roleProfile.isNonTeaching ? '0' : current.numeroAlunosAproximado ?? 0}
+              </span>
+              <span className="block text-[11.5px] font-medium text-[#5F6368] mt-1">Alunos</span>
             </div>
           </div>
-        </SoftCard>
+        </div>
 
         <SoftTabs items={tabs} activeId={activeSubTab} onChange={setActiveSubTab} />
 
         {isHydrating && (
-          <div className="h-2 w-28 rounded-full bg-[#F2F2F7] animate-pulse" aria-hidden="true" />
+          <div className="h-2 w-28 rounded-full bg-[#F3F5F8] animate-pulse" aria-hidden="true" />
         )}
 
         {activeSubTab === 'ficha' ? (
@@ -373,7 +397,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                     {current.niveisLecciona.map((n, idx) => (
                       <span
                         key={`${n?.id || idx}`}
-                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]"
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#383B42]"
                       >
                         {n?.nome || 'Ensino Primário'}
                         {n?.detalhe ? ` (${n.detalhe})` : ''}
@@ -392,7 +416,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                     {disciplineTags.map((disc) => (
                       <span
                         key={disc}
-                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#f75142]/10 text-[#f75142]"
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#E05A4F]/10 text-[#E05A4F]"
                       >
                         {disc}
                       </span>
@@ -408,7 +432,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                     {shiftTags.map((turno) => (
                       <span
                         key={turno}
-                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]"
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#383B42]"
                       >
                         {turno}
                       </span>
@@ -443,7 +467,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                     {activeFormations.map((label) => (
                       <span
                         key={label}
-                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]"
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#383B42]"
                       >
                         {label}
                       </span>
@@ -461,9 +485,9 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                     {current.documentosAnexos.map((doc) => (
                       <span
                         key={doc.id}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#232529]"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#232529]"
                       >
-                        <SigreIcon name="description" size={14} className="text-[#f75142]" />
+                        <SigreIcon name="description" size={14} className="text-[#E05A4F]" />
                         <span>{doc.nome}</span>
                       </span>
                     ))}
@@ -486,7 +510,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                 {auditLogs.map((item) => (
                   <div
                     key={item.id}
-                    className="p-3.5 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED]"
+                    className="p-3.5 rounded-[16px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[13.5px] font-semibold text-[#232529]">{item.acao}</span>
@@ -511,6 +535,15 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
           </SoftCard>
         )}
       </div>
+
+      <ContactActionSheet
+        isOpen={contactSheetOpen}
+        onClose={() => setContactSheetOpen(false)}
+        name={fullName}
+        subtitle={[funcaoLabel, schoolName].filter(Boolean).join(' · ') || undefined}
+        phone={current.telefone}
+        email={current.email}
+      />
     </ModalShell>
   );
 };

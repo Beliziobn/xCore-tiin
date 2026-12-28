@@ -8,6 +8,8 @@ import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
 import { SigreIcon } from '../../ui/SigreIcon';
 import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
 import { PaginationControls } from '../../PaginationControls';
+import { MobileFilterChips } from '../../mobile-native';
+import { safeArray } from '../../../utils/gradeDataSanitizer';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import {
   loadSchoolDetailModal,
@@ -333,14 +335,14 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
       else pub++;
     });
     return [
-      { label: 'Pública', value: pub, count: pub, color: '#f75142' },
+      { label: 'Pública', value: pub, count: pub, color: '#E05A4F' },
       { label: 'Privada', value: priv, count: priv, color: '#232529' },
       { label: 'Púb.-Priv.', value: pubPriv, count: pubPriv, color: '#6E6E73' },
     ].filter((seg) => seg.count > 0);
   }, [schoolsToDisplay]);
 
   return (
-    <div id="admin-schools-page" className="w-full min-h-screen bg-[#F2F2F7]">
+    <div id="admin-schools-page" className="w-full min-h-screen bg-[#FFFFFF]">
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
@@ -356,12 +358,12 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
               <button
                 id="admin-btn-filtros-avancados"
                 onClick={() => setIsFilterDrawerOpen(true)}
-                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 h-10 bg-[#F2F2F7] hover:bg-[#E8E8ED] border-0 text-[#232529] rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-[0.97]"
+                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 h-10 bg-[#F3F5F8] hover:bg-[#E8E8ED] border-0 text-[#232529] rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-[0.97]"
               >
-                <SlidersHorizontal className="w-4 h-4 text-[#f75142]" />
+                <SlidersHorizontal className="w-4 h-4 text-[#E05A4F]" />
                 <span>Filtros avançados</span>
                 {filterResult.activeFilterCount > 0 && (
-                  <span className="w-[22px] h-[22px] rounded-full bg-[#f75142] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums shrink-0">
+                  <span className="w-[22px] h-[22px] rounded-full bg-[#E05A4F] text-white text-[11px] font-semibold flex items-center justify-center tabular-nums shrink-0">
                     {filterResult.activeFilterCount}
                   </span>
                 )}
@@ -371,7 +373,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                 <select
                   value={advancedFilters.institutionType}
                   onChange={(e) => setAdvancedFilters((prev) => ({ ...prev, institutionType: e.target.value as any }))}
-                  className="w-full appearance-none bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium h-10 pl-4 pr-9 rounded-full border-0 focus:outline-none focus:ring-2 focus:ring-[#232529]/10 cursor-pointer"
+                  className="w-full appearance-none bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium h-10 pl-4 pr-9 rounded-full border-0 focus:outline-none focus:ring-2 focus:ring-[#232529]/10 cursor-pointer"
                 >
                   <option value="all">Todos os Tipos</option>
                   <option value="regular">Escola Regular</option>
@@ -392,7 +394,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                 value={advancedFilters.search}
                 onChange={(e) => setAdvancedFilters((prev) => ({ ...prev, search: e.target.value }))}
                 placeholder="Pesquisar escola, código ou director"
-                className="w-full pl-10 pr-9 h-10 bg-[#F2F2F7] border-0 rounded-full text-xs font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors"
+                className="w-full pl-10 pr-9 h-10 bg-[#F3F5F8] border-0 rounded-full text-xs font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors"
               />
               {advancedFilters.search && (
                 <button
@@ -409,7 +411,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
               <button
                 id="admin-btn-cadastrar-escola"
                 onClick={onOpenRegisterModal}
-                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-5 h-10 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer whitespace-nowrap border-0 active:scale-[0.97]"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-5 h-10 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer whitespace-nowrap border-0 active:scale-[0.97]"
               >
                 <Plus className="w-4 h-4" />
                 <span>Nova Escola</span>
@@ -419,20 +421,20 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
 
           {/* Active Filter Chips & Results Count Bar */}
           {(filterResult.activeFilterCount > 0 || advancedFilters.search.trim() !== '' || selectedSchoolId) && (
-            <div className="bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] p-3.5 sm:p-4 space-y-3">
+            <div className="bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] p-3.5 sm:p-4 space-y-3">
               {/* Active tags line */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-[#6E6E73] whitespace-nowrap">
                   Filtros activos:
                 </span>
                 {advancedFilters.search.trim() !== '' && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#232529]">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#F3F5F8] text-[#232529]">
                     Pesquisa: &quot;{advancedFilters.search}&quot;
                     <button
                       type="button"
                       onClick={() => setAdvancedFilters((prev) => ({ ...prev, search: '' }))}
                       aria-label="Limpar pesquisa"
-                      className="text-[#6E6E73] hover:text-[#f75142] cursor-pointer"
+                      className="text-[#6E6E73] hover:text-[#E05A4F] cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -441,13 +443,13 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                 {filterResult.activeChips.map((chip) => (
                   <span
                     key={chip.key}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#232529]"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#F3F5F8] text-[#232529]"
                   >
                     <span>{chip.displayValue}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveFilterChip(chip.key)}
-                      className="text-[#6E6E73] hover:text-[#f75142] cursor-pointer p-0.5"
+                      className="text-[#6E6E73] hover:text-[#E05A4F] cursor-pointer p-0.5"
                       title="Remover filtro"
                       aria-label="Remover filtro"
                     >
@@ -456,7 +458,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                   </span>
                 ))}
                 {selectedSchoolId && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#f75142]/10 text-[#f75142]">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#E05A4F]/10 text-[#E05A4F]">
                     <span>Escola Seleccionada</span>
                     <button
                       type="button"
@@ -486,7 +488,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                 <button
                   type="button"
                   onClick={handleClearAllFilters}
-                  className="text-xs font-semibold text-[#f75142] hover:brightness-95 flex items-center gap-1 cursor-pointer transition-opacity"
+                  className="text-xs font-semibold text-[#E05A4F] hover:brightness-95 flex items-center gap-1 cursor-pointer transition-opacity"
                 >
                   <RotateCcw className="w-3 h-3" />
                   Limpar filtros
@@ -516,7 +518,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
             <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 space-y-4">
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E73] mb-1">
-                  <SigreIcon name="location_on" size={14} filled className="text-[#f75142]" />
+                  <SigreIcon name="location_on" size={14} filled className="text-[#E05A4F]" />
                   <span className="truncate">{selectedMunicipality === 'Todas as Escolas' ? 'Quêssua' : selectedMunicipality}</span>
                 </div>
                 <h2 className="text-xl sm:text-2xl font-semibold text-[#232529] tracking-tight leading-tight break-words m-0">
@@ -524,20 +526,20 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                 </h2>
                 {activeSchool && displayValues.activeDirectorName && (
                   <p className="mt-1.5 text-[13px] font-medium text-[#383B42] flex items-center gap-1.5 min-w-0">
-                    <SigreIcon name="person" size={15} filled className="text-[#f75142] shrink-0" />
+                    <SigreIcon name="person" size={15} filled className="text-[#E05A4F] shrink-0" />
                     <span className="truncate">Director(a): {displayValues.activeDirectorName}</span>
                   </p>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-[20px] bg-[#FBFBFD] p-3.5">
+                <div className="rounded-[20px] bg-[#F8F9FA] p-3.5">
                   <span className="text-[11px] font-medium text-[#6E6E73] block">
                     {activeSchool ? 'Escola' : 'Escolas'}
                   </span>
                   <span className="text-2xl font-semibold text-[#232529] tabular-nums">{displayValues.schoolsCount}</span>
                 </div>
-                <div className="rounded-[20px] bg-[#FBFBFD] p-3.5">
+                <div className="rounded-[20px] bg-[#F8F9FA] p-3.5">
                   <span className="text-[11px] font-medium text-[#6E6E73] block">
                     {activeSchool ? 'Director' : 'Directores'}
                   </span>
@@ -549,7 +551,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => setSelectedSchoolId(null)}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold bg-[#f75142] hover:brightness-95 text-white transition-all cursor-pointer border-0 active:scale-[0.97]"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold bg-[#E05A4F] hover:brightness-95 text-white transition-all cursor-pointer border-0 active:scale-[0.97]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Voltar à Zona</span>
@@ -582,8 +584,8 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
             className="bg-white rounded-[24px] p-4 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:shadow-[var(--shadow-soft-hover)] transition-all cursor-pointer group min-w-0"
           >
             <div className="flex items-center justify-between gap-1 mb-1">
-              <span className="text-[11px] font-medium text-[#6E6E73] group-hover:text-[#f75142] truncate">Docentes</span>
-              <SigreIcon name="arrow_outward" size={14} hoverEffect="nudge" className="text-[#6E6E73] group-hover:text-[#f75142] shrink-0" />
+              <span className="text-[11px] font-medium text-[#6E6E73] group-hover:text-[#E05A4F] truncate">Docentes</span>
+              <SigreIcon name="arrow_outward" size={14} hoverEffect="nudge" className="text-[#6E6E73] group-hover:text-[#E05A4F] shrink-0" />
             </div>
             <span className="text-xl sm:text-2xl font-semibold text-[#232529] tabular-nums">{displayValues.teachersCount}</span>
           </div>
@@ -601,7 +603,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
           </div>
           <div className="bg-white rounded-[24px] p-4 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] min-w-0">
             <span className="text-[11px] font-medium text-[#6E6E73] block mb-1 truncate">Alunos s/ Docs</span>
-            <span className={`text-xl sm:text-2xl font-semibold tabular-nums ${docsStats.withoutDocs > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`}>
+            <span className={`text-xl sm:text-2xl font-semibold tabular-nums ${docsStats.withoutDocs > 0 ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}`}>
               {displayValues.studentsWithoutDocs}
             </span>
           </div>
@@ -625,11 +627,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
               </span>
             </div>
 
-            {/* Minimalist Controls Bar: Nature filter, Sort dropdown, and Grid/List toggle */}
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Desktop Minimalist Controls Bar */}
+            <div className="hidden md:flex flex-wrap items-center gap-2">
 
               {/* Quick Nature Filter */}
-              <div className="flex items-center flex-wrap bg-[#F2F2F7] rounded-full p-1">
+              <div className="flex items-center flex-wrap bg-[#F3F5F8] rounded-full p-1">
                 {[
                   { key: 'all', label: 'Todas' },
                   { key: 'Pública', label: 'Pública' },
@@ -665,7 +667,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
               </select>
 
               {/* View Mode Switcher: Grid vs List */}
-              <div className="flex items-center bg-[#F2F2F7] rounded-full p-1">
+              <div className="flex items-center bg-[#F3F5F8] rounded-full p-1">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
@@ -705,7 +707,104 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                 </button>
               )}
             </div>
+
+            {/* Mobile Quick Filter Chips */}
+            <div className="md:hidden w-full">
+              <MobileFilterChips
+                activeId={quickNatureFilter}
+                onChange={setQuickNatureFilter}
+                onOpenFilters={() => setIsFilterDrawerOpen(true)}
+                activeFilterCount={filterResult.activeFilterCount}
+                chips={[
+                  { id: 'all', label: 'Todas', count: schoolsToDisplay.length },
+                  { id: 'Pública', label: 'Pública' },
+                  { id: 'Público-Privada', label: 'Púb.-Priv.' },
+                  { id: 'Privada', label: 'Privada' },
+                ]}
+              />
+            </div>
           </div>
+
+          {/* Mobile Compact Native Cards (< 768px) */}
+          {processedSchools.length > 0 && (
+            <div className="md:hidden space-y-3 mb-4">
+              {safeArray(paginatedSchools).map((school) => {
+                const regData = getSchoolRegistrationData(school);
+                const q = getSchoolTeacherQuotaStatus(school);
+                const sq = getSchoolStudentQuotaStatus(school);
+                const isSelected = school?.id === selectedSchoolId;
+                const natureza = regData?.natureza || 'Pública';
+
+                return (
+                  <article
+                    key={school?.id}
+                    className={`rounded-[16px] bg-[#FFFFFF] border p-4 space-y-3 transition-colors ${
+                      isSelected ? 'border-[#E05A4F]' : 'border-[#E1E3E8]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setDetailSchool(school)}
+                        className="min-w-0 flex-1 text-left cursor-pointer bg-transparent border-0 p-0"
+                      >
+                        <h4 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug line-clamp-2 break-words">
+                          {school?.name || 'Unidade Escolar'}
+                        </h4>
+                      </button>
+                      <span
+                        className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                          natureza === 'Pública'
+                            ? 'bg-[#FDECEB] text-[#C94237]'
+                            : 'bg-[#F3F5F8] text-[#5F6368]'
+                        }`}
+                      >
+                        {natureza}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug">
+                      <p className="truncate font-medium text-[#1F1F1F]/80">
+                        Dir.: {school?.directorName || 'Não atribuído'}
+                      </p>
+                      <p className="truncate">{school?.location || 'Quêssua, Malanje'}</p>
+                      <p className="tabular-nums">
+                        Docentes {q.registeredCount}/{q.declaredTotal} · Turmas {schoolRealTurmasMap.get(school?.id) ?? 0}/{school?.turmasCount || 0} · Alunos {sq.registeredCount}/{sq.declaredTotal}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#E1E3E8]/70">
+                      <button
+                        type="button"
+                        onClick={() => setDetailSchool(school)}
+                        className="flex-1 min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <SigreIcon name="visibility" size={16} hoverEffect="none" />
+                        <span>Ver ficha</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingSchool(school)}
+                        className="min-h-[44px] px-3.5 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        aria-label={`Editar ${school?.name}`}
+                      >
+                        <SigreIcon name="edit" size={16} hoverEffect="none" />
+                        <span>Editar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSchoolToDelete({ id: school.id, name: school.name })}
+                        className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                        aria-label={`Apagar ${school?.name}`}
+                      >
+                        <SigreIcon name="delete" size={18} hoverEffect="none" />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
 
           {processedSchools.length === 0 ? (
             <div className="bg-white rounded-[28px] p-12 text-center shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
@@ -718,14 +817,14 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                   setQuickNatureFilter('all');
                   handleClearAllFilters();
                 }}
-                className="mt-4 px-5 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold cursor-pointer transition-colors"
+                className="mt-4 px-5 py-2 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold cursor-pointer transition-colors"
               >
                 Limpar todos os filtros
               </button>
             </div>
           ) : viewMode === 'grid' ? (
-            /* Simplified Grid View */
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            /* Desktop Simplified Grid View */
+            <div className="hidden md:grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {paginatedSchools.map((school) => {
                 const isSelected = school.id === selectedSchoolId;
                 const regData = getSchoolRegistrationData(school);
@@ -741,7 +840,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                     }}
                     className={`relative rounded-[24px] p-5 flex flex-col justify-between gap-4 transition-all cursor-pointer min-w-0 shadow-[var(--shadow-soft-card)] hover:shadow-[var(--shadow-soft-hover)] ${
                       isSelected
-                        ? 'bg-[#FBFBFD] ring-2 ring-[#f75142]'
+                        ? 'bg-[#F8F9FA] ring-2 ring-[#E05A4F]'
                         : 'bg-white ring-1 ring-[#232529]/[0.04]'
                     }`}
                   >
@@ -750,7 +849,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                         <div className="flex items-start gap-2.5 min-w-0 flex-1">
                           {school.logoSvg && (
                             <div
-                              className="w-8 h-8 shrink-0 rounded-lg p-0.5 bg-[#FBFBFD] ring-1 ring-[#E8E8ED] flex items-center justify-center overflow-hidden mt-0.5"
+                              className="w-8 h-8 shrink-0 rounded-lg p-0.5 bg-[#F8F9FA] ring-1 ring-[#E8E8ED] flex items-center justify-center overflow-hidden mt-0.5"
                               dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(school.logoSvg) }}
                             />
                           )}
@@ -769,7 +868,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                               setOpenCardMenuId((prev) => (prev === school.id ? null : school.id));
                             }}
                             aria-label="Mais acções"
-                            className="w-8 h-8 rounded-full hover:bg-[#F2F2F7] text-[#6E6E73] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-full hover:bg-[#F3F5F8] text-[#6E6E73] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer"
                           >
                             <SigreIcon name="more_horiz" size={18} hoverEffect="none" />
                           </button>
@@ -784,7 +883,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                                   setOpenCardMenuId(null);
                                   setEditingSchool(school);
                                 }}
-                                className="w-full px-3 py-2 rounded-[10px] text-left text-[12.5px] font-medium text-[#232529] hover:bg-[#F2F2F7] flex items-center gap-2 cursor-pointer"
+                                className="w-full px-3 py-2 rounded-[10px] text-left text-[12.5px] font-medium text-[#232529] hover:bg-[#F3F5F8] flex items-center gap-2 cursor-pointer"
                               >
                                 <SigreIcon name="edit" size={15} hoverEffect="none" />
                                 <span>Editar</span>
@@ -795,7 +894,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                                   setOpenCardMenuId(null);
                                   setSchoolToDelete({ id: school.id, name: school.name });
                                 }}
-                                className="w-full px-3 py-2 rounded-[10px] text-left text-[12.5px] font-medium text-[#f75142] hover:bg-[#f75142]/[0.06] flex items-center gap-2 cursor-pointer"
+                                className="w-full px-3 py-2 rounded-[10px] text-left text-[12.5px] font-medium text-[#E05A4F] hover:bg-[#E05A4F]/[0.06] flex items-center gap-2 cursor-pointer"
                               >
                                 <SigreIcon name="delete" size={15} hoverEffect="none" />
                                 <span>Apagar</span>
@@ -838,7 +937,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                       <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#E8E8ED] text-xs">
                         <span className="font-semibold text-[#232529] inline-flex items-center gap-1 whitespace-nowrap">
                           <span>Ver ficha</span>
-                          <SigreIcon name="arrow_forward" size={14} hoverEffect="none" className="text-[#f75142]" />
+                          <SigreIcon name="arrow_forward" size={14} hoverEffect="none" className="text-[#E05A4F]" />
                         </span>
                         <button
                           type="button"
@@ -858,8 +957,8 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
               })}
             </div>
           ) : (
-            /* Simplified List View */
-            <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden divide-y divide-[#E8E8ED]">
+            /* Desktop Simplified List View */
+            <div className="hidden md:block bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden divide-y divide-[#E8E8ED]">
               {paginatedSchools.map((school) => {
                 const isSelected = school.id === selectedSchoolId;
                 const regData = getSchoolRegistrationData(school);
@@ -874,13 +973,13 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                       document.getElementById('admin-overview-section')?.scrollIntoView({ behavior: 'smooth' });
                     }}
                     className={`px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 transition-colors cursor-pointer min-w-0 overflow-hidden ${
-                      isSelected ? 'bg-[#FBFBFD]' : 'hover:bg-[#FBFBFD]'
+                      isSelected ? 'bg-[#F8F9FA]' : 'hover:bg-[#F8F9FA]'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0 md:w-5/12">
                       {school.logoSvg && (
                         <div
-                          className="w-8 h-8 shrink-0 rounded-lg p-0.5 bg-[#FBFBFD] ring-1 ring-[#E8E8ED] flex items-center justify-center overflow-hidden"
+                          className="w-8 h-8 shrink-0 rounded-lg p-0.5 bg-[#F8F9FA] ring-1 ring-[#E8E8ED] flex items-center justify-center overflow-hidden"
                           dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(school.logoSvg) }}
                         />
                       )}
@@ -925,7 +1024,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                           e.stopPropagation();
                           setDetailSchool(school);
                         }}
-                        className="sigre-icon-btn font-semibold text-[#232529] hover:text-[#f75142] cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap transition-colors"
+                        className="sigre-icon-btn font-semibold text-[#232529] hover:text-[#E05A4F] cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap transition-colors"
                       >
                         Ver ficha →
                       </button>
@@ -945,7 +1044,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                           e.stopPropagation();
                           setSchoolToDelete({ id: school.id, name: school.name });
                         }}
-                        className="font-medium text-[#6E6E73] hover:text-[#f75142] transition-colors cursor-pointer bg-transparent border-0 p-0"
+                        className="font-medium text-[#6E6E73] hover:text-[#E05A4F] transition-colors cursor-pointer bg-transparent border-0 p-0"
                       >
                         Apagar
                       </button>
@@ -983,9 +1082,9 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
         confirmLabel="Confirmar Eliminação"
       />
 
-      <Suspense fallback={<ModalLoadingSkeleton label="A abrir painel escolar..." />}>
-        {/* School Detail Modal (Ficha Institucional SIGE) */}
-        {detailSchool && (
+      {/* School Detail Modal (Ficha Institucional SIGE) */}
+      {detailSchool && (
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha escolar..." />}>
           <SchoolDetailModal
             isOpen={!!detailSchool}
             onClose={() => setDetailSchool(null)}
@@ -995,10 +1094,12 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
               setEditingSchool(sch);
             }}
           />
-        )}
+        </Suspense>
+      )}
 
-        {/* School Registration & Edit Modal */}
-        {editingSchool && (
+      {/* School Registration & Edit Modal */}
+      {editingSchool && (
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir formulário escolar..." />}>
           <SchoolRegistrationModal
             isOpen={!!editingSchool}
             onClose={() => setEditingSchool(null)}
@@ -1010,10 +1111,12 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
               setEditingSchool(null);
             }}
           />
-        )}
+        </Suspense>
+      )}
 
-        {/* Advanced Filter Drawer */}
-        {isFilterDrawerOpen && (
+      {/* Advanced Filter Drawer */}
+      {isFilterDrawerOpen && (
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir filtros..." />}>
           <SchoolAdvancedFilterDrawer
             isOpen={isFilterDrawerOpen}
             onClose={() => setIsFilterDrawerOpen(false)}
@@ -1021,8 +1124,8 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
             onFilterChange={setAdvancedFilters}
             schools={schools}
           />
-        )}
-      </Suspense>
+        </Suspense>
+      )}
     </div>
   );
 });

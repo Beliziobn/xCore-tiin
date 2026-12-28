@@ -25,7 +25,7 @@ export interface AdvancedSchoolFilterCriteria {
   // 8. Frequência / Assiduidade
   attendanceRange: 'all' | '<90' | '90-95' | '>95';
 
-  // 9. Estado da Rede / Atualização
+  // 9. Estado da Rede / Actualização
   networkStatus: 'all' | 'ativa' | 'sem_dados_recentes' | 'pendente_atualizacao';
 }
 

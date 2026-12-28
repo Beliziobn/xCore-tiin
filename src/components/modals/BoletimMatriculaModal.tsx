@@ -7,6 +7,8 @@ import { AngolaCoatOfArms } from '../boletim/BoletimOfficialAssets';
 import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
 import { SigreIcon } from '../ui/SigreIcon';
 import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
+import { useModalStackEntry } from '../../utils/modalStack';
+import { NativeBottomSheet, useIsMobileViewport } from '../mobile-native';
 
 interface BoletimMatriculaModalProps {
   isOpen: boolean;
@@ -26,6 +28,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
   isJustRegistered = false,
   autoExportPdf = false,
 }) => {
+  const isMobile = useIsMobileViewport();
   const [copiedCode, setCopiedCode] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<number>(0);
@@ -117,21 +120,19 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
       ro.disconnect();
       window.removeEventListener('resize', updateScale);
     };
-  }, [isOpen, student]);
+  }, [isOpen, student, isMobile]);
 
-  // Close with Escape & lock body scroll
+  const { zIndex: desktopStackZ } = useModalStackEntry({
+    isOpen: isOpen && !isMobile,
+    onClose,
+    baseZIndex: 130,
+  });
+
+  // Lock body scroll (desktop only; NativeBottomSheet manages mobile)
   useEffect(() => {
-    if (!isOpen) return;
-    const releaseLock = acquireModalBodyScrollLock();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      releaseLock();
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen, onClose]);
+    if (!isOpen || isMobile) return;
+    return acquireModalBodyScrollLock();
+  }, [isOpen, isMobile]);
 
   if (!isOpen || !student) return null;
 
@@ -174,134 +175,15 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
     setManualZoom(Math.min(1.4, Number((base + 0.1).toFixed(2))));
   };
 
-  const modalNode = (
-    <div
-      id="boletim-workspace"
-      data-modal-shell="true"
-      data-no-sheet="true"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Boletim de Matrícula"
-      className="fixed inset-0 z-[100] bg-[#F2F2F7] flex flex-col overflow-hidden animate-in fade-in duration-150 print:static print:inset-auto print:bg-white print:overflow-visible"
-    >
-      {/* Barra superior limpa de espaço de trabalho (oculta na impressão) */}
-      <header className="bg-[#FFFFFF] border-b border-[#E8E8ED] px-4 sm:px-6 h-16 flex items-center justify-between gap-3 shrink-0 print:hidden">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Voltar"
-            title="Voltar"
-            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] flex items-center justify-center shrink-0 transition cursor-pointer"
-          >
-            <SigreIcon name="arrow_back" size={18} />
-          </button>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="text-[15px] font-bold tracking-tight text-[#232529] truncate">
-                Boletim de Matrícula
-              </h2>
-              {isJustRegistered && (
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142] text-[11px] font-semibold shrink-0">
-                  <SigreIcon name="check_circle" size={13} hoverEffect="none" />
-                  Registado
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 min-w-0 text-[12px] text-[#6E6E73]">
-              <span className="truncate">{student.nomeCompleto || student.name}</span>
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                title="Copiar código de matrícula"
-                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#383B42] hover:text-[#f75142] transition cursor-pointer shrink-0"
-              >
-                <span>{student.codigoMatricula || 'MAT-2026'}</span>
-                <SigreIcon
-                  name={copiedCode ? 'check' : 'content_copy'}
-                  size={13}
-                  hoverEffect="none"
-                />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Controlo discreto de enquadramento / zoom */}
-          <div className="hidden md:flex items-center gap-1 bg-[#F2F2F7] rounded-full p-1">
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              aria-label="Reduzir"
-              title="Reduzir"
-              className="w-7 h-7 rounded-full hover:bg-[#FFFFFF] text-[#383B42] flex items-center justify-center transition cursor-pointer"
-            >
-              <SigreIcon name="remove" size={16} hoverEffect="none" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setManualZoom(null)}
-              title="Ajustar à tela"
-              className="px-2 h-7 rounded-full hover:bg-[#FFFFFF] text-[11px] font-semibold text-[#232529] tabular-nums transition cursor-pointer"
-            >
-              {Math.round(activeScale * 100)}%
-            </button>
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              aria-label="Ampliar"
-              title="Ampliar"
-              className="w-7 h-7 rounded-full hover:bg-[#FFFFFF] text-[#383B42] flex items-center justify-center transition cursor-pointer"
-            >
-              <SigreIcon name="add" size={16} hoverEffect="none" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={handlePrint}
-            title="Imprimir boletim"
-            className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[12.5px] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
-          >
-            <SigreIcon name="print" size={17} hoverEffect="none" />
-            <span className="hidden sm:inline">Imprimir</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportPDF}
-            disabled={isExportingPdf}
-            title="Transferir Boletim em PDF"
-            className="h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white text-[12.5px] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
-          >
-            <SigreIcon
-              name={isExportingPdf ? 'progress_activity' : 'download'}
-              size={17}
-              hoverEffect="none"
-              className={isExportingPdf ? 'animate-spin' : ''}
-            />
-            <span>{isExportingPdf ? `${pdfProgress}%` : 'Transferir PDF'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="hidden sm:inline-flex h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[12.5px] font-semibold transition cursor-pointer items-center"
-          >
-            Concluir
-          </button>
-        </div>
-      </header>
-
+  const sharedDocumentCanvas = (
+    <>
       {/* Barra fina de progresso de PDF (quando activa) */}
       {(isExportingPdf || pdfStatusMessage) && (
         <div className="bg-[#FFFFFF] border-b border-[#E8E8ED] px-4 sm:px-6 py-2 shrink-0 print:hidden">
           <div className="max-w-3xl mx-auto flex items-center gap-3">
             <div className="flex-1 h-1.5 bg-[#E8E8ED] rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#f75142] rounded-full transition-[width] duration-200"
+                className="h-full bg-[#E05A4F] rounded-full transition-[width] duration-200"
                 style={{ width: `${pdfProgress || (pdfStatusMessage ? 100 : 0)}%` }}
               />
             </div>
@@ -314,7 +196,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
 
       {/* Erro de exportação se houver */}
       {exportError && (
-        <div className="bg-[#f75142]/10 border-b border-[#f75142]/20 px-4 sm:px-6 py-2 flex items-center justify-center gap-2 text-[#f75142] text-[12.5px] font-medium shrink-0 print:hidden">
+        <div className="bg-[#E05A4F]/10 border-b border-[#E05A4F]/20 px-4 sm:px-6 py-2 flex items-center justify-center gap-2 text-[#E05A4F] text-[12.5px] font-medium shrink-0 print:hidden">
           <SigreIcon name="error" size={16} hoverEffect="none" />
           <span>{exportError}</span>
         </div>
@@ -323,7 +205,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
       {/* Área principal bem enquadrada com folha A4 centrada e responsiva */}
       <main
         ref={canvasRef}
-        className="flex-1 overflow-auto bg-[#F2F2F7] px-3 py-5 sm:px-8 sm:py-8 flex justify-center items-start print:p-0 print:m-0 print:bg-white print:overflow-visible"
+        className="flex-1 overflow-auto bg-[#F3F5F8] px-3 py-5 sm:px-8 sm:py-8 flex justify-center items-start overscroll-contain print:p-0 print:m-0 print:bg-white print:overflow-visible"
       >
         <div
           className="relative shrink-0 print:w-full! print:h-auto!"
@@ -553,6 +435,175 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
           </div>
         </div>
       </main>
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <NativeBottomSheet
+        id="boletim-workspace"
+        isOpen={isOpen}
+        onClose={onClose}
+        printClean
+        zIndexClass="z-[100]"
+        title="Boletim de Matrícula"
+        subtitle={`${student.nomeCompleto || student.name} · ${student.codigoMatricula || 'MAT-2026'}`}
+        bodyClassName="flex-1 flex flex-col min-h-0 overflow-hidden p-0 bg-[#F2F2F7]"
+        footer={
+          <div className="flex items-center gap-2 w-full">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="h-11 px-4 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <SigreIcon name="print" size={18} hoverEffect="none" />
+              <span>Imprimir</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportPDF}
+              disabled={isExportingPdf}
+              className="flex-1 h-11 px-5 rounded-full bg-[#E05A4F] disabled:opacity-60 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <SigreIcon
+                name={isExportingPdf ? 'progress_activity' : 'download'}
+                size={18}
+                hoverEffect="none"
+                className={isExportingPdf ? 'animate-spin' : ''}
+              />
+              <span>{isExportingPdf ? `${pdfProgress}%` : 'Transferir PDF'}</span>
+            </button>
+          </div>
+        }
+      >
+        {sharedDocumentCanvas}
+      </NativeBottomSheet>
+    );
+  }
+
+  const modalNode = (
+    <div
+      id="boletim-workspace"
+      data-modal-shell="true"
+      data-no-sheet="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Boletim de Matrícula"
+      style={{ zIndex: desktopStackZ }}
+      className="fixed inset-0 z-[100] bg-[#F2F2F7] flex flex-col overflow-hidden animate-in fade-in duration-150 print:static print:inset-auto print:bg-white print:overflow-visible"
+    >
+      {/* Barra superior limpa de espaço de trabalho (oculta na impressão) */}
+      <header className="bg-[#FFFFFF] border-b border-[#E8E8ED] px-4 sm:px-6 h-16 flex items-center justify-between gap-3 shrink-0 print:hidden">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Voltar"
+            title="Voltar"
+            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] flex items-center justify-center shrink-0 transition cursor-pointer"
+          >
+            <SigreIcon name="arrow_back" size={18} />
+          </button>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-[15px] font-bold tracking-tight text-[#232529] truncate">
+                Boletim de Matrícula
+              </h2>
+              {isJustRegistered && (
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142] text-[11px] font-semibold shrink-0">
+                  <SigreIcon name="check_circle" size={13} hoverEffect="none" />
+                  Registado
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 min-w-0 text-[12px] text-[#6E6E73]">
+              <span className="truncate">{student.nomeCompleto || student.name}</span>
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                title="Copiar código de matrícula"
+                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#383B42] hover:text-[#f75142] transition cursor-pointer shrink-0"
+              >
+                <span>{student.codigoMatricula || 'MAT-2026'}</span>
+                <SigreIcon
+                  name={copiedCode ? 'check' : 'content_copy'}
+                  size={13}
+                  hoverEffect="none"
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Controlo discreto de enquadramento / zoom */}
+          <div className="hidden md:flex items-center gap-1 bg-[#F2F2F7] rounded-full p-1">
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              aria-label="Reduzir"
+              title="Reduzir"
+              className="w-7 h-7 rounded-full hover:bg-[#FFFFFF] text-[#383B42] flex items-center justify-center transition cursor-pointer"
+            >
+              <SigreIcon name="remove" size={16} hoverEffect="none" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setManualZoom(null)}
+              title="Ajustar à tela"
+              className="px-2 h-7 rounded-full hover:bg-[#FFFFFF] text-[11px] font-semibold text-[#232529] tabular-nums transition cursor-pointer"
+            >
+              {Math.round(activeScale * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              aria-label="Ampliar"
+              title="Ampliar"
+              className="w-7 h-7 rounded-full hover:bg-[#FFFFFF] text-[#383B42] flex items-center justify-center transition cursor-pointer"
+            >
+              <SigreIcon name="add" size={16} hoverEffect="none" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handlePrint}
+            title="Imprimir boletim"
+            className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[12.5px] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <SigreIcon name="print" size={17} hoverEffect="none" />
+            <span className="hidden sm:inline">Imprimir</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportPDF}
+            disabled={isExportingPdf}
+            title="Transferir Boletim em PDF"
+            className="h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white text-[12.5px] font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <SigreIcon
+              name={isExportingPdf ? 'progress_activity' : 'download'}
+              size={17}
+              hoverEffect="none"
+              className={isExportingPdf ? 'animate-spin' : ''}
+            />
+            <span>{isExportingPdf ? `${pdfProgress}%` : 'Transferir PDF'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="hidden sm:inline-flex h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[12.5px] font-semibold transition cursor-pointer items-center"
+          >
+            Concluir
+          </button>
+        </div>
+      </header>
+
+      {sharedDocumentCanvas}
     </div>
   );
 

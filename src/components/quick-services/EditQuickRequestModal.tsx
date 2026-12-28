@@ -301,7 +301,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
   };
 
   const inputClass =
-    'w-full px-3.5 py-2.5 rounded-[14px] bg-[#F2F2F7] border border-[#E8E8ED] focus:bg-white focus:border-[#f75142] text-xs sm:text-sm text-[#232529] outline-none transition-colors';
+    'w-full px-3.5 py-2.5 rounded-[14px] bg-[#F3F5F8] border border-[#E8E8ED] focus:bg-white focus:border-[#E05A4F] text-xs sm:text-sm text-[#232529] outline-none transition-colors';
   const labelClass = 'block text-[11px] font-semibold text-[#6E6E73] mb-1';
 
   return (
@@ -317,14 +317,14 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
       icon="edit_document"
       maxWidthClass="max-w-3xl"
       zIndexClass="z-[170]"
-      bodyClassName="p-5 sm:p-6 overflow-y-auto flex-1 bg-[#FBFBFD]"
+      bodyClassName="p-5 sm:p-6 overflow-y-auto flex-1 bg-[#F8F9FA]"
       footer={
         <div className="w-full flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
             disabled={isSaving}
             onClick={onClose}
-            className="px-5 h-10 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold cursor-pointer transition-colors"
+            className="px-5 h-10 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold cursor-pointer transition-colors"
           >
             Cancelar
           </button>
@@ -332,7 +332,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
             type="submit"
             form="edit-quick-request-form"
             disabled={isSaving}
-            className="px-6 h-10 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity disabled:opacity-60 shadow-[0_4px_14px_rgba(247,81,66,0.22)]"
+            className="px-6 h-10 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity disabled:opacity-60 shadow-[0_4px_14px_rgba(247,81,66,0.22)]"
           >
             {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             <span>{isSaving ? 'A guardar...' : 'Guardar Alterações'}</span>
@@ -342,7 +342,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
     >
       <form id="edit-quick-request-form" onSubmit={handleSubmit} className="space-y-5 text-left">
         {errorMsg && (
-          <div className="p-3.5 rounded-[20px] bg-white ring-1 ring-[#f75142]/40 text-xs font-semibold text-[#f75142]">
+          <div className="p-3.5 rounded-[20px] bg-white ring-1 ring-[#E05A4F]/40 text-xs font-semibold text-[#E05A4F]">
             {errorMsg}
           </div>
         )}
@@ -350,7 +350,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
         {/* Section 1: Dados do Pedido e Requerente */}
         <div className="bg-white rounded-[20px] p-4 sm:p-5 ring-1 ring-[#232529]/[0.04] space-y-4">
           <div className="flex items-center gap-2 text-[13px] font-bold text-[#232529]">
-            <User className="w-4 h-4 text-[#f75142]" />
+            <User className="w-4 h-4 text-[#E05A4F]" />
             <span>Dados do Pedido e Requerente</span>
           </div>
 
@@ -461,7 +461,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
           {isStudentService ? (
             <div className="bg-white rounded-[20px] p-4 sm:p-5 ring-1 ring-[#232529]/[0.04] space-y-4">
               <div className="flex items-center gap-2 text-[13px] font-bold text-[#232529]">
-                <School className="w-4 h-4 text-[#f75142]" />
+                <School className="w-4 h-4 text-[#E05A4F]" />
                 <span>Dados Académicos do Estudante (Documento Oficial)</span>
               </div>
 
@@ -534,7 +534,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
           ) : (
             <div className="bg-white rounded-[20px] p-4 sm:p-5 ring-1 ring-[#232529]/[0.04] space-y-4">
               <div className="flex items-center gap-2 text-[13px] font-bold text-[#232529]">
-                <FileText className="w-4 h-4 text-[#f75142]" />
+                <FileText className="w-4 h-4 text-[#E05A4F]" />
                 <span>Dados do Funcionário & Documento Oficial A4</span>
               </div>
 

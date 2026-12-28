@@ -153,13 +153,13 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
   return (
     <div
       id="sigre-thank-you-page"
-      className="min-h-[82vh] bg-[#F2F2F7] text-[#232529] py-12 px-4 sm:px-6 lg:px-8 flex flex-col justify-between"
+      className="min-h-[82vh] bg-[#F3F5F8] text-[#232529] py-12 px-4 sm:px-6 lg:px-8 flex flex-col justify-between"
     >
       <div className="max-w-4xl mx-auto w-full">
         {/* Header */}
         <div className="text-left space-y-3 mb-8">
           <h1 className="text-3xl sm:text-4xl font-bold text-[#232529] tracking-tight flex items-center gap-3">
-            <CheckCircle2 className="w-8 h-8 text-[#f75142] shrink-0" />
+            <CheckCircle2 className="w-8 h-8 text-[#E05A4F] shrink-0" />
             <span>{pageTitle}</span>
           </h1>
 
@@ -170,7 +170,7 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
 
         {/* Official Voucher / Protocol Card */}
         <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-xs p-6 sm:p-8 relative overflow-hidden text-left">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-[#f75142]" />
+          <div className="absolute top-0 left-0 right-0 h-1 bg-[#E05A4F]" />
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E8E8ED]">
             <div>
@@ -186,7 +186,7 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
               type="button"
               id="thank-you-print-btn"
               onClick={handlePrint}
-              className="px-4 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
+              className="px-4 py-2 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
               title="Imprimir comprovativo"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -246,7 +246,7 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
           {/* Next Steps */}
           <div className="pt-6">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#232529] mb-4 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#f75142]" />
+              <ShieldCheck className="w-4 h-4 text-[#E05A4F]" />
               <span>Próximas Etapas</span>
             </h3>
 
@@ -254,9 +254,9 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
               {content.steps.map((item, index) => (
                 <div
                   key={index}
-                  className="bg-[#F2F2F7] rounded-[16px] p-4 border border-[#E8E8ED]"
+                  className="bg-[#F3F5F8] rounded-[16px] p-4 border border-[#E8E8ED]"
                 >
-                  <span className="text-xs font-bold text-[#f75142] font-mono mb-1 block">
+                  <span className="text-xs font-bold text-[#E05A4F] font-mono mb-1 block">
                     Etapa {item.step}
                   </span>
                   <h4 className="text-xs font-bold text-[#232529] mb-1">{item.title}</h4>
@@ -273,7 +273,7 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
             type="button"
             id="thank-you-btn-home"
             onClick={onNavigateHome}
-            className="px-6 py-3 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+            className="px-6 py-3 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
           >
             <Home className="w-4 h-4" />
             <span>Voltar à Página Principal</span>
@@ -284,9 +284,9 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
               type="button"
               id="thank-you-btn-meetings"
               onClick={onNavigateMeetings}
-              className="px-6 py-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] border border-[#E8E8ED] text-[#232529] text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer"
+              className="px-6 py-3 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] border border-[#E8E8ED] text-[#232529] text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer"
             >
-              <Video className="w-4 h-4 text-[#f75142]" />
+              <Video className="w-4 h-4 text-[#E05A4F]" />
               <span>Salas de Reunião Sigre</span>
             </button>
           )}
@@ -302,7 +302,7 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
               <span className="font-bold font-mono text-[#232529]">{protocol}</span>.
             </p>
           </div>
-          <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] shrink-0">
+          <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-[#F3F5F8] text-[#383B42] shrink-0">
             DME Quêssua
           </span>
         </div>

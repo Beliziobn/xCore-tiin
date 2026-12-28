@@ -74,7 +74,7 @@ import { deduplicateSchoolsCanonical, isPlaceholderSchoolName, resolveCanonicalS
 const TEACHER_DRAFT_STORAGE_KEY = 'ucore_teacher_draft_v1';
 
 const INPUT_CLASS =
-  'w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition';
+  'w-full h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition';
 
 const SELECT_CLASS = `${INPUT_CLASS} no-soft-select appearance-none pr-10 cursor-pointer`;
 
@@ -820,12 +820,12 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       title={initialData ? 'Editar Professor' : 'Registar Professor'}
       icon="person"
       size="md"
-      bodyClassName="p-6 overflow-y-auto flex-1"
+      bodyClassName="p-6 flex-1"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-h-[20px]">
             {validation.errorCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#f75142]">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#E05A4F]">
                 <SigreIcon name="error" size={16} hoverEffect="none" />
                 <span>
                   {validation.errorCount === 1
@@ -839,7 +839,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13.5px] font-medium hover:bg-[#E8E8ED] transition cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#F3F5F8] text-[#232529] text-[13.5px] font-medium hover:bg-[#E8E8ED] transition cursor-pointer"
             >
               Cancelar
             </button>
@@ -862,7 +862,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         {submitError && (
           <div
             role="alert"
-            className="px-4 py-3 rounded-[14px] bg-[#f75142]/10 text-[#f75142] text-[13px] font-medium flex items-center gap-2"
+            className="px-4 py-3 rounded-[14px] bg-[#E05A4F]/10 text-[#E05A4F] text-[13px] font-medium flex items-center gap-2"
           >
             <SigreIcon name="error" size={18} />
             <span>{submitError}</span>
@@ -997,7 +997,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
           <div className="md:col-span-2 lg:col-span-3" data-teacher-field="niveis">
             <label className={LABEL_CLASS}>
-              Níveis de ensino<span aria-hidden="true" className="text-[#f75142] text-xs font-semibold ml-0.5">*</span>
+              Níveis de ensino<span aria-hidden="true" className="text-[#E05A4F] text-xs font-semibold ml-0.5">*</span>
             </label>
             <EducationLevelPicker
               mode="multi"
@@ -1010,7 +1010,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
               showEvaluationHint
             />
             {fieldErrors.niveis && (
-              <p role="alert" className="mt-1.5 text-[12px] text-[#f75142] font-medium">{fieldErrors.niveis}</p>
+              <p role="alert" className="mt-1.5 text-[12px] text-[#E05A4F] font-medium">{fieldErrors.niveis}</p>
             )}
           </div>
 
@@ -1034,8 +1034,8 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                       onClick={() => handleToggleSubjectOption(d)}
                       className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition cursor-pointer ${
                         active
-                          ? 'bg-[#f75142] text-white'
-                          : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                          ? 'bg-[#E05A4F] text-white'
+                          : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
                       }`}
                     >
                       {d}
@@ -1044,14 +1044,14 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                 })}
               </div>
             ) : (
-              <p className="text-[12.5px] text-[#6E6E73] bg-[#FBFBFD] rounded-[14px] px-3.5 py-2.5">
+              <p className="text-[12.5px] text-[#6E6E73] bg-[#F8F9FA] rounded-[14px] px-3.5 py-2.5">
                 Seleccione primeiro pelo menos um nível de ensino acima.
               </p>
             )}
           </div>
 
           {/* Formação pedagógica agrupada com Magistério / IMNE / Outra formação */}
-          <div className="md:col-span-2 lg:col-span-3 bg-[#FBFBFD] rounded-[16px] px-4 py-3 space-y-2.5">
+          <div className="md:col-span-2 lg:col-span-3 bg-[#F8F9FA] rounded-[16px] px-4 py-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
                 <SigreCheckbox
@@ -1092,19 +1092,19 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         </div>
 
         {/* Acordeão discreto: Mais dados */}
-        <div className="rounded-[20px] bg-[#FBFBFD] overflow-hidden">
+        <div className="rounded-[20px] bg-[#F8F9FA] overflow-hidden">
           <button
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
             aria-expanded={moreOpen}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-[13px] font-semibold text-[#383B42] hover:bg-[#F2F2F7]/70 transition cursor-pointer"
+            className="w-full px-4 py-3.5 flex items-center justify-between text-[13px] font-semibold text-[#383B42] hover:bg-[#F3F5F8]/70 transition cursor-pointer"
           >
             <span>Mais dados</span>
             <SigreIcon
               name="expand_more"
               size={18}
               hoverEffect="none"
-              className={`text-[#6E6E73] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${moreOpen ? 'rotate-180 text-[#f75142]' : ''}`}
+              className={`text-[#6E6E73] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${moreOpen ? 'rotate-180 text-[#E05A4F]' : ''}`}
             />
           </button>
 
@@ -1196,7 +1196,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         type="button"
                         onClick={() => handleToggleTurno(t)}
                         className={`flex-1 h-9 rounded-full text-[12.5px] font-medium transition cursor-pointer ${
-                          active ? 'bg-[#f75142] text-white' : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                          active ? 'bg-[#E05A4F] text-white' : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
                         }`}
                       >
                         {t}
@@ -1281,7 +1281,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
                   placeholder="Observações adicionais sobre o docente..."
-                  className="bg-[#F2F2F7] border-0 focus:ring-4 focus:ring-[#232529]/[0.06]"
+                  className="bg-[#F3F5F8] border-0 focus:ring-4 focus:ring-[#232529]/[0.06]"
                 />
               </div>
 
@@ -1298,7 +1298,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                 />
                 <label
                   htmlFor={fileInputId}
-                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] transition flex items-center gap-2 cursor-pointer"
+                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] transition flex items-center gap-2 cursor-pointer"
                 >
                   <SigreIcon name="attach_file" size={18} className="text-[#6E6E73]" />
                   <span>Anexar ficheiro</span>
@@ -1314,7 +1314,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         <button
                           type="button"
                           onClick={() => setDocumentosAnexos((prev) => prev.filter((d) => d.id !== doc.id))}
-                          className="text-[#6E6E73] hover:text-[#f75142] cursor-pointer"
+                          className="text-[#6E6E73] hover:text-[#E05A4F] cursor-pointer"
                           aria-label="Remover anexo"
                         >
                           <SigreIcon name="delete" size={16} />

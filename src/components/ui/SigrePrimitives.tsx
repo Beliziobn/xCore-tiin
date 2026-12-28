@@ -2,6 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SigreIcon, type SigreIconHoverEffect } from './SigreIcon';
 import { beginGuardedAction, buildSubmitFingerprint } from '../../utils/submitGuard';
+import {
+  resolveNumericZIndex,
+  suppressGhostClickAfterTouchDismiss,
+  useModalStackEntry,
+} from '../../utils/modalStack';
 
 let openModalScrollLockCount = 0;
 let savedBodyOverflow = '';
@@ -44,18 +49,18 @@ function resolveModalZIndex(zIndexClass: string): string {
    SIGRE SHARED UI PRIMITIVES (8-Token Closed Palette)
    Tokens:
      Canvas / Card:   #FFFFFF
-     Soft Surface:    #FBFBFD
-     Input / Pill:    #F2F2F7
+     Soft Surface:    #F8F9FA
+     Input / Pill:    #F3F5F8
      Hairline Border: #E8E8ED
      Ink Primary:     #232529
      Ink Secondary:   #383B42
      Ink Muted:       #6E6E73
-     Brand Coral:     #f75142
+     Brand Coral:     #E05A4F
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
    1. ModalShell — Light header (#FFFFFF), #232529 title, #6E6E73 subtitle,
-      coral-tinted SigreIcon badge, circular #F2F2F7 close button.
+      coral-tinted SigreIcon badge, circular #F3F5F8 close button.
       NEVER solid coral header, NEVER white text on white, NEVER dark footer.
    -------------------------------------------------------------------------- */
 export type ModalShellSize = 'sm' | 'md' | 'lg' | 'xl';
@@ -82,7 +87,9 @@ export interface ModalShellProps {
   bodyClassName?: string;
   zIndexClass?: string;
   closeOnBackdrop?: boolean;
+  closeOnEscape?: boolean;
   printClean?: boolean;
+  mobileFullScreen?: boolean;
 }
 
 export const ModalShell: React.FC<ModalShellProps> = ({
@@ -100,26 +107,202 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   bodyClassName = 'p-5 sm:p-7 overflow-y-auto flex-1',
   zIndexClass = 'z-50',
   closeOnBackdrop = true,
+  closeOnEscape = true,
   printClean = false,
+  mobileFullScreen = false,
 }) => {
   const resolvedWidth = maxWidthClass || MODAL_SIZE_MAP[size] || MODAL_SIZE_MAP.md;
   const resolvedZIndex = resolveModalZIndex(zIndexClass);
+  const { zIndex: stackZIndex } = useModalStackEntry({
+    isOpen,
+    onClose,
+    closeOnEscape,
+    baseZIndex: resolveNumericZIndex(zIndexClass, 100),
+  });
   const resolvedBodyClassName = `${bodyClassName} min-h-0 overscroll-contain${
-    printClean ? ' print:overflow-visible print:p-0' : ''
-  }`.trim();
+    !footer ? ' max-md:pb-[calc(16px+env(safe-area-inset-bottom,0px))]' : ''
+  }${printClean ? ' print:overflow-visible print:p-0' : ''}`.trim();
+
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [keyboardInset, setKeyboardInset] = useState(0);
+  const [viewportMaxHeight, setViewportMaxHeight] = useState<number | null>(null);
+
+  const dragStateRef = useRef<{
+    eligible: boolean;
+    active: boolean;
+    startY: number;
+    startTime: number;
+    lastY: number;
+  }>({
+    eligible: false,
+    active: false,
+    startY: 0,
+    startTime: 0,
+    lastY: 0,
+  });
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setDragOffsetY(0);
+      setIsDragging(false);
+      dragStateRef.current.eligible = false;
+      dragStateRef.current.active = false;
+      return;
+    }
     const releaseLock = acquireModalBodyScrollLock();
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
     return () => {
       releaseLock();
-      window.removeEventListener('keydown', handleKey);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') {
+      setKeyboardInset(0);
+      setViewportMaxHeight(null);
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const updateViewportMetrics = () => {
+      if (window.innerWidth >= 768) {
+        setKeyboardInset(0);
+        setViewportMaxHeight(null);
+        return;
+      }
+      const layoutHeight = window.innerHeight || document.documentElement.clientHeight;
+      const visibleHeight = vv.height;
+      const inset = Math.max(0, Math.round(layoutHeight - (visibleHeight + vv.offsetTop)));
+      setKeyboardInset(inset > 60 ? inset : 0);
+      setViewportMaxHeight(Math.max(260, Math.round(visibleHeight * 0.92)));
+    };
+
+    updateViewportMetrics();
+    vv.addEventListener('resize', updateViewportMetrics);
+    vv.addEventListener('scroll', updateViewportMetrics);
+    window.addEventListener('resize', updateViewportMetrics);
+    return () => {
+      vv.removeEventListener('resize', updateViewportMetrics);
+      vv.removeEventListener('scroll', updateViewportMetrics);
+      window.removeEventListener('resize', updateViewportMetrics);
+    };
+  }, [isOpen]);
+
+  const isMobileViewport = () =>
+    typeof window !== 'undefined' && window.innerWidth < 768;
+
+  const startDrag = (clientY: number) => {
+    if (!isMobileViewport() || mobileFullScreen) return;
+    dragStateRef.current = {
+      eligible: true,
+      active: true,
+      startY: clientY,
+      startTime: Date.now(),
+      lastY: clientY,
+    };
+    setIsDragging(true);
+  };
+
+  const moveDrag = (clientY: number) => {
+    if (!dragStateRef.current.active) return;
+    const delta = Math.max(0, clientY - dragStateRef.current.startY);
+    dragStateRef.current.lastY = clientY;
+    setDragOffsetY(delta);
+  };
+
+  const endDrag = () => {
+    if (!dragStateRef.current.active) {
+      dragStateRef.current.eligible = false;
+      return;
+    }
+    const { startY, startTime, lastY } = dragStateRef.current;
+    dragStateRef.current.active = false;
+    dragStateRef.current.eligible = false;
+    setIsDragging(false);
+
+    const delta = Math.max(0, lastY - startY);
+    const elapsed = Math.max(1, Date.now() - startTime);
+    const velocity = delta / elapsed;
+
+    if (delta >= 96 || (delta > 36 && velocity >= 0.55)) {
+      setDragOffsetY(0);
+      suppressGhostClickAfterTouchDismiss();
+      onClose();
+      return;
+    }
+    setDragOffsetY(0);
+  };
+
+  const handleHeaderTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    startDrag(e.touches[0].clientY);
+  };
+
+  const handleHeaderTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current.active || e.touches.length !== 1) return;
+    const delta = e.touches[0].clientY - dragStateRef.current.startY;
+    if (delta > 0 && e.cancelable) e.preventDefault();
+    moveDrag(e.touches[0].clientY);
+  };
+
+  const handleBodyTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isMobileViewport() || mobileFullScreen || e.touches.length !== 1) {
+      dragStateRef.current.eligible = false;
+      return;
+    }
+    const bodyEl = scrollBodyRef.current;
+    const touchY = e.touches[0].clientY;
+    if (bodyEl && bodyEl.scrollTop <= 0) {
+      dragStateRef.current = {
+        eligible: true,
+        active: false,
+        startY: touchY,
+        startTime: Date.now(),
+        lastY: touchY,
+      };
+    } else {
+      dragStateRef.current = {
+        eligible: false,
+        active: false,
+        startY: touchY,
+        startTime: Date.now(),
+        lastY: touchY,
+      };
+    }
+  };
+
+  const handleBodyTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isMobileViewport() || mobileFullScreen || e.touches.length !== 1) return;
+    const bodyEl = scrollBodyRef.current;
+    if (!bodyEl) return;
+    const currentY = e.touches[0].clientY;
+
+    if (!dragStateRef.current.active) {
+      if (!dragStateRef.current.eligible) return;
+      const delta = currentY - dragStateRef.current.startY;
+      if (bodyEl.scrollTop <= 0 && delta > 8) {
+        dragStateRef.current.active = true;
+        dragStateRef.current.startY = currentY;
+        dragStateRef.current.startTime = Date.now();
+        setIsDragging(true);
+      } else {
+        return;
+      }
+    }
+
+    if (dragStateRef.current.active) {
+      const delta = currentY - dragStateRef.current.startY;
+      if (delta > 0 && e.cancelable) e.preventDefault();
+      moveDrag(currentY);
+    }
+  };
+
+  const handleBodyTouchEnd = () => {
+    dragStateRef.current.eligible = false;
+    if (dragStateRef.current.active) endDrag();
+  };
 
   if (!isOpen) return null;
 
@@ -127,64 +310,122 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     <div
       id={id}
       data-modal-shell="true"
+      data-native-sheet="true"
       data-no-sheet="true"
-      className={`fixed inset-0 ${resolvedZIndex} flex items-end sm:items-center justify-center bg-[#232529]/50 sm:p-5 overflow-hidden sigre-modal-backdrop-in${
-        printClean ? ' print:static print:inset-auto print:p-0 print:bg-white print:overflow-visible' : ''
+      className={`fixed inset-0 ${resolvedZIndex} flex ${
+        mobileFullScreen ? 'items-stretch md:items-center bg-[#FFFFFF] md:bg-[#232529]/50' : 'items-end md:items-center bg-black/45 md:bg-[#232529]/50'
+      } justify-center md:p-5 overflow-hidden sigre-modal-backdrop-in${
+        printClean ? ' print:static print:inset-auto print:p-0 print:bg-white print:overflow-visible print:block' : ''
       }`}
+      style={{
+        zIndex: stackZIndex,
+        paddingBottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+      }}
       role="dialog"
       aria-modal="true"
       onClick={closeOnBackdrop ? onClose : undefined}
     >
       <div
-        className={`relative w-full sm:w-[94vw] ${resolvedWidth} max-h-[92dvh] sm:max-h-[90dvh] bg-white rounded-t-[24px] sm:rounded-[28px] shadow-[0_24px_64px_rgba(35,37,41,0.20)] ring-1 ring-[#232529]/[0.08] flex flex-col overflow-hidden sigre-modal-panel-in${
+        data-native-sheet={mobileFullScreen ? undefined : 'true'}
+        className={`relative w-full md:w-[94vw] ${resolvedWidth} ${
+          mobileFullScreen
+            ? 'max-md:h-[100dvh] max-md:max-h-[100dvh] max-md:rounded-none max-md:shadow-none max-md:ring-0 md:max-h-[90dvh] md:rounded-[28px] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] md:ring-1 md:ring-[#232529]/[0.08]'
+            : 'max-md:max-h-[var(--modal-sheet-max-h,92dvh)] md:max-h-[90dvh] rounded-t-[28px] md:rounded-[28px] shadow-[0_-8px_32px_rgba(31,31,31,0.16)] md:shadow-[0_24px_64px_rgba(35,37,41,0.20)] ring-1 ring-[var(--md-outline-variant,#E1E3E8)] md:ring-[#232529]/[0.08]'
+        } bg-[var(--md-bg-base,#FFFFFF)] md:bg-white text-[var(--md-ink-primary,#1F1F1F)] md:text-[#232529] flex flex-col overflow-hidden ${
+          isDragging ? '' : 'sigre-modal-panel-in transition-transform duration-200 ease-out'
+        }${
           printClean
-            ? ' print:w-full print:max-w-none print:max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible'
+            ? ' print:w-full print:max-w-none print:!max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible print:!transform-none'
             : ''
         }`}
+        style={
+          {
+            '--modal-sheet-max-h': viewportMaxHeight ? `${viewportMaxHeight}px` : '92dvh',
+            transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
+          } as React.CSSProperties
+        }
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Clean Pinned Light Header */}
+        {/* Mobile Drag Handle (or fixed top drill-down bar) + Clean Pinned Light Header */}
         <div
-          className={`px-5 sm:px-7 py-4 sm:py-5 bg-white border-b border-[#E8E8ED] flex items-center justify-between gap-3 sm:gap-4 shrink-0${
-            printClean ? ' no-print print:hidden' : ''
-          }`}
+          onTouchStart={handleHeaderTouchStart}
+          onTouchMove={handleHeaderTouchMove}
+          onTouchEnd={endDrag}
+          onTouchCancel={endDrag}
+          className={`shrink-0 select-none touch-pan-x${printClean ? ' no-print print:hidden' : ''}`}
         >
-          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-              {typeof icon === 'string' ? <SigreIcon name={icon} size={22} filled /> : icon}
+          {!mobileFullScreen && (
+            <div className="md:hidden flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing">
+              <span
+                aria-hidden="true"
+                className="w-8 h-1 rounded-full bg-[var(--md-outline,#C4C7C5)]"
+              />
             </div>
-            <div className="min-w-0">
-              <h2 className="text-[16px] sm:text-[18px] font-bold text-[#232529] leading-snug tracking-tight truncate">
-                {title}
-              </h2>
-              {subtitle && (
-                <p className="text-[12px] sm:text-[12.5px] text-[#6E6E73] leading-snug mt-0.5 truncate">
-                  {subtitle}
-                </p>
-              )}
-            </div>
-          </div>
+          )}
 
-          <div className="flex items-center gap-2 shrink-0">
-            {headerRight}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Fechar janela"
-              className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <SigreIcon name="close" size={18} />
-            </button>
+          <div
+            className={`${
+              mobileFullScreen
+                ? 'px-3 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-2.5 md:px-7 md:py-5 md:pt-5'
+                : 'px-5 pt-2 pb-3.5 md:px-7 md:py-5'
+            } bg-[var(--md-bg-base,#FFFFFF)] md:bg-white border-b border-[var(--md-outline-variant,#E1E3E8)] md:border-[#E8E8ED] flex items-center justify-between gap-2.5 md:gap-4`}
+          >
+            <div className="flex items-center gap-2 md:gap-3.5 min-w-0">
+              {mobileFullScreen && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Voltar"
+                  className="md:hidden w-11 h-11 rounded-full hover:bg-[#F3F5F8] text-[#1F1F1F] flex items-center justify-center transition-colors cursor-pointer shrink-0 -ml-1"
+                >
+                  <SigreIcon name="arrow_back" size={22} />
+                </button>
+              )}
+              <div className={`${mobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-11 md:h-11 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] items-center justify-center shrink-0`}>
+                {typeof icon === 'string' ? <SigreIcon name={icon} size={22} filled /> : icon}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-[17px] md:text-[18px] font-semibold md:font-bold text-[var(--md-ink-primary,#1F1F1F)] md:text-[#232529] leading-snug tracking-tight truncate">
+                  {title}
+                </h2>
+                {subtitle && (
+                  <p className="text-[12px] md:text-[12.5px] text-[var(--md-ink-secondary,#5F6368)] md:text-[#6E6E73] leading-snug mt-0.5 truncate">
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {headerRight}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fechar janela"
+                className={`${mobileFullScreen ? 'hidden md:flex' : 'flex'} w-10 h-10 md:w-9 md:h-9 rounded-full bg-[var(--md-surface-1,#F3F5F8)] md:bg-[#F3F5F8] text-[var(--md-ink-primary,#1F1F1F)] md:text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] items-center justify-center transition-colors cursor-pointer shrink-0`}
+              >
+                <SigreIcon name="close" size={18} />
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Single Smooth Scrollable Body */}
-        <div className={resolvedBodyClassName}>{children}</div>
+        <div
+          ref={scrollBodyRef}
+          onTouchStart={handleBodyTouchStart}
+          onTouchMove={handleBodyTouchMove}
+          onTouchEnd={handleBodyTouchEnd}
+          onTouchCancel={handleBodyTouchEnd}
+          className={resolvedBodyClassName}
+        >
+          {children}
+        </div>
 
         {/* Optional Clean Pinned Light Footer */}
         {footer && (
           <div
-            className={`px-5 sm:px-7 py-3.5 sm:py-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0${
+            className={`px-5 pt-3.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:px-7 md:py-4 md:pb-4 bg-[var(--md-bg-base,#FFFFFF)] md:bg-[#F8F9FA] border-t border-[var(--md-outline-variant,#E1E3E8)] md:border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0${
               printClean ? ' no-print print:hidden' : ''
             }`}
           >
@@ -227,7 +468,7 @@ export const SoftCard: React.FC<SoftCardProps> = ({
 
   const surfaceClass =
     variant === 'inset'
-      ? 'bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#232529]/[0.04]'
+      ? 'bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#232529]/[0.04]'
       : 'bg-white rounded-[28px] shadow-[0_2px_12px_rgba(35,37,41,0.04)] ring-1 ring-[#232529]/[0.04]';
 
   return (
@@ -240,7 +481,7 @@ export const SoftCard: React.FC<SoftCardProps> = ({
 export const BentoPanel = SoftCard;
 
 /* --------------------------------------------------------------------------
-   3. SoftTabs — Segmented control (track #F2F2F7, active pill #FFFFFF)
+   3. SoftTabs — Segmented control (track #F3F5F8, active pill #FFFFFF)
       Zero solid black, zero legacy underlines inside modals.
    -------------------------------------------------------------------------- */
 export interface SoftTabItem<T extends string = string> {
@@ -270,7 +511,7 @@ export function SoftTabs<T extends string = string>({
   return (
     <div
       role="tablist"
-      className={`inline-flex items-center gap-1 p-1 rounded-full bg-[#F2F2F7] overflow-x-auto max-w-full ${
+      className={`inline-flex items-center gap-1 p-1 rounded-full bg-[#F3F5F8] overflow-x-auto max-w-full ${
         fullWidth ? 'w-full' : ''
       } ${className}`.trim()}
     >
@@ -297,7 +538,7 @@ export function SoftTabs<T extends string = string>({
                   name={item.icon}
                   size={16}
                   filled={isActive}
-                  className={isActive ? 'text-[#f75142]' : 'text-[#6E6E73]'}
+                  className={isActive ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}
                 />
               ) : (
                 item.icon
@@ -307,7 +548,7 @@ export function SoftTabs<T extends string = string>({
               <span
                 className={`ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-bold tabular-nums ${
                   isActive
-                    ? 'bg-[#f75142]/10 text-[#f75142]'
+                    ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
                     : 'bg-white/80 text-[#383B42]'
                 }`}
               >
@@ -362,7 +603,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             value={searchValue ?? ''}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full h-10 pl-11 pr-9 rounded-full bg-[#F2F2F7] border-0 text-[13.5px] font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+            className="w-full h-10 pl-11 pr-9 rounded-full bg-[#F3F5F8] border-0 text-[13.5px] font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition"
           />
           {searchValue && (
             <button
@@ -383,7 +624,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             value={sel.value}
             onChange={(e) => sel.onChange(e.target.value)}
             aria-label={sel.ariaLabel || sel.id}
-            className="appearance-none h-10 pl-4 pr-9 rounded-full bg-[#F2F2F7] border-0 text-[13px] font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition cursor-pointer"
+            className="appearance-none h-10 pl-4 pr-9 rounded-full bg-[#F3F5F8] border-0 text-[13px] font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition cursor-pointer"
           >
             {sel.options.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -419,10 +660,10 @@ export interface StatusPillProps {
 }
 
 const STATUS_PILL_TONE_CLASSES: Record<StatusPillTone, string> = {
-  neutral: 'bg-[#F2F2F7] text-[#232529]',
-  warning: 'bg-[#f75142]/10 text-[#f75142]',
-  alert: 'bg-[#f75142] text-white',
-  'alert-soft': 'bg-[#f75142]/15 text-[#f75142]',
+  neutral: 'bg-[#F3F5F8] text-[#232529]',
+  warning: 'bg-[#E05A4F]/10 text-[#E05A4F]',
+  alert: 'bg-[#E05A4F] text-white',
+  'alert-soft': 'bg-[#E05A4F]/15 text-[#E05A4F]',
 };
 
 export const StatusPill: React.FC<StatusPillProps> = ({
@@ -470,7 +711,7 @@ export const SoftTableShell: React.FC<SoftTableShellProps> = ({
       )}
       <div className="overflow-x-auto">{children}</div>
       {footer && (
-        <div className="px-5 sm:px-6 py-3.5 bg-[#FBFBFD] border-t border-[#E8E8ED]">
+        <div className="px-5 sm:px-6 py-3.5 bg-[#F8F9FA] border-t border-[#E8E8ED]">
           {footer}
         </div>
       )}
@@ -543,10 +784,10 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
       : 0;
 
   const variantClasses: Record<NonNullable<ActionProgressButtonProps['variant']>, string> = {
-    primary: 'bg-[#f75142] text-white hover:brightness-95 active:scale-[0.97] shadow-[0_4px_14px_rgba(247,81,66,0.22)]',
-    secondary: 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED]',
-    ghost: 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]',
-    danger: 'bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/15',
+    primary: 'bg-[#E05A4F] text-white hover:brightness-95 active:scale-[0.97] shadow-[0_4px_14px_rgba(247,81,66,0.22)]',
+    secondary: 'bg-[#F3F5F8] text-[#232529] hover:bg-[#E8E8ED]',
+    ghost: 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]',
+    danger: 'bg-[#E05A4F]/10 text-[#E05A4F] hover:bg-[#E05A4F]/15',
   };
 
   const sizeClasses: Record<NonNullable<ActionProgressButtonProps['size']>, string> = {
@@ -604,7 +845,7 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-y-0 left-0 transition-all duration-200 ease-out ${
-            variant === 'primary' ? 'bg-white/20' : 'bg-[#f75142]/15'
+            variant === 'primary' ? 'bg-white/20' : 'bg-[#E05A4F]/15'
           }`}
           style={{ width: `${pct}%` }}
         />
@@ -677,7 +918,7 @@ export const ConfirmDestructiveAction: React.FC<ConfirmDestructiveActionProps> =
           <button
             type="button"
             onClick={onClose}
-            className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13.5px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+            className="h-10 px-5 rounded-full bg-[#F3F5F8] text-[#232529] text-[13.5px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
           >
             {cancelLabel}
           </button>
@@ -708,7 +949,7 @@ export const ConfirmDestructiveAction: React.FC<ConfirmDestructiveActionProps> =
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
               placeholder={requireKeyword}
-              className="w-full h-10 px-4 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-mono text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              className="w-full h-10 px-4 rounded-[14px] bg-[#F3F5F8] border-0 text-[13.5px] font-mono text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/30"
             />
           </div>
         )}

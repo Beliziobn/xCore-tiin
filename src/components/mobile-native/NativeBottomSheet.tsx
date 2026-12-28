@@ -1,0 +1,414 @@
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { SigreIcon } from '../ui/SigreIcon';
+import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
+import {
+  resolveNumericZIndex,
+  suppressGhostClickAfterTouchDismiss,
+  useModalStackEntry,
+} from '../../utils/modalStack';
+
+export interface NativeBottomSheetProps {
+  id?: string;
+  isOpen: boolean;
+  onClose: () => void;
+  title?: React.ReactNode;
+  subtitle?: React.ReactNode;
+  headerRight?: React.ReactNode;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+  /** Tailwind max-width class applied on desktop (>= 768px). Defaults to 'md:max-w-lg'. */
+  desktopMaxWidth?: string;
+  /** Custom z-index class. Defaults to 'z-[140]'. */
+  zIndexClass?: string;
+  closeOnBackdrop?: boolean;
+  closeOnEscape?: boolean;
+  showCloseButton?: boolean;
+  showDragHandle?: boolean;
+  enableSwipeToDismiss?: boolean;
+  bodyClassName?: string;
+  contentClassName?: string;
+  ariaLabel?: string;
+  /** When true, strips dialog chrome/scroll-clipping during @media print so A4 documents print cleanly */
+  printClean?: boolean;
+}
+
+const DISMISS_DISTANCE_PX = 96;
+const DISMISS_VELOCITY_PX_MS = 0.55;
+
+export function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(max-width: 767px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  return isMobile;
+}
+
+export const NativeBottomSheet: React.FC<NativeBottomSheetProps> = ({
+  id,
+  isOpen,
+  onClose,
+  title,
+  subtitle,
+  headerRight,
+  footer,
+  children,
+  desktopMaxWidth = 'md:max-w-lg',
+  zIndexClass = 'z-[140]',
+  closeOnBackdrop = true,
+  closeOnEscape = true,
+  showCloseButton = true,
+  showDragHandle = true,
+  enableSwipeToDismiss = true,
+  bodyClassName = 'px-5 py-4 md:px-6 md:py-5 overflow-y-auto flex-1 min-h-0 overscroll-contain',
+  contentClassName = '',
+  ariaLabel,
+  printClean = false,
+}) => {
+  const titleId = useId();
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const { zIndex: stackZIndex } = useModalStackEntry({
+    isOpen,
+    onClose,
+    closeOnEscape,
+    baseZIndex: resolveNumericZIndex(zIndexClass, 140),
+  });
+
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [keyboardInset, setKeyboardInset] = useState(0);
+  const [viewportMaxHeight, setViewportMaxHeight] = useState<number | null>(null);
+
+  const dragStateRef = useRef<{
+    eligible: boolean;
+    active: boolean;
+    startY: number;
+    startTime: number;
+    lastY: number;
+  }>({
+    eligible: false,
+    active: false,
+    startY: 0,
+    startTime: 0,
+    lastY: 0,
+  });
+
+  useEffect(() => {
+    if (!isOpen) {
+      setDragOffsetY(0);
+      setIsDragging(false);
+      dragStateRef.current.eligible = false;
+      dragStateRef.current.active = false;
+      return;
+    }
+
+    const releaseLock = acquireModalBodyScrollLock();
+    return () => {
+      releaseLock();
+    };
+  }, [isOpen]);
+
+  // Adjust sheet height & bottom padding when virtual keyboard opens on mobile
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') {
+      setKeyboardInset(0);
+      setViewportMaxHeight(null);
+      return;
+    }
+
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const updateViewportMetrics = () => {
+      const layoutHeight = window.innerHeight || document.documentElement.clientHeight;
+      const visibleHeight = vv.height;
+      const inset = Math.max(0, Math.round(layoutHeight - (visibleHeight + vv.offsetTop)));
+      setKeyboardInset(inset > 60 ? inset : 0);
+      setViewportMaxHeight(Math.max(260, Math.round(visibleHeight * 0.92)));
+    };
+
+    updateViewportMetrics();
+    vv.addEventListener('resize', updateViewportMetrics);
+    vv.addEventListener('scroll', updateViewportMetrics);
+    return () => {
+      vv.removeEventListener('resize', updateViewportMetrics);
+      vv.removeEventListener('scroll', updateViewportMetrics);
+    };
+  }, [isOpen]);
+
+  const isMobileViewport = useCallback((): boolean => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth < 768;
+  }, []);
+
+  const startDrag = useCallback(
+    (clientY: number) => {
+      if (!enableSwipeToDismiss || !isMobileViewport()) return;
+      dragStateRef.current = {
+        eligible: true,
+        active: true,
+        startY: clientY,
+        startTime: Date.now(),
+        lastY: clientY,
+      };
+      setIsDragging(true);
+    },
+    [enableSwipeToDismiss, isMobileViewport]
+  );
+
+  const moveDrag = useCallback((clientY: number) => {
+    if (!dragStateRef.current.active) return;
+    const delta = Math.max(0, clientY - dragStateRef.current.startY);
+    dragStateRef.current.lastY = clientY;
+    setDragOffsetY(delta);
+  }, []);
+
+  const endDrag = useCallback(() => {
+    if (!dragStateRef.current.active) {
+      dragStateRef.current.eligible = false;
+      return;
+    }
+    const { startY, startTime, lastY } = dragStateRef.current;
+    dragStateRef.current.active = false;
+    dragStateRef.current.eligible = false;
+    setIsDragging(false);
+
+    const delta = Math.max(0, lastY - startY);
+    const elapsed = Math.max(1, Date.now() - startTime);
+    const velocity = delta / elapsed;
+
+    if (delta >= DISMISS_DISTANCE_PX || (delta > 36 && velocity >= DISMISS_VELOCITY_PX_MS)) {
+      setDragOffsetY(0);
+      suppressGhostClickAfterTouchDismiss();
+      onClose();
+      return;
+    }
+    setDragOffsetY(0);
+  }, [onClose]);
+
+  const handleHeaderTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    startDrag(e.touches[0].clientY);
+  };
+
+  const handleHeaderTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current.active || e.touches.length !== 1) return;
+    const delta = e.touches[0].clientY - dragStateRef.current.startY;
+    if (delta > 0 && e.cancelable) {
+      e.preventDefault();
+    }
+    moveDrag(e.touches[0].clientY);
+  };
+
+  const handleHeaderTouchEnd = () => {
+    endDrag();
+  };
+
+  const handleBodyTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!enableSwipeToDismiss || !isMobileViewport() || e.touches.length !== 1) {
+      dragStateRef.current.eligible = false;
+      return;
+    }
+    const bodyEl = scrollBodyRef.current;
+    const touchY = e.touches[0].clientY;
+    if (bodyEl && bodyEl.scrollTop <= 0) {
+      dragStateRef.current = {
+        eligible: true,
+        active: false, // Wait until downward drag at scrollTop === 0 is confirmed
+        startY: touchY,
+        startTime: Date.now(),
+        lastY: touchY,
+      };
+    } else {
+      dragStateRef.current = {
+        eligible: false,
+        active: false,
+        startY: touchY,
+        startTime: Date.now(),
+        lastY: touchY,
+      };
+    }
+  };
+
+  const handleBodyTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!enableSwipeToDismiss || !isMobileViewport() || e.touches.length !== 1) return;
+    const bodyEl = scrollBodyRef.current;
+    if (!bodyEl) return;
+    const currentY = e.touches[0].clientY;
+
+    if (!dragStateRef.current.active) {
+      if (!dragStateRef.current.eligible) return;
+      const delta = currentY - dragStateRef.current.startY;
+      if (bodyEl.scrollTop <= 0 && delta > 8) {
+        dragStateRef.current.active = true;
+        dragStateRef.current.startY = currentY;
+        dragStateRef.current.startTime = Date.now();
+        setIsDragging(true);
+      } else {
+        return;
+      }
+    }
+
+    if (dragStateRef.current.active) {
+      const delta = currentY - dragStateRef.current.startY;
+      if (delta > 0 && e.cancelable) {
+        e.preventDefault();
+      }
+      moveDrag(currentY);
+    }
+  };
+
+  const handleBodyTouchEnd = () => {
+    dragStateRef.current.eligible = false;
+    if (dragStateRef.current.active) {
+      endDrag();
+    }
+  };
+
+  if (!isOpen) return null;
+
+  const hasHeaderContent = Boolean(title || subtitle || headerRight || showCloseButton);
+  const resolvedDesktopWidth = desktopMaxWidth.startsWith('md:')
+    ? desktopMaxWidth
+    : `md:${desktopMaxWidth}`;
+
+  const sheetNode = (
+    <div
+      id={id}
+      data-native-sheet="true"
+      data-no-sheet="true"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={!title ? ariaLabel || 'Painel' : undefined}
+      className={`fixed inset-0 ${zIndexClass} flex items-end md:items-center justify-center bg-black/45 md:p-6 overflow-hidden transition-opacity duration-200 ${
+        printClean
+          ? 'print:static print:inset-auto print:block print:p-0 print:bg-white print:overflow-visible print:!pb-0'
+          : 'print:hidden no-print'
+      }`.trim()}
+      style={{
+        zIndex: stackZIndex,
+        paddingBottom: keyboardInset > 0 ? `${keyboardInset}px` : undefined,
+      }}
+      onClick={closeOnBackdrop ? onClose : undefined}
+    >
+      <div
+        ref={sheetRef}
+        data-native-sheet="true"
+        onClick={(e) => e.stopPropagation()}
+        className={`relative w-full ${resolvedDesktopWidth} max-h-[var(--native-sheet-max-h,92dvh)] flex flex-col overflow-hidden bg-[var(--md-bg-base,#FFFFFF)] text-[var(--md-ink-primary,#1F1F1F)] rounded-t-[28px] md:rounded-[28px] shadow-[0_-8px_32px_rgba(31,31,31,0.16)] md:shadow-[0_24px_64px_rgba(31,31,31,0.22)] ring-1 ring-[var(--md-outline-variant,#E1E3E8)] ${
+          isDragging ? '' : 'transition-transform duration-200 ease-out'
+        } ${
+          printClean
+            ? 'print:w-full print:max-w-none print:!max-h-none print:rounded-none print:ring-0 print:shadow-none print:bg-white print:overflow-visible print:!transform-none print:block'
+            : ''
+        } ${contentClassName}`.trim()}
+        style={
+          {
+            '--native-sheet-max-h': viewportMaxHeight ? `${viewportMaxHeight}px` : '92dvh',
+            transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
+          } as React.CSSProperties
+        }
+      >
+        {/* Top drag handle + header (swipe-to-dismiss zone on mobile) */}
+        {(showDragHandle || hasHeaderContent) && (
+          <div
+            onTouchStart={handleHeaderTouchStart}
+            onTouchMove={handleHeaderTouchMove}
+            onTouchEnd={handleHeaderTouchEnd}
+            onTouchCancel={handleHeaderTouchEnd}
+            className={`shrink-0 select-none touch-pan-x ${printClean ? 'print:hidden no-print' : ''}`.trim()}
+          >
+            {showDragHandle && (
+              <div className="md:hidden flex justify-center pt-3 pb-1.5 cursor-grab active:cursor-grabbing">
+                <span
+                  aria-hidden="true"
+                  className="w-8 h-1 rounded-full bg-[var(--md-outline,#C4C7C5)]"
+                />
+              </div>
+            )}
+
+            {hasHeaderContent && (
+              <div className="px-5 pt-2 pb-3.5 md:px-6 md:py-4 border-b border-[var(--md-outline-variant,#E1E3E8)] flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  {title && (
+                    <h2
+                      id={titleId}
+                      className="text-[18px] font-semibold text-[var(--md-ink-primary,#1F1F1F)] leading-snug tracking-tight truncate"
+                    >
+                      {title}
+                    </h2>
+                  )}
+                  {subtitle && (
+                    <p className="text-[13px] text-[var(--md-ink-secondary,#5F6368)] leading-snug mt-0.5 truncate">
+                      {subtitle}
+                    </p>
+                  )}
+                </div>
+
+                {(headerRight || showCloseButton) && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {headerRight}
+                    {showCloseButton && (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Fechar"
+                        className="w-10 h-10 rounded-full bg-[var(--md-surface-1,#F3F5F8)] text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-outline-variant,#E1E3E8)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                      >
+                        <SigreIcon name="close" size={20} />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Scrollable body */}
+        <div
+          ref={scrollBodyRef}
+          onTouchStart={handleBodyTouchStart}
+          onTouchMove={handleBodyTouchMove}
+          onTouchEnd={handleBodyTouchEnd}
+          onTouchCancel={handleBodyTouchEnd}
+          className={`${bodyClassName} ${
+            !footer ? 'pb-[calc(16px+env(safe-area-inset-bottom,0px))] md:pb-5' : ''
+          } ${printClean ? 'print:overflow-visible print:p-0 print:block' : ''}`.trim()}
+        >
+          {children}
+        </div>
+
+        {/* Safe-area padded footer */}
+        {footer && (
+          <div
+            className={`px-5 pt-3.5 pb-[calc(16px+env(safe-area-inset-bottom,0px))] md:px-6 md:py-4 bg-[var(--md-bg-base,#FFFFFF)] border-t border-[var(--md-outline-variant,#E1E3E8)] shrink-0 ${
+              printClean ? 'print:hidden no-print' : ''
+            }`.trim()}
+          >
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(sheetNode, document.body);
+  }
+  return sheetNode;
+};
+
+export default NativeBottomSheet;

@@ -67,18 +67,18 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
   return (
     <div
       id="sigre-not-found-page"
-      className="min-h-[82vh] bg-[#F2F2F7] text-[#232529] flex flex-col justify-between py-12 px-4 sm:px-6 lg:px-8"
+      className="min-h-[82vh] bg-[#F3F5F8] text-[#232529] flex flex-col justify-between py-12 px-4 sm:px-6 lg:px-8"
     >
       <div className="max-w-5xl mx-auto w-full">
         <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-8 sm:p-10 shadow-xs text-left">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F2F2F7] text-[#f75142] text-xs font-semibold border border-[#f75142]/20 mb-4">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F3F5F8] text-[#E05A4F] text-xs font-semibold border border-[#E05A4F]/20 mb-4">
             <Compass className="w-4 h-4" />
             <span>Erro 404</span>
           </div>
 
           <div className="flex items-center gap-4 mb-2">
             <h1 className="text-6xl sm:text-7xl font-bold tracking-tight text-[#232529] font-mono">
-              4<span className="text-[#f75142]">0</span>4
+              4<span className="text-[#E05A4F]">0</span>4
             </h1>
             <School className="w-12 h-12 text-[#E8E8ED]" />
           </div>
@@ -90,7 +90,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
           <p className="text-sm sm:text-base text-[#383B42] max-w-xl leading-relaxed">
             O endereço solicitado{' '}
             {requestedPath && (
-              <code className="px-2 py-0.5 rounded-[8px] bg-[#F2F2F7] text-[#232529] text-xs font-mono font-semibold">
+              <code className="px-2 py-0.5 rounded-[8px] bg-[#F3F5F8] text-[#232529] text-xs font-mono font-semibold">
                 {requestedPath}
               </code>
             )}{' '}
@@ -103,7 +103,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
               type="button"
               id="not-found-btn-home"
               onClick={onNavigateHome}
-              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
             >
               <Home className="w-4 h-4" />
               <span>Ir para a Página Inicial</span>
@@ -119,7 +119,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
                   onNavigateHome();
                 }
               }}
-              className="px-5 py-2.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] border border-[#E8E8ED] text-[#232529] text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] border border-[#E8E8ED] text-[#232529] text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Voltar Atrás</span>
@@ -130,9 +130,9 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
                 type="button"
                 id="not-found-btn-support"
                 onClick={onNavigateSupport}
-                className="px-5 py-2.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#383B42] text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-white hover:bg-[#F3F5F8] border border-[#E8E8ED] text-[#383B42] text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer"
               >
-                <HelpCircle className="w-4 h-4 text-[#f75142]" />
+                <HelpCircle className="w-4 h-4 text-[#E05A4F]" />
                 <span>Contactar Suporte</span>
               </button>
             )}
@@ -159,18 +159,18 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
                   type="button"
                   id={`not-found-link-${index}`}
                   onClick={item.action || onNavigateHome}
-                  className="group p-5 bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:border-[#f75142]/40 shadow-xs transition-all text-left flex flex-col justify-between cursor-pointer"
+                  className="group p-5 bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:border-[#E05A4F]/40 shadow-xs transition-all text-left flex flex-col justify-between cursor-pointer"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <div className="w-9 h-9 rounded-[12px] bg-[#F2F2F7] text-[#f75142] group-hover:bg-[#f75142]/10 flex items-center justify-center transition-colors">
+                      <div className="w-9 h-9 rounded-[12px] bg-[#F3F5F8] text-[#E05A4F] group-hover:bg-[#E05A4F]/10 flex items-center justify-center transition-colors">
                         <Icon className="w-4 h-4" />
                       </div>
-                      <span className="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-[#F2F2F7] text-[#383B42]">
+                      <span className="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-[#F3F5F8] text-[#383B42]">
                         {item.badge}
                       </span>
                     </div>
-                    <h4 className="text-sm font-bold text-[#232529] group-hover:text-[#f75142] transition-colors mb-1">
+                    <h4 className="text-sm font-bold text-[#232529] group-hover:text-[#E05A4F] transition-colors mb-1">
                       {item.title}
                     </h4>
                     <p className="text-xs text-[#6E6E73] leading-relaxed">
@@ -186,7 +186,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
         {/* System Info Footer Strip */}
         <div className="mt-10 pt-6 border-t border-[#E8E8ED] flex flex-col sm:flex-row items-start sm:items-center justify-between text-xs text-[#6E6E73] gap-3">
           <div className="flex items-center gap-2">
-            <Shield className="w-3.5 h-3.5 text-[#f75142]" />
+            <Shield className="w-3.5 h-3.5 text-[#E05A4F]" />
             <span>Sistema Integrado de Gestão Escolar Sigre — Quêssua, Malanje</span>
           </div>
           <p className="text-[11px]">

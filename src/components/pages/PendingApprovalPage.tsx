@@ -210,7 +210,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           linear-gradient(to bottom, rgba(35, 37, 41, 0.025) 1px, transparent 1px)
         `,
         backgroundSize: '100% 100%, 36px 36px, 36px 36px',
-        backgroundColor: '#F2F2F7',
+        backgroundColor: '#F3F5F8',
       }}
     >
       {/* Interactive Sigre Section Shader (Canvas 2D / WebGPU) - Variante Âmbar */}
@@ -468,7 +468,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                   y1="54"
                   x2="50"
                   y2="14"
-                  stroke="#f75142"
+                  stroke="#E05A4F"
                   strokeWidth="1.6"
                   strokeLinecap="round"
                   className={`anim-clock-second ${isClockAccelerated ? 'fast' : ''}`}
@@ -494,7 +494,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           <div className="flex items-center justify-between relative">
             {/* Linha conectora 1 (Passo 1 → 2) */}
             <div className="absolute top-5 left-[15%] right-[50%] -translate-y-1/2 h-1 bg-[#E8E8ED] z-0 overflow-hidden rounded-full">
-              <div className="h-full bg-[#f75142] anim-connector-fill w-full" />
+              <div className="h-full bg-[#E05A4F] anim-connector-fill w-full" />
             </div>
 
             {/* Linha conectora 2 (Passo 2 → 3) */}
@@ -502,7 +502,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
 
             {/* Passo 1: Registo */}
             <div className="flex flex-col items-center relative z-10 w-20 sm:w-24">
-              <div className="w-10 h-10 rounded-full bg-[#f75142] text-white flex items-center justify-center shadow-xs anim-check-bounce">
+              <div className="w-10 h-10 rounded-full bg-[#E05A4F] text-white flex items-center justify-center shadow-xs anim-check-bounce">
                 <SigreIcon name="check" size={20} filled className="text-white" />
               </div>
               <span className="text-xs font-bold text-[#232529] mt-2">1. Registo</span>
@@ -525,8 +525,8 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                   />
                 </svg>
 
-                <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#f75142] flex items-center justify-center shadow-md ring-4 ring-[#E8E8ED] relative z-10">
-                  <RefreshCw className="w-4 h-4 animate-spin text-[#f75142]" />
+                <div className="w-10 h-10 rounded-full bg-[#F3F5F8] text-[#E05A4F] flex items-center justify-center shadow-md ring-4 ring-[#E8E8ED] relative z-10">
+                  <RefreshCw className="w-4 h-4 animate-spin text-[#E05A4F]" />
                 </div>
               </div>
 
@@ -549,7 +549,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
         <div className="w-full bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 my-4 space-y-1.5 stagger-4">
           <div className="flex items-center gap-2">
             <div className="anim-alert-nudge">
-              <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-[#E05A4F] shrink-0" />
             </div>
             <h2 className="text-sm font-bold text-[#232529]">
               {isAdminScopeMember
@@ -581,7 +581,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           {/* Dados do Titular */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-full bg-[#f75142] text-white flex items-center justify-center font-bold text-sm shrink-0">
+              <div className="w-12 h-12 rounded-full bg-[#E05A4F] text-white flex items-center justify-center font-bold text-sm shrink-0">
                 {currentUser.firstName.charAt(0)}{currentUser.lastName.charAt(0)}
               </div>
               <div>
@@ -592,7 +592,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               </div>
             </div>
 
-            <span className="self-start sm:self-auto text-xs font-semibold px-3.5 py-1.5 bg-[#F2F2F7] text-[#383B42] rounded-full">
+            <span className="self-start sm:self-auto text-xs font-semibold px-3.5 py-1.5 bg-[#F3F5F8] text-[#383B42] rounded-full">
               {cargoDisplay}
             </span>
           </div>
@@ -638,8 +638,8 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           </div>
 
           {currentUser.isPreRegistered && (
-            <div className="flex items-center gap-2 text-xs font-medium text-[#232529] bg-[#F2F2F7] px-3.5 py-2.5 rounded-[14px]">
-              <School className="w-4 h-4 text-[#f75142] shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-medium text-[#232529] bg-[#F3F5F8] px-3.5 py-2.5 rounded-[14px]">
+              <School className="w-4 h-4 text-[#E05A4F] shrink-0" />
               <span>Pré-registado nos dados da escola.</span>
             </div>
           )}
@@ -653,7 +653,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               type="button"
               onClick={handleCheckStatus}
               disabled={checking}
-              className="w-full sm:flex-1 py-3.5 sm:py-4 px-6 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs sm:text-sm rounded-full transition-all duration-200 shadow-[var(--shadow-soft-cta)] active:scale-[0.98] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75"
+              className="w-full sm:flex-1 py-3.5 sm:py-4 px-6 bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs sm:text-sm rounded-full transition-all duration-200 shadow-[var(--shadow-soft-cta)] active:scale-[0.98] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75"
             >
               {checking ? (
                 <>
@@ -678,7 +678,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
             className="inline-flex items-center gap-1.5 text-xs text-[#6E6E73] hover:text-[#232529] transition-colors cursor-pointer group"
           >
             <span>Precisa de suporte?</span>
-            <span className="font-semibold underline underline-offset-2 group-hover:text-[#f75142] transition-colors">
+            <span className="font-semibold underline underline-offset-2 group-hover:text-[#E05A4F] transition-colors">
               Contactar o Apoio Institucional SIGRE
             </span>
             <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />

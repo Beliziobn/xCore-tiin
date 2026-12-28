@@ -19,7 +19,7 @@ interface DocumentStatusChartProps {
 
 const DOC_COLORS = {
   regularized: '#232529',
-  pending: '#f75142',
+  pending: '#E05A4F',
 };
 
 const RADIUS = 81;
@@ -135,7 +135,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           <SigreIcon
             name={isFocusWithoutDocs ? 'warning' : 'verified'}
             size={16}
-            className={isFocusWithoutDocs ? 'text-[#f75142]' : 'text-[#232529]'}
+            className={isFocusWithoutDocs ? 'text-[#E05A4F]' : 'text-[#232529]'}
           />
         }
         highlightMetric={{
@@ -188,7 +188,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
             cy="120"
             r="60"
             fill="none"
-            stroke="#F2F2F7"
+            stroke="#F3F5F8"
             strokeWidth="2"
             className="sigre-center-halo pointer-events-none"
             style={{ transformOrigin: '120px 120px' }}
@@ -198,7 +198,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
             cy="120"
             r={RADIUS}
             fill="none"
-            stroke="#F2F2F7"
+            stroke="#F3F5F8"
             strokeWidth="22"
           />
 
@@ -244,7 +244,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
                 : grandTotal.toLocaleString('pt-AO')}
           </span>
           <span className="text-[11px] font-medium text-[#6E6E73] flex items-center gap-1.5 mt-0.5 tabular-nums">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] sigre-line-alive" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#E05A4F] sigre-line-alive" />
             {selectedStatus
               ? 'Clique p/ limpar'
               : isFocusWithoutDocs
@@ -284,10 +284,10 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
               type="button"
               className={`p-3 rounded-[18px] text-left border-0 transition-all duration-200 cursor-pointer ${
                 isSelected
-                  ? 'bg-[#F2F2F7] ring-1 ring-[#232529]/15'
+                  ? 'bg-[#F3F5F8] ring-1 ring-[#232529]/15'
                   : isHighlighted
-                    ? 'bg-[#F2F2F7]'
-                    : 'bg-[#FBFBFD] hover:bg-[#F2F2F7]'
+                    ? 'bg-[#F3F5F8]'
+                    : 'bg-[#F8F9FA] hover:bg-[#F3F5F8]'
               }`}
               onClick={() => handleStatusClick(item.id)}
               onMouseEnter={() => setHoveredIndex(item.idx)}

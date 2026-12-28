@@ -54,7 +54,7 @@ export type EducationLevelPickerProps =
  * - Clicar num nível expande suavemente APENAS as opções desse nível.
  * - Desmarcar/limpar um nível recolhe as suas opções e evita guardar filhos órfãos.
  * - No II.º Ciclo (modo single com requireCiclo2Class), seleccionar um curso revela as classes 10.ª–13.ª.
- * - Paleta fechada de 8 tokens (#FFFFFF, #FBFBFD, #F2F2F7, #E8E8ED, #232529, #383B42, #6E6E73, #f75142).
+ * - Paleta fechada de 8 tokens (#FFFFFF, #F8F9FA, #F3F5F8, #E8E8ED, #232529, #383B42, #6E6E73, #E05A4F).
  */
 export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props) => {
   const {
@@ -130,10 +130,10 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
               key={level.id}
               className={`rounded-[20px] transition-colors ${
                 hasSelection
-                  ? 'bg-[#f75142]/[0.04] ring-1 ring-[#f75142]/30'
+                  ? 'bg-[#E05A4F]/[0.04] ring-1 ring-[#E05A4F]/30'
                   : isExpanded
                   ? 'bg-white ring-1 ring-[#E8E8ED]'
-                  : 'bg-[#FBFBFD] ring-1 ring-[#E8E8ED]/80'
+                  : 'bg-[#F8F9FA] ring-1 ring-[#E8E8ED]/80'
               }`}
             >
               <div className={`flex items-center justify-between gap-2 ${compact ? 'px-3.5 py-2.5' : 'px-4 py-3'}`}>
@@ -147,8 +147,8 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                   <span
                     className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       hasSelection
-                        ? 'bg-[#f75142] text-white'
-                        : 'bg-[#F2F2F7] text-[#6E6E73]'
+                        ? 'bg-[#E05A4F] text-white'
+                        : 'bg-[#F3F5F8] text-[#6E6E73]'
                     }`}
                   >
                     <SigreIcon
@@ -162,7 +162,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                       {level.label}
                     </div>
                     {hasSelection && !isExpanded && (
-                      <div className="text-[11.5px] font-medium text-[#f75142] truncate mt-0.5">
+                      <div className="text-[11.5px] font-medium text-[#E05A4F] truncate mt-0.5">
                         {selectedOptions.join(' · ')}
                       </div>
                     )}
@@ -184,7 +184,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                         clearLevel(level.id, true);
                       }}
                       title="Desmarcar este nível"
-                      className="h-7 px-2.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#6E6E73] hover:text-[#f75142] ring-1 ring-[#E8E8ED] text-[11px] font-semibold transition-colors cursor-pointer"
+                      className="h-7 px-2.5 rounded-full bg-white hover:bg-[#F3F5F8] text-[#6E6E73] hover:text-[#E05A4F] ring-1 ring-[#E8E8ED] text-[11px] font-semibold transition-colors cursor-pointer"
                     >
                       Limpar
                     </button>
@@ -194,7 +194,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                     disabled={disabled}
                     onClick={() => handleToggleExpand(level.id)}
                     aria-label={isExpanded ? `Recolher ${level.label}` : `Expandir ${level.label}`}
-                    className="w-7 h-7 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-transform cursor-pointer"
+                    className="w-7 h-7 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-transform cursor-pointer"
                   >
                     <SigreIcon
                       name="expand_more"
@@ -220,7 +220,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                         onClick={() =>
                           allSelected ? clearLevel(level.id, false) : selectAllForLevel(level)
                         }
-                        className="text-[11.5px] font-semibold text-[#f75142] hover:underline cursor-pointer"
+                        className="text-[11.5px] font-semibold text-[#E05A4F] hover:underline cursor-pointer"
                       >
                         {allSelected ? 'Desmarcar todos' : 'Seleccionar todos'}
                       </button>
@@ -238,8 +238,8 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                           onClick={() => toggleMultiOption(level, opt.id)}
                           className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                             active
-                              ? 'bg-[#f75142] text-white hover:brightness-95'
-                              : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]'
+                              ? 'bg-[#E05A4F] text-white hover:brightness-95'
+                              : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]'
                           }`}
                         >
                           {active && <SigreIcon name="check" size={13} hoverEffect="none" />}
@@ -312,10 +312,10 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
             key={level.id}
             className={`rounded-[20px] transition-colors ${
               isSelectedLevel
-                ? 'bg-[#f75142]/[0.04] ring-1 ring-[#f75142]/35'
+                ? 'bg-[#E05A4F]/[0.04] ring-1 ring-[#E05A4F]/35'
                 : isExpanded
                 ? 'bg-white ring-1 ring-[#E8E8ED]'
-                : 'bg-[#FBFBFD] ring-1 ring-[#E8E8ED]/80'
+                : 'bg-[#F8F9FA] ring-1 ring-[#E8E8ED]/80'
             }`}
           >
             <div className={`flex items-center justify-between gap-2 ${compact ? 'px-3.5 py-2.5' : 'px-4 py-3'}`}>
@@ -329,8 +329,8 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                 <span
                   className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                     isSelectedLevel
-                      ? 'bg-[#f75142] text-white'
-                      : 'bg-[#F2F2F7] text-[#6E6E73]'
+                      ? 'bg-[#E05A4F] text-white'
+                      : 'bg-[#F3F5F8] text-[#6E6E73]'
                   }`}
                 >
                   <SigreIcon
@@ -344,7 +344,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                     {level.label}
                   </div>
                   {selectedSummary && !isExpanded && (
-                    <div className="text-[11.5px] font-semibold text-[#f75142] truncate mt-0.5">
+                    <div className="text-[11.5px] font-semibold text-[#E05A4F] truncate mt-0.5">
                       {selectedSummary}
                     </div>
                   )}
@@ -366,7 +366,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                       onChange(null);
                       setExpandedLevelId(null);
                     }}
-                    className="h-7 px-2.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#6E6E73] hover:text-[#f75142] ring-1 ring-[#E8E8ED] text-[11px] font-semibold transition-colors cursor-pointer"
+                    className="h-7 px-2.5 rounded-full bg-white hover:bg-[#F3F5F8] text-[#6E6E73] hover:text-[#E05A4F] ring-1 ring-[#E8E8ED] text-[11px] font-semibold transition-colors cursor-pointer"
                   >
                     Limpar
                   </button>
@@ -376,7 +376,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                   disabled={disabled}
                   onClick={() => handleToggleExpand(level.id)}
                   aria-label={isExpanded ? `Recolher ${level.label}` : `Expandir ${level.label}`}
-                  className="w-7 h-7 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-transform cursor-pointer"
+                  className="w-7 h-7 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-transform cursor-pointer"
                 >
                   <SigreIcon
                     name="expand_more"
@@ -406,8 +406,8 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                           onClick={() => handleSelectSingleOption(level, opt.id)}
                           className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                             active
-                              ? 'bg-[#f75142] text-white hover:brightness-95'
-                              : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]'
+                              ? 'bg-[#E05A4F] text-white hover:brightness-95'
+                              : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]'
                           }`}
                         >
                           {active && <SigreIcon name="check" size={13} hoverEffect="none" />}
@@ -436,8 +436,8 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                               onClick={() => handleSelectCiclo2Class(cls)}
                               className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
                                 activeCls
-                                  ? 'bg-[#f75142] text-white hover:brightness-95'
-                                  : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]'
+                                  ? 'bg-[#E05A4F] text-white hover:brightness-95'
+                                  : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]'
                               }`}
                             >
                               {cls}

@@ -61,7 +61,7 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
               {highlightMetric.status && (
                 <span
                   className={`text-xs font-medium ${
-                    highlightMetric.trend === 'down' ? 'text-[#f75142]' : 'text-[#6E6E73]'
+                    highlightMetric.trend === 'down' ? 'text-[#E05A4F]' : 'text-[#6E6E73]'
                   }`}
                 >
                   {highlightMetric.status}
@@ -73,7 +73,7 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
 
         <div className="flex items-center gap-2 shrink-0 self-start">
           {segmentedControl && (
-            <div className="inline-flex items-center p-0.5 bg-[#F2F2F7] rounded-full text-xs">
+            <div className="inline-flex items-center p-0.5 bg-[#F3F5F8] rounded-full text-xs">
               {segmentedControl.options.map((opt) => {
                 const isActive = segmentedControl.selected === opt;
                 return (

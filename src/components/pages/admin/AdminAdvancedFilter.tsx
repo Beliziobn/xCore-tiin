@@ -30,10 +30,10 @@ interface AdminAdvancedFilterProps {
 }
 
 const SELECT_CLS =
-  'w-full h-10 px-3.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-[14px] border-0 text-xs font-medium text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors cursor-pointer';
+  'w-full h-10 px-3.5 bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-[14px] border-0 text-xs font-medium text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors cursor-pointer';
 
 const SUB_SELECT_CLS =
-  'w-full h-9 px-3 bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-[12px] border-0 text-xs font-medium text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors cursor-pointer';
+  'w-full h-9 px-3 bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-[12px] border-0 text-xs font-medium text-[#232529] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors cursor-pointer';
 
 export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
   schools,
@@ -209,7 +209,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
             Filtros
           </h2>
           {activeFilterCount > 0 && (
-            <span className="text-xs font-medium text-[#f75142] tabular-nums">
+            <span className="text-xs font-medium text-[#E05A4F] tabular-nums">
               {activeFilterCount} {activeFilterCount === 1 ? 'activo' : 'activos'}
             </span>
           )}
@@ -221,7 +221,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               id="btn-limpar-todos-filtros"
               type="button"
               onClick={onResetFilters}
-              className="h-9 px-3.5 rounded-full bg-transparent hover:bg-[#F2F2F7] text-[#6E6E73] hover:text-[#232529] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer border-0 whitespace-nowrap"
+              className="h-9 px-3.5 rounded-full bg-transparent hover:bg-[#F3F5F8] text-[#6E6E73] hover:text-[#232529] text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer border-0 whitespace-nowrap"
             >
               <SigreIcon name="restart_alt" size={16} />
               <span>Limpar</span>
@@ -235,7 +235,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
             className={`h-9 px-3.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer border-0 whitespace-nowrap ${
               isMoreFiltersOpen || activeFilterCount > 3
                 ? 'bg-[#232529] text-white'
-                : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
+                : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
             }`}
           >
             <SigreIcon name="tune" size={16} />
@@ -248,7 +248,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               type="button"
               onClick={onExportFilteredExcel}
               disabled={isExporting}
-              className="h-9 px-4 rounded-full bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 border-0 whitespace-nowrap"
+              className="h-9 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 active:scale-[0.97] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 border-0 whitespace-nowrap"
               title="Exportar exactamente os dados filtrados para Excel"
             >
               <SigreIcon name="download" size={16} />
@@ -267,7 +267,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           <button
             type="button"
             onClick={() => setIsSchoolDropdownOpen(!isSchoolDropdownOpen)}
-            className="w-full h-10 px-3.5 text-left bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-[14px] border-0 text-xs font-medium text-[#232529] flex items-center justify-between focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors cursor-pointer"
+            className="w-full h-10 px-3.5 text-left bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-[14px] border-0 text-xs font-medium text-[#232529] flex items-center justify-between focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors cursor-pointer"
           >
             <span className="truncate pr-2">{schoolButtonLabel}</span>
             <SigreIcon
@@ -290,7 +290,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                   placeholder="Pesquisar escola..."
                   value={schoolSearchQuery}
                   onChange={(e) => setSchoolSearchQuery(e.target.value)}
-                  className="w-full h-9 pl-10 pr-3 text-xs bg-[#F2F2F7] rounded-[12px] border-0 text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10"
+                  className="w-full h-9 pl-10 pr-3 text-xs bg-[#F3F5F8] rounded-[12px] border-0 text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10"
                   autoFocus
                 />
               </div>
@@ -301,12 +301,12 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                   onClick={() => handleToggleSchool('all')}
                   className={`w-full px-3 py-2 rounded-[10px] flex items-center justify-between text-left transition-colors cursor-pointer border-0 ${
                     filters.schools.includes('all')
-                      ? 'bg-[#F2F2F7] text-[#232529] font-semibold'
-                      : 'bg-transparent hover:bg-[#FBFBFD] text-[#383B42]'
+                      ? 'bg-[#F3F5F8] text-[#232529] font-semibold'
+                      : 'bg-transparent hover:bg-[#F8F9FA] text-[#383B42]'
                   }`}
                 >
                   <span>Toda a rede ({schools.length})</span>
-                  {filters.schools.includes('all') && <SigreIcon name="check" size={16} className="text-[#f75142]" />}
+                  {filters.schools.includes('all') && <SigreIcon name="check" size={16} className="text-[#E05A4F]" />}
                 </button>
 
                 <div className="h-px bg-[#E8E8ED] my-1.5" />
@@ -320,15 +320,15 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                       onClick={() => handleToggleSchool(s.id)}
                       className={`w-full px-3 py-2 rounded-[10px] flex items-center justify-between text-left transition-colors cursor-pointer border-0 ${
                         isChecked
-                          ? 'bg-[#F2F2F7] text-[#232529] font-semibold'
-                          : 'bg-transparent hover:bg-[#FBFBFD] text-[#383B42]'
+                          ? 'bg-[#F3F5F8] text-[#232529] font-semibold'
+                          : 'bg-transparent hover:bg-[#F8F9FA] text-[#383B42]'
                       }`}
                     >
                       <div className="truncate pr-2 min-w-0">
                         <p className="truncate text-xs m-0">{s.name}</p>
                         <p className="text-[11px] text-[#6E6E73] truncate m-0">{s.location.split('-')[0].trim()}</p>
                       </div>
-                      {isChecked && <SigreIcon name="check" size={16} className="text-[#f75142] shrink-0" />}
+                      {isChecked && <SigreIcon name="check" size={16} className="text-[#E05A4F] shrink-0" />}
                     </button>
                   );
                 })}
@@ -341,7 +341,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSchoolDropdownOpen(false)}
-                  className="px-3.5 py-1.5 bg-[#f75142] hover:brightness-95 text-white rounded-full text-[11px] font-semibold cursor-pointer border-0"
+                  className="px-3.5 py-1.5 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-[11px] font-semibold cursor-pointer border-0"
                 >
                   Concluir
                 </button>
@@ -573,7 +573,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                   attendanceRange: 'all',
                 });
               }}
-              className="w-full h-9 px-3 rounded-[12px] bg-transparent hover:bg-[#F2F2F7] text-[#6E6E73] hover:text-[#232529] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer border-0"
+              className="w-full h-9 px-3 rounded-[12px] bg-transparent hover:bg-[#F3F5F8] text-[#6E6E73] hover:text-[#232529] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer border-0"
             >
               <SigreIcon name="restart_alt" size={16} />
               <span>Repor avançados</span>
@@ -593,7 +593,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                 key={chip.key}
                 type="button"
                 onClick={() => onRemoveChip(chip.key)}
-                className="inline-flex items-center gap-1 text-[11px] text-[#383B42] hover:text-[#f75142] bg-[#F2F2F7] hover:bg-[#f75142]/10 px-2.5 py-1 rounded-full transition-colors cursor-pointer border-0"
+                className="inline-flex items-center gap-1 text-[11px] text-[#383B42] hover:text-[#E05A4F] bg-[#F3F5F8] hover:bg-[#E05A4F]/10 px-2.5 py-1 rounded-full transition-colors cursor-pointer border-0"
                 title={`Remover filtro ${chip.label}`}
               >
                 <span className="text-[#6E6E73]">{chip.label}:</span>

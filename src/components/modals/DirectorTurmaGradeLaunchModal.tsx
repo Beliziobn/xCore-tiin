@@ -8,6 +8,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { ModalShell, ActionProgressButton, StatusPill } from '../ui/SigrePrimitives';
+import { MobileFilterChips } from '../mobile-native/MobileFilterChips';
 import type { UserAccount } from '../../types';
 import {
   buildCanonicalMiniPautaId,
@@ -655,15 +656,15 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       }
       footer={
         canLaunch ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-            <span className="text-xs font-semibold text-[#6E6E73] tabular-nums">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 w-full">
+            <span className="text-[12px] md:text-xs font-semibold text-[#5F6368] md:text-[#6E6E73] tabular-nums text-center sm:text-left">
               {evaluatedCount} / {students.length} alunos com nota
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] transition-colors cursor-pointer"
+                className="h-12 md:h-10 px-4 rounded-full bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F8F9FA] md:hover:bg-[#E8E8ED] text-[14px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] transition-colors cursor-pointer"
               >
                 Fechar
               </button>
@@ -674,7 +675,8 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                 busyLabel="A gravar..."
                 disabled={students.length === 0 || !selectedDiscipline}
                 variant="primary"
-                icon={<Save className="w-3.5 h-3.5" />}
+                className="max-md:w-full max-md:h-12 max-md:text-[14.5px] max-md:bg-[#E05A4F]"
+                icon={<Save className="w-4 h-4 md:w-3.5 md:h-3.5" />}
               >
                 Guardar Notas ({selectedTrimestre}º Trim.)
               </ActionProgressButton>
@@ -693,8 +695,59 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Scoped Controls Bar (Discipline + Trimester + Search) */}
-          <div className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* Mobile Context Chips + Search (< 768px) */}
+          <div className="md:hidden space-y-3 bg-[#FFFFFF] p-3.5 rounded-[16px] border border-[#E1E3E8]">
+            <div>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+                Disciplina
+              </span>
+              <MobileFilterChips
+                chips={safeArray<string>(availableDisciplines).map((disc) => {
+                  const submittedTrims = safeArray<'I' | 'II' | 'III'>(submittedDisciplinesMap.get(disc));
+                  const hasTrim = submittedTrims.includes(selectedTrimestre);
+                  return {
+                    id: disc,
+                    label: disc,
+                    icon: hasTrim ? <CheckCircle2 className="w-3.5 h-3.5 text-[#E05A4F]" /> : undefined,
+                  };
+                })}
+                activeId={selectedDiscipline}
+                onChange={setSelectedDiscipline}
+              />
+            </div>
+
+            <div>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+                Trimestre
+              </span>
+              <MobileFilterChips
+                chips={(['I', 'II', 'III'] as const).map((trim) => {
+                  const submitted = safeArray<'I' | 'II' | 'III'>(existingRecord?.trimestresSubmetidos).includes(trim);
+                  return {
+                    id: trim,
+                    label: `${trim}º Trimestre`,
+                    icon: submitted ? <CheckCircle2 className="w-3.5 h-3.5 text-[#E05A4F]" /> : undefined,
+                  };
+                })}
+                activeId={selectedTrimestre}
+                onChange={(id) => setSelectedTrimestre(id as 'I' | 'II' | 'III')}
+              />
+            </div>
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Pesquisar aluno por nome ou código..."
+                className="w-full h-11 pl-10 pr-3.5 rounded-[12px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none focus:border-2 focus:border-[#E05A4F]"
+              />
+            </div>
+          </div>
+
+          {/* Desktop Scoped Controls Bar (Discipline + Trimester + Search) */}
+          <div className="hidden md:grid p-4 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] md:grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">
                 Disciplina
@@ -702,7 +755,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
               <select
                 value={selectedDiscipline}
                 onChange={(e) => setSelectedDiscipline(e.target.value)}
-                className="w-full h-10 px-3.5 rounded-[14px] ring-1 ring-[#E8E8ED] bg-white text-xs font-semibold text-[#232529] outline-none focus:ring-2 focus:ring-[#f75142] cursor-pointer"
+                className="w-full h-10 px-3.5 rounded-[14px] ring-1 ring-[#E8E8ED] bg-white text-xs font-semibold text-[#232529] outline-none focus:ring-2 focus:ring-[#E05A4F] cursor-pointer"
               >
                 {availableDisciplines.map((disc) => {
                   const submittedTrims = submittedDisciplinesMap.get(disc) || [];
@@ -720,7 +773,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
               <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">
                 Trimestre
               </label>
-              <div className="grid grid-cols-3 gap-1.5 bg-[#F2F2F7] p-1 rounded-full">
+              <div className="grid grid-cols-3 gap-1.5 bg-[#F3F5F8] p-1 rounded-full">
                 {(['I', 'II', 'III'] as const).map((trim) => {
                   const submitted = Boolean(existingRecord?.trimestresSubmetidos?.includes(trim));
                   const active = selectedTrimestre === trim;
@@ -731,14 +784,14 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                       onClick={() => setSelectedTrimestre(trim)}
                       className={`h-8 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
                         active
-                          ? 'bg-[#f75142] text-white'
+                          ? 'bg-[#E05A4F] text-white'
                           : 'text-[#383B42] hover:bg-white'
                       }`}
                     >
                       <span>{trim}º Trim</span>
                       {submitted && (
                         <CheckCircle2
-                          className={`w-3 h-3 ${active ? 'text-white' : 'text-[#f75142]'}`}
+                          className={`w-3 h-3 ${active ? 'text-white' : 'text-[#E05A4F]'}`}
                         />
                       )}
                     </button>
@@ -758,18 +811,18 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Nome ou código..."
-                  className="w-full h-10 pl-9 pr-3.5 rounded-[14px] ring-1 ring-[#E8E8ED] bg-white text-xs text-[#232529] outline-none focus:ring-2 focus:ring-[#f75142]"
+                  className="w-full h-10 pl-9 pr-3.5 rounded-[14px] ring-1 ring-[#E8E8ED] bg-white text-xs text-[#232529] outline-none focus:ring-2 focus:ring-[#E05A4F]"
                 />
               </div>
             </div>
           </div>
 
           {/* Compact Scale Indicator */}
-          <div className="px-4 py-2.5 rounded-[14px] bg-[#F2F2F7] flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#6E6E73]">
+          <div className="px-4 py-2.5 rounded-[14px] bg-[#F3F5F8] md:bg-[#F3F5F8] border border-[#E1E3E8] md:border-0 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#5F6368] md:text-[#6E6E73]">
             <span>
-              Escala: <strong className="text-[#232529]">{gradingScale.badgeText}</strong>
+              Escala: <strong className="text-[#1F1F1F] md:text-[#232529]">{gradingScale.badgeText}</strong>
             </span>
-            <span className="tabular-nums font-mono text-[#383B42]">
+            <span className="tabular-nums font-mono text-[#1F1F1F] md:text-[#383B42]">
               {isExamThirdTrim
                 ? `MT3 = (MT1 + MT2 + MAC3) ÷ 3 · MFED = ${isTwelfth ? '50/50' : '60/40'}`
                 : 'MT = (MAC + NPT) ÷ 2'}
@@ -777,8 +830,8 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
           </div>
 
           {saveNotice && (
-            <div className="px-4 py-3 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
+            <div className="px-4 py-3 rounded-[16px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#E05A4F] shrink-0" />
               <span>{saveNotice}</span>
             </div>
           )}
@@ -786,7 +839,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
           {saveError && (
             <div
               role="alert"
-              className="px-4 py-3 rounded-[16px] bg-[#f75142] text-white text-xs font-semibold flex items-center justify-between gap-2"
+              className="px-4 py-3 rounded-[16px] bg-[#E05A4F] text-white text-xs font-semibold flex items-center justify-between gap-2"
             >
               <span>{saveError}</span>
               <button
@@ -801,7 +854,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
 
           {/* Estados explícitos e mutuamente exclusivos antes de renderizar a grelha */}
           {viewState === 'error' ? (
-            <div className="py-10 px-6 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#f75142]/30 space-y-3">
+            <div className="py-10 px-6 text-center bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E05A4F]/30 space-y-3">
               <p className="text-sm font-bold text-[#232529]">Não foi possível carregar a grelha de notas</p>
               <p className="text-xs text-[#6E6E73]">{loadError}</p>
               <button
@@ -810,20 +863,20 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                   setLoadError(null);
                   setVersion((v) => v + 1);
                 }}
-                className="h-9 px-4 rounded-full bg-[#f75142] text-white text-xs font-semibold cursor-pointer"
+                className="h-9 px-4 rounded-full bg-[#E05A4F] text-white text-xs font-semibold cursor-pointer"
               >
                 Tentar novamente
               </button>
             </div>
           ) : viewState === 'incomplete_filters' ? (
-            <div className="py-10 px-6 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-1.5">
+            <div className="py-10 px-6 text-center bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] space-y-1.5">
               <p className="text-sm font-bold text-[#232529]">Seleccione os filtros obrigatórios</p>
               <p className="text-xs text-[#6E6E73]">
                 Confirme a Classe, Turma, Disciplina e Trimestre antes de lançar as notas.
               </p>
             </div>
           ) : viewState === 'empty' ? (
-            <div className="py-10 text-center bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED]">
+            <div className="py-10 text-center bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED]">
               <Users className="w-8 h-8 text-[#6E6E73] mx-auto mb-2" />
               <p className="text-sm font-bold text-[#232529]">
                 {students.length === 0
@@ -837,7 +890,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
               <div className="hidden md:block overflow-x-auto ring-1 ring-[#E8E8ED] rounded-[20px] bg-white">
                 <table className="w-full border-collapse text-xs tabular-nums">
                   <thead>
-                    <tr className="bg-[#FBFBFD] text-[#6E6E73] font-semibold text-[11px] border-b border-[#E8E8ED]">
+                    <tr className="bg-[#F8F9FA] text-[#6E6E73] font-semibold text-[11px] border-b border-[#E8E8ED]">
                       <th className="px-3 py-3 text-center w-12">N.º</th>
                       <th className="px-3 py-3 text-left">Aluno</th>
                       <th className="px-2 py-3 text-center w-12">Gén.</th>
@@ -846,11 +899,11 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                         {isExamThirdTrim ? 'EN (Exame)' : 'NPT'}
                       </th>
                       <th className="px-2 py-3 text-center w-20">Faltas</th>
-                      <th className="px-3 py-3 text-center w-24 bg-[#F2F2F7]">
+                      <th className="px-3 py-3 text-center w-24 bg-[#F3F5F8]">
                         {isExamThirdTrim ? 'MFED' : `MT${selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}`}
                       </th>
                       {showQualCol && (
-                        <th className="px-3 py-3 text-center w-36 bg-[#FBFBFD]">
+                        <th className="px-3 py-3 text-center w-36 bg-[#F8F9FA]">
                           Qualitativa
                         </th>
                       )}
@@ -880,7 +933,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                       return (
                         <tr
                           key={stu.studentId}
-                          className={idx % 2 === 1 ? 'bg-[#FBFBFD]' : 'bg-white'}
+                          className={idx % 2 === 1 ? 'bg-[#F8F9FA]' : 'bg-white'}
                         >
                           <td className="px-3 py-2 text-center font-mono font-semibold text-[#6E6E73]">
                             {stu.numero}
@@ -902,7 +955,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                 handleNumericInputChange(stu.studentId, 'mac', e.target.value)
                               }
                               placeholder="0"
-                              className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono font-bold text-[#232529]"
+                              className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F3F5F8] focus:bg-white text-xs font-mono font-bold text-[#232529]"
                             />
                           </td>
                           <td className="px-3 py-2 text-center">
@@ -917,7 +970,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                   handleNumericInputChange(stu.studentId, 'en', e.target.value)
                                 }
                                 placeholder="0"
-                                className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono font-bold text-[#232529]"
+                                className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F3F5F8] focus:bg-white text-xs font-mono font-bold text-[#232529]"
                               />
                             ) : (
                               <input
@@ -930,7 +983,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                   handleNumericInputChange(stu.studentId, 'nt', e.target.value)
                                 }
                                 placeholder="0"
-                                className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono font-bold text-[#232529]"
+                                className="w-20 h-8 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F3F5F8] focus:bg-white text-xs font-mono font-bold text-[#232529]"
                               />
                             )}
                           </td>
@@ -948,24 +1001,24 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                 )
                               }
                               placeholder="0"
-                              className="w-14 h-8 px-1.5 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono text-[#383B42]"
+                              className="w-14 h-8 px-1.5 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-[#F3F5F8] focus:bg-white text-xs font-mono text-[#383B42]"
                             />
                           </td>
-                          <td className="px-3 py-2 text-center bg-[#FBFBFD] font-bold">
+                          <td className="px-3 py-2 text-center bg-[#F8F9FA] font-bold">
                             <span
                               className={
                                 mt <= 0
                                   ? 'text-[#6E6E73]'
                                   : isPass
                                   ? 'text-[#232529]'
-                                  : 'text-[#f75142]'
+                                  : 'text-[#E05A4F]'
                               }
                             >
                               {mt <= 0 ? '—' : formatNumericScoreClean(mt)}
                             </span>
                           </td>
                           {showQualCol && (
-                            <td className="px-3 py-2 text-center bg-[#FBFBFD]">
+                            <td className="px-3 py-2 text-center bg-[#F8F9FA]">
                               <select
                                 value={effectiveQual}
                                 onChange={(e) =>
@@ -976,7 +1029,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                 }
                                 className={`w-full h-8 px-2 rounded-[10px] ring-1 bg-white text-xs font-semibold ${
                                   effectiveQual === 'Insuficiente'
-                                    ? 'ring-[#f75142]/40 text-[#f75142]'
+                                    ? 'ring-[#E05A4F]/40 text-[#E05A4F]'
                                     : 'ring-[#E8E8ED] text-[#232529]'
                                 }`}
                               >
@@ -996,9 +1049,9 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                 </table>
               </div>
 
-              {/* Mobile Cards */}
-              <div className="md:hidden space-y-2.5">
-                {filteredStudents.map((stu) => {
+              {/* Mobile Cards (Material Design 3 Light) */}
+              <div className="md:hidden space-y-3">
+                {safeArray(filteredStudents).map((stu) => {
                   const d = getStudentTrimDraft(stu.studentId, selectedTrimestre);
                   const t1 = getStudentTrimDraft(stu.studentId, 'I');
                   const t2 = getStudentTrimDraft(stu.studentId, 'II');
@@ -1021,37 +1074,53 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                   return (
                     <div
                       key={stu.studentId}
-                      className="p-3.5 rounded-[20px] ring-1 ring-[#E8E8ED] bg-[#FBFBFD] space-y-2.5"
+                      className="p-4 rounded-[16px] border border-[#E1E3E8] bg-[#FFFFFF] space-y-3"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <span className="text-[11px] font-mono font-bold text-[#6E6E73] mr-1.5">
+                          <span className="text-[12px] font-mono font-bold text-[#5F6368] mr-1.5">
                             #{stu.numero}
                           </span>
-                          <span className="text-xs font-bold text-[#232529] break-words">
+                          <span className="text-[15px] font-semibold text-[#1F1F1F] break-words leading-snug">
                             {stu.nomeCompleto}
                           </span>
+                          <p className="text-[12px] text-[#5F6368] mt-0.5 tabular-nums">
+                            {stu.codigo || '—'} · Gén. {stu.genero || '—'}
+                          </p>
                         </div>
-                        <span
-                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0 tabular-nums ${
-                            mt <= 0
-                              ? 'bg-[#F2F2F7] text-[#6E6E73]'
-                              : isPass
-                              ? 'bg-white ring-1 ring-[#E8E8ED] text-[#232529]'
-                              : 'bg-[#f75142]/12 text-[#f75142]'
-                          }`}
-                        >
-                          {mt <= 0 ? '—' : formatNumericScoreClean(mt)}
-                        </span>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span
+                            className={`text-[13px] font-bold px-2.5 py-1 rounded-full tabular-nums ${
+                              mt <= 0
+                                ? 'bg-[#F3F5F8] text-[#5F6368]'
+                                : isPass
+                                ? 'bg-[#F3F5F8] text-[#1F1F1F]'
+                                : 'bg-[#FDECEB] text-[#C94237]'
+                            }`}
+                          >
+                            {isExamThirdTrim ? 'MFED' : `MT${selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}`}:{' '}
+                            {mt <= 0 ? '—' : formatNumericScoreClean(mt)}
+                          </span>
+                          {mt > 0 && (
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                isPass ? 'text-[#5F6368]' : 'text-[#C94237]'
+                              }`}
+                            >
+                              {isPass ? 'Positiva' : 'Negativa'}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-3 gap-2.5">
                         <div>
-                          <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                          <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
                             MAC
                           </label>
                           <input
                             type="number"
+                            inputMode="decimal"
                             min={gradingScale.min}
                             max={gradingScale.max}
                             step="0.5"
@@ -1060,17 +1129,18 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                               handleNumericInputChange(stu.studentId, 'mac', e.target.value)
                             }
                             placeholder="0"
-                            className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono font-bold text-[#232529]"
+                            className="w-full min-h-[48px] px-2 text-center rounded-[12px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] font-mono font-bold text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
                           />
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
-                            {isExamThirdTrim ? 'EN' : 'NPT'}
+                          <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
+                            {isExamThirdTrim ? 'EN (Exame)' : 'NPT'}
                           </label>
                           {isExamThirdTrim ? (
                             <input
                               type="number"
+                              inputMode="decimal"
                               min={gradingScale.min}
                               max={gradingScale.max}
                               step="0.5"
@@ -1079,11 +1149,12 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                 handleNumericInputChange(stu.studentId, 'en', e.target.value)
                               }
                               placeholder="0"
-                              className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono font-bold text-[#232529]"
+                              className="w-full min-h-[48px] px-2 text-center rounded-[12px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] font-mono font-bold text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
                             />
                           ) : (
                             <input
                               type="number"
+                              inputMode="decimal"
                               min={gradingScale.min}
                               max={gradingScale.max}
                               step="0.5"
@@ -1092,17 +1163,18 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                 handleNumericInputChange(stu.studentId, 'nt', e.target.value)
                               }
                               placeholder="0"
-                              className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono font-bold text-[#232529]"
+                              className="w-full min-h-[48px] px-2 text-center rounded-[12px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] font-mono font-bold text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
                             />
                           )}
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                          <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
                             Faltas
                           </label>
                           <input
                             type="number"
+                            inputMode="numeric"
                             min={0}
                             max={99}
                             value={d.faltasInjustificadas || ''}
@@ -1114,14 +1186,14 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                               )
                             }
                             placeholder="0"
-                            className="w-full h-9 px-2 text-center rounded-[10px] ring-1 ring-[#E8E8ED] bg-white text-xs font-mono text-[#383B42]"
+                            className="w-full min-h-[48px] px-2 text-center rounded-[12px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] font-mono text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
                           />
                         </div>
                       </div>
 
                       {showQualCol && (
                         <div>
-                          <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">
+                          <label className="block text-[11px] font-semibold text-[#5F6368] mb-1">
                             Avaliação Qualitativa
                           </label>
                           <select
@@ -1132,10 +1204,10 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                 e.target.value as QualitativeGradeLabel | ''
                               )
                             }
-                            className={`w-full h-9 px-2.5 rounded-[10px] ring-1 bg-white text-xs font-semibold ${
+                            className={`w-full min-h-[48px] px-3 rounded-[12px] border bg-[#FFFFFF] text-[16px] font-semibold outline-none focus:border-2 focus:border-[#E05A4F] ${
                               effectiveQual === 'Insuficiente'
-                                ? 'ring-[#f75142]/40 text-[#f75142]'
-                                : 'ring-[#E8E8ED] text-[#232529]'
+                                ? 'border-[#E05A4F] text-[#C94237]'
+                                : 'border-[#C4C7C5] text-[#1F1F1F]'
                             }`}
                           >
                             <option value="">Selecionar…</option>

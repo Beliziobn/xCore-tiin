@@ -19,6 +19,12 @@ import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { VerifiedBadge } from '../ui/VerifiedBadge';
 import { ModalShell } from '../ui/SigrePrimitives';
+import {
+  NativeActionButton,
+  NativeActionButtons,
+  NativeOutlinedInput,
+  NativeOutlinedSelect,
+} from '../mobile-native';
 
 interface TeacherCompleteProfileCardProps {
   currentUser?: UserAccount | null;
@@ -243,23 +249,23 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
     <>
       <section
         id={compact ? 'teacher-complete-profile-banner' : 'teacher-complete-profile-card'}
-        className={`rounded-[20px] border border-[#E8E8ED] bg-white ${
+        className={`rounded-[20px] border border-[#E1E3E8] bg-[#FFFFFF] ${
           compact ? 'px-4 py-3.5 sm:px-5 sm:py-4' : 'p-4 sm:p-5'
         } flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
       >
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             {completeness.status === 'completa' ? (
-              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#E05A4F] shrink-0" />
             ) : (
-              <ClipboardList className="w-4 h-4 text-[#f75142] shrink-0" />
+              <ClipboardList className="w-4 h-4 text-[#E05A4F] shrink-0" />
             )}
-            <h3 className="text-sm font-semibold text-[#232529]">
+            <h3 className="text-[14px] font-semibold text-[#1F1F1F]">
               {completeness.status === 'completa'
                 ? 'Ficha docente completa'
                 : 'Complete a sua ficha docente'}
             </h3>
-            <span className="text-xs font-semibold text-[#f75142] tabular-nums">
+            <span className="text-[12px] font-semibold text-[#C94237] bg-[#FDECEB] px-2.5 py-0.5 rounded-full tabular-nums">
               {completeness.percent}%
             </span>
             {completeness.status === 'completa' && (
@@ -272,15 +278,15 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
             )}
           </div>
 
-          <div className="w-full h-2 rounded-full bg-[#F2F2F7] overflow-hidden">
+          <div className="w-full h-2 rounded-full bg-[#F3F5F8] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#f75142] transition-all duration-300"
+              className="h-full rounded-full bg-[#E05A4F] transition-all duration-300"
               style={{ width: `${Math.max(4, Math.min(100, completeness.percent))}%` }}
             />
           </div>
 
           {completeness.status === 'parcial' ? (
-            <p className="text-xs text-[#6E6E73]">
+            <p className="text-[12px] text-[#5F6368]">
               Em falta:{' '}
               {completeness.missingFields
                 .slice(0, 4)
@@ -292,23 +298,20 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
               . Ao completar os dados, a sua conta recebe o selo de verificação oficial.
             </p>
           ) : (
-            <p className="text-xs text-[#6E6E73]">
+            <p className="text-[12px] text-[#5F6368]">
               Todos os dados essenciais estão registados — conta verificada no sistema.
             </p>
           )}
         </div>
 
-        <button
+        <NativeActionButton
           type="button"
           onClick={openModal}
-          className={`shrink-0 px-4 py-2.5 rounded-[12px] text-xs font-semibold transition-all cursor-pointer ${
-            completeness.status === 'completa'
-              ? 'bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] hover:bg-[#E8E8ED]'
-              : 'bg-[#f75142] text-white hover:brightness-95 active:scale-[0.97]'
-          }`}
+          variant={completeness.status === 'completa' ? 'tonal' : 'primary'}
+          className="shrink-0"
         >
           {completeness.status === 'completa' ? 'Actualizar dados' : 'Completar ficha'}
-        </button>
+        </NativeActionButton>
       </section>
 
       <ModalShell
@@ -320,208 +323,172 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
         maxWidthClass="max-w-2xl"
         zIndexClass="z-[70]"
         bodyClassName="p-5 sm:p-6 overflow-y-auto flex-1"
+        footer={
+          <NativeActionButtons direction="row" className="justify-end w-full">
+            <NativeActionButton
+              type="button"
+              variant="outlined"
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancelar
+            </NativeActionButton>
+            <NativeActionButton
+              type="submit"
+              form="teacher-complete-profile-form"
+              variant="primary"
+              busy={isSaving}
+              busyLabel="A guardar..."
+              icon="save"
+            >
+              Guardar ficha
+            </NativeActionButton>
+          </NativeActionButtons>
+        }
       >
-        <form onSubmit={handleSave} className="space-y-4">
-              {(lockRegime || lockAgentNo) && (
-                <div className="flex items-start gap-2 rounded-[14px] bg-[#FBFBFD] border border-[#E8E8ED] px-3.5 py-2.5 text-xs text-[#6E6E73]">
-                  <Lock className="w-3.5 h-3.5 text-[#6E6E73] shrink-0 mt-0.5" />
-                  <span>
-                    Campos institucionais já homologados pela Direcção (escola, regime ou nº de agente) estão protegidos contra alteração directa.
-                  </span>
-                </div>
-              )}
+        <form id="teacher-complete-profile-form" onSubmit={handleSave} className="space-y-4">
+          {(lockRegime || lockAgentNo) && (
+            <div className="flex items-start gap-2.5 rounded-[12px] bg-[#F3F5F8] px-3.5 py-3 text-[12px] text-[#5F6368]">
+              <Lock className="w-4 h-4 text-[#5F6368] shrink-0 mt-0.5" />
+              <span>
+                Campos institucionais já homologados pela Direcção (escola, regime ou nº de agente) estão protegidos contra alteração directa.
+              </span>
+            </div>
+          )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">Sexo</label>
-                  <select
-                    value={form.sexo}
-                    onChange={(e) => setForm((p) => ({ ...p, sexo: e.target.value as any }))}
-                    className="w-full h-10 rounded-[12px] border border-[#E8E8ED] bg-[#FBFBFD] px-3 text-sm text-[#232529]"
-                  >
-                    <option value="">Seleccionar...</option>
-                    <option value="Masculino">Masculino</option>
-                    <option value="Feminino">Feminino</option>
-                  </select>
-                </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="sm:pt-[22px]">
+              <NativeOutlinedSelect
+                label="Sexo"
+                value={form.sexo}
+                onChange={(e) => setForm((p) => ({ ...p, sexo: e.target.value as any }))}
+                placeholderOption="Seleccionar..."
+                options={[
+                  { value: 'Masculino', label: 'Masculino' },
+                  { value: 'Feminino', label: 'Feminino' },
+                ]}
+              />
+            </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Data de nascimento
-                  </label>
-                  <SigreDatePicker
-                    value={form.dataNascimento}
-                    onChange={(val) => setForm((p) => ({ ...p, dataNascimento: val }))}
-                    aria-label="Data de nascimento"
-                  />
-                </div>
+            <div>
+              <label className="block text-[12px] font-medium text-[#5F6368] mb-1.5">
+                Data de nascimento
+              </label>
+              <SigreDatePicker
+                value={form.dataNascimento}
+                onChange={(val) => setForm((p) => ({ ...p, dataNascimento: val }))}
+                aria-label="Data de nascimento"
+              />
+            </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Telefone
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="9XX XXX XXX"
-                    value={form.telefone}
-                    onChange={(e) => setForm((p) => ({ ...p, telefone: e.target.value }))}
-                    className="w-full h-10 rounded-[12px] border border-[#E8E8ED] bg-[#FBFBFD] px-3 text-sm text-[#232529]"
-                  />
-                </div>
+            <NativeOutlinedInput
+              label="Telefone"
+              type="tel"
+              placeholder="9XX XXX XXX"
+              value={form.telefone}
+              onChange={(e) => setForm((p) => ({ ...p, telefone: e.target.value }))}
+            />
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Número de agente
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ex.: AG12345"
-                    disabled={lockAgentNo}
-                    value={form.numeroAgente}
-                    onChange={(e) => setForm((p) => ({ ...p, numeroAgente: e.target.value }))}
-                    className="w-full h-10 rounded-[12px] border border-[#E8E8ED] bg-[#FBFBFD] px-3 text-sm text-[#232529] disabled:opacity-60"
-                  />
-                </div>
+            <NativeOutlinedInput
+              label="Número de agente"
+              type="text"
+              placeholder="Ex.: AG12345"
+              disabled={lockAgentNo}
+              value={form.numeroAgente}
+              onChange={(e) => setForm((p) => ({ ...p, numeroAgente: e.target.value }))}
+            />
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Nível académico
-                  </label>
-                  <select
-                    value={form.nivelAcademico}
-                    onChange={(e) => setForm((p) => ({ ...p, nivelAcademico: e.target.value as any }))}
-                    className="w-full h-10 rounded-[12px] border border-[#E8E8ED] bg-[#FBFBFD] px-3 text-sm text-[#232529]"
-                  >
-                    <option value="">Seleccionar...</option>
-                    {NIVEL_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            <NativeOutlinedSelect
+              label="Nível académico"
+              value={form.nivelAcademico}
+              onChange={(e) => setForm((p) => ({ ...p, nivelAcademico: e.target.value as any }))}
+              placeholderOption="Seleccionar..."
+              options={NIVEL_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
+            />
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Regime de trabalho
-                  </label>
-                  <select
-                    disabled={lockRegime}
-                    value={form.regimeTrabalho}
-                    onChange={(e) => setForm((p) => ({ ...p, regimeTrabalho: e.target.value as any }))}
-                    className="w-full h-10 rounded-[12px] border border-[#E8E8ED] bg-[#FBFBFD] px-3 text-sm text-[#232529] disabled:opacity-60"
-                  >
-                    <option value="">Seleccionar...</option>
-                    {REGIME_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            <NativeOutlinedSelect
+              label="Regime de trabalho"
+              disabled={lockRegime}
+              value={form.regimeTrabalho}
+              onChange={(e) => setForm((p) => ({ ...p, regimeTrabalho: e.target.value as any }))}
+              placeholderOption="Seleccionar..."
+              options={REGIME_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
+            />
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Disciplinas / área de leccionação
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ex.: Matemática, Língua Portuguesa"
-                    value={form.disciplinas}
-                    onChange={(e) => setForm((p) => ({ ...p, disciplinas: e.target.value }))}
-                    className="w-full h-10 rounded-[12px] border border-[#E8E8ED] bg-[#FBFBFD] px-3 text-sm text-[#232529]"
-                  />
-                </div>
+            <NativeOutlinedInput
+              label="Disciplinas / área de leccionação"
+              type="text"
+              placeholder="Ex.: Matemática, Língua Portuguesa"
+              value={form.disciplinas}
+              onChange={(e) => setForm((p) => ({ ...p, disciplinas: e.target.value }))}
+            />
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Anos de serviço
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={60}
-                    placeholder="Ex.: 5"
-                    value={form.anosServico}
-                    onChange={(e) => setForm((p) => ({ ...p, anosServico: e.target.value }))}
-                    className="w-full h-10 rounded-[12px] border border-[#E8E8ED] bg-[#FBFBFD] px-3 text-sm text-[#232529]"
-                  />
-                </div>
+            <NativeOutlinedInput
+              label="Anos de serviço"
+              type="number"
+              min={0}
+              max={60}
+              placeholder="Ex.: 5"
+              value={form.anosServico}
+              onChange={(e) => setForm((p) => ({ ...p, anosServico: e.target.value }))}
+            />
 
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#383B42] mb-1">
-                    Morada de residência (Bairro)
-                  </label>
-                  <SigreLocationSelect
-                    kind="bairro"
-                    province="Malanje"
-                    municipality="Quêssua"
-                    value={form.morada}
-                    onChange={(val) => setForm((p) => ({ ...p, morada: val }))}
-                    aria-label="Morada ou Bairro de residência"
-                  />
-                </div>
-              </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[12px] font-medium text-[#5F6368] mb-1.5">
+                Morada de residência (Bairro)
+              </label>
+              <SigreLocationSelect
+                kind="bairro"
+                province="Malanje"
+                municipality="Quêssua"
+                value={form.morada}
+                onChange={(val) => setForm((p) => ({ ...p, morada: val }))}
+                aria-label="Morada ou Bairro de residência"
+              />
+            </div>
+          </div>
 
-              <div className="rounded-[14px] border border-[#E8E8ED] bg-[#FBFBFD] p-3.5 space-y-2.5">
-                <p className="text-xs font-semibold text-[#383B42]">Formação pedagógica</p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <SigreCheckbox
-                    checked={form.temFormacaoPedagogica}
-                    onChange={(checked) =>
-                      setForm((p) => ({ ...p, temFormacaoPedagogica: checked }))
-                    }
-                    label="Tem formação pedagógica"
-                    containerClassName="bg-white py-2 px-3"
-                  />
-                  <SigreCheckbox
-                    checked={form.temMagisterioCompleto}
-                    onChange={(checked) =>
-                      setForm((p) => ({ ...p, temMagisterioCompleto: checked }))
-                    }
-                    label="Magistério completo"
-                    containerClassName="bg-white py-2 px-3"
-                  />
-                  <SigreCheckbox
-                    checked={form.temImneCompleto}
-                    onChange={(checked) =>
-                      setForm((p) => ({ ...p, temImneCompleto: checked }))
-                    }
-                    label="IMNE completo"
-                    containerClassName="bg-white py-2 px-3"
-                  />
-                </div>
-              </div>
+          <div className="rounded-[12px] bg-[#F3F5F8] p-3.5 space-y-2.5">
+            <p className="text-[12px] font-medium text-[#1F1F1F]">Formação pedagógica</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <SigreCheckbox
+                checked={form.temFormacaoPedagogica}
+                onChange={(checked) =>
+                  setForm((p) => ({ ...p, temFormacaoPedagogica: checked }))
+                }
+                label="Tem formação pedagógica"
+                containerClassName="bg-[#FFFFFF] py-2 px-3"
+              />
+              <SigreCheckbox
+                checked={form.temMagisterioCompleto}
+                onChange={(checked) =>
+                  setForm((p) => ({ ...p, temMagisterioCompleto: checked }))
+                }
+                label="Magistério completo"
+                containerClassName="bg-[#FFFFFF] py-2 px-3"
+              />
+              <SigreCheckbox
+                checked={form.temImneCompleto}
+                onChange={(checked) =>
+                  setForm((p) => ({ ...p, temImneCompleto: checked }))
+                }
+                label="IMNE completo"
+                containerClassName="bg-[#FFFFFF] py-2 px-3"
+              />
+            </div>
+          </div>
 
-              {feedback && (
-                <p
-                  className={`text-xs font-medium px-3.5 py-2.5 rounded-[12px] ${
-                    feedback.type === 'ok'
-                      ? 'bg-[#F2F2F7] text-[#232529]'
-                      : 'bg-[#f75142]/10 text-[#f75142]'
-                  }`}
-                >
-                  {feedback.text}
-                </p>
-              )}
-
-              <footer className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#E8E8ED]">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-[12px] bg-[#F2F2F7] text-[#232529] text-xs font-semibold hover:bg-[#E8E8ED] cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="px-5 py-2 rounded-[12px] bg-[#f75142] text-white text-xs font-semibold hover:brightness-95 active:scale-[0.97] transition-all cursor-pointer disabled:opacity-60"
-                >
-                  {isSaving ? 'A guardar...' : 'Guardar ficha'}
-                </button>
-              </footer>
-            </form>
+          {feedback && (
+            <p
+              className={`text-[13px] font-medium px-3.5 py-2.5 rounded-[12px] ${
+                feedback.type === 'ok'
+                  ? 'bg-[#F3F5F8] text-[#1F1F1F]'
+                  : 'bg-[#FDECEB] text-[#C94237]'
+              }`}
+            >
+              {feedback.text}
+            </p>
+          )}
+        </form>
       </ModalShell>
     </>
   );

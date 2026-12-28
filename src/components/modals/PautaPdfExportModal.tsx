@@ -436,18 +436,6 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     window.print();
   };
 
-  // Prompt Mestre v4 Seção 18.4: Fecho seguro do diálogo com tecla Escape
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isExporting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isExporting, onClose]);
-
   if (!isOpen) return null;
 
   return (
@@ -455,6 +443,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       id="pauta-pdf-export-modal"
       isOpen={isOpen}
       onClose={onClose}
+      closeOnEscape={!isExporting}
       title={
         isFinal
           ? 'Pauta Final (PDF)'
@@ -464,15 +453,15 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       }
       icon={<Award className="w-5 h-5" />}
       maxWidthClass="max-w-6xl"
-      bodyClassName="flex-1 flex flex-col overflow-hidden bg-[#F2F2F7] print:bg-white"
+      bodyClassName="flex-1 flex flex-col overflow-hidden bg-[#F3F5F8] print:bg-white"
       printClean
     >
 
         {/* Modal Toolbar: Configuração Independente de Período, Disciplina e Classe */}
-        <div className="no-print print:hidden p-4 sm:p-5 bg-[#FBFBFD] border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="no-print print:hidden p-4 sm:p-5 bg-[#F8F9FA] border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2.5">
             {/* 1. Seletor de Período (Iº, IIº, IIIº Trimestre ou Pauta Final) */}
-            <div className="flex flex-wrap items-center bg-[#F2F2F7] rounded-full p-1 w-full sm:w-auto gap-1">
+            <div className="flex flex-wrap items-center bg-[#F3F5F8] rounded-full p-1 w-full sm:w-auto gap-1">
               {(
                 [
                   { id: 'I', label: 'Iº Trimestre' },
@@ -486,7 +475,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   onClick={() => setSelectedPeriodo(p.id)}
                   className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     selectedPeriodo === p.id
-                      ? 'bg-[#f75142] text-white shadow-[var(--shadow-soft-pill)]'
+                      ? 'bg-[#E05A4F] text-white shadow-[var(--shadow-soft-pill)]'
                       : 'text-[#6E6E73] hover:text-[#232529]'
                   }`}
                 >
@@ -606,7 +595,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
           <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <button
               onClick={handlePrint}
-              className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#232529] bg-white hover:bg-[#F2F2F7] ring-1 ring-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#232529] bg-white hover:bg-[#F3F5F8] ring-1 ring-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
               title="Imprimir visualização da pauta"
             >
               <Printer className="w-4 h-4 text-[#383B42]" />
@@ -620,7 +609,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
               className={`inline-flex items-center justify-center gap-2 text-xs font-semibold text-white px-5 py-2 rounded-full transition-all cursor-pointer ${
                 isExporting
                   ? 'bg-[#6E6E73] cursor-not-allowed'
-                  : 'bg-[#f75142] hover:brightness-95 active:scale-95'
+                  : 'bg-[#E05A4F] hover:brightness-95 active:scale-95'
               }`}
             >
               {isExporting ? (
@@ -653,11 +642,11 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
 
         {/* Notificação de Status */}
         {exportMessage && (
-          <div className="no-print print:hidden px-5 py-2.5 text-xs font-semibold flex items-center gap-2 border-b bg-[#FBFBFD] text-[#232529] border-[#E8E8ED] shrink-0">
+          <div className="no-print print:hidden px-5 py-2.5 text-xs font-semibold flex items-center gap-2 border-b bg-[#F8F9FA] text-[#232529] border-[#E8E8ED] shrink-0">
             {exportSuccess ? (
-              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#E05A4F] shrink-0" />
             ) : (
-              <Loader2 className="w-4 h-4 text-[#f75142] animate-spin shrink-0" />
+              <Loader2 className="w-4 h-4 text-[#E05A4F] animate-spin shrink-0" />
             )}
             <span>{exportMessage}</span>
           </div>

@@ -172,7 +172,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
 
       <div className="relative h-44 w-full flex items-center justify-center my-1">
         {!hasRecords ? (
-          <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#FBFBFD] px-4 text-center w-full h-full">
+          <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#F8F9FA] px-4 text-center w-full h-full">
             <SigreIcon name="event_available" size={24} className="text-[#6E6E73] mb-1.5" />
             <span className="text-[13px] font-medium text-[#6E6E73]">
               Sem registos de assiduidade neste período
@@ -297,7 +297,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
                       cy={pt.y}
                       r={isSelected ? 5 : 3.25}
                       fill="#FFFFFF"
-                      stroke={isSelected ? '#f75142' : '#232529'}
+                      stroke={isSelected ? '#E05A4F' : '#232529'}
                       strokeWidth={isSelected ? 2.5 : 1.75}
                       className="transition-all duration-200"
                     />
@@ -331,7 +331,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
           <button
             type="button"
             onClick={() => onOpenDrillDown(selectedItem.year)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-transparent border-0 p-0"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#232529] hover:text-[#E05A4F] transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-transparent border-0 p-0"
           >
             <span>Detalhes</span>
             <SigreIcon name="arrow_forward" size={15} />

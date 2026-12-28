@@ -17,6 +17,8 @@ import {
 } from '../ui/SigrePrimitives';
 import { SigreIcon } from '../ui/SigreIcon';
 import { formatAngolaPhoneDisplay, formatDateTimeNoSeconds } from '../ui/ValidatedField';
+import { Phone } from 'lucide-react';
+import { ContactActionSheet } from '../mobile-native';
 import {
   EDUCATION_LEVELS,
   schoolOfertaToMultiSelection,
@@ -95,12 +97,14 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<SchoolDetailTab>('geral');
   const [copiedSIGE, setCopiedSIGE] = useState(false);
+  const [contactSheetOpen, setContactSheetOpen] = useState(false);
   const [hydratedSchool, setHydratedSchool] = useState<AdminSchool | null>(null);
   const [isHydrating, setIsHydrating] = useState(false);
 
   useEffect(() => {
     setHydratedSchool(null);
     setActiveTab('geral');
+    setContactSheetOpen(false);
     if (!isOpen || !school?.id) return;
     if (school.registrationData?.historicoAlteracoes?.length) return;
 
@@ -195,6 +199,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
     <ModalShell
       isOpen={isOpen}
       onClose={onClose}
+      mobileFullScreen
       title={schoolName}
       subtitle={sigeCode ? <span className="font-mono">{sigeCode}</span> : undefined}
       icon="school"
@@ -206,15 +211,29 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
               type="button"
               onClick={handleCopySIGE}
               title="Copiar código SIGE"
-              className="hidden sm:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[12px] font-mono font-medium transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-[12px] font-mono font-medium transition-colors cursor-pointer"
             >
               <span>{copiedSIGE ? 'Copiado' : sigeCode}</span>
               <SigreIcon name={copiedSIGE ? 'check' : 'content_copy'} size={14} />
             </button>
           )}
-          <StatusPill tone={isActiva ? 'neutral' : 'warning'}>
+          <StatusPill tone={isActiva ? 'neutral' : 'warning'} className="hidden sm:inline-flex">
             {isActiva ? 'Activa' : 'Inactiva'}
           </StatusPill>
+          {onEdit && (
+            <button
+              type="button"
+              id="school-detail-edit-cta"
+              onClick={() => {
+                onClose();
+                onEdit(activeSchool);
+              }}
+              className="h-10 min-w-[44px] px-3.5 sm:px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] md:bg-[#E05A4F] md:hover:brightness-95 text-[#1F1F1F] md:text-white text-[13.5px] font-semibold active:scale-[0.98] transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <SigreIcon name="edit" size={16} />
+              <span>Editar</span>
+            </button>
+          )}
         </div>
       }
       footer={
@@ -233,80 +252,83 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
             >
               Imprimir Ficha
             </ActionProgressButton>
-            {onEdit && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onEdit(activeSchool);
-                }}
-                className="h-10 px-5 rounded-full bg-[#f75142] text-white text-[13.5px] font-semibold hover:brightness-95 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
-              >
-                <SigreIcon name="edit" size={16} />
-                <span>Editar</span>
-              </button>
-            )}
           </div>
         </>
       }
     >
       <div className="space-y-5">
-        {/* Compact Identity + KPI Strip */}
-        <SoftCard variant="inset" padding="md">
+        {/* App-Store Drill-Down Identity Header + Primary CTA + 4-Column Metric Strip */}
+        <div className="rounded-[20px] border border-[#E1E3E8] bg-white p-4 sm:p-5 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center text-[15px] font-bold shrink-0">
+              <div className="w-14 h-14 rounded-[18px] bg-[#FDECEB] text-[#C94237] flex items-center justify-center text-[17px] font-bold shrink-0">
                 {getInitials(schoolName)}
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-white text-[#383B42] ring-1 ring-[#E8E8ED]">
-                    {natureza}
-                  </span>
-                  {data.situacao?.regimeComplexoEscolar && (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#F2F2F7] text-[#383B42]">
-                      Complexo Escolar
-                    </span>
-                  )}
-                  {data.oferta?.ensinoEspecial?.activo && (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#f75142]/10 text-[#f75142]">
-                      Educação Especial
-                    </span>
-                  )}
-                </div>
-                {directorName && (
-                  <p className="text-[13px] text-[#6E6E73] mt-1.5 truncate">
-                    Director: <span className="text-[#232529] font-medium">{directorName}</span>
+                <h2 className="text-[17px] font-semibold text-[#1F1F1F] leading-snug truncate">
+                  {schoolName}
+                </h2>
+                <p className="text-[13px] text-[#5F6368] mt-0.5 truncate">
+                  {natureza}
+                  {directorName ? ` · Dir. ${directorName}` : ''}
+                </p>
+                {(data.situacao?.regimeComplexoEscolar || data.oferta?.ensinoEspecial?.activo) && (
+                  <p className="text-[12px] font-medium text-[#C94237] mt-1 truncate">
+                    {[
+                      data.situacao?.regimeComplexoEscolar ? 'Complexo Escolar' : null,
+                      data.oferta?.ensinoEspecial?.activo ? 'Educação Especial' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5 pt-3 sm:pt-0 border-t sm:border-t-0 border-[#E8E8ED] shrink-0">
-              <div className="text-left sm:text-right">
-                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Salas</span>
-                <span className="text-[18px] font-semibold text-[#232529] tabular-nums">{totalSalas}</span>
-              </div>
-              <div className="text-left sm:text-right">
-                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Turmas</span>
-                <span className="text-[18px] font-semibold text-[#232529] tabular-nums">{totalTurmas}</span>
-              </div>
-              <div className="text-left sm:text-right">
-                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Docentes</span>
-                <span className="text-[18px] font-semibold text-[#232529] tabular-nums">{totalDocentes}</span>
-              </div>
-              <div className="text-left sm:text-right">
-                <span className="block text-[11.5px] font-medium text-[#6E6E73]">Alunos</span>
-                <span className="text-[18px] font-semibold text-[#232529] tabular-nums">{totalAlunos}</span>
-              </div>
+            <button
+              type="button"
+              id="school-detail-contact-cta"
+              onClick={() => setContactSheetOpen(true)}
+              className="w-full sm:w-auto h-11 sm:h-10 px-6 rounded-full bg-[#E05A4F] hover:brightness-95 active:scale-[0.98] text-white text-[14px] sm:text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Phone className="w-4 h-4" strokeWidth={2.2} />
+              <span>Contactar</span>
+            </button>
+          </div>
+
+          {/* Horizontal KPI Bar with crisp 1px vertical dividers */}
+          <div className="grid grid-cols-4 pt-4 border-t border-[#E1E3E8] divide-x divide-[#E1E3E8]">
+            <div className="text-center px-2">
+              <span className="block text-[18px] sm:text-[20px] font-semibold text-[#1F1F1F] tabular-nums leading-tight">
+                {totalSalas}
+              </span>
+              <span className="block text-[11.5px] font-medium text-[#5F6368] mt-1">Salas</span>
+            </div>
+            <div className="text-center px-2">
+              <span className="block text-[18px] sm:text-[20px] font-semibold text-[#1F1F1F] tabular-nums leading-tight">
+                {totalTurmas}
+              </span>
+              <span className="block text-[11.5px] font-medium text-[#5F6368] mt-1">Turmas</span>
+            </div>
+            <div className="text-center px-2">
+              <span className="block text-[18px] sm:text-[20px] font-semibold text-[#1F1F1F] tabular-nums leading-tight">
+                {totalDocentes}
+              </span>
+              <span className="block text-[11.5px] font-medium text-[#5F6368] mt-1">Docentes</span>
+            </div>
+            <div className="text-center px-2">
+              <span className="block text-[18px] sm:text-[20px] font-semibold text-[#1F1F1F] tabular-nums leading-tight">
+                {totalAlunos}
+              </span>
+              <span className="block text-[11.5px] font-medium text-[#5F6368] mt-1">Alunos</span>
             </div>
           </div>
-        </SoftCard>
+        </div>
 
         <SoftTabs items={SCHOOL_TABS} activeId={activeTab} onChange={setActiveTab} />
 
         {isHydrating && (
-          <div className="h-2 w-32 rounded-full bg-[#F2F2F7] animate-pulse" aria-hidden="true" />
+          <div className="h-2 w-32 rounded-full bg-[#F3F5F8] animate-pulse" aria-hidden="true" />
         )}
 
         {/* TAB 1: VISÃO GERAL */}
@@ -402,7 +424,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                           {opts.map((opt) => (
                             <span
                               key={opt}
-                              className="px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-[12px] font-medium"
+                              className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#383B42] text-[12px] font-medium"
                             >
                               {opt}
                             </span>
@@ -489,7 +511,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                       {data.oferta.ensinoEspecial.tiposDeficiencia.map((def) => (
                         <span
                           key={def}
-                          className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#f75142]/10 text-[#f75142]"
+                          className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#E05A4F]/10 text-[#E05A4F]"
                         >
                           {def}
                         </span>
@@ -656,7 +678,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                   {auditEvents.map((h) => (
                     <div
                       key={h.id}
-                      className="p-3.5 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED]"
+                      className="p-3.5 rounded-[16px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED]"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[13.5px] font-semibold text-[#232529]">{h.acao}</span>
@@ -682,6 +704,16 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
           </div>
         )}
       </div>
+
+      <ContactActionSheet
+        isOpen={contactSheetOpen}
+        onClose={() => setContactSheetOpen(false)}
+        name={schoolName}
+        subtitle={directorName ? `Dir. ${directorName}` : natureza}
+        phone={data.contactoTelefonico || activeSchool.phone}
+        secondaryPhone={data.director?.contacto}
+        email={schoolEmail}
+      />
     </ModalShell>
   );
 };

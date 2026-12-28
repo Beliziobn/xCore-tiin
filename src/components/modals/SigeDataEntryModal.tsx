@@ -429,7 +429,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
       subtitle="Validação e agregação numérica oficial"
       icon="table_chart"
       size="xl"
-      bodyClassName="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4"
+      bodyClassName="p-5 sm:p-6 flex-1 space-y-4"
       headerRight={
         <StatusPill
           tone={validationResults.isValid ? 'neutral' : 'alert'}
@@ -443,7 +443,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
           <button
             type="button"
             onClick={handleToggleAdvancedJson}
-            className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <SigreIcon name="code" size={15} />
             <span>{showAdvancedJson ? 'Ocultar Modo Técnico' : 'Modo Técnico'}</span>
@@ -453,7 +453,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
             <a
               href="/Instrumento_Complementar_SIGE_2026_2027.xlsx"
               download="Instrumento_Complementar_SIGE_2026_2027.xlsx"
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors no-underline"
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors no-underline"
             >
               <SigreIcon name="download" size={16} />
               <span>Descarregar Modelo em Branco</span>
@@ -462,7 +462,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
             <a
               href="/saida.xlsx"
               download="Instrumento_Complementar_SIGE_PREENCHIDO.xlsx"
-              className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_4px_14px_rgba(247,81,66,0.22)] transition-all no-underline"
+              className="h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_4px_14px_rgba(247,81,66,0.22)] transition-all no-underline"
             >
               <SigreIcon name="table_chart" size={16} />
               <span>Descarregar Excel SIGE (.xlsx)</span>
@@ -508,7 +508,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
           className={`px-3.5 py-2 rounded-[14px] flex items-center justify-between gap-2 text-[12px] font-medium ${
             validationResults.isValid
               ? 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED]'
-              : 'bg-[#f75142]/10 text-[#f75142]'
+              : 'bg-[#E05A4F]/10 text-[#E05A4F]'
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -516,7 +516,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
               name={validationResults.isValid ? 'check_circle' : 'warning'}
               size={16}
               filled
-              className={validationResults.isValid ? 'text-[#232529] shrink-0' : 'text-[#f75142] shrink-0'}
+              className={validationResults.isValid ? 'text-[#232529] shrink-0' : 'text-[#E05A4F] shrink-0'}
             />
             <span className="truncate">
               {validationResults.isValid
@@ -529,9 +529,9 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
 
       {/* Mensagem de feedback */}
       {feedbackMsg && (
-        <div className="bg-[#F2F2F7] text-[#232529] rounded-[16px] px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2">
+        <div className="bg-[#F3F5F8] text-[#232529] rounded-[16px] px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <SigreIcon name="check_circle" size={16} filled className="text-[#f75142] shrink-0" />
+            <SigreIcon name="check_circle" size={16} filled className="text-[#E05A4F] shrink-0" />
             <span>{feedbackMsg}</span>
           </div>
           <button
@@ -573,7 +573,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
                       meta: { ...data.meta, provincia: e.target.value.toUpperCase() },
                     })
                   }
-                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-medium text-[#232529] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[13.5px] font-medium text-[#232529] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition"
                 />
               </div>
               <div>
@@ -589,7 +589,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
                       meta: { ...data.meta, municipio: e.target.value.toUpperCase() },
                     })
                   }
-                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-medium text-[#232529] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[13.5px] font-medium text-[#232529] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition"
                 />
               </div>
               <div>
@@ -605,7 +605,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
                       meta: { ...data.meta, data_entrega: e.target.value },
                     })
                   }
-                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-medium text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[13.5px] font-medium text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition"
                 />
               </div>
             </div>
@@ -625,7 +625,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
                       meta: { ...data.meta, escola: e.target.value.toUpperCase() },
                     })
                   }
-                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-medium text-[#232529] placeholder:text-[#6E6E73] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[13.5px] font-medium text-[#232529] placeholder:text-[#6E6E73] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition"
                 />
                 <span className="text-[11px] text-[#6E6E73] mt-1 block">
                   Designação da unidade escolar referente às estatísticas
@@ -645,7 +645,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
                       meta: { ...data.meta, codigo_sige: e.target.value.toUpperCase() },
                     })
                   }
-                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] font-mono text-[#232529] placeholder:text-[#6E6E73] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 transition"
+                  className="w-full h-10 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[13.5px] font-mono text-[#232529] placeholder:text-[#6E6E73] uppercase focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition"
                 />
                 <span className="text-[11px] text-[#6E6E73] mt-1 block">
                   Identificador oficial no sistema ministerial
@@ -656,7 +656,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
 
           <SoftCard variant="inset" padding="md" className="text-xs text-[#383B42] space-y-1.5">
             <div className="font-bold text-[#232529] flex items-center gap-1.5">
-              <SigreIcon name="verified_user" size={16} filled className="text-[#f75142]" />
+              <SigreIcon name="verified_user" size={16} filled className="text-[#E05A4F]" />
               <span>Identificação Institucional sem Dados Nominais Pessoais</span>
             </div>
             <p className="text-[#6E6E73] leading-relaxed">
@@ -674,7 +674,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
             </h3>
             <p className="text-xs text-[#6E6E73] mt-0.5">
               Equação obrigatória:{' '}
-              <code className="text-[#232529] font-semibold bg-[#F2F2F7] px-2 py-0.5 rounded-full">
+              <code className="text-[#232529] font-semibold bg-[#F3F5F8] px-2 py-0.5 rounded-full">
                 Matriculados = Aprovados + Reprovados + Desistidos
               </code>
             </p>
@@ -719,7 +719,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
                 <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
                   Desistidos (J/K)
                 </span>
-                <div className="text-sm font-bold text-[#f75142] mt-0.5 tabular-nums">
+                <div className="text-sm font-bold text-[#E05A4F] mt-0.5 tabular-nums">
                   MF: {data.aproveitamento?.iniciacao?.PÚBLICA?.desistidos?.MF || 0} | F:{' '}
                   {data.aproveitamento?.iniciacao?.PÚBLICA?.desistidos?.F || 0}
                 </div>
@@ -766,7 +766,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
                 <span className="text-[11px] text-[#6E6E73] uppercase font-semibold block">
                   Desistidos (J/K)
                 </span>
-                <div className="text-sm font-bold text-[#f75142] mt-0.5 tabular-nums">
+                <div className="text-sm font-bold text-[#E05A4F] mt-0.5 tabular-nums">
                   MF: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.desistidos?.MF || 0} |
                   F: {data.aproveitamento?.primario?.['1ª Classe']?.PÚBLICA?.desistidos?.F || 0}
                 </div>
@@ -935,7 +935,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
             <button
               type="button"
               onClick={() => handleJsonChange(JSON.stringify(DEFAULT_SAMPLE_DATA, null, 2))}
-              className="h-8 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-8 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <SigreIcon name="refresh" size={14} />
               <span>Restaurar Exemplo</span>
@@ -946,11 +946,11 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
             value={jsonText}
             onChange={(e) => handleJsonChange(e.target.value)}
             minRows={14}
-            className="w-full font-mono text-xs p-3.5 rounded-[16px] bg-[#F2F2F7] text-[#232529] border-0 focus:bg-white focus:ring-2 focus:ring-[#f75142]/30 outline-none leading-relaxed"
+            className="w-full font-mono text-xs p-3.5 rounded-[16px] bg-[#F3F5F8] text-[#232529] border-0 focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/30 outline-none leading-relaxed"
             spellCheck={false}
           />
           {jsonError && (
-            <div className="p-3 bg-[#f75142]/10 text-[#f75142] rounded-[14px] text-xs font-semibold">
+            <div className="p-3 bg-[#E05A4F]/10 text-[#E05A4F] rounded-[14px] text-xs font-semibold">
               {jsonError}
             </div>
           )}
@@ -958,7 +958,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
       )}
 
       {validationResults.errors.length > 0 && (
-        <div className="p-4 rounded-[20px] bg-[#f75142]/10 text-xs text-[#f75142] space-y-1.5">
+        <div className="p-4 rounded-[20px] bg-[#E05A4F]/10 text-xs text-[#E05A4F] space-y-1.5">
           <div className="font-bold flex items-center gap-1.5">
             <SigreIcon name="warning" size={16} filled />
             <span>Erros que bloqueiam a geração estrita:</span>

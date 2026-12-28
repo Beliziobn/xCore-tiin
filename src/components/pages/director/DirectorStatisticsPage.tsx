@@ -251,7 +251,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
   const [donutMode, setDonutMode] = useState<'genero' | 'docs'>('genero');
 
   return (
-    <div id="director-statistics-page" className="w-full min-h-screen bg-[#F2F2F7]">
+    <div id="director-statistics-page" className="w-full min-h-screen bg-[#FFFFFF]">
       {/* Interactive Drill Down Modal */}
       <ChartDrillDownModal
         isOpen={isDrillDownOpen}
@@ -325,7 +325,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsSigeViewerOpen(true)}
-                className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97]"
+                className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97]"
                 title="Visualizar as abas oficiais SIGE 2026/2027 filtradas para esta escola"
               >
                 <Table className="w-4 h-4 text-[#6E6E73] shrink-0" />
@@ -337,7 +337,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 id="btn-director-export-sige-excel"
                 onClick={handleDirectSchoolSigeExport}
                 disabled={isExportingSige}
-                className="sigre-icon-btn w-full sm:w-auto h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs shadow-[var(--shadow-soft-cta)] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 active:scale-[0.97]"
+                className="sigre-icon-btn w-full sm:w-auto h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs shadow-[var(--shadow-soft-cta)] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 active:scale-[0.97]"
                 title={`Descarregar ${officialSchoolFileName}`}
               >
                 <ArrowDownToLine className="w-4 h-4 shrink-0" />
@@ -411,7 +411,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 centerValue={`${totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0}%`}
                 centerLabel="Assiduidade"
                 data={[
-                  { label: 'Presença', value: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, icon: 'event_available', color: '#f75142' },
+                  { label: 'Presença', value: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, icon: 'event_available', color: '#E05A4F' },
                   { label: 'Aprovação', value: totalStudentsCount > 0 ? Math.round(schoolApprovalRate) : 0, icon: 'trending_up', color: '#232529' },
                   { label: 'Docs', value: genderBreakdown.total > 0 ? Math.round((genderBreakdown.totalWithDocs / genderBreakdown.total) * 100) : 0, icon: 'verified_user', color: '#383B42' },
                   { label: 'Turmas', value: declaredTurmasCount > 0 ? Math.min(100, Math.round((totalTurmasCount / declaredTurmasCount) * 100)) : (totalTurmasCount > 0 ? 100 : 0), icon: 'book_2', color: '#6E6E73' },
@@ -443,7 +443,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                     value: totalStudentsCount > 0 ? schoolApprovalRate : 0,
                     displayValue: `${totalStudentsCount > 0 ? schoolApprovalRate : 0}%`,
                     sublabel: `${totalStudentsCount} aluno(s)`,
-                    color: '#f75142',
+                    color: '#E05A4F',
                   },
                 ]}
               />
@@ -455,7 +455,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
             <div className="lg:col-span-5 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <h3 className="text-base font-semibold text-[#232529]">Composição</h3>
-                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F2F2F7]">
+                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F3F5F8]">
                   <button
                     type="button"
                     onClick={() => setDonutMode('genero')}
@@ -481,12 +481,12 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 segments={
                   donutMode === 'genero'
                     ? [
-                        { label: 'Feminino', value: genderBreakdown.female, count: genderBreakdown.female, color: '#f75142' },
+                        { label: 'Feminino', value: genderBreakdown.female, count: genderBreakdown.female, color: '#E05A4F' },
                         { label: 'Masculino', value: genderBreakdown.male, count: genderBreakdown.male, color: '#232529' },
                       ]
                     : [
                         { label: 'Com Docs', value: genderBreakdown.totalWithDocs, count: genderBreakdown.totalWithDocs, color: '#232529' },
-                        { label: 'Sem Docs', value: genderBreakdown.totalWithoutDocs, count: genderBreakdown.totalWithoutDocs, color: '#f75142' },
+                        { label: 'Sem Docs', value: genderBreakdown.totalWithoutDocs, count: genderBreakdown.totalWithoutDocs, color: '#E05A4F' },
                       ]
                 }
               />

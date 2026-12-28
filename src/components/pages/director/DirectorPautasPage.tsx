@@ -68,6 +68,29 @@ import {
   transitionMiniPautaWorkflow,
   type MiniPautaWorkflowStatus,
 } from '../../../services/miniPautaWorkflowService';
+import { MobileFilterChips } from '../../mobile-native/MobileFilterChips';
+
+const PAUTA_CLASS_OPTIONS = [
+  'Iniciação',
+  '1ª Classe',
+  '2ª Classe',
+  '3ª Classe',
+  '4ª Classe',
+  '5ª Classe',
+  '6ª Classe',
+  '7ª Classe',
+  '8ª Classe',
+  '9ª Classe',
+  '10ª Classe',
+  '11ª Classe',
+  '12ª Classe',
+  'Módulo 1',
+  'Módulo 2',
+  'Módulo 3',
+  'PRAEER Etapa 1',
+  'PRAEER Etapa 2',
+  'PRAEER Etapa 3',
+] as const;
 
 interface DirectorPautasPageProps {
   onOpenGetStarted: () => void;
@@ -548,7 +571,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
     : consolidated?.responsibleTeacherName || 'Sem docente atribuído';
 
   return (
-    <div id="director-pautas-page" className="w-full min-h-screen bg-[#F2F2F7]">
+    <div id="director-pautas-page" className="w-full min-h-screen bg-[#FFFFFF] md:bg-[#FFFFFF] print:bg-white">
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
@@ -558,7 +581,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
         {/* Toast feedback banner */}
         {toastBanner && (
-          <div className="bg-[#f75142] text-white px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-card)] flex items-center justify-between gap-3 animate-in fade-in duration-200">
+          <div className="bg-[#E05A4F] text-white px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-card)] flex items-center justify-between gap-3 animate-in fade-in duration-200">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
               <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
               <span>{toastBanner}</span>
@@ -659,11 +682,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
           return (
             <section
               key={workflowTick}
-              className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4"
+              className="bg-white rounded-[20px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-6 space-y-4 print:hidden"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col md:flex-row md:flex-wrap md:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-sm sm:text-base font-bold text-[#232529]">
+                  <h2 className="text-[15px] sm:text-base font-bold text-[#1F1F1F] md:text-[#232529]">
                     Mini-Pautas em Revisão (<span className="tabular-nums">{reviewItems.length}</span>)
                   </h2>
                   {selectedTurmaItems.length > 0 && (
@@ -673,8 +696,23 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   )}
                 </div>
 
-                {/* Filtros por Estado */}
-                <div className="flex flex-wrap items-center gap-1 bg-[#F2F2F7] p-1 rounded-full">
+                {/* Filtros por Estado Mobile (< 768px) */}
+                <div className="md:hidden">
+                  <MobileFilterChips
+                    chips={[
+                      { id: 'all', label: 'Todas', count: countsByStatus.all },
+                      { id: 'submetida', label: 'Submetidas', count: countsByStatus.submetida },
+                      { id: 'reenviada', label: 'Reenviadas', count: countsByStatus.reenviada },
+                      { id: 'devolvida', label: 'Devolvidas', count: countsByStatus.devolvida },
+                      { id: 'aprovada', label: 'Aprovadas', count: countsByStatus.aprovada },
+                    ]}
+                    activeId={workflowFilter}
+                    onChange={(id) => setWorkflowFilter(id as 'all' | MiniPautaWorkflowStatus)}
+                  />
+                </div>
+
+                {/* Filtros por Estado Desktop */}
+                <div className="hidden md:flex flex-wrap items-center gap-1 bg-[#F3F5F8] p-1 rounded-full">
                   {(
                     [
                       { key: 'all', label: 'Todas', count: countsByStatus.all },
@@ -702,51 +740,70 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
               {/* Atalhos rápidos por Turma */}
               {submittedTurmaCards.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {submittedTurmaCards.map((card) => {
-                    const isSelected =
-                      card.classe === selectedClasse && card.turma === selectedTurma;
-                    return (
-                      <button
-                        key={card.key}
-                        type="button"
-                        onClick={() => {
-                          setSelectedClasse(card.classe);
-                          setSelectedTurma(card.turma);
-                        }}
-                        className={`px-3.5 py-2 rounded-[18px] text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                          isSelected
-                            ? 'bg-[#f75142] text-white shadow-[0_6px_16px_-4px_rgba(247,81,66,0.28)]'
-                            : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
-                        }`}
-                      >
-                        <div>
-                          <div className="text-xs font-semibold leading-tight">
-                            {card.classe}, {card.turma}
+                <>
+                  <div className="md:hidden">
+                    <MobileFilterChips
+                      chips={submittedTurmaCards.map((card) => ({
+                        id: card.key,
+                        label: `${card.classe} · ${card.turma}`,
+                        count: card.studentCount,
+                      }))}
+                      activeId={`${selectedClasse}::${selectedTurma}`}
+                      onChange={(key) => {
+                        const matched = submittedTurmaCards.find((c) => c.key === key);
+                        if (matched) {
+                          setSelectedClasse(matched.classe);
+                          setSelectedTurma(matched.turma);
+                        }
+                      }}
+                    />
+                  </div>
+                  <div className="hidden md:flex flex-wrap items-center gap-2">
+                    {submittedTurmaCards.map((card) => {
+                      const isSelected =
+                        card.classe === selectedClasse && card.turma === selectedTurma;
+                      return (
+                        <button
+                          key={card.key}
+                          type="button"
+                          onClick={() => {
+                            setSelectedClasse(card.classe);
+                            setSelectedTurma(card.turma);
+                          }}
+                          className={`px-3.5 py-2 rounded-[18px] text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                            isSelected
+                              ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(247,81,66,0.28)]'
+                              : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
+                          }`}
+                        >
+                          <div>
+                            <div className="text-xs font-semibold leading-tight">
+                              {card.classe}, {card.turma}
+                            </div>
+                            <div
+                              className={`text-[11px] leading-tight mt-0.5 ${
+                                isSelected ? 'text-white/90' : 'text-[#6E6E73]'
+                              }`}
+                            >
+                              {card.teachers.length}{' '}
+                              {card.teachers.length === 1 ? 'Prof.' : 'Profs.'}, {card.studentCount} alunos
+                            </div>
                           </div>
-                          <div
-                            className={`text-[11px] leading-tight mt-0.5 ${
-                              isSelected ? 'text-white/90' : 'text-[#6E6E73]'
-                            }`}
-                          >
-                            {card.teachers.length}{' '}
-                            {card.teachers.length === 1 ? 'Prof.' : 'Profs.'}, {card.studentCount} alunos
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
               )}
 
               {/* Lista de Mini-Pautas com Aprovar / Devolver / Reabrir */}
               {filteredReviewItems.length === 0 ? (
-                <div className="rounded-[20px] bg-[#FBFBFD] px-4 py-3 text-xs text-[#6E6E73]">
+                <div className="rounded-[16px] md:rounded-[20px] bg-[#F3F5F8] md:bg-[#F8F9FA] px-4 py-3 text-[13px] md:text-xs text-[#5F6368] md:text-[#6E6E73]">
                   Sem mini-pautas neste filtro.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {filteredReviewItems.map((item) => {
+                  {safeArray(filteredReviewItems).map((item) => {
                     const { record: mp, trimestre: trim, workflow: wf, estado, versao } = item;
                     const meta = getWorkflowStatusMeta(estado);
                     const itemKey = `${mp.id}::${trim}`;
@@ -759,19 +816,19 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     return (
                       <div
                         key={itemKey}
-                        className="rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] p-4 space-y-2.5"
+                        className="rounded-[16px] md:rounded-[20px] bg-[#FFFFFF] md:bg-[#F8F9FA] border border-[#E1E3E8] md:border-0 md:ring-1 md:ring-[#E8E8ED] p-4 space-y-2.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs sm:text-sm font-bold text-[#232529] truncate">
+                              <span className="text-[15px] md:text-xs sm:text-sm font-bold text-[#1F1F1F] md:text-[#232529] truncate">
                                 {mp.disciplina}
                               </span>
                               <StatusPill variant={meta.tone === 'danger' || meta.tone === 'warning' ? 'coral' : 'neutral'}>
                                 {estado === 'reenviada' ? `${meta.label} v${versao}` : meta.label}
                               </StatusPill>
                             </div>
-                            <p className="text-[11px] text-[#6E6E73] mt-0.5">
+                            <p className="text-[12px] md:text-[11px] text-[#5F6368] md:text-[#6E6E73] mt-0.5">
                               {normalizeClasseName(mp.classe)}, {normalizeTurmaName(mp.turma)} — {trim}º Trimestre · Prof. {mp.teacherName}
                             </p>
                           </div>
@@ -784,28 +841,28 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                               setSelectedDisciplinaFilter(mp.disciplina);
                               setSelectedPeriodo(trim);
                             }}
-                            className="h-7 px-3 rounded-full bg-white hover:bg-[#F2F2F7] text-[#232529] ring-1 ring-[#E8E8ED] text-[11px] font-semibold cursor-pointer shrink-0"
+                            className="min-h-[36px] md:min-h-0 md:h-7 px-3.5 md:px-3 rounded-full bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] md:text-[#232529] border border-[#C4C7C5] md:border-0 md:ring-1 md:ring-[#E8E8ED] text-[12.5px] md:text-[11px] font-semibold cursor-pointer shrink-0"
                           >
                             Ver
                           </button>
                         </div>
 
                         {wf?.ultimaRespostaProfessor && estado === 'reenviada' && (
-                          <div className="rounded-[12px] bg-white px-3 py-2 text-[11px] text-[#383B42] ring-1 ring-[#E8E8ED]">
-                            <strong className="text-[#232529]">Correcção do docente:</strong>{' '}
+                          <div className="rounded-[12px] bg-[#F3F5F8] md:bg-white px-3 py-2 text-[12px] md:text-[11px] text-[#1F1F1F] md:text-[#383B42] md:ring-1 md:ring-[#E8E8ED]">
+                            <strong className="text-[#1F1F1F] md:text-[#232529]">Correcção do docente:</strong>{' '}
                             {wf.ultimaRespostaProfessor}
                           </div>
                         )}
 
                         {wf?.ultimoMotivoDevolucao && estado === 'devolvida' && (
-                          <div className="rounded-[12px] bg-[#f75142]/[0.07] px-3 py-2 text-[11px] text-[#232529]">
-                            <strong className="text-[#f75142]">Motivo da devolução:</strong>{' '}
+                          <div className="rounded-[12px] bg-[#FDECEB] md:bg-[#E05A4F]/[0.07] px-3 py-2 text-[12px] md:text-[11px] text-[#1F1F1F] md:text-[#232529]">
+                            <strong className="text-[#C94237] md:text-[#E05A4F]">Motivo da devolução:</strong>{' '}
                             {wf.ultimoMotivoDevolucao}
                           </div>
                         )}
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-2 md:gap-1.5">
                             {canApproveOrReturn && (
                               <>
                                 <ActionProgressButton
@@ -815,7 +872,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                                   loadingLabel="A aprovar..."
                                   icon="check"
                                   onClick={() => void handleApproveItem(mp, trim)}
-                                  className="!h-8 !px-3.5 !text-[11px]"
+                                  className="max-md:!h-10 max-md:!px-4 max-md:!text-[13px] max-md:bg-[#E05A4F] md:!h-8 md:!px-3.5 md:!text-[11px]"
                                 />
                                 <button
                                   type="button"
@@ -825,7 +882,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                                     setActionFlaggedStudents([]);
                                     setActionError(null);
                                   }}
-                                  className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#f75142] ring-1 ring-[#f75142]/30 text-[11px] font-semibold cursor-pointer"
+                                  className="min-h-[40px] md:min-h-0 md:h-8 px-4 md:px-3.5 rounded-full bg-white hover:bg-[#F3F5F8] text-[#E05A4F] md:text-[#E05A4F] border border-[#E05A4F]/40 md:border-0 md:ring-1 md:ring-[#E05A4F]/30 text-[13px] md:text-[11px] font-semibold cursor-pointer"
                                 >
                                   Devolver para correcção
                                 </button>
@@ -840,7 +897,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                                   setActionFlaggedStudents([]);
                                   setActionError(null);
                                 }}
-                                className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#383B42] ring-1 ring-[#E8E8ED] text-[11px] font-semibold cursor-pointer"
+                                className="min-h-[40px] md:min-h-0 md:h-8 px-4 md:px-3.5 rounded-full bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] md:text-[#383B42] border border-[#C4C7C5] md:border-0 md:ring-1 md:ring-[#E8E8ED] text-[13px] md:text-[11px] font-semibold cursor-pointer"
                               >
                                 Reabrir
                               </button>
@@ -851,7 +908,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                             <button
                               type="button"
                               onClick={() => setExpandedHistoryId(histOpen ? null : itemKey)}
-                              className="text-[11px] font-semibold text-[#6E6E73] hover:text-[#232529] inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[36px] md:min-h-0 text-[12px] md:text-[11px] font-semibold text-[#5F6368] md:text-[#6E6E73] hover:text-[#1F1F1F] md:hover:text-[#232529] inline-flex items-center gap-1 cursor-pointer"
                             >
                               <SigreIcon name="history" size={14} />
                               <span>Histórico ({wf.historico.length})</span>
@@ -861,10 +918,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
                         {Array.isArray(wf?.historico) && wf.historico.length > 0 && (
                           <SmoothCollapse isOpen={histOpen}>
-                            <div className="pt-2 border-t border-[#E8E8ED] space-y-1.5">
-                              {wf.historico.slice(0, 6).map((h, idx) => (
-                                <div key={idx} className="text-[11px] text-[#383B42] bg-white rounded-[10px] px-2.5 py-1.5">
-                                  <span className="font-bold text-[#232529] capitalize">{h?.accao || ''}</span>{' '}
+                            <div className="pt-2 border-t border-[#E1E3E8] md:border-[#E8E8ED] space-y-1.5">
+                              {safeArray(wf.historico).slice(0, 6).map((h, idx) => (
+                                <div key={idx} className="text-[12px] md:text-[11px] text-[#1F1F1F] md:text-[#383B42] bg-[#F3F5F8] md:bg-white rounded-[10px] px-2.5 py-1.5">
+                                  <span className="font-bold text-[#1F1F1F] md:text-[#232529] capitalize">{h?.accao || ''}</span>{' '}
                                   por {h?.autorNome || 'Utilizador'} ({h?.autorCargo || 'SIGRE'}) em {formatWorkflowDateTime(h?.timestamp)}
                                   {h?.motivo ? ` — ${h.motivo}` : ''}
                                 </div>
@@ -882,9 +939,182 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
         })()}
 
         {/* SECTION 2: CONSULTA E EMISSÃO DE PAUTA */}
-        <section className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-5">
-          {/* Barra Única de Filtros e Acção */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-[#E8E8ED]">
+        <section className="bg-white rounded-[20px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-6 space-y-5 print:border-0 print:shadow-none print:ring-0 print:p-0">
+          {/* Mobile Context Bar & Slideable Chips (< 768px) */}
+          <div className="md:hidden print:hidden space-y-3 pb-4 border-b border-[#E1E3E8]">
+            <div>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+                Classe
+              </span>
+              <MobileFilterChips
+                chips={PAUTA_CLASS_OPTIONS.map((cls) => ({ id: cls, label: cls }))}
+                activeId={selectedClasse}
+                onChange={setSelectedClasse}
+              />
+            </div>
+
+            <div>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+                Turma
+              </span>
+              <MobileFilterChips
+                chips={SCHOOL_TURMA_LETTERS.map((letter) => ({
+                  id: `Turma ${letter}`,
+                  label: `Turma ${letter}`,
+                }))}
+                activeId={selectedTurma}
+                onChange={setSelectedTurma}
+              />
+            </div>
+
+            <div>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+                Disciplina
+              </span>
+              <MobileFilterChips
+                chips={[
+                  { id: 'TODAS', label: `Todas (${safeConsolidatedDisciplinas.length})` },
+                  ...safeConsolidatedDisciplinas.map((disc) => ({ id: disc, label: disc })),
+                ]}
+                activeId={selectedDisciplinaFilter}
+                onChange={setSelectedDisciplinaFilter}
+              />
+            </div>
+
+            <div>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+                Período
+              </span>
+              <MobileFilterChips
+                chips={[
+                  { id: 'I', label: 'Iº Trimestre' },
+                  { id: 'II', label: 'IIº Trimestre' },
+                  { id: 'III', label: 'IIIº Trimestre' },
+                  { id: 'FINAL', label: 'Pauta Final' },
+                ]}
+                activeId={selectedPeriodo}
+                onChange={(id) => setSelectedPeriodo(id as 'I' | 'II' | 'III' | 'FINAL')}
+              />
+            </div>
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Pesquisar aluno por nome ou código..."
+                className="w-full h-11 pl-10 pr-9 rounded-[12px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none focus:border-2 focus:border-[#E05A4F]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpar pesquisa"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5F6368] p-1 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2 pt-1">
+              {canLaunchGrades && (
+                <button
+                  type="button"
+                  onClick={() => setIsGradeLaunchOpen(true)}
+                  className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 bg-[#E05A4F] text-white text-[14.5px] font-semibold px-4 rounded-full cursor-pointer"
+                >
+                  <Edit3 className="w-4 h-4 shrink-0" />
+                  <span>Lançar Notas</span>
+                </button>
+              )}
+              <div className="grid grid-cols-1 gap-2">
+                {canLaunchGrades && (
+                  <button
+                    type="button"
+                    disabled={isHomologating}
+                    onClick={async () => {
+                      setIsHomologating(true);
+                      try {
+                        const nextStatus = isCurrentTurmaHomologated ? 'pendente' : 'homologada';
+                        const res = await savePautaFinalToSupabase({
+                          id: buildPautaFinalId(
+                            effectiveSchoolName || schoolName || currentUser?.schoolName || 'escola',
+                            selectedClasse,
+                            selectedTurma,
+                            consolidated.anoLectivo || '2026/2027'
+                          ),
+                          schoolId: currentUser?.schoolId,
+                          schoolName: effectiveSchoolName || schoolName || currentUser?.schoolName || undefined,
+                          classe: selectedClasse,
+                          turma: selectedTurma,
+                          periodo: consolidated.turno || undefined,
+                          anoLectivo: consolidated.anoLectivo || '2026/2027',
+                          status: nextStatus,
+                          homologadaPor:
+                            nextStatus === 'homologada'
+                              ? `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() || currentUser?.email || 'Director'
+                              : undefined,
+                          homologadaEm: nextStatus === 'homologada' ? new Date().toISOString() : undefined,
+                          stats: turmaMetrics,
+                        });
+                        if (!res.ok) {
+                          showQuickNotification(res.error || 'Erro ao gravar homologação no Supabase.');
+                          return;
+                        }
+                        const key = `${selectedClasse}::${selectedTurma}`;
+                        setHomologatedTurmas((prev) => ({
+                          ...prev,
+                          [key]: nextStatus === 'homologada',
+                        }));
+                        showQuickNotification(
+                          nextStatus === 'homologada'
+                            ? `Pauta Final de ${selectedClasse}, ${selectedTurma} homologada no Supabase!`
+                            : `Homologação de ${selectedClasse}, ${selectedTurma} reaberta no Supabase.`
+                        );
+                      } finally {
+                        setIsHomologating(false);
+                      }
+                    }}
+                    className={`w-full min-h-[46px] inline-flex items-center justify-center gap-2 text-[14px] font-semibold px-4 rounded-full cursor-pointer disabled:opacity-60 ${
+                      isCurrentTurmaHomologated
+                        ? 'bg-[#FDECEB] text-[#C94237] border border-[#E05A4F]/40'
+                        : 'bg-[#FFFFFF] text-[#1F1F1F] border border-[#C4C7C5]'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isHomologating
+                        ? 'A gravar...'
+                        : isCurrentTurmaHomologated
+                        ? 'Pauta Homologada'
+                        : 'Homologar Pauta'}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleGeneratePdf(selectedPeriodo)}
+                  className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 bg-[#FFFFFF] border border-[#C4C7C5] text-[#1F1F1F] text-[14px] font-semibold px-4 rounded-full cursor-pointer"
+                >
+                  <FileDown className="w-4 h-4 text-[#E05A4F] shrink-0" />
+                  <span>
+                    Baixar{' '}
+                    {selectedPeriodo === 'FINAL'
+                      ? 'Pauta Final'
+                      : isSingleDisciplineSelected
+                      ? `Mini-Pauta (${selectedPeriodo}º Trim.)`
+                      : `Pauta (${selectedPeriodo}º Trim.)`}{' '}
+                    PDF
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Barra Única de Filtros e Acção (Desktop >= 768px) */}
+          <div className="hidden md:flex print:hidden flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-[#E8E8ED]">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 flex-1">
               {/* Classe */}
               <div>
@@ -895,7 +1125,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   id="director-pauta-select-classe"
                   value={selectedClasse}
                   onChange={(e) => setSelectedClasse(e.target.value)}
-                  className="w-full bg-[#F2F2F7] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-[#F3F5F8] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 outline-none cursor-pointer transition-colors"
                 >
                   <optgroup label="Qualitativa — Anexo I (4 Níveis)">
                     <option value="Iniciação">Iniciação</option>
@@ -935,7 +1165,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 <div
                   role="group"
                   aria-labelledby="director-pauta-label-turma"
-                  className="flex items-center gap-1 bg-[#F2F2F7] p-1 rounded-full"
+                  className="flex items-center gap-1 bg-[#F3F5F8] p-1 rounded-full"
                 >
                   {SCHOOL_TURMA_LETTERS.map((letter) => {
                     const tName = `Turma ${letter}`;
@@ -968,7 +1198,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   id="director-pauta-select-disciplina"
                   value={selectedDisciplinaFilter}
                   onChange={(e) => setSelectedDisciplinaFilter(e.target.value)}
-                  className="w-full bg-[#F2F2F7] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-[#F3F5F8] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 outline-none cursor-pointer transition-colors"
                 >
                   <option value="TODAS">
                     Todas as Disciplinas ({safeConsolidatedDisciplinas.length})
@@ -992,7 +1222,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   onChange={(e) =>
                     setSelectedPeriodo(e.target.value as 'I' | 'II' | 'III' | 'FINAL')
                   }
-                  className="w-full bg-[#F2F2F7] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-[#F3F5F8] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 outline-none cursor-pointer transition-colors"
                 >
                   <option value="I">Iº Trimestre</option>
                   <option value="II">IIº Trimestre</option>
@@ -1014,7 +1244,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Nome ou código..."
-                    className="w-full pl-9 pr-7 py-2.5 bg-[#F2F2F7] rounded-[14px] border-0 text-xs text-[#232529] placeholder:text-[#6E6E73] outline-none focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 transition-colors"
+                    className="w-full pl-9 pr-7 py-2.5 bg-[#F3F5F8] rounded-[14px] border-0 text-xs text-[#232529] placeholder:text-[#6E6E73] outline-none focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 transition-colors"
                   />
                   {searchQuery && (
                     <button
@@ -1038,7 +1268,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   id="btn-lancar-notas-pauta-ativa"
                   type="button"
                   onClick={() => setIsGradeLaunchOpen(true)}
-                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
                 >
                   <Edit3 className="w-4 h-4 shrink-0" />
                   <span>Lançar Notas</span>
@@ -1094,8 +1324,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   }}
                   className={`w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 text-xs font-semibold px-4 py-2.5 rounded-full transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
                     isCurrentTurmaHomologated
-                      ? 'bg-[#f75142]/12 text-[#f75142] ring-1 ring-[#f75142]/25 hover:bg-[#f75142]/18'
-                      : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
+                      ? 'bg-[#E05A4F]/12 text-[#E05A4F] ring-1 ring-[#E05A4F]/25 hover:bg-[#E05A4F]/18'
+                      : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -1112,7 +1342,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 id="btn-gerar-pauta-final-director"
                 type="button"
                 onClick={() => handleGeneratePdf(selectedPeriodo)}
-                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer whitespace-nowrap"
               >
                 <FileDown className="w-4 h-4 text-white shrink-0" />
                 <span>
@@ -1150,8 +1380,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             </div>
           </div>
 
-          {/* DOCUMENTO OFICIAL DO MINISTÉRIO DA EDUCAÇÃO (ESCALA MONOCROMÁTICA) */}
-          <div className="border border-neutral-900 rounded-lg overflow-hidden bg-white">
+          {/* DOCUMENTO OFICIAL DO MINISTÉRIO DA EDUCAÇÃO (DESKTOP E IMPRESSÃO A4 INTACTOS) */}
+          <div className="hidden md:block print:block border border-neutral-900 rounded-lg overflow-hidden bg-white">
             {/* Cabeçalho Oficial MED Angola */}
             <div className="p-4 sm:p-6 bg-white border-b border-neutral-900 space-y-3">
               <div className="text-center font-serif space-y-0.5">
@@ -1938,6 +2168,546 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
               )}
             </div>
           </div>
+
+          {/* VISTA NATIVA MOBILE (< 768px) — CARTÕES DE PAUTA/MINI-PAUTA SOBRE FUNDO BRANCO */}
+          <div className="md:hidden print:hidden space-y-3">
+            <div className="rounded-[16px] border border-[#E1E3E8] bg-[#F8F9FA] p-3.5 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-bold uppercase tracking-wide text-[#1F1F1F]">
+                  {isSingleDisciplineSelected
+                    ? selectedPeriodo === 'FINAL'
+                      ? `Pauta Final — ${selectedDisciplinaFilter}`
+                      : `Mini-Pauta (${selectedPeriodo}º Trim.) — ${selectedDisciplinaFilter}`
+                    : selectedPeriodo === 'FINAL'
+                    ? 'Pauta Final Geral'
+                    : `Pauta Trimestral (${selectedPeriodo}º Trim.)`}
+                </span>
+                <span className="text-[11px] font-semibold text-[#5F6368] tabular-nums">
+                  {consolidated.anoLectivo}
+                </span>
+              </div>
+              <p className="text-[12px] text-[#5F6368]">
+                {consolidated.classe} · {consolidated.turma} · {consolidated.sala || 'Sala por confirmar'} · Prof.: {activeResponsibleTeacher}
+              </p>
+            </div>
+
+            {safeArray(paginatedStudents).length === 0 ? (
+              <div className="rounded-[16px] border border-[#E1E3E8] bg-[#FFFFFF] p-6 text-center space-y-1.5">
+                <p className="text-[15px] font-semibold text-[#1F1F1F]">
+                  Nenhum aluno encontrado na pauta
+                </p>
+                <p className="text-[13px] text-[#5F6368]">
+                  {searchQuery
+                    ? `Nenhum resultado para "${searchQuery}" em ${selectedClasse}, ${selectedTurma}.`
+                    : `Ainda não existem alunos matriculados ou notas lançadas em ${selectedClasse}, ${selectedTurma}.`}
+                </p>
+              </div>
+            ) : (
+              safeArray(paginatedStudents).map((stu) => {
+                const isExamT3 = isNationalExamClass(selectedClasse) && selectedPeriodo === 'III';
+                const singleDiscData = isSingleDisciplineSelected
+                  ? stu?.byDiscipline?.[selectedDisciplinaFilter]
+                  : undefined;
+
+                const singlePrimary = singleDiscData
+                  ? selectedPeriodo === 'FINAL'
+                    ? Number(singleDiscData.mfd ?? 0)
+                    : isExamT3
+                    ? Number(singleDiscData.mfed ?? singleDiscData.mfd ?? singleDiscData.t3?.mt ?? 0)
+                    : Number(
+                        (selectedPeriodo === 'I'
+                          ? singleDiscData.t1?.mt
+                          : selectedPeriodo === 'II'
+                          ? singleDiscData.t2?.mt
+                          : singleDiscData.t3?.mt) ?? 0
+                      )
+                  : 0;
+
+                const overallVal =
+                  selectedPeriodo === 'FINAL'
+                    ? Number(stu?.mediaFinalGeral ?? 0)
+                    : selectedPeriodo === 'I'
+                    ? Number(stu?.mediaTrimestral?.t1?.mt ?? 0)
+                    : selectedPeriodo === 'II'
+                    ? Number(stu?.mediaTrimestral?.t2?.mt ?? 0)
+                    : Number(stu?.mediaTrimestral?.t3?.mt ?? 0);
+
+                const primaryMetric = isSingleDisciplineSelected ? singlePrimary : overallVal;
+                const obsLabel = isSingleDisciplineSelected
+                  ? primaryMetric <= 0
+                    ? 'Em Avaliação'
+                    : isPassingGradeForClass(primaryMetric, selectedClasse)
+                    ? 'Transita'
+                    : 'Não Transita'
+                  : selectedPeriodo === 'FINAL'
+                  ? stu?.observacaoFinal || 'Em Avaliação'
+                  : overallVal <= 0
+                  ? 'Em Avaliação'
+                  : isPassingGradeForClass(overallVal, selectedClasse)
+                  ? 'Transita'
+                  : 'Não Transita';
+                const isNeg = isArt35NegativeMention(obsLabel);
+
+                return (
+                  <div
+                    key={stu.studentId}
+                    className="rounded-[16px] border border-[#E1E3E8] bg-[#FFFFFF] p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[12px] font-mono font-bold text-[#5F6368] mr-1.5">
+                          #{stu.numero}
+                        </span>
+                        <span className="text-[15px] font-semibold text-[#1F1F1F] break-words leading-snug">
+                          {stu.nomeCompleto}
+                        </span>
+                        <p className="text-[12px] text-[#5F6368] mt-0.5 tabular-nums">
+                          {stu.codigo || '—'} · Gén. {stu.genero || '—'}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span
+                          className={`text-[12.5px] font-bold px-2.5 py-1 rounded-full tabular-nums ${
+                            primaryMetric <= 0
+                              ? 'bg-[#F3F5F8] text-[#5F6368]'
+                              : isNeg
+                              ? 'bg-[#FDECEB] text-[#C94237]'
+                              : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                          }`}
+                        >
+                          {primaryMetric <= 0
+                            ? '—'
+                            : isQualScale
+                            ? `${formatNumericScoreClean(primaryMetric)} · ${numericToQualitativeSigla(primaryMetric)}`
+                            : formatGradeForClass(primaryMetric, selectedClasse, 'full')}
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            isNeg
+                              ? 'bg-[#FDECEB] text-[#C94237]'
+                              : 'bg-[#F3F5F8] text-[#5F6368]'
+                          }`}
+                        >
+                          {obsLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    {isSingleDisciplineSelected ? (
+                      selectedPeriodo !== 'FINAL' ? (
+                        (() => {
+                          const tObj =
+                            selectedPeriodo === 'I'
+                              ? singleDiscData?.t1
+                              : selectedPeriodo === 'II'
+                              ? singleDiscData?.t2
+                              : singleDiscData?.t3;
+                          const macVal = Number(tObj?.mac ?? 0);
+                          const ntVal = isExamT3
+                            ? Number(singleDiscData?.exameNacional ?? 0)
+                            : Number(tObj?.npt ?? tObj?.nt ?? 0);
+                          const mtVal = Number(tObj?.mt ?? 0);
+                          return (
+                            <div className="grid grid-cols-3 gap-2 text-center">
+                              <div className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">MAC</span>
+                                <span className="text-[14px] font-bold text-[#1F1F1F] tabular-nums">
+                                  {macVal <= 0 ? '—' : formatNumericScoreClean(macVal)}
+                                </span>
+                              </div>
+                              <div className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                                  {isExamT3 ? 'EN' : 'NPT'}
+                                </span>
+                                <span className="text-[14px] font-bold text-[#1F1F1F] tabular-nums">
+                                  {ntVal <= 0 ? '—' : formatNumericScoreClean(ntVal)}
+                                </span>
+                              </div>
+                              <div className="rounded-[12px] bg-[#F3F5F8] border border-[#E1E3E8] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                                  {isExamT3 ? 'MFED' : `MT${selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}`}
+                                </span>
+                                <span
+                                  className={`text-[14px] font-bold tabular-nums ${
+                                    primaryMetric > 0 && !isPassingGradeForClass(primaryMetric, selectedClasse)
+                                      ? 'text-[#C94237]'
+                                      : 'text-[#1F1F1F]'
+                                  }`}
+                                >
+                                  {(isExamT3 ? primaryMetric : mtVal) <= 0
+                                    ? '—'
+                                    : formatNumericScoreClean(isExamT3 ? primaryMetric : mtVal)}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })()
+                      ) : (
+                        <div className="grid grid-cols-4 gap-2 text-center">
+                          {[
+                            { label: 'MT1', val: Number(singleDiscData?.t1?.mt ?? 0) },
+                            { label: 'MT2', val: Number(singleDiscData?.t2?.mt ?? 0) },
+                            { label: 'MT3', val: Number(singleDiscData?.t3?.mt ?? 0) },
+                            { label: isNationalExamClass(selectedClasse) ? 'MFED' : 'MFD', val: Number(singleDiscData?.mfd ?? 0) },
+                          ].map((cell) => (
+                            <div
+                              key={cell.label}
+                              className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1"
+                            >
+                              <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                                {cell.label}
+                              </span>
+                              <span
+                                className={`text-[13px] font-bold tabular-nums ${
+                                  cell.val > 0 && !isPassingGradeForClass(cell.val, selectedClasse)
+                                    ? 'text-[#C94237]'
+                                    : 'text-[#1F1F1F]'
+                                }`}
+                              >
+                                {cell.val <= 0 ? '—' : formatNumericScoreClean(cell.val)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        {safeConsolidatedDisciplinas.map((disc) => {
+                          const d = stu?.byDiscipline?.[disc];
+                          const val = !d
+                            ? 0
+                            : selectedPeriodo === 'FINAL'
+                            ? Number(d.mfd ?? 0)
+                            : selectedPeriodo === 'I'
+                            ? Number(d.t1?.mt ?? 0)
+                            : selectedPeriodo === 'II'
+                            ? Number(d.t2?.mt ?? 0)
+                            : Number(d.t3?.mt ?? 0);
+                          const negVal = val > 0 && !isPassingGradeForClass(val, selectedClasse);
+                          return (
+                            <div
+                              key={disc}
+                              className={`flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 border ${
+                                negVal
+                                  ? 'bg-[#FDECEB]/60 border-[#E05A4F]/30'
+                                  : 'bg-[#F8F9FA] border-[#E1E3E8]'
+                              }`}
+                            >
+                              <span className="text-[11.5px] font-medium text-[#1F1F1F] truncate">
+                                {disc}
+                              </span>
+                              <span
+                                className={`text-[12.5px] font-bold tabular-nums shrink-0 ${
+                                  negVal ? 'text-[#C94237]' : 'text-[#1F1F1F]'
+                                }`}
+                              >
+                                {val <= 0 ? '—' : formatNumericScoreClean(val)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {canLaunchGrades && (
+                      <div className="pt-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setIsGradeLaunchOpen(true)}
+                          className="min-h-[40px] px-3.5 rounded-full border border-[#C4C7C5] bg-[#FFFFFF] text-[12.5px] font-semibold text-[#1F1F1F] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-[#E05A4F]" />
+                          <span>Lançar / Editar Notas</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+
+            {filteredStudents.length > PAUTA_PAGE_SIZE && (
+              <div className="pt-2">
+                <PaginationControls
+                  currentPage={pautaPage}
+                  totalItems={filteredStudents.length}
+                  pageSize={PAUTA_PAGE_SIZE}
+                  onPageChange={setPautaPage}
+                  itemLabel="alunos na pauta"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* VISTA NATIVA MOBILE (< 768px) — CARTÕES DE PAUTA/MINI-PAUTA SOBRE FUNDO BRANCO */}
+          <div className="md:hidden print:hidden space-y-3">
+            <div className="rounded-[16px] border border-[#E1E3E8] bg-[#F8F9FA] p-3.5 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-bold uppercase tracking-wide text-[#1F1F1F]">
+                  {isSingleDisciplineSelected
+                    ? selectedPeriodo === 'FINAL'
+                      ? `Pauta Final — ${selectedDisciplinaFilter}`
+                      : `Mini-Pauta (${selectedPeriodo}º Trim.) — ${selectedDisciplinaFilter}`
+                    : selectedPeriodo === 'FINAL'
+                    ? 'Pauta Final Geral'
+                    : `Pauta Trimestral (${selectedPeriodo}º Trim.)`}
+                </span>
+                <span className="text-[11px] font-semibold text-[#5F6368] tabular-nums">
+                  {consolidated.anoLectivo}
+                </span>
+              </div>
+              <p className="text-[12px] text-[#5F6368]">
+                {consolidated.classe} · {consolidated.turma} · {consolidated.sala || 'Sala por confirmar'} · Prof.: {activeResponsibleTeacher}
+              </p>
+            </div>
+
+            {safeArray(paginatedStudents).length === 0 ? (
+              <div className="rounded-[16px] border border-[#E1E3E8] bg-[#FFFFFF] p-6 text-center space-y-1.5">
+                <p className="text-[15px] font-semibold text-[#1F1F1F]">
+                  Nenhum aluno encontrado na pauta
+                </p>
+                <p className="text-[13px] text-[#5F6368]">
+                  {searchQuery
+                    ? `Nenhum resultado para "${searchQuery}" em ${selectedClasse}, ${selectedTurma}.`
+                    : `Ainda não existem alunos matriculados ou notas lançadas em ${selectedClasse}, ${selectedTurma}.`}
+                </p>
+              </div>
+            ) : (
+              safeArray(paginatedStudents).map((stu) => {
+                const isExamT3 = isNationalExamClass(selectedClasse) && selectedPeriodo === 'III';
+                const singleDiscData = isSingleDisciplineSelected
+                  ? stu?.byDiscipline?.[selectedDisciplinaFilter]
+                  : undefined;
+
+                const singlePrimary = singleDiscData
+                  ? selectedPeriodo === 'FINAL'
+                    ? Number(singleDiscData.mfd ?? 0)
+                    : isExamT3
+                    ? Number(singleDiscData.mfed ?? singleDiscData.mfd ?? singleDiscData.t3?.mt ?? 0)
+                    : Number(
+                        (selectedPeriodo === 'I'
+                          ? singleDiscData.t1?.mt
+                          : selectedPeriodo === 'II'
+                          ? singleDiscData.t2?.mt
+                          : singleDiscData.t3?.mt) ?? 0
+                      )
+                  : 0;
+
+                const overallVal =
+                  selectedPeriodo === 'FINAL'
+                    ? Number(stu?.mediaFinalGeral ?? 0)
+                    : selectedPeriodo === 'I'
+                    ? Number(stu?.mediaTrimestral?.t1?.mt ?? 0)
+                    : selectedPeriodo === 'II'
+                    ? Number(stu?.mediaTrimestral?.t2?.mt ?? 0)
+                    : Number(stu?.mediaTrimestral?.t3?.mt ?? 0);
+
+                const primaryMetric = isSingleDisciplineSelected ? singlePrimary : overallVal;
+                const obsLabel = isSingleDisciplineSelected
+                  ? primaryMetric <= 0
+                    ? 'Em Avaliação'
+                    : isPassingGradeForClass(primaryMetric, selectedClasse)
+                    ? 'Transita'
+                    : 'Não Transita'
+                  : selectedPeriodo === 'FINAL'
+                  ? stu?.observacaoFinal || 'Em Avaliação'
+                  : overallVal <= 0
+                  ? 'Em Avaliação'
+                  : isPassingGradeForClass(overallVal, selectedClasse)
+                  ? 'Transita'
+                  : 'Não Transita';
+                const isNeg = isArt35NegativeMention(obsLabel);
+
+                return (
+                  <div
+                    key={stu.studentId}
+                    className="rounded-[16px] border border-[#E1E3E8] bg-[#FFFFFF] p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[12px] font-mono font-bold text-[#5F6368] mr-1.5">
+                          #{stu.numero}
+                        </span>
+                        <span className="text-[15px] font-semibold text-[#1F1F1F] break-words leading-snug">
+                          {stu.nomeCompleto}
+                        </span>
+                        <p className="text-[12px] text-[#5F6368] mt-0.5 tabular-nums">
+                          {stu.codigo || '—'} · Gén. {stu.genero || '—'}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span
+                          className={`text-[12.5px] font-bold px-2.5 py-1 rounded-full tabular-nums ${
+                            primaryMetric <= 0
+                              ? 'bg-[#F3F5F8] text-[#5F6368]'
+                              : isNeg
+                              ? 'bg-[#FDECEB] text-[#C94237]'
+                              : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                          }`}
+                        >
+                          {primaryMetric <= 0
+                            ? '—'
+                            : isQualScale
+                            ? `${formatNumericScoreClean(primaryMetric)} · ${numericToQualitativeSigla(primaryMetric)}`
+                            : formatGradeForClass(primaryMetric, selectedClasse, 'full')}
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            isNeg
+                              ? 'bg-[#FDECEB] text-[#C94237]'
+                              : 'bg-[#F3F5F8] text-[#5F6368]'
+                          }`}
+                        >
+                          {obsLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    {isSingleDisciplineSelected ? (
+                      selectedPeriodo !== 'FINAL' ? (
+                        (() => {
+                          const tObj =
+                            selectedPeriodo === 'I'
+                              ? singleDiscData?.t1
+                              : selectedPeriodo === 'II'
+                              ? singleDiscData?.t2
+                              : singleDiscData?.t3;
+                          const macVal = Number(tObj?.mac ?? 0);
+                          const ntVal = isExamT3
+                            ? Number(singleDiscData?.exameNacional ?? 0)
+                            : Number(tObj?.npt ?? tObj?.nt ?? 0);
+                          const mtVal = Number(tObj?.mt ?? 0);
+                          return (
+                            <div className="grid grid-cols-3 gap-2 text-center">
+                              <div className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">MAC</span>
+                                <span className="text-[14px] font-bold text-[#1F1F1F] tabular-nums">
+                                  {macVal <= 0 ? '—' : formatNumericScoreClean(macVal)}
+                                </span>
+                              </div>
+                              <div className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                                  {isExamT3 ? 'EN' : 'NPT'}
+                                </span>
+                                <span className="text-[14px] font-bold text-[#1F1F1F] tabular-nums">
+                                  {ntVal <= 0 ? '—' : formatNumericScoreClean(ntVal)}
+                                </span>
+                              </div>
+                              <div className="rounded-[12px] bg-[#F3F5F8] border border-[#E1E3E8] py-2 px-1">
+                                <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                                  {isExamT3 ? 'MFED' : `MT${selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}`}
+                                </span>
+                                <span
+                                  className={`text-[14px] font-bold tabular-nums ${
+                                    primaryMetric > 0 && !isPassingGradeForClass(primaryMetric, selectedClasse)
+                                      ? 'text-[#C94237]'
+                                      : 'text-[#1F1F1F]'
+                                  }`}
+                                >
+                                  {(isExamT3 ? primaryMetric : mtVal) <= 0
+                                    ? '—'
+                                    : formatNumericScoreClean(isExamT3 ? primaryMetric : mtVal)}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })()
+                      ) : (
+                        <div className="grid grid-cols-4 gap-2 text-center">
+                          {[
+                            { label: 'MT1', val: Number(singleDiscData?.t1?.mt ?? 0) },
+                            { label: 'MT2', val: Number(singleDiscData?.t2?.mt ?? 0) },
+                            { label: 'MT3', val: Number(singleDiscData?.t3?.mt ?? 0) },
+                            { label: isNationalExamClass(selectedClasse) ? 'MFED' : 'MFD', val: Number(singleDiscData?.mfd ?? 0) },
+                          ].map((cell) => (
+                            <div
+                              key={cell.label}
+                              className="rounded-[12px] bg-[#F8F9FA] border border-[#E1E3E8] py-2 px-1"
+                            >
+                              <span className="block text-[11px] font-semibold uppercase text-[#5F6368]">
+                                {cell.label}
+                              </span>
+                              <span
+                                className={`text-[13px] font-bold tabular-nums ${
+                                  cell.val > 0 && !isPassingGradeForClass(cell.val, selectedClasse)
+                                    ? 'text-[#C94237]'
+                                    : 'text-[#1F1F1F]'
+                                }`}
+                              >
+                                {cell.val <= 0 ? '—' : formatNumericScoreClean(cell.val)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        {safeConsolidatedDisciplinas.map((disc) => {
+                          const d = stu?.byDiscipline?.[disc];
+                          const val = !d
+                            ? 0
+                            : selectedPeriodo === 'FINAL'
+                            ? Number(d.mfd ?? 0)
+                            : selectedPeriodo === 'I'
+                            ? Number(d.t1?.mt ?? 0)
+                            : selectedPeriodo === 'II'
+                            ? Number(d.t2?.mt ?? 0)
+                            : Number(d.t3?.mt ?? 0);
+                          const negVal = val > 0 && !isPassingGradeForClass(val, selectedClasse);
+                          return (
+                            <div
+                              key={disc}
+                              className={`flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 border ${
+                                negVal
+                                  ? 'bg-[#FDECEB]/60 border-[#E05A4F]/30'
+                                  : 'bg-[#F8F9FA] border-[#E1E3E8]'
+                              }`}
+                            >
+                              <span className="text-[11.5px] font-medium text-[#1F1F1F] truncate">
+                                {disc}
+                              </span>
+                              <span
+                                className={`text-[12.5px] font-bold tabular-nums shrink-0 ${
+                                  negVal ? 'text-[#C94237]' : 'text-[#1F1F1F]'
+                                }`}
+                              >
+                                {val <= 0 ? '—' : formatNumericScoreClean(val)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {canLaunchGrades && (
+                      <div className="pt-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setIsGradeLaunchOpen(true)}
+                          className="min-h-[40px] px-3.5 rounded-full border border-[#C4C7C5] bg-[#FFFFFF] text-[12.5px] font-semibold text-[#1F1F1F] inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-[#E05A4F]" />
+                          <span>Lançar / Editar Notas</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+
+            {filteredStudents.length > PAUTA_PAGE_SIZE && (
+              <div className="pt-2">
+                <PaginationControls
+                  currentPage={pautaPage}
+                  totalItems={filteredStudents.length}
+                  pageSize={PAUTA_PAGE_SIZE}
+                  onPageChange={setPautaPage}
+                  itemLabel="alunos na pauta"
+                />
+              </div>
+            )}
+          </div>
         </section>
       </div>
 
@@ -1980,11 +2750,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             : undefined
         }
         footer={
-          <div className="w-full flex items-center justify-end gap-2">
+          <div className="w-full flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
             <button
               type="button"
               onClick={() => setActionModal(null)}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer"
+              className="h-12 md:h-10 px-4 rounded-full bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F8F9FA] md:hover:bg-[#E8E8ED] text-[14px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#383B42] cursor-pointer"
             >
               Cancelar
             </button>
@@ -1994,6 +2764,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
               label={actionModal?.mode === 'reabrir' ? 'Reabrir' : 'Devolver ao docente'}
               loadingLabel="A enviar..."
               icon="send"
+              className="max-md:w-full max-md:h-12 max-md:text-[14.5px] max-md:bg-[#E05A4F]"
               onClick={async () => {
                 if (!actionModal) return;
                 if (actionReason.trim().length < 4) {
@@ -2044,9 +2815,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             <div>
               <label
                 htmlFor="mp-action-reason"
-                className="block text-xs font-semibold text-[#383B42] mb-1.5"
+                className="block text-[13px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#383B42] mb-1.5"
               >
-                Motivo obrigatório <span className="text-[#f75142]">*</span>
+                Motivo obrigatório <span className="text-[#E05A4F] md:text-[#E05A4F]">*</span>
               </label>
               <textarea
                 id="mp-action-reason"
@@ -2057,26 +2828,26 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   setActionError(null);
                 }}
                 placeholder="Explique com clareza o que precisa ser corrigido pelo docente..."
-                className="w-full p-3 rounded-[14px] bg-[#F2F2F7] border-0 text-xs text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                className="w-full p-3 min-h-[84px] rounded-[12px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 text-[16px] md:text-xs text-[#1F1F1F] md:text-[#232529] focus:bg-white focus:outline-none focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/30"
               />
               {actionError && (
-                <p className="text-[11px] font-semibold text-[#f75142] mt-1">{actionError}</p>
+                <p className="text-[12px] md:text-[11px] font-semibold text-[#C94237] md:text-[#E05A4F] mt-1">{actionError}</p>
               )}
             </div>
 
             {actionModal.mode === 'devolver' && safeArray(actionModal.record?.rows).length > 0 && (
               <div className="space-y-2">
-                <span className="block text-xs font-semibold text-[#383B42]">
+                <span className="block text-[13px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#383B42]">
                   Alunos com notas por rever (opcional)
                 </span>
-                <div className="max-h-36 overflow-y-auto space-y-1 rounded-[14px] bg-[#FBFBFD] p-2.5 ring-1 ring-[#E8E8ED]">
+                <div className="max-h-40 overflow-y-auto space-y-1 rounded-[14px] bg-[#FFFFFF] md:bg-[#F8F9FA] p-2.5 border border-[#E1E3E8] md:border-0 md:ring-1 md:ring-[#E8E8ED]">
                   {safeArray(actionModal.record?.rows).map((row) => {
                     const rowName = safeTrim(row?.nomeCompleto, 'Aluno');
                     const checked = actionFlaggedStudents.includes(rowName);
                     return (
                       <label
                         key={row?.studentId || rowName}
-                        className="flex items-center gap-2 text-xs text-[#232529] py-1 px-1.5 rounded-[8px] hover:bg-white cursor-pointer"
+                        className="flex items-center gap-2.5 min-h-[40px] md:min-h-0 text-[14px] md:text-xs text-[#1F1F1F] md:text-[#232529] py-1 px-1.5 rounded-[8px] hover:bg-[#F8F9FA] md:hover:bg-white cursor-pointer"
                       >
                         <input
                           type="checkbox"
@@ -2088,7 +2859,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                                 : [...prev, rowName]
                             )
                           }
-                          className="accent-[#f75142]"
+                          className="w-4 h-4 accent-[#E05A4F]"
                         />
                         <span className="truncate">{rowName}</span>
                       </label>

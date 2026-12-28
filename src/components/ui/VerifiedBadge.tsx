@@ -310,7 +310,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shrink-0 whitespace-nowrap select-none ${
           onBrand
             ? 'bg-white/20 text-white'
-            : 'bg-[#f75142]/10 text-[#f75142]'
+            : 'bg-[#E05A4F]/10 text-[#E05A4F]'
         } ${className}`}
       >
         <SigreIcon
@@ -318,7 +318,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
           size={size}
           filled
           hoverEffect="pop"
-          className={onBrand ? 'text-white' : 'text-[#f75142]'}
+          className={onBrand ? 'text-white' : 'text-[#E05A4F]'}
         />
         <span>{status.label}</span>
       </span>
@@ -336,7 +336,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
         size={size}
         filled
         hoverEffect="pop"
-        className={onBrand ? 'text-white' : 'text-[#f75142]'}
+        className={onBrand ? 'text-white' : 'text-[#E05A4F]'}
       />
     </span>
   );

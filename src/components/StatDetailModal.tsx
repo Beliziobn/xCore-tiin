@@ -26,7 +26,7 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({ card, onClose,
           <button
             type="button"
             onClick={onClose}
-            className="bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold px-6 h-10 rounded-full shadow-[0_4px_14px_rgba(247,81,66,0.22)] transition-all cursor-pointer"
+            className="bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold px-6 h-10 rounded-full shadow-[0_4px_14px_rgba(247,81,66,0.22)] transition-all cursor-pointer"
           >
             {card.actionText || 'Entendido'}
           </button>
@@ -34,7 +34,7 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({ card, onClose,
       }
     >
       <div className="space-y-5">
-        <div className="flex items-center justify-between gap-3 p-4 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04]">
+        <div className="flex items-center justify-between gap-3 p-4 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#232529]/[0.04]">
           <span className="text-3xl sm:text-4xl font-bold tracking-tight text-[#232529] tabular-nums">
             {card.value}
           </span>
@@ -59,9 +59,9 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({ card, onClose,
               {card.details.map((item, idx) => (
                 <li
                   key={idx}
-                  className="text-[12.5px] text-[#232529] flex items-start gap-2.5 bg-[#FBFBFD] p-3 rounded-[14px] ring-1 ring-[#232529]/[0.04]"
+                  className="text-[12.5px] text-[#232529] flex items-start gap-2.5 bg-[#F8F9FA] p-3 rounded-[14px] ring-1 ring-[#232529]/[0.04]"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-[#E05A4F] shrink-0 mt-0.5" />
                   <span>{item}</span>
                 </li>
               ))}

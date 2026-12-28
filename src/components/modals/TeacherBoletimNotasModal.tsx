@@ -453,7 +453,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer"
             >
               Fechar
             </button>
@@ -487,7 +487,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
                 setSelectedTurmaKey(e.target.value);
                 setSelectedStudentKeys([]);
               }}
-              className="w-full h-10 px-3 rounded-[14px] bg-[#F2F2F7] text-xs font-semibold text-[#232529] outline-none cursor-pointer"
+              className="w-full h-10 px-3 rounded-[14px] bg-[#F3F5F8] text-xs font-semibold text-[#232529] outline-none cursor-pointer"
             >
               <option value="ALL">Todas as minhas turmas ({uniqueTurmaPairs.length})</option>
               {uniqueTurmaPairs.map((p) => (
@@ -508,7 +508,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
                 setSelectedSala(e.target.value);
                 setSelectedStudentKeys([]);
               }}
-              className="w-full h-10 px-3 rounded-[14px] bg-[#F2F2F7] text-xs font-semibold text-[#232529] outline-none cursor-pointer"
+              className="w-full h-10 px-3 rounded-[14px] bg-[#F3F5F8] text-xs font-semibold text-[#232529] outline-none cursor-pointer"
             >
               <option value="ALL">Todas as salas ({availableSalas.length})</option>
               {availableSalas.map((s) => (
@@ -526,7 +526,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
             <select
               value={selectedPeriodo}
               onChange={(e) => setSelectedPeriodo(e.target.value as any)}
-              className="w-full h-10 px-3 rounded-[14px] bg-[#F2F2F7] text-xs font-semibold text-[#232529] outline-none cursor-pointer"
+              className="w-full h-10 px-3 rounded-[14px] bg-[#F3F5F8] text-xs font-semibold text-[#232529] outline-none cursor-pointer"
             >
               <option value="FINAL">Consolidado / Final</option>
               <option value="I">Iº Trimestre</option>
@@ -550,7 +550,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
                 placeholder="Nome do aluno..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-10 pl-9 pr-3 rounded-[14px] bg-[#F2F2F7] text-xs font-medium text-[#232529] outline-none focus:bg-white focus:ring-2 focus:ring-[#f75142]/25"
+                className="w-full h-10 pl-9 pr-3 rounded-[14px] bg-[#F3F5F8] text-xs font-medium text-[#232529] outline-none focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25"
               />
             </div>
           </div>
@@ -572,7 +572,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
                   setSelectedStudentKeys(filteredCandidates.map((c) => c.key));
                 }
               }}
-              className="text-xs font-semibold text-[#f75142] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-[#E05A4F] hover:underline cursor-pointer"
             >
               {allFilteredSelected ? 'Limpar selecção' : 'Seleccionar todos'}
             </button>
@@ -581,11 +581,11 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
 
         {/* Lista de alunos com notas e % de presença */}
         {filteredCandidates.length === 0 ? (
-          <div className="rounded-[20px] bg-[#FBFBFD] p-8 text-center text-xs text-[#6E6E73]">
+          <div className="rounded-[20px] bg-[#F8F9FA] p-8 text-center text-xs text-[#6E6E73]">
             Nenhum aluno encontrado para a turma e sala seleccionadas.
           </div>
         ) : (
-          <div className="max-h-[380px] overflow-y-auto divide-y divide-[#E8E8ED] rounded-[20px] ring-1 ring-[#E8E8ED] bg-white">
+          <div className="divide-y divide-[#E1E3E8] rounded-[20px] border border-[#E1E3E8] bg-white">
             {filteredCandidates.map((stu) => {
               const checked = selectedStudentKeys.includes(stu.key);
               const wfMeta = getWorkflowStatusMeta(stu.miniPautaStatus);
@@ -593,7 +593,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
                 <div
                   key={stu.key}
                   className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                    checked ? 'bg-[#f75142]/[0.04]' : 'hover:bg-[#FBFBFD]'
+                    checked ? 'bg-[#E05A4F]/[0.04]' : 'hover:bg-[#F8F9FA]'
                   }`}
                 >
                   <label className="flex items-center gap-3 min-w-0 cursor-pointer flex-1">
@@ -601,7 +601,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleSelect(stu.key)}
-                      className="w-4 h-4 accent-[#f75142] shrink-0 cursor-pointer"
+                      className="w-4 h-4 accent-[#E05A4F] shrink-0 cursor-pointer"
                     />
                     <div className="min-w-0">
                       <div className="text-xs sm:text-sm font-bold text-[#232529] truncate">
@@ -639,7 +639,7 @@ export const TeacherBoletimNotasModal: React.FC<TeacherBoletimNotasModalProps> =
                       type="button"
                       disabled={isExporting}
                       onClick={() => void emitForList([stu])}
-                      className="h-8 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="h-8 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <SigreIcon name="download" size={14} />
                       <span>Emitir PDF</span>

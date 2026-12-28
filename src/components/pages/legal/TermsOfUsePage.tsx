@@ -37,18 +37,18 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
   };
 
   return (
-    <div id="page-termos-utilizacao" className="w-full bg-[#F2F2F7] py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
+    <div id="page-termos-utilizacao" className="w-full bg-[#F3F5F8] py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Top Header Card */}
         <div className="bg-white rounded-[24px] p-8 sm:p-10 border border-[#E8E8ED] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl text-left">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 text-xs font-semibold">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F3F5F8] text-[#E05A4F] border border-[#E05A4F]/20 text-xs font-semibold">
               <Scale className="w-3.5 h-3.5" />
               <span>Documento Jurídico e Regulamentar</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl font-bold text-[#232529] tracking-tight">
-              Termos de Utilização <span className="text-[#f75142]">Sigre</span>
+              Termos de Utilização <span className="text-[#E05A4F]">Sigre</span>
             </h1>
 
             <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
@@ -64,7 +64,7 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
           <div className="flex flex-wrap md:flex-col items-stretch gap-2.5 shrink-0">
             <button
               onClick={handlePrint}
-              className="px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-[#232529] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+              className="px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F3F5F8] text-[#232529] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               title="Imprimir documento oficial"
             >
               <Printer className="w-4 h-4 text-[#383B42]" />
@@ -72,9 +72,9 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
             </button>
             <button
               onClick={onOpenSupport}
-              className="px-4 py-2.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+              className="px-4 py-2.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
             >
-              <HelpCircle className="w-4 h-4 text-[#f75142]" />
+              <HelpCircle className="w-4 h-4 text-[#E05A4F]" />
               <span>Dúvidas Jurídicas</span>
             </button>
           </div>
@@ -85,7 +85,7 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
           <div className="lg:col-span-4 space-y-4">
             <div className="bg-white rounded-[20px] p-5 border border-[#E8E8ED] shadow-xs lg:sticky lg:top-24 space-y-3 text-left">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#232529] flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#f75142]" />
+                <FileText className="w-4 h-4 text-[#E05A4F]" />
                 <span>Índice das Cláusulas</span>
               </h3>
 
@@ -104,8 +104,8 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
                     onClick={() => scrollToClause(item.id)}
                     className={`w-full text-left px-3.5 py-2 rounded-full transition-colors cursor-pointer block font-medium ${
                       activeSection === item.id
-                        ? 'bg-[#f75142] text-white font-semibold'
-                        : 'text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529]'
+                        ? 'bg-[#E05A4F] text-white font-semibold'
+                        : 'text-[#383B42] hover:bg-[#F3F5F8] hover:text-[#232529]'
                     }`}
                   >
                     {item.title}
@@ -119,7 +119,7 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
                 </p>
                 <button
                   onClick={onNavigatePrivacy}
-                  className="text-[#f75142] font-semibold hover:underline block cursor-pointer"
+                  className="text-[#E05A4F] font-semibold hover:underline block cursor-pointer"
                 >
                   Ver Política de Privacidade →
                 </button>
@@ -133,7 +133,7 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
               <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
                 Estes Termos de Utilização regulam o fornecimento, a administração e a operação do sistema digital <strong>Sigre</strong> para a rede de ensino do Município do Quêssua, em Angola. Aplicam-se a Directores de Escola, Subdirectores Pedagógicos e Administrativos, Professores, Secretários Escolares e Técnicos da Direcção Municipal da Educação.
               </p>
-              <div className="p-3.5 bg-[#F2F2F7] rounded-[14px] border border-[#E8E8ED] text-xs text-[#383B42]">
+              <div className="p-3.5 bg-[#F3F5F8] rounded-[14px] border border-[#E8E8ED] text-xs text-[#383B42]">
                 O acesso à plataforma é estritamente institucional e vinculado ao exercício de funções docentes ou de administração escolar devidamente homologadas.
               </div>
             </div>
@@ -161,8 +161,8 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
               <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
                 O Livro de Ponto Docente electrónico disponibilizado pelo Sigre constitui registo administrativo oficial da unidade escolar. Os lançamentos efectuados pelos docentes e homologados pelos directores servem de comprovativo para efeitos de efectividade laboral.
               </p>
-              <div className="p-4 bg-[#F2F2F7] border border-[#f75142]/20 rounded-[14px] text-xs text-[#232529] flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
+              <div className="p-4 bg-[#F3F5F8] border border-[#E05A4F]/20 rounded-[14px] text-xs text-[#232529] flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-[#E05A4F] shrink-0 mt-0.5" />
                 <span>
                   A adulteração de horários, simulação de presenças ou homologação indevida de dias não trabalhados constitui infracção disciplinar, sujeita a procedimento administrativo nos termos do Estatuto dos Agentes da Educação.
                 </span>
@@ -203,10 +203,10 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
           <button
             onClick={onNavigateAbout}
-            className="p-5 bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:border-[#f75142]/40 shadow-xs text-left group transition-all cursor-pointer"
+            className="p-5 bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:border-[#E05A4F]/40 shadow-xs text-left group transition-all cursor-pointer"
           >
-            <span className="text-xs text-[#f75142] font-semibold block mb-1">Módulo Institucional</span>
-            <div className="font-bold text-[#232529] text-sm group-hover:text-[#f75142] flex items-center justify-between">
+            <span className="text-xs text-[#E05A4F] font-semibold block mb-1">Módulo Institucional</span>
+            <div className="font-bold text-[#232529] text-sm group-hover:text-[#E05A4F] flex items-center justify-between">
               <span>Sobre a Plataforma</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </div>
@@ -214,10 +214,10 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
 
           <button
             onClick={onNavigatePrivacy}
-            className="p-5 bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:border-[#f75142]/40 shadow-xs text-left group transition-all cursor-pointer"
+            className="p-5 bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:border-[#E05A4F]/40 shadow-xs text-left group transition-all cursor-pointer"
           >
             <span className="text-xs text-[#6E6E73] font-semibold block mb-1">Privacidade Escolar</span>
-            <div className="font-bold text-[#232529] text-sm group-hover:text-[#f75142] flex items-center justify-between">
+            <div className="font-bold text-[#232529] text-sm group-hover:text-[#E05A4F] flex items-center justify-between">
               <span>Política de Privacidade</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </div>
@@ -225,10 +225,10 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
 
           <button
             onClick={onNavigateSecurity}
-            className="p-5 bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:border-[#f75142]/40 shadow-xs text-left group transition-all cursor-pointer"
+            className="p-5 bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] hover:border-[#E05A4F]/40 shadow-xs text-left group transition-all cursor-pointer"
           >
             <span className="text-xs text-[#6E6E73] font-semibold block mb-1">Segurança e Auditoria</span>
-            <div className="font-bold text-[#232529] text-sm group-hover:text-[#f75142] flex items-center justify-between">
+            <div className="font-bold text-[#232529] text-sm group-hover:text-[#E05A4F] flex items-center justify-between">
               <span>Segurança e Protecção</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </div>

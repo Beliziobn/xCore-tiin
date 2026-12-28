@@ -50,7 +50,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = React.memo(
             disabled={safePage <= 1}
             onClick={() => onPageChange(safePage - 1)}
             aria-label="Página anterior"
-            className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-medium text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer border-0 transition-colors"
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-medium text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer border-0 transition-colors"
           >
             <SigreIcon name="chevron_left" size={16} />
             <span>Anterior</span>
@@ -65,8 +65,8 @@ export const PaginationControls: React.FC<PaginationControlsProps> = React.memo(
                 aria-current={p === safePage ? 'page' : undefined}
                 className={`w-8 h-8 rounded-full text-xs font-semibold border-0 transition-colors cursor-pointer tabular-nums ${
                   p === safePage
-                    ? 'bg-[#f75142] text-white'
-                    : 'bg-transparent text-[#383B42] hover:bg-[#F2F2F7]'
+                    ? 'bg-[#E05A4F] text-white'
+                    : 'bg-transparent text-[#383B42] hover:bg-[#F3F5F8]'
                 }`}
               >
                 {p}
@@ -83,7 +83,7 @@ export const PaginationControls: React.FC<PaginationControlsProps> = React.memo(
             disabled={safePage >= totalPages}
             onClick={() => onPageChange(safePage + 1)}
             aria-label="Página seguinte"
-            className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-medium text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer border-0 transition-colors"
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-medium text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer border-0 transition-colors"
           >
             <span>Seguinte</span>
             <SigreIcon name="chevron_right" size={16} />

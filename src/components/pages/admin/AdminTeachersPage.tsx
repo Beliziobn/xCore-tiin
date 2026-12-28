@@ -36,6 +36,8 @@ import {
 import { DuplicateTeachersBanner } from '../../teacher/DuplicateTeachersBanner';
 import { VerifiedBadge, isTeacherRecordComplete } from '../../ui/VerifiedBadge';
 import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
+import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
+import { safeArray } from '../../../utils/gradeDataSanitizer';
 
 interface AdminTeachersPageProps {
   onOpenGetStarted: () => void;
@@ -82,6 +84,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   const [teacherToDelete, setTeacherToDelete] = useState<TeacherRegistrationData | null>(null);
   const [deleteToast, setDeleteToast] = useState<string | null>(null);
   const [showSchoolQuotas, setShowSchoolQuotas] = useState(false);
+  const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
 
   // Sync stored teachers on mount, prop updates, and local/cloud real-time changes
   useEffect(() => {
@@ -277,7 +280,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   };
 
   return (
-    <div id="admin-teachers-page" className="w-full min-h-screen bg-[#F2F2F7]">
+    <div id="admin-teachers-page" className="w-full min-h-screen bg-[#FFFFFF]">
       {/* Hero Header */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -289,13 +292,13 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         {deleteToast && (
           <div className="p-4 rounded-[20px] bg-white border border-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center justify-between gap-3 shadow-[var(--shadow-soft-card)]">
             <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#E05A4F] shrink-0" />
               <span>{deleteToast}</span>
             </div>
             <button
               type="button"
               onClick={() => setDeleteToast(null)}
-              className="px-3 py-1 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold cursor-pointer"
+              className="px-3 py-1 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold cursor-pointer"
             >
               Fechar
             </button>
@@ -316,7 +319,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                 <button
                   type="button"
                   onClick={() => setShowSchoolQuotas((v) => !v)}
-                  className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer active:scale-[0.97]"
+                  className="px-4 py-2 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer active:scale-[0.97]"
                 >
                   {showSchoolQuotas ? 'Ocultar escolas' : `Ver ${schoolQuotaList.length} escolas`}
                 </button>
@@ -329,7 +332,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                     setPreselectedSchoolId(matched?.id);
                     setIsRegisterModalOpen(true);
                   }}
-                  className="px-5 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer active:scale-[0.97] flex items-center justify-center gap-1.5"
+                  className="px-5 py-2 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer active:scale-[0.97] flex items-center justify-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Registar Docente</span>
@@ -338,17 +341,17 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
             </div>
 
             <div className="grid grid-cols-3 gap-2 sm:gap-3 tabular-nums">
-              <div className="rounded-[20px] bg-[#FBFBFD] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
+              <div className="rounded-[20px] bg-[#F8F9FA] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
                 <span className="text-[11px] font-medium text-[#6E6E73] block truncate">Declarados</span>
                 <strong className="text-lg sm:text-xl font-semibold text-[#232529] mt-0.5 block truncate">{totalDeclaredAllSchools}</strong>
               </div>
-              <div className="rounded-[20px] bg-[#FBFBFD] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
+              <div className="rounded-[20px] bg-[#F8F9FA] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
                 <span className="text-[11px] font-medium text-[#6E6E73] block truncate">Registados</span>
                 <strong className="text-lg sm:text-xl font-semibold text-[#232529] mt-0.5 block truncate">{totalRegisteredAllSchools}</strong>
               </div>
-              <div className="rounded-[20px] bg-[#FBFBFD] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
+              <div className="rounded-[20px] bg-[#F8F9FA] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
                 <span className="text-[11px] font-medium text-[#6E6E73] block truncate">Pendentes</span>
-                <strong className={`text-lg sm:text-xl font-semibold mt-0.5 block truncate ${totalPendingAllSchools > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`}>
+                <strong className={`text-lg sm:text-xl font-semibold mt-0.5 block truncate ${totalPendingAllSchools > 0 ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}`}>
                   {totalPendingAllSchools}
                 </strong>
               </div>
@@ -362,7 +365,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
               data={[
                 { label: 'Declarados', value: totalDeclaredAllSchools, color: '#232529', displayValue: String(totalDeclaredAllSchools) },
                 { label: 'Registados', value: totalRegisteredAllSchools, color: '#383B42', displayValue: String(totalRegisteredAllSchools) },
-                { label: 'Pendentes', value: totalPendingAllSchools, color: '#f75142', displayValue: String(totalPendingAllSchools) },
+                { label: 'Pendentes', value: totalPendingAllSchools, color: '#E05A4F', displayValue: String(totalPendingAllSchools) },
               ]}
             />
           </div>
@@ -376,7 +379,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
             <button
               type="button"
               onClick={() => setShowSchoolQuotas(false)}
-              className="px-3 py-1.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] cursor-pointer"
+              className="px-3 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] cursor-pointer"
             >
               Fechar
             </button>
@@ -386,7 +389,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
               {schoolQuotaList.map(({ school, quota }) => (
                 <div
                   key={school.id}
-                  className="p-4 rounded-[20px] border-0 bg-[#F2F2F7]/75 flex flex-col justify-between gap-2.5 min-w-0 overflow-hidden"
+                  className="p-4 rounded-[20px] border-0 bg-[#F3F5F8]/75 flex flex-col justify-between gap-2.5 min-w-0 overflow-hidden"
                 >
                   <div className="min-w-0">
                     <h4 className="text-xs font-semibold text-[#232529] leading-snug line-clamp-2" title={school.name}>
@@ -394,13 +397,13 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                     </h4>
                     <div className="flex items-center justify-between text-[11px] text-[#6E6E73] mt-2 tabular-nums">
                       <span><strong className="text-[#232529]">{quota.registeredCount}</strong>/{quota.declaredTotal}</span>
-                      <span>Pendentes: <strong className="text-[#f75142]">{quota.pendingCount}</strong></span>
+                      <span>Pendentes: <strong className="text-[#E05A4F]">{quota.pendingCount}</strong></span>
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex-1 h-1.5 bg-[#E8E8ED] rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-[#f75142] rounded-full transition-all"
+                        className="h-full bg-[#E05A4F] rounded-full transition-all"
                         style={{ width: `${quota.progressPercent}%` }}
                       />
                     </div>
@@ -412,7 +415,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                         setPreselectedSchoolId(school.id);
                         setIsRegisterModalOpen(true);
                       }}
-                      className="sigre-icon-btn text-[11px] font-semibold text-[#f75142] hover:underline cursor-pointer shrink-0 flex items-center gap-0.5 py-0.5"
+                      className="sigre-icon-btn text-[11px] font-semibold text-[#E05A4F] hover:underline cursor-pointer shrink-0 flex items-center gap-0.5 py-0.5"
                     >
                       <Plus className="w-3 h-3" />
                       <span>Adicionar</span>
@@ -435,8 +438,37 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
           }}
         />
 
-        {/* Soft Filter and Search Toolbar */}
-        <div className="flex flex-col gap-3 bg-white p-4 sm:p-5 rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+        {/* Mobile Search + Quick Filter Chips (< 768px) */}
+        <div className="md:hidden space-y-2.5">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5F6368] pointer-events-none" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Pesquisar docente, B.I. ou escola..."
+              className="w-full min-h-[48px] pl-10 pr-4 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] focus:outline-none focus:border-2 focus:border-[#E05A4F]"
+            />
+          </div>
+          <MobileFilterChips
+            activeId={roleViewFilter}
+            onChange={(id) => setRoleViewFilter(id as 'docentes' | 'nao_docentes')}
+            onOpenFilters={() => setIsMobileFilterSheetOpen(true)}
+            activeFilterCount={
+              (schoolFilter !== 'all' ? 1 : 0) +
+              (naturezaFilter !== 'all' ? 1 : 0) +
+              (formacaoFilter !== 'all' ? 1 : 0) +
+              (accountFilter !== 'all' ? 1 : 0)
+            }
+            chips={[
+              { id: 'docentes', label: 'Docentes' },
+              { id: 'nao_docentes', label: 'Não-Docentes' },
+            ]}
+          />
+        </div>
+
+        {/* Desktop Soft Filter and Search Toolbar */}
+        <div className="hidden md:flex flex-col gap-3 bg-white p-4 sm:p-5 rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
             {/* Search Input aligned cleanly inside flex row */}
             <div className="relative flex-1 min-w-0">
@@ -446,7 +478,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Pesquisar nome, B.I., escola ou disciplina..."
-                className="w-full h-10 pl-10 pr-4 bg-[#F2F2F7]/90 border-0 rounded-full text-xs sm:text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 focus:shadow-[var(--shadow-soft-card)] transition-all"
+                className="w-full h-10 pl-10 pr-4 bg-[#F3F5F8]/90 border-0 rounded-full text-xs sm:text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 focus:shadow-[var(--shadow-soft-card)] transition-all"
               />
             </div>
 
@@ -511,7 +543,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         {activeTeacher && (
           <div className="bg-white rounded-[24px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#f75142]/12 text-[#f75142] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-[#E05A4F]/12 text-[#E05A4F] flex items-center justify-center shrink-0">
                 <UserIcon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -540,11 +572,11 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                 }}
                 className={`px-4 py-2 min-h-[36px] rounded-full text-xs font-semibold border-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
                   !isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher)
-                    ? 'bg-[#f75142] hover:brightness-95 text-white'
-                    : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
+                    ? 'bg-[#E05A4F] hover:brightness-95 text-white'
+                    : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
                 }`}
               >
-                <Edit3 className={`w-3.5 h-3.5 ${!isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher) ? 'text-white' : 'text-[#f75142]'}`} />
+                <Edit3 className={`w-3.5 h-3.5 ${!isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher) ? 'text-white' : 'text-[#E05A4F]'}`} />
                 <span>
                   {!isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher)
                     ? 'Completar'
@@ -554,7 +586,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => handleDeleteTeacher(activeTeacher)}
-                className="px-4 py-2 min-h-[36px] bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] border-0 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2 min-h-[36px] bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] border-0 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Apagar</span>
@@ -576,7 +608,87 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
             </span>
           </div>
 
-          <div className="w-full overflow-x-auto px-2 sm:px-3 pb-3">
+          {/* Mobile Native Cards (< 768px) */}
+          <div className="md:hidden px-3 pb-3 space-y-3">
+            {safeArray(paginatedTeachers).length === 0 ? (
+              <div className="rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-8 text-center text-[14px] text-[#5F6368]">
+                Nenhum docente encontrado para os filtros actuais.
+              </div>
+            ) : (
+              safeArray(paginatedTeachers).map((t) => (
+                <article
+                  key={t?.id}
+                  className="rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <h5 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug inline-flex items-center gap-1.5 flex-wrap">
+                        <span className="break-words">{t?.nomeCompleto || 'Docente'}</span>
+                        <VerifiedBadge
+                          entity={t}
+                          category={isSubdirectorOrNonTeachingRole(t) ? 'subdirector' : 'teacher_complete'}
+                          size={15}
+                        />
+                      </h5>
+                    </div>
+                    <span
+                      className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                        t?.possuiValidacaoHabilitacoes
+                          ? 'bg-[#FDECEB] text-[#C94237]'
+                          : 'bg-[#F3F5F8] text-[#5F6368]'
+                      }`}
+                    >
+                      {t?.possuiValidacaoHabilitacoes ? 'Validado' : 'Pendente'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug">
+                    <p className="font-medium text-[#1F1F1F]/80 truncate">
+                      {t?.nomeEscola || 'Escola não indicada'}
+                    </p>
+                    <p className="font-mono truncate">
+                      B.I.: {t?.biNif || '—'} · {t?.nivelAcademico === 'Outro' ? t?.nivelAcademicoOutro : t?.nivelAcademico || '—'}
+                    </p>
+                    <p className="truncate">
+                      {t?.disciplinas || t?.funcaoCategoria || t?.classificacaoPedagogica || 'Docente'}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-[#E1E3E8]/70">
+                    <button
+                      type="button"
+                      onClick={() => setDetailModalTeacher(t)}
+                      className="flex-1 min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4" />
+                      <span>Ver ficha</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingTeacherData(t);
+                        setIsRegisterModalOpen(true);
+                      }}
+                      className="min-h-[44px] px-3.5 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                      <span>Editar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTeacher(t)}
+                      className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                      aria-label={`Apagar ${t?.nomeCompleto}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block w-full overflow-x-auto px-2 sm:px-3 pb-3">
             <table className="soft-table w-full text-left text-xs">
               <thead>
                 <tr>
@@ -598,14 +710,14 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                       key={t.id}
                       onClick={() => setSelectedTeacherId(t.id)}
                       className={`cursor-pointer transition-colors ${
-                        isSelected ? 'bg-[#f75142]/[0.04]' : ''
+                        isSelected ? 'bg-[#E05A4F]/[0.04]' : ''
                       }`}
                     >
                       {/* Name & BI */}
                       <td className="font-semibold text-[#232529]">
                         <div className="flex items-center gap-2.5">
                           <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-                            isSelected ? 'bg-[#f75142]/15 text-[#f75142]' : 'bg-[#F2F2F7] text-[#6E6E73]'
+                            isSelected ? 'bg-[#E05A4F]/15 text-[#E05A4F]' : 'bg-[#F3F5F8] text-[#6E6E73]'
                           }`}>
                             <UserIcon className="w-3.5 h-3.5" />
                           </div>
@@ -652,7 +764,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
 
                       {/* Classificação pedagógica */}
                       <td>
-                        <span className="inline-block px-3 py-1 rounded-full text-[11px] font-medium bg-[#F2F2F7] text-[#383B42] border-0 max-w-[200px] truncate" title={t.classificacaoPedagogica}>
+                        <span className="inline-block px-3 py-1 rounded-full text-[11px] font-medium bg-[#F3F5F8] text-[#383B42] border-0 max-w-[200px] truncate" title={t.classificacaoPedagogica}>
                           {t.classificacaoPedagogica}
                         </span>
                       </td>
@@ -664,7 +776,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
 
                       {/* Faixa Etária */}
                       <td className="text-right font-mono font-semibold text-[#232529] tabular-nums whitespace-nowrap">
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[11px] border-0">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[11px] border-0">
                           {t.faixaEtaria}
                         </span>
                       </td>
@@ -673,8 +785,8 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                       <td className="text-left whitespace-nowrap">
                         <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-full border-0 ${
                           t.possuiValidacaoHabilitacoes
-                            ? 'bg-[#f75142]/10 text-[#f75142]'
-                            : 'bg-[#F2F2F7] text-[#6E6E73]'
+                            ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
+                            : 'bg-[#F3F5F8] text-[#6E6E73]'
                         }`}>
                           <ShieldCheck className="w-3.5 h-3.5" />
                           <span>{t.possuiValidacaoHabilitacoes ? 'Validado' : 'Pendente'}</span>
@@ -690,7 +802,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                               e.stopPropagation();
                               setDetailModalTeacher(t);
                             }}
-                            className="w-8 h-8 rounded-full border-0 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer"
                             title="Ver Ficha Completa"
                           >
                             <FileText className="w-3.5 h-3.5" />
@@ -702,7 +814,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                               setEditingTeacherData(t);
                               setIsRegisterModalOpen(true);
                             }}
-                            className="w-8 h-8 rounded-full border-0 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#f75142] flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
                             title="Editar Registo"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -713,7 +825,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                               e.stopPropagation();
                               handleDeleteTeacher(t);
                             }}
-                            className="w-8 h-8 rounded-full border-0 bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-full border-0 bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
                             title="Apagar Registo do Docente"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -738,49 +850,143 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         </div>
       </div>
 
-      <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha docente..." />}>
+      {/* Mobile NativeBottomSheet Filters */}
+      <NativeBottomSheet
+        isOpen={isMobileFilterSheetOpen}
+        onClose={() => setIsMobileFilterSheetOpen(false)}
+        title="Filtros de Docentes"
+        subtitle="Refine por escola, natureza, classificação ou conta"
+        footer={
+          <div className="flex items-center gap-2 w-full">
+            <button
+              type="button"
+              onClick={() => {
+                setSchoolFilter('all');
+                setNaturezaFilter('all');
+                setFormacaoFilter('all');
+                setAccountFilter('all');
+                setIsMobileFilterSheetOpen(false);
+              }}
+              className="flex-1 min-h-[44px] rounded-[12px] bg-[#F3F5F8] text-[#1F1F1F] text-[14px] font-semibold"
+            >
+              Limpar
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMobileFilterSheetOpen(false)}
+              className="flex-1 min-h-[44px] rounded-[12px] bg-[#E05A4F] text-white text-[14px] font-semibold"
+            >
+              Aplicar
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5">Escola</label>
+            <select
+              value={schoolFilter}
+              onChange={(e) => setSchoolFilter(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F]"
+            >
+              <option value="all">Todas as Escolas ({availableSchools.length})</option>
+              {availableSchools.map((school) => (
+                <option key={school} value={school}>
+                  {school}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5">Natureza</label>
+            <select
+              value={naturezaFilter}
+              onChange={(e) => setNaturezaFilter(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F]"
+            >
+              <option value="all">Todas</option>
+              <option value="Pública">Pública</option>
+              <option value="Público-Privada">Público-Privada</option>
+              <option value="Privada">Privada</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5">Classificação Pedagógica</label>
+            <select
+              value={formacaoFilter}
+              onChange={(e) => setFormacaoFilter(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F]"
+            >
+              <option value="all">Todas</option>
+              <option value="Com magistério e com IMNE completo">Com magistério e com IMNE</option>
+              <option value="Sem Magistério e com formação Pedagógica">Sem Magistério e com Formação</option>
+              <option value="Sem Magistério e sem Formação pedagógica">Sem Magistério e sem Formação</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5">Estado da Conta</label>
+            <select
+              value={accountFilter}
+              onChange={(e) => setAccountFilter(e.target.value as 'all' | TeacherAccountStatusKey)}
+              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F]"
+            >
+              <option value="all">Todas as contas</option>
+              <option value="sem_conta">Sem conta</option>
+              <option value="parcial">Conta ligada · Parcial</option>
+              <option value="completa">Conta ligada · Completa</option>
+            </select>
+          </div>
+        </div>
+      </NativeBottomSheet>
+
       {/* 1. Modal: Novo Cadastro ou Edição de Professor (Admin escolhe livremente qualquer escola) */}
       {isRegisterModalOpen && (
-        <TeacherRegistrationModal
-          isOpen={isRegisterModalOpen}
-          onClose={() => {
-            setIsRegisterModalOpen(false);
-            setEditingTeacherData(null);
-          }}
-          initialData={editingTeacherData}
-          onSuccess={handleTeacherSaved}
-          schools={canonicalSchoolsList}
-          defaultSchoolId={preselectedSchoolId}
-          defaultSchoolName={preselectedSchoolName || availableSchools[0] || 'Complexo Escolar N.º 12 - Quêssua Sede'}
-          lockSchool={false}
-          defaultMunicipality="Quêssua"
-          defaultProvince="Malanje"
-          authorName="Administrador Geral"
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir formulário docente..." />}>
+          <TeacherRegistrationModal
+            isOpen={isRegisterModalOpen}
+            onClose={() => {
+              setIsRegisterModalOpen(false);
+              setEditingTeacherData(null);
+            }}
+            initialData={editingTeacherData}
+            onSuccess={handleTeacherSaved}
+            schools={canonicalSchoolsList}
+            defaultSchoolId={preselectedSchoolId}
+            defaultSchoolName={preselectedSchoolName || availableSchools[0] || 'Complexo Escolar N.º 12 - Quêssua Sede'}
+            lockSchool={false}
+            defaultMunicipality="Quêssua"
+            defaultProvince="Malanje"
+            authorName="Administrador Geral"
+          />
+        </Suspense>
       )}
 
       {/* 2. Modal: Ficha Cadastral Completa & Histórico de Auditoria */}
       {detailModalTeacher && (
-        <TeacherDetailModal
-          isOpen={Boolean(detailModalTeacher)}
-          onClose={() => setDetailModalTeacher(null)}
-          teacher={detailModalTeacher}
-          onEdit={(teacherToEdit) => {
-            setEditingTeacherData(teacherToEdit);
-            setIsRegisterModalOpen(true);
-          }}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha docente..." />}>
+          <TeacherDetailModal
+            isOpen={Boolean(detailModalTeacher)}
+            onClose={() => setDetailModalTeacher(null)}
+            teacher={detailModalTeacher}
+            onEdit={(teacherToEdit) => {
+              setDetailModalTeacher(null);
+              setEditingTeacherData(teacherToEdit);
+              setIsRegisterModalOpen(true);
+            }}
+          />
+        </Suspense>
       )}
 
       {/* 3. Modal: Matriz Analítica & Exportação */}
       {isMatrixModalOpen && (
-        <TeacherAnalyticalMatrixModal
-          isOpen={isMatrixModalOpen}
-          onClose={() => setIsMatrixModalOpen(false)}
-          teachers={detailedTeachers}
-        />
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar matriz docente..." />}>
+          <TeacherAnalyticalMatrixModal
+            isOpen={isMatrixModalOpen}
+            onClose={() => setIsMatrixModalOpen(false)}
+            teachers={detailedTeachers}
+          />
+        </Suspense>
       )}
-      </Suspense>
 
       {/* 4. Modal: Confirmação de Eliminação de Professor */}
       <ConfirmDestructiveAction

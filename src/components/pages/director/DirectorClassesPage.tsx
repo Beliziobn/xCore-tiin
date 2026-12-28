@@ -1,16 +1,20 @@
 import React, { Suspense, useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Filter, BookOpen, ChevronDown, CheckCircle2, Award, FileDown } from 'lucide-react';
+import { Search, Plus, Filter, BookOpen, ChevronDown, CheckCircle2, Award, FileDown, Pencil } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { directorTeachersData as initialTeachers } from '../../../data/directorData';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import {
   loadDirectorRegistrationModalWrapper,
+  loadRoomRegistrationModal,
   loadTurmaStudentListPdfModal,
 } from '../../../utils/routePrefetch';
 import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import type { AdminTeacher, DirectorClass, DirectorTeacher, UserAccount } from '../../../types';
+import { MobileFilterChips } from '../../mobile-native/MobileFilterChips';
+import { safeArray, safeTrim } from '../../../utils/gradeDataSanitizer';
 
 const DirectorRegistrationModal = lazyWithChunkRetry(loadDirectorRegistrationModalWrapper);
+const RoomRegistrationModal = lazyWithChunkRetry(loadRoomRegistrationModal);
 const TurmaStudentListPdfModal = lazyWithChunkRetry(loadTurmaStudentListPdfModal);
 import { StatCardItem } from '../../StatCardItem';
 import { MAX_TURMA_CAPACITY } from '../../../data/classesConfig';
@@ -39,6 +43,7 @@ import {
   resolveTurmaRegimePedagogico,
   saveRealRoomConfirmed,
   saveRealTurmaConfirmed,
+  type RealSchoolTurma,
 } from '../../../services/schoolStructureService';
 import {
   getRegimePedagogicoShortLabel,
@@ -81,13 +86,14 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
   currentUser = null,
 }) => {
   const [classesList, setClassesList] = useState<DirectorClass[]>(() =>
-    getOrInitializeSchoolClasses(schoolName)
+    safeArray<DirectorClass>(getOrInitializeSchoolClasses(schoolName))
   );
   const [selectedClassId, setSelectedClassId] = useState<string>(classesList[0]?.id || '');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCycle, setFilterCycle] = useState<string>('all');
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingRealTurma, setEditingRealTurma] = useState<RealSchoolTurma | null>(null);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [pdfModalClass, setPdfModalClass] = useState<string>('');
   const [pdfModalTurma, setPdfModalTurma] = useState<string>('');
@@ -412,12 +418,16 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
   };
 
   // Filtered classes
+  const safeClassesList = useMemo(() => safeArray<DirectorClass>(classesList), [classesList]);
   const filteredClasses = useMemo(() => {
-    return classesList.filter((c) => {
+    const q = safeTrim(searchQuery).toLowerCase();
+    return safeClassesList.filter((c) => {
+      if (!c) return false;
       const matchesSearch =
-        c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        c.room.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        c.teachers.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()));
+        !q ||
+        safeTrim(c.name).toLowerCase().includes(q) ||
+        safeTrim(c.room).toLowerCase().includes(q) ||
+        safeArray<string>(c.teachers).some((t) => safeTrim(t).toLowerCase().includes(q));
 
       let matchesCycle = true;
       if (filterCycle === 'primario') {
@@ -427,17 +437,87 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
       } else if (filterCycle === 'secundario') {
         matchesCycle = ['7ª Classe', '8ª Classe', '9ª Classe', '10ª Classe', '11ª Classe', '12ª Classe', '13ª Classe'].includes(c.name);
       } else if (filterCycle === 'modulo') {
-        matchesCycle = c.category === 'modulo' || c.name.startsWith('Módulo');
+        matchesCycle = c.category === 'modulo' || safeTrim(c.name).startsWith('Módulo');
       } else if (filterCycle === 'praeer') {
-        matchesCycle = c.category === 'praeer' || c.name.startsWith('PRAEER');
+        matchesCycle = c.category === 'praeer' || safeTrim(c.name).startsWith('PRAEER');
       }
 
       return matchesSearch && matchesCycle;
     });
-  }, [classesList, searchQuery, filterCycle]);
+  }, [safeClassesList, searchQuery, filterCycle]);
 
   const currentClass =
-    classesList.find((c) => c.id === selectedClassId) || filteredClasses[0] || classesList[0] || null;
+    safeClassesList.find((c) => c?.id === selectedClassId) || filteredClasses[0] || safeClassesList[0] || null;
+
+  const openEditTurmaModal = (classeName: string, turmaItem: { name: string; shift?: string; room?: string; maxCapacity?: number }) => {
+    const targetClsNorm = normalizeClasseName(classeName);
+    const targetTurmaNorm = normalizeTurmaName(turmaItem?.name || 'Turma A');
+    const cachedTurmas = safeArray<RealSchoolTurma>(
+      getCachedRealTurmas(currentUser?.schoolId, schoolName, DEFAULT_ANO_LECTIVO)
+    );
+    const existing = cachedTurmas.find(
+      (rt) =>
+        normalizeClasseName(rt?.classe) === targetClsNorm &&
+        normalizeTurmaName(rt?.nome || rt?.designacao) === targetTurmaNorm
+    );
+    if (existing) {
+      setEditingRealTurma(existing);
+      return;
+    }
+    const modalidade = inferModalidadeFromClasse(targetClsNorm);
+    const desig = normalizeDesignacao(targetTurmaNorm);
+    const resolvedTurno = normalizeTurno(turmaItem?.shift);
+    const resolvedRegime = isFifthOrSixthClass(targetClsNorm)
+      ? resolveTurmaRegimePedagogico({
+          schoolId: currentUser?.schoolId,
+          schoolName,
+          classe: targetClsNorm,
+          turma: targetTurmaNorm,
+          fallback: 'REGIME_REGULAR',
+        })
+      : undefined;
+    const rooms = safeArray(getCachedRealRooms(currentUser?.schoolId, schoolName));
+    const roomMatch = rooms.find(
+      (r) => safeTrim(r?.nome).toLowerCase() === safeTrim(turmaItem?.room).toLowerCase()
+    );
+    setEditingRealTurma({
+      id: buildDeterministicTurmaId({
+        schoolId: currentUser?.schoolId,
+        schoolName,
+        anoLectivo: DEFAULT_ANO_LECTIVO,
+        modalidade,
+        classe: targetClsNorm,
+        curso: '',
+        designacao: desig,
+        turno: resolvedTurno,
+      }),
+      schoolId: currentUser?.schoolId,
+      schoolName: schoolName || currentUser?.schoolName || 'Unidade Escolar',
+      anoLectivo: DEFAULT_ANO_LECTIVO,
+      salaId: roomMatch?.id || '',
+      salaNome: roomMatch?.nome || turmaItem?.room || 'Sala 01',
+      modalidade,
+      classe: targetClsNorm,
+      curso: '',
+      designacao: desig,
+      nome: targetTurmaNorm,
+      turno: resolvedTurno,
+      capacidadeMaxima: turmaItem?.maxCapacity || DEFAULT_TURMA_CAPACITY,
+      ...(resolvedRegime
+        ? {
+            regimePedagogico: resolvedRegime,
+            regime_pedagogico: resolvedRegime,
+            nivelEnsino:
+              resolvedRegime === 'MONODOCENCIA_ASSISTIDA'
+                ? 'primario_monodocencia_assistida'
+                : 'primario_regular',
+          }
+        : {}),
+      teacherIds: [],
+      teacherNames: [],
+      status: 'Ativa',
+    });
+  };
 
   const handleCreateSuccess = (newClass: any) => {
     const normClassName = normalizeClasseName(newClass.gradeClass) || newClass.gradeClass;
@@ -544,80 +624,86 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
     });
 
     // Unificar com "Minhas Salas" e "Matrícula" (schoolStructureService + servidor /api/structure/*)
-    void (async () => {
-      try {
-        const schoolLabel = resolvedSchoolName || currentUser?.schoolName || 'Unidade Escolar';
-        const existingRooms = getCachedRealRooms(currentUser?.schoolId, schoolLabel);
-        let matchedRoom = existingRooms.find(
-          (r) => r.nome.trim().toLowerCase() === resolvedRoomName.toLowerCase()
-        );
-        if (!matchedRoom) {
-          const roomId = buildDeterministicRoomId(
-            currentUser?.schoolId,
-            schoolLabel,
-            DEFAULT_ANO_LECTIVO,
-            resolvedRoomName
+    // Se RoomRegistrationModal já persistiu a RealSchoolTurma completa (com regimePedagogico e nivelEnsino), não sobrescrever!
+    const alreadySavedRealTurma = Boolean(
+      newClass?.turma && typeof newClass.turma === 'object' && newClass.turma.id
+    );
+    if (!alreadySavedRealTurma) {
+      void (async () => {
+        try {
+          const schoolLabel = resolvedSchoolName || currentUser?.schoolName || 'Unidade Escolar';
+          const existingRooms = safeArray(getCachedRealRooms(currentUser?.schoolId, schoolLabel));
+          let matchedRoom = existingRooms.find(
+            (r) => safeTrim(r?.nome).toLowerCase() === resolvedRoomName.toLowerCase()
           );
-          const roomSave = await saveRealRoomConfirmed({
-            id: roomId,
-            schoolId: currentUser?.schoolId,
-            schoolName: schoolLabel,
-            anoLectivo: DEFAULT_ANO_LECTIVO,
-            nome: resolvedRoomName,
-            numero: resolvedRoomName,
-            tipo: 'Regular',
-            salaPendenteConfirmacao: false,
-            estado: 'activa',
-          });
-          if (roomSave.ok && roomSave.data) {
-            matchedRoom = roomSave.data;
+          if (!matchedRoom) {
+            const roomId = buildDeterministicRoomId(
+              currentUser?.schoolId,
+              schoolLabel,
+              DEFAULT_ANO_LECTIVO,
+              resolvedRoomName
+            );
+            const roomSave = await saveRealRoomConfirmed({
+              id: roomId,
+              schoolId: currentUser?.schoolId,
+              schoolName: schoolLabel,
+              anoLectivo: DEFAULT_ANO_LECTIVO,
+              nome: resolvedRoomName,
+              numero: resolvedRoomName,
+              tipo: 'Regular',
+              salaPendenteConfirmacao: false,
+              estado: 'activa',
+            });
+            if (roomSave.ok && roomSave.data) {
+              matchedRoom = roomSave.data;
+            }
           }
-        }
 
-        const modalidade = inferModalidadeFromClasse(normClassName);
-        const turmaId = buildDeterministicTurmaId({
-          schoolId: currentUser?.schoolId,
-          schoolName: schoolLabel,
-          anoLectivo: DEFAULT_ANO_LECTIVO,
-          modalidade,
-          classe: normClassName,
-          curso: '',
-          designacao,
-          turno: resolvedTurno,
-        });
-
-        await saveRealTurmaConfirmed(
-          {
-            id: turmaId,
+          const modalidade = inferModalidadeFromClasse(normClassName);
+          const turmaId = buildDeterministicTurmaId({
             schoolId: currentUser?.schoolId,
             schoolName: schoolLabel,
             anoLectivo: DEFAULT_ANO_LECTIVO,
-            salaId:
-              matchedRoom?.id ||
-              buildDeterministicRoomId(
-                currentUser?.schoolId,
-                schoolLabel,
-                DEFAULT_ANO_LECTIVO,
-                resolvedRoomName
-              ),
-            salaNome: matchedRoom?.nome || resolvedRoomName,
             modalidade,
             classe: normClassName,
             curso: '',
             designacao,
             turno: resolvedTurno,
-            capacidadeMaxima: resolvedCapacity,
-            origemReconciliacao: false,
-            teacherIds: [],
-            teacherNames: [],
-            status: 'Ativa',
-          },
-          { allowOverwriteExistingId: true }
-        );
-      } catch (err) {
-        console.warn('[DirectorClassesPage] Aviso ao sincronizar turma com Minhas Salas:', err);
-      }
-    })();
+          });
+
+          await saveRealTurmaConfirmed(
+            {
+              id: turmaId,
+              schoolId: currentUser?.schoolId,
+              schoolName: schoolLabel,
+              anoLectivo: DEFAULT_ANO_LECTIVO,
+              salaId:
+                matchedRoom?.id ||
+                buildDeterministicRoomId(
+                  currentUser?.schoolId,
+                  schoolLabel,
+                  DEFAULT_ANO_LECTIVO,
+                  resolvedRoomName
+                ),
+              salaNome: matchedRoom?.nome || resolvedRoomName,
+              modalidade,
+              classe: normClassName,
+              curso: '',
+              designacao,
+              turno: resolvedTurno,
+              capacidadeMaxima: resolvedCapacity,
+              origemReconciliacao: false,
+              teacherIds: [],
+              teacherNames: [],
+              status: 'Ativa',
+            },
+            { allowOverwriteExistingId: true }
+          );
+        } catch (err) {
+          console.warn('[DirectorClassesPage] Aviso ao sincronizar turma com Minhas Salas:', err);
+        }
+      })();
+    }
 
     // Persistir sempre na base de dados (Supabase quando configurado ou Express /api/network/sync)
     void saveClassToFirestore(savedClassRecord).then((res) => {
@@ -665,7 +751,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
   };
 
   return (
-    <div id="director-classes-page" className="w-full min-h-screen bg-[#F2F2F7]">
+    <div id="director-classes-page" className="w-full min-h-screen bg-[#FFFFFF] md:bg-[#FFFFFF]">
       {/* Hero: "Minhas Classes" matching 20.png */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -675,9 +761,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
       />
 
       {/* Main Content Area */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 md:py-12">
         {redefineToast && (
-          <div className="mb-6 p-3.5 sm:p-4 bg-[#f75142] text-white rounded-[20px] shadow-[var(--shadow-soft-card)] flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 animate-in fade-in">
+          <div className="mb-5 sm:mb-6 p-3.5 sm:p-4 bg-[#E05A4F] max-md:bg-[#E05A4F] text-white rounded-[16px] md:rounded-[20px] shadow-[var(--shadow-soft-card)] flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 animate-in fade-in">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-white shrink-0 mt-0.5 sm:mt-0" />
               <span className="text-xs sm:text-sm font-semibold text-white break-words">{redefineToast}</span>
@@ -692,15 +778,31 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
           </div>
         )}
         {/* Filter Bar */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-4 sm:p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
-          {/* Left: Filtro Dropdown */}
-          <div className="relative">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-5 md:mb-8 bg-white p-4 sm:p-5 rounded-[16px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 shadow-none md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04]">
+          {/* Mobile: Slideable Cycle Filter Chips */}
+          <div className="md:hidden">
+            <MobileFilterChips
+              chips={[
+                { id: 'all', label: 'Todas' },
+                { id: 'primario', label: 'Ini–4ª' },
+                { id: 'coadjuvada', label: '5ª–6ª Classe' },
+                { id: 'secundario', label: '7ª–13ª' },
+                { id: 'modulo', label: 'Módulos' },
+                { id: 'praeer', label: 'PRAEER' },
+              ]}
+              activeId={filterCycle}
+              onChange={setFilterCycle}
+            />
+          </div>
+
+          {/* Desktop Left: Filtro Dropdown */}
+          <div className="relative hidden md:block">
             <button
               onClick={() => setFilterDropdownOpen((prev) => !prev)}
-              className="w-full md:w-auto min-h-[40px] inline-flex items-center justify-between md:justify-start gap-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer"
+              className="w-full md:w-auto min-h-[40px] inline-flex items-center justify-between md:justify-start gap-2 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0 truncate">
-                <Filter className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                <Filter className="w-3.5 h-3.5 text-[#E05A4F] shrink-0" />
                 <span className="truncate">
                   Filtro: {
                     filterCycle === 'all' ? 'Todas as Classes' :
@@ -722,7 +824,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                     setFilterCycle('all');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] cursor-pointer"
                 >
                   Todas as Classes e Módulos
                 </button>
@@ -731,7 +833,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                     setFilterCycle('primario');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] cursor-pointer"
                 >
                   Ensino Primário — Monodocência (Ini à 4ª Classe)
                 </button>
@@ -740,7 +842,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                     setFilterCycle('coadjuvada');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] cursor-pointer"
                 >
                   Monodocência Coadjuvada / Assistida (5ª e 6ª Classe)
                 </button>
@@ -749,7 +851,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                     setFilterCycle('secundario');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] cursor-pointer"
                 >
                   Ensino Secundário (7ª à 13ª Classe)
                 </button>
@@ -758,7 +860,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                     setFilterCycle('modulo');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] cursor-pointer"
                 >
                   Módulos de Aceleração (1, 2 e 3)
                 </button>
@@ -767,7 +869,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                     setFilterCycle('praeer');
                     setFilterDropdownOpen(false);
                   }}
-                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F2F2F7] text-[#383B42] cursor-pointer"
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] cursor-pointer"
                 >
                   PRAEER (Etapa 1, 2 e 3)
                 </button>
@@ -780,10 +882,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
             <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Pesquisar classe por nome, sala ou professor regente..."
+              placeholder="Pesquisar classe por nome, sala ou professor..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-10 pl-10 pr-4 rounded-full bg-[#F2F2F7] border-0 focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 text-xs font-medium text-[#232529] placeholder:text-[#6E6E73] transition-all"
+              className="w-full h-11 md:h-10 pl-10 pr-4 rounded-[12px] md:rounded-full bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 focus:outline-none focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/25 text-[16px] md:text-xs font-medium text-[#1F1F1F] md:text-[#232529] placeholder:text-[#5F6368] md:placeholder:text-[#6E6E73] transition-all"
             />
           </div>
 
@@ -795,10 +897,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                 onClick={() =>
                   onNavigateToPautas(
                     currentClass?.name || '4ª Classe',
-                    currentClass?.turmas?.[0] || 'Turma A'
+                    safeArray<string>(currentClass?.turmas)[0] || 'Turma A'
                   )
                 }
-                className="w-full sm:w-auto min-h-[40px] bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs px-4 py-2 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
+                className="w-full sm:w-auto min-h-[46px] md:min-h-[40px] bg-[#E05A4F] max-md:bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-sm md:text-xs px-4 py-2 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
                 title="Abrir aba de Mini-Pautas dos Professores (Iº, IIº, IIIº Trimestre) e Pauta Final por Turma"
               >
                 <Award className="w-4 h-4 shrink-0" />
@@ -813,7 +915,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                 setPdfModalTurma('Turma A');
                 setIsPdfModalOpen(true);
               }}
-              className="w-full sm:w-auto min-h-[40px] bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs px-4 py-2 rounded-full transition-colors cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[46px] md:min-h-[40px] bg-[#F3F5F8] max-md:bg-[#FFFFFF] max-md:border max-md:border-[#C4C7C5] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm md:text-xs px-4 py-2 rounded-full transition-colors cursor-pointer flex items-center justify-center gap-2"
               title="Baixar lista de alunos de qualquer turma em PDF organizada de A a Z"
             >
               <FileDown className="w-4 h-4 text-[#6E6E73] shrink-0" />
@@ -823,7 +925,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
             <button
               id="btn-cadastrar-classe"
               onClick={() => setIsModalOpen(true)}
-              className="w-full sm:w-auto min-h-[40px] bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs px-5 py-2 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[46px] md:min-h-[40px] bg-[#E05A4F] max-md:bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-sm md:text-xs px-5 py-2 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>Registar</span>
@@ -831,8 +933,19 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
           </div>
         </div>
 
-        {/* Classes Selector */}
-        <div className="mb-6 flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
+        {/* Classes Selector: MobileFilterChips on <768px + original horizontal pills on Desktop */}
+        <div className="md:hidden mb-5">
+          <MobileFilterChips
+            chips={filteredClasses.map((c) => ({
+              id: c.id,
+              label: c.name,
+            }))}
+            activeId={currentClass?.id || ''}
+            onChange={(id) => setSelectedClassId(id)}
+          />
+        </div>
+
+        <div className="hidden md:flex mb-6 items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
           <span className="text-xs font-medium text-[#6E6E73] shrink-0 mr-1">
             Classes:
           </span>
@@ -842,8 +955,8 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
               onClick={() => setSelectedClassId(c.id)}
               className={`text-xs px-4 py-1.5 rounded-full font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 currentClass?.id === c.id
-                  ? 'bg-[#f75142] text-white shadow-[0_4px_12px_-3px_rgba(247,81,66,0.3)]'
-                  : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]'
+                  ? 'bg-[#E05A4F] text-white shadow-[0_4px_12px_-3px_rgba(247,81,66,0.3)]'
+                  : 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8]'
               }`}
             >
               {c.name}
@@ -852,14 +965,14 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
         </div>
 
         {/* Metric Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-5 mb-8 items-stretch">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-5 mb-6 md:mb-8 items-stretch">
           <StatCardItem
             id="dc-card-nome"
             size="sm"
             card={{
               id: 'nome',
               title: currentClass?.name || 'Classes',
-              value: String(classesList.length),
+              value: String(safeClassesList.length),
               isClickable: false,
             }}
           />
@@ -903,23 +1016,27 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
             card={{
               id: 'professores',
               title: 'Professores',
-              value: String(currentClass?.teachers?.length || 0),
+              value: String(safeArray(currentClass?.teachers).length),
               isClickable: false,
             }}
           />
         </div>
 
         {/* Detailed Class Syllabus & Assessment Overview */}
-        <div id="class-syllabus-section" className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 overflow-hidden min-w-0">
+        <div id="class-syllabus-section" className="bg-white rounded-[16px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 shadow-none md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-6 overflow-hidden min-w-0">
           {currentClass ? (
             <>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-[#E8E8ED]">
                 <div>
-                  <h3 className="text-lg font-bold text-[#232529]">
+                  <h3 className="text-lg font-bold text-[#1F1F1F] md:text-[#232529]">
                     {currentClass.name}
                   </h3>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#6E6E73] mt-0.5">
-                    <span>{currentClass.turmas?.length > 0 ? currentClass.turmas.join(', ') : 'Nenhuma turma'}</span>
+                    <span>
+                      {safeArray<string>(currentClass.turmas).length > 0
+                        ? safeArray<string>(currentClass.turmas).join(', ')
+                        : 'Nenhuma turma'}
+                    </span>
                     <span>{currentClass.period || 'Manhã e Tarde'}</span>
                     <span className="text-[#6E6E73]">{getGradingScaleForClass(currentClass.name).badgeLabel}</span>
                   </div>
@@ -936,8 +1053,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                       fallback: 'REGIME_REGULAR',
                     })
                   : undefined;
-                const rawDiscs = getDisciplinasForClass(currentClass.name, classRegime);
-                const classDisciplinas = Array.isArray(rawDiscs) ? rawDiscs : [];
+                const classDisciplinas = safeArray<string>(
+                  getDisciplinasForClass(currentClass.name, classRegime)
+                );
                 return (
                   <div className="mt-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
@@ -945,7 +1063,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                         Disciplinas Curriculares ({classDisciplinas.length})
                       </span>
                       {classRegime && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[11px] font-semibold text-[#232529]">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#F3F5F8] max-md:bg-[#FDECEB] text-[11px] font-semibold text-[#232529] max-md:text-[#C94237]">
                           {currentClass.name} • {getRegimePedagogicoShortLabel(classRegime)}
                         </span>
                       )}
@@ -954,7 +1072,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                       {classDisciplinas.map((disc) => (
                         <span
                           key={disc}
-                          className="px-3 py-1 rounded-full bg-[#F2F2F7] text-xs font-medium text-[#232529]"
+                          className="px-3 py-1 rounded-full bg-[#F3F5F8] max-md:bg-[#F3F5F8] text-xs font-medium text-[#232529] max-md:text-[#1F1F1F]"
                         >
                           {disc}
                         </span>
@@ -967,7 +1085,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
               {/* Quadro de Vagas e Docentes por Turma */}
               <div className="mt-7 pt-5 border-t border-[#E8E8ED]">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-                  <h4 className="text-base font-bold text-[#232529]">
+                  <h4 className="text-base font-bold text-[#1F1F1F] md:text-[#232529]">
                     Turmas ({currentClass.name})
                   </h4>
                   <span className="text-xs text-[#6E6E73] tabular-nums">
@@ -975,51 +1093,100 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {(currentClass.turmasDetails || currentClass.turmas?.map((t, idx) => ({
-                    name: t,
-                    studentCount: 0,
-                    maxCapacity: 45,
-                    shift: idx === 0 ? 'Manhã' : 'Tarde',
-                    room: currentClass.room || 'A definir',
-                    isFull: false,
-                  })) || []).map((turmaItem) => {
+                {(() => {
+                  const safeTurmasList = safeArray<string>(currentClass.turmas);
+                  const safeDetails = safeArray(currentClass.turmasDetails);
+                  const turmaCards =
+                    safeDetails.length > 0
+                      ? safeDetails
+                      : safeTurmasList.map((t, idx) => ({
+                          name: t,
+                          studentCount: 0,
+                          maxCapacity: 45,
+                          shift: idx === 0 ? 'Manhã' : 'Tarde',
+                          room: currentClass.room || 'A definir',
+                          isFull: false,
+                          responsibleTeacherId: undefined as string | undefined,
+                        }));
+
+                  if (turmaCards.length === 0) {
+                    return (
+                      <div className="rounded-[16px] bg-[#FFFFFF] md:bg-[#F8F9FA] border border-dashed border-[#C4C7C5] md:border-[#E8E8ED] p-6 text-center space-y-2">
+                        <p className="text-sm font-semibold text-[#1F1F1F]">
+                          Nenhuma turma activa em {currentClass.name}
+                        </p>
+                        <p className="text-xs text-[#5F6368]">
+                          Registe uma turma para gerir vagas, regime pedagógico e docente responsável.
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-4">
+                  {turmaCards.map((turmaItem) => {
                     const maxCap = Math.max(1, turmaItem.maxCapacity || MAX_TURMA_CAPACITY);
                     const isFull = (turmaItem.studentCount ?? 0) >= maxCap;
                     const remaining = Math.max(0, maxCap - (turmaItem.studentCount ?? 0));
+                    const turmaRegime56 = isFifthOrSixthClass(currentClass.name)
+                      ? resolveTurmaRegimePedagogico({
+                          schoolId: currentUser?.schoolId,
+                          schoolName,
+                          classe: currentClass.name,
+                          turma: turmaItem.name,
+                          fallback: 'REGIME_REGULAR',
+                        })
+                      : undefined;
+                    const turmaDiscCount56 = turmaRegime56
+                      ? safeArray(getDisciplinasForClass(currentClass.name, turmaRegime56)).length
+                      : undefined;
                     return (
                       <div
                         key={turmaItem.name}
-                        className="p-4 rounded-[20px] ring-1 ring-[#232529]/[0.04] bg-[#FBFBFD] space-y-3 overflow-hidden min-w-0"
+                        className="p-4 rounded-[16px] md:rounded-[20px] border border-[#E1E3E8] md:border-0 md:ring-1 md:ring-[#232529]/[0.04] bg-[#FFFFFF] md:bg-[#F8F9FA] space-y-3 overflow-hidden min-w-0"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                            <span className="font-bold text-sm text-[#232529]">
+                            <span className="font-bold text-[15px] md:text-sm text-[#1F1F1F] md:text-[#232529]">
                               {turmaItem.name}
                             </span>
-                            <span className="text-xs text-[#6E6E73]">
+                            <span className="text-xs text-[#5F6368] md:text-[#6E6E73]">
                               {turmaItem.shift || currentClass.period}
                             </span>
-                            <span className="text-xs text-[#6E6E73]">
+                            <span className="text-xs text-[#5F6368] md:text-[#6E6E73]">
                               {turmaItem.room || currentClass.room}
                             </span>
                           </div>
-                          <span className={`text-xs font-semibold tabular-nums shrink-0 ${isFull ? 'text-[#f75142]' : 'text-[#383B42]'}`}>
+                          <span className={`text-xs font-semibold tabular-nums shrink-0 ${isFull ? 'text-[#E05A4F]' : 'text-[#383B42]'}`}>
                             {isFull ? 'Lotada' : `${remaining} vagas`}
                           </span>
                         </div>
 
+                        {turmaRegime56 && (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                                turmaRegime56 === 'MONODOCENCIA_ASSISTIDA'
+                                  ? 'bg-[#FDECEB] text-[#C94237]'
+                                  : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                              }`}
+                            >
+                              {getRegimePedagogicoShortLabel(turmaRegime56)} • {turmaDiscCount56} disc.
+                            </span>
+                          </div>
+                        )}
+
                         <div className="space-y-1">
                           <div className="flex justify-between text-xs">
-                            <span className="text-[#6E6E73]">Ocupação</span>
-                            <span className="font-semibold text-[#232529] tabular-nums">
+                            <span className="text-[#5F6368] md:text-[#6E6E73]">Ocupação</span>
+                            <span className="font-semibold text-[#1F1F1F] md:text-[#232529] tabular-nums">
                               {turmaItem.studentCount} / {maxCap}
                             </span>
                           </div>
                           <div className="w-full h-1.5 bg-[#E8E8ED] rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all ${
-                                isFull ? 'bg-[#f75142]' : 'bg-[#232529]'
+                                isFull ? 'bg-[#E05A4F]' : 'bg-[#232529]'
                               }`}
                               style={{ width: `${Math.min(100, ((turmaItem.studentCount ?? 0) / maxCap) * 100)}%` }}
                             />
@@ -1030,21 +1197,22 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                         {(() => {
                           const targetClsNorm = normalizeClasseName(currentClass.name);
                           const targetTurmaNorm = normalizeTurmaName(turmaItem.name);
+                          const safeTeachers = safeArray<DirectorTeacher>(schoolTeachers);
                           const responsibleTeacher =
-                            schoolTeachers.find((t) => {
+                            safeTeachers.find((t) => {
                               if (isSubdirectorOrNonTeachingRole(t)) return false;
-                              return getEffectiveTeacherAssignments(t).some(
+                              return safeArray(getEffectiveTeacherAssignments(t)).some(
                                 (a) =>
                                   normalizeClasseName(a.gradeClass) === targetClsNorm &&
                                   normalizeTurmaName(a.turma) === targetTurmaNorm
                               );
                             }) ||
                             (turmaItem.responsibleTeacherId
-                              ? schoolTeachers.find(
+                              ? safeTeachers.find(
                                   (t) =>
                                     !isSubdirectorOrNonTeachingRole(t) &&
                                     t.id === turmaItem.responsibleTeacherId &&
-                                    getEffectiveTeacherAssignments(t).some(
+                                    safeArray(getEffectiveTeacherAssignments(t)).some(
                                       (a) =>
                                         normalizeClasseName(a.gradeClass) === targetClsNorm &&
                                         normalizeTurmaName(a.turma) === targetTurmaNorm
@@ -1058,7 +1226,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                           return (
                             <>
                               <div className="pt-2.5 border-t border-[#E8E8ED] space-y-1.5">
-                                <label className="block text-xs font-medium text-[#6E6E73]">
+                                <label className="block text-xs font-medium text-[#5F6368] md:text-[#6E6E73]">
                                   Professor responsável
                                 </label>
                                 <select
@@ -1072,19 +1240,19 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                                       newTeacherId: e.target.value,
                                     })
                                   }
-                                  className="w-full max-w-full min-h-[38px] px-3 py-1.5 rounded-[14px] bg-[#F2F2F7] border-0 text-xs font-semibold text-[#232529] focus:ring-2 focus:ring-[#f75142]/25 outline-none cursor-pointer truncate"
+                                  className="w-full max-w-full min-h-[46px] md:min-h-[38px] px-3 py-2 md:py-1.5 rounded-[12px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 text-[16px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/25 outline-none cursor-pointer truncate"
                                 >
                                   <option value="">Sem professor atribuído</option>
-                                  {[...schoolTeachers]
+                                  {[...safeTeachers]
                                     .filter((t) => !isSubdirectorOrNonTeachingRole(t))
                                     .sort((a, b) => {
-                                      const aFree = getEffectiveTeacherAssignments(a).length === 0 ? 0 : 1;
-                                      const bFree = getEffectiveTeacherAssignments(b).length === 0 ? 0 : 1;
+                                      const aFree = safeArray(getEffectiveTeacherAssignments(a)).length === 0 ? 0 : 1;
+                                      const bFree = safeArray(getEffectiveTeacherAssignments(b)).length === 0 ? 0 : 1;
                                       if (aFree !== bFree) return aFree - bFree;
-                                      return a.name.localeCompare(b.name);
+                                      return safeTrim(a.name).localeCompare(safeTrim(b.name));
                                     })
                                     .map((t) => {
-                                      const tAsg = getEffectiveTeacherAssignments(t);
+                                      const tAsg = safeArray(getEffectiveTeacherAssignments(t));
                                       const statusLabel =
                                         tAsg.length === 0
                                           ? 'Disponível'
@@ -1098,7 +1266,16 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                                 </select>
                               </div>
 
-                              <div className="pt-2.5 border-t border-[#E8E8ED] flex flex-wrap items-center justify-end gap-1.5">
+                              <div className="pt-2.5 border-t border-[#E8E8ED] flex flex-wrap items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditTurmaModal(currentClass.name, turmaItem)}
+                                  className="min-h-[44px] md:min-h-0 inline-flex items-center justify-center gap-1.5 bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F3F5F8] text-[#1F1F1F] md:text-[#232529] text-xs font-semibold px-3.5 py-2 md:py-1.5 rounded-full transition-colors cursor-pointer"
+                                  title="Editar sala, capacidade ou regime pedagógico desta turma"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 text-[#5F6368]" />
+                                  <span>Editar turma</span>
+                                </button>
                                 {onNavigateToPautas && (
                                   <button
                                     type="button"
@@ -1108,7 +1285,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                                         turmaItem.name
                                       )
                                     }
-                                    className="inline-flex items-center gap-1.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full transition-all cursor-pointer"
+                                    className="min-h-[44px] md:min-h-0 inline-flex items-center justify-center gap-1.5 bg-[#E05A4F] max-md:bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-3.5 py-2 md:py-1.5 rounded-full transition-all cursor-pointer"
                                     title="Ver Mini-Pautas dos Professores e Gerar Pauta desta Turma"
                                   >
                                     <Award className="w-3.5 h-3.5" />
@@ -1123,6 +1300,8 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                     );
                   })}
                 </div>
+                  );
+                })()}
               </div>
             </>
           ) : (
@@ -1148,6 +1327,24 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
             schoolId={currentUser?.schoolId}
             currentUser={currentUser}
             onSuccess={handleCreateSuccess}
+          />
+        )}
+
+        {/* Edição directa da Turma (inclui alternância de Regime Pedagógico 5.ª/6.ª com pré-visualização de 9 ou 7 disciplinas) */}
+        {editingRealTurma && (
+          <RoomRegistrationModal
+            isOpen={Boolean(editingRealTurma)}
+            onClose={() => setEditingRealTurma(null)}
+            editingTurma={editingRealTurma}
+            initialMode="turma_only"
+            schoolName={schoolName}
+            schoolId={currentUser?.schoolId}
+            currentUser={currentUser}
+            onSuccess={() => {
+              setClassesList(safeArray<DirectorClass>(getOrInitializeSchoolClasses(schoolName)));
+              setRedefineToast(`${editingRealTurma.classe} (${editingRealTurma.nome}) actualizada com sucesso.`);
+              setTimeout(() => setRedefineToast(null), 4000);
+            }}
           />
         )}
 

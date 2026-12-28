@@ -130,8 +130,8 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
           isCircle ? 'rounded-full' : 'rounded-2xl'
         } ${
           isDragging
-            ? 'ring-4 ring-[#f75142] ring-offset-2 scale-105 shadow-xl'
-            : 'hover:opacity-95 focus-visible:ring-2 focus-visible:ring-[#f75142]'
+            ? 'ring-4 ring-[#E05A4F] ring-offset-2 scale-105'
+            : 'hover:opacity-95 focus-visible:ring-2 focus-visible:ring-[#E05A4F]'
         } ${className}`}
       >
         {/* Render Image or Fallback */}
@@ -150,7 +150,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
             {fallbackIcon}
           </div>
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-[#F2F2F7] text-[#6E6E73]">
+          <div className="w-full h-full flex items-center justify-center bg-[#F3F5F8] text-[#6E6E73]">
             <User className="w-1/2 h-1/2" />
           </div>
         )}
@@ -159,7 +159,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
         <div
           className={`absolute inset-0 flex flex-col items-center justify-center transition-all duration-200 text-white p-1 text-center ${
             isDragging
-              ? 'bg-[#f75142]/85 opacity-100 backdrop-blur-2xs'
+              ? 'bg-[#E05A4F]/85 opacity-100 backdrop-blur-2xs'
               : 'bg-[#232529]/50 opacity-0 group-hover:opacity-100 backdrop-blur-2xs'
           }`}
         >
@@ -185,14 +185,14 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
           type="button"
           onClick={handleRemovePhoto}
           title="Remover foto"
-          className="absolute -top-1.5 -right-1.5 bg-[#f75142] hover:brightness-95 text-white p-1 rounded-full shadow-md z-10 transition-transform active:scale-90 cursor-pointer"
+          className="absolute -top-1.5 -right-1.5 bg-[#E05A4F] hover:brightness-95 text-white p-1 rounded-full shadow-md z-10 transition-transform active:scale-90 cursor-pointer"
         >
           <Trash2 className="w-3 h-3" />
         </button>
       ) : badgePosition === 'bottom-right' ? (
         <div
           onClick={() => fileInputRef.current?.click()}
-          className="absolute -bottom-1 -right-1 bg-[#f75142] hover:brightness-95 text-white p-1.5 rounded-full shadow-md z-10 transition-colors cursor-pointer border border-white"
+          className="absolute -bottom-1 -right-1 bg-[#E05A4F] hover:brightness-95 text-white p-1.5 rounded-full shadow-md z-10 transition-colors cursor-pointer border border-white"
           title={label}
         >
           <Camera className="w-3 h-3" />
@@ -201,7 +201,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
 
       {/* Error Message Toast/Label if any */}
       {errorMsg && (
-        <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-[#f75142] text-white text-[11px] font-semibold px-3 py-1 rounded-full shadow-lg whitespace-nowrap z-30">
+        <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-[#E05A4F] text-white text-[11px] font-semibold px-3 py-1 rounded-full whitespace-nowrap z-30">
           {errorMsg}
         </div>
       )}

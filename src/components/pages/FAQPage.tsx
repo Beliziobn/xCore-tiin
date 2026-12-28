@@ -15,7 +15,7 @@ export const FAQ_QUESTIONS: FAQItem[] = [
   {
     id: 'visao-geral',
     category: 'Gestão Escolar Integrada',
-    categoryIcon: <Building2 className="w-4 h-4 text-[#f75142]" />,
+    categoryIcon: <Building2 className="w-4 h-4 text-[#E05A4F]" />,
     question: '1. O que é o Sigre e como organiza a gestão das escolas do Município do Quêssua?',
     summary: 'Plataforma oficial integrada de gestão escolar desenhada para a rede educativa de Quêssua, Malanje.',
     answer: [
@@ -66,7 +66,7 @@ export const FAQ_QUESTIONS: FAQItem[] = [
   {
     id: 'conectividade',
     category: 'Conectividade e Sincronização',
-    categoryIcon: <WifiOff className="w-4 h-4 text-[#f75142]" />,
+    categoryIcon: <WifiOff className="w-4 h-4 text-[#E05A4F]" />,
     question: '4. Como o Sigre lida com oscilações de rede móvel no Município do Quêssua?',
     summary: 'Sincronização resiliente na nuvem com cache local no navegador para reduzir interrupções.',
     answer: [
@@ -150,13 +150,13 @@ export const FAQPage: React.FC<FAQPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] text-[#232529] pb-20 pt-8 sm:pt-12">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#232529] pb-20 pt-8 sm:pt-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <button
             onClick={onNavigateHome}
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#383B42] hover:text-[#f75142] transition-colors cursor-pointer bg-white px-4 py-2 rounded-full border border-[#E8E8ED] shadow-xs"
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#383B42] hover:text-[#E05A4F] transition-colors cursor-pointer bg-white px-4 py-2 rounded-full border border-[#E8E8ED] shadow-xs"
           >
             <span>&larr; Voltar</span>
           </button>
@@ -176,12 +176,12 @@ export const FAQPage: React.FC<FAQPageProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Pesquisar por notas, pautas SIGE, conectividade, homologação..."
-              className="w-full pl-11 pr-20 py-3 rounded-[12px] border border-[#E8E8ED] bg-white text-sm text-[#232529] placeholder:text-[#6E6E73] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 focus:border-[#f75142] transition-all"
+              className="w-full pl-11 pr-20 py-3 rounded-[12px] border border-[#E8E8ED] bg-white text-sm text-[#232529] placeholder:text-[#6E6E73] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 focus:border-[#E05A4F] transition-all"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#383B42] hover:text-[#232529] bg-[#F2F2F7] px-3 py-1 rounded-full cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#383B42] hover:text-[#232529] bg-[#F3F5F8] px-3 py-1 rounded-full cursor-pointer"
               >
                 Limpar
               </button>
@@ -198,7 +198,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
               <p className="text-xs text-[#6E6E73] mb-4">Tente utilizar termos como pautas, MED, médias, conectividade ou homologação.</p>
               <button
                 onClick={() => setSearchQuery('')}
-                className="text-xs font-semibold text-[#f75142] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#E05A4F] hover:underline cursor-pointer"
               >
                 Ver todas as 5 perguntas fundamentais
               </button>
@@ -211,7 +211,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                   key={item.id}
                   id={item.id}
                   className={`bg-white rounded-[20px] border transition-all duration-200 overflow-hidden shadow-xs ${
-                    isOpen ? 'border-[#f75142]/50 ring-2 ring-[#f75142]/10' : 'border-[#E8E8ED] hover:border-[#E8E8ED]'
+                    isOpen ? 'border-[#E05A4F]/50 ring-2 ring-[#E05A4F]/10' : 'border-[#E8E8ED] hover:border-[#E8E8ED]'
                   }`}
                 >
                   <button
@@ -241,7 +241,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                     <div className="shrink-0 pt-1">
                       <div
                         className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
-                          isOpen ? 'bg-[#f75142] text-white' : 'bg-[#F2F2F7] text-[#383B42]'
+                          isOpen ? 'bg-[#E05A4F] text-white' : 'bg-[#F3F5F8] text-[#383B42]'
                         }`}
                       >
                         {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -250,7 +250,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                   </button>
 
                   {isOpen && (
-                    <div className="px-5 sm:px-6 pb-6 pt-3 border-t border-[#E8E8ED] bg-[#F2F2F7]">
+                    <div className="px-5 sm:px-6 pb-6 pt-3 border-t border-[#E8E8ED] bg-[#F3F5F8]">
                       <div className="space-y-3.5 text-xs sm:text-sm text-[#383B42] leading-relaxed mb-5">
                         {item.answer.map((paragraph, pIdx) => (
                           <p key={pIdx}>{paragraph}</p>
@@ -264,7 +264,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                         <ul className="space-y-2">
                           {item.keyHighlights.map((highlight, hIdx) => (
                             <li key={hIdx} className="flex items-start gap-2.5 text-xs text-[#232529] font-medium">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] shrink-0 mt-1.5"></span>
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#E05A4F] shrink-0 mt-1.5"></span>
                               <span>{highlight}</span>
                             </li>
                           ))}
@@ -275,11 +275,11 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopyQuestionLink(item.id)}
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E73] hover:text-[#232529] transition-colors py-1.5 px-3 rounded-full hover:bg-[#F2F2F7] cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E73] hover:text-[#232529] transition-colors py-1.5 px-3 rounded-full hover:bg-[#F3F5F8] cursor-pointer"
                         >
                           {copiedId === item.id ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-[#f75142]" />
+                              <Check className="w-3.5 h-3.5 text-[#E05A4F]" />
                               <span className="text-[#232529]">Ligação copiada</span>
                             </>
                           ) : (
@@ -294,7 +294,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                           <button
                             type="button"
                             onClick={onOpenDemoRequest}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f75142] hover:opacity-75 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E05A4F] hover:opacity-75 transition-colors cursor-pointer"
                           >
                             <span>Contactar equipa técnica</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -323,7 +323,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenDemoRequest}
-                  className="px-5 py-3 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs sm:text-sm transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2"
+                  className="px-5 py-3 rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs sm:text-sm transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2"
                 >
                   <CalendarCheck className="w-4 h-4" />
                   <span>Solicitar Apoio</span>
@@ -334,9 +334,9 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenSupportModal}
-                  className="px-5 py-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs sm:text-sm transition-all border border-[#E8E8ED] cursor-pointer flex items-center justify-center gap-2"
+                  className="px-5 py-3 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs sm:text-sm transition-all border border-[#E8E8ED] cursor-pointer flex items-center justify-center gap-2"
                 >
-                  <MessageSquare className="w-4 h-4 text-[#f75142]" />
+                  <MessageSquare className="w-4 h-4 text-[#E05A4F]" />
                   <span>Falar com o Suporte</span>
                 </button>
               )}
@@ -346,12 +346,12 @@ export const FAQPage: React.FC<FAQPageProps> = ({
           <div className="mt-6 pt-5 border-t border-[#E8E8ED] flex flex-wrap items-center gap-5 text-xs text-[#6E6E73]">
             <span className="font-semibold text-[#232529]">Explorar também:</span>
             {onNavigateMaps && (
-              <button onClick={onNavigateMaps} className="hover:text-[#f75142] underline cursor-pointer">
+              <button onClick={onNavigateMaps} className="hover:text-[#E05A4F] underline cursor-pointer">
                 Rede de Escolas e Rotas
               </button>
             )}
             {onNavigateMeetings && (
-              <button onClick={onNavigateMeetings} className="hover:text-[#f75142] underline cursor-pointer">
+              <button onClick={onNavigateMeetings} className="hover:text-[#E05A4F] underline cursor-pointer">
                 Salas Virtuais de Reunião
               </button>
             )}

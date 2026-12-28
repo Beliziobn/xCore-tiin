@@ -83,8 +83,8 @@ export const TeacherAccountStatusBadge: React.FC<TeacherAccountStatusBadgeProps>
     meta.key === 'completa'
       ? 'bg-[#232529] text-white'
       : meta.key === 'parcial'
-        ? 'bg-[#f75142]/10 text-[#f75142]'
-        : 'bg-[#F2F2F7] text-[#6E6E73]';
+        ? 'bg-[#E05A4F]/10 text-[#E05A4F]'
+        : 'bg-[#F3F5F8] text-[#6E6E73]';
 
   const Icon =
     meta.key === 'completa'

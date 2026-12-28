@@ -24,6 +24,8 @@ import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import { countCanonicalDirectors } from '../../../utils/networkCounts';
 import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
 import { VerifiedBadge } from '../../ui/VerifiedBadge';
+import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
+import { safeArray } from '../../../utils/gradeDataSanitizer';
 
 const DirectorDetailModal = lazyWithChunkRetry(loadDirectorDetailModal);
 const DirectorRegistrationModal = lazyWithChunkRetry(loadDirectorRegistrationModal);
@@ -68,6 +70,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
   const [detailModalDirector, setDetailModalDirector] = useState<DirectorRegistrationData | null>(null);
   const [editingDirectorData, setEditingDirectorData] = useState<DirectorRegistrationData | null>(null);
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
 
   // Pending Director Candidacies Workflow State
   const [activeTab, setActiveTab] = useState<'diretores' | 'candidaturas'>('diretores');
@@ -273,7 +276,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
   };
 
   return (
-    <div id="admin-directors-page" className="w-full min-h-screen bg-[#F2F2F7]">
+    <div id="admin-directors-page" className="w-full min-h-screen bg-[#FFFFFF]">
       {/* Hero Header */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -298,7 +301,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
               <button
                 id="admin-btn-cadastrar-director"
                 onClick={() => setIsRegisterModalOpen(true)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Novo registo</span>
@@ -306,19 +309,19 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div className="rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
+              <div className="rounded-[20px] bg-[#F8F9FA] p-4 ring-1 ring-[#E8E8ED]">
                 <span className="text-[11px] font-medium text-[#6E6E73] block">Activos</span>
                 <span className="text-xl font-semibold text-[#232529] tabular-nums mt-0.5 block">{activeDirectorsCount}</span>
               </div>
-              <div className="rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
+              <div className="rounded-[20px] bg-[#F8F9FA] p-4 ring-1 ring-[#E8E8ED]">
                 <span className="text-[11px] font-medium text-[#6E6E73] block">Em avaliação</span>
-                <span className={`text-xl font-semibold tabular-nums mt-0.5 block ${evaluatingDirectorsCount > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`}>
+                <span className={`text-xl font-semibold tabular-nums mt-0.5 block ${evaluatingDirectorsCount > 0 ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}`}>
                   {evaluatingDirectorsCount}
                 </span>
               </div>
-              <div className="col-span-2 sm:col-span-1 rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
+              <div className="col-span-2 sm:col-span-1 rounded-[20px] bg-[#F8F9FA] p-4 ring-1 ring-[#E8E8ED]">
                 <span className="text-[11px] font-medium text-[#6E6E73] block">Candidaturas</span>
-                <span className={`text-xl font-semibold tabular-nums mt-0.5 block ${pendingApplications.length > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`}>
+                <span className={`text-xl font-semibold tabular-nums mt-0.5 block ${pendingApplications.length > 0 ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}`}>
                   {pendingApplications.length}
                 </span>
               </div>
@@ -332,7 +335,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
               centerValue={activeDirectorsCount}
               centerLabel={activeDirectorsCount === 1 ? 'Activo' : 'Activos'}
               segments={[
-                { label: 'Activos', value: activeDirectorsCount, count: activeDirectorsCount, color: '#f75142' },
+                { label: 'Activos', value: activeDirectorsCount, count: activeDirectorsCount, color: '#E05A4F' },
                 { label: 'Em avaliação', value: evaluatingDirectorsCount, count: evaluatingDirectorsCount, color: '#383B42' },
                 { label: 'Outros', value: Math.max(0, totalDirectors - activeDirectorsCount - evaluatingDirectorsCount), count: Math.max(0, totalDirectors - activeDirectorsCount - evaluatingDirectorsCount), color: '#6E6E73' },
               ]}
@@ -344,14 +347,14 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
         {approvalToast && (
           <div className="p-4 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.05] flex items-center justify-between gap-3 animate-in fade-in">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-full bg-[#F3F5F8] text-[#232529] flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
               <p className="text-sm font-medium text-[#232529]">{approvalToast}</p>
             </div>
             <button
               onClick={() => setApprovalToast(null)}
-              className="px-3 py-1.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold cursor-pointer transition-colors"
+              className="px-3 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold cursor-pointer transition-colors"
             >
               Fechar
             </button>
@@ -360,7 +363,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
 
         {/* Tab Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[#F2F2F7]/85 overflow-x-auto max-w-full scrollbar-none">
+          <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[#F3F5F8]/85 overflow-x-auto max-w-full scrollbar-none">
             <button
               id="tab-diretores-homologados"
               onClick={() => setActiveTab('diretores')}
@@ -373,7 +376,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
               <Users className="w-4 h-4" />
               <span>Directores Homologados</span>
               <span className={`text-[11px] px-2 py-0.5 rounded-full tabular-nums ${
-                activeTab === 'diretores' ? 'bg-[#F2F2F7] text-[#232529]' : 'bg-white/60 text-[#6E6E73]'
+                activeTab === 'diretores' ? 'bg-[#F3F5F8] text-[#232529]' : 'bg-white/60 text-[#6E6E73]'
               }`}>
                 {filteredDirectors.length}
               </span>
@@ -396,7 +399,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
               <Clock className="w-4 h-4" />
               <span>Candidaturas Pendentes</span>
               {pendingApplications.length > 0 && (
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#f75142] text-white font-semibold tabular-nums">
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#E05A4F] text-white font-semibold tabular-nums">
                   {pendingApplications.length}
                 </span>
               )}
@@ -407,7 +410,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             <button
               id="btn-goto-full-admin-approvals"
               onClick={onNavigateToApprovals}
-              className="px-4 py-2.5 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 bg-[#f75142] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)]"
+              className="px-4 py-2.5 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)]"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>Central de Homologação</span>
@@ -429,7 +432,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                       .then(() => refreshPending())
                       .catch((err) => console.error('[AdminDirectors] Erro ao atualizar candidaturas:', err));
                   }}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Actualizar</span>
@@ -437,7 +440,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
               </div>
 
               {pendingApplications.length === 0 ? (
-                <div className="p-10 text-center bg-[#FBFBFD] rounded-[24px]">
+                <div className="p-10 text-center bg-[#F8F9FA] rounded-[24px]">
                   <CheckCircle2 className="w-9 h-9 text-[#6E6E73] mx-auto mb-2" />
                   <p className="text-sm font-semibold text-[#232529]">Sem candidaturas pendentes</p>
                 </div>
@@ -446,11 +449,11 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                   {pendingApplications.map((app) => (
                     <div
                       key={app.id}
-                      className="p-5 rounded-[24px] bg-[#FBFBFD] hover:bg-white shadow-[0_6px_20px_-14px_rgba(35,37,41,0.16)] ring-1 ring-[#232529]/[0.04] transition-all flex flex-col justify-between gap-4 min-w-0"
+                      className="p-5 rounded-[24px] bg-[#F8F9FA] hover:bg-white shadow-[0_6px_20px_-14px_rgba(35,37,41,0.16)] ring-1 ring-[#232529]/[0.04] transition-all flex flex-col justify-between gap-4 min-w-0"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-full bg-[#f75142]/12 text-[#f75142] flex items-center justify-center font-bold text-sm shrink-0">
+                          <div className="w-10 h-10 rounded-full bg-[#E05A4F]/12 text-[#E05A4F] flex items-center justify-center font-bold text-sm shrink-0">
                             {app.fullName.charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
@@ -458,7 +461,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                             <p className="text-xs text-[#6E6E73] break-all">{app.email}</p>
                           </div>
                         </div>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] shrink-0">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#383B42] shrink-0">
                           <Clock className="w-3 h-3" />
                           Pendente
                         </span>
@@ -484,7 +487,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                       </div>
 
                       {app.isPreRegistered && (
-                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#232529] bg-[#F2F2F7] px-3 py-1.5 rounded-full w-fit">
+                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#232529] bg-[#F3F5F8] px-3 py-1.5 rounded-full w-fit">
                           <ShieldCheck className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
                           <span>Censo Escolar Pré-Registado</span>
                         </div>
@@ -497,7 +500,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                         <button
                           id={`btn-validar-candidatura-${app.id}`}
                           onClick={() => setSelectedApplication(app)}
-                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
                         >
                           <UserCheck className="w-4 h-4 shrink-0" />
                           <span>Validar Candidatura</span>
@@ -514,8 +517,8 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
         {/* 2. Conteúdo do Quadro Homologado (pesquisa, filtros e tabela) */}
         {activeTab === 'diretores' && (
           <>
-        {/* 2. Pesquisa e filtros em barra suave */}
-        <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 space-y-3.5">
+        {/* 2. Pesquisa e filtros em barra suave (Desktop) */}
+        <div className="hidden md:block bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 space-y-3.5">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
             {/* Campo de pesquisa */}
             <div className="relative flex-1 min-w-0">
@@ -582,7 +585,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                 <button
                   id="director-clear-filters-btn"
                   onClick={handleClearFilters}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold text-[#f75142] bg-[#F2F2F7] hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold text-[#E05A4F] bg-[#F3F5F8] hover:bg-[#E8E8ED] transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Limpar</span>
@@ -590,6 +593,42 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
               )}
             </div>
           </div>
+        </div>
+
+        {/* Mobile Quick Filters & Search Trigger (< 768px) */}
+        <div className="md:hidden space-y-2.5">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5F6368] pointer-events-none" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Pesquisar director, B.I. ou escola"
+              className="w-full min-h-[48px] pl-10 pr-10 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] focus:outline-none focus:border-2 focus:border-[#E05A4F]"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#5F6368]"
+                aria-label="Limpar pesquisa"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <MobileFilterChips
+            activeId={statusFilter}
+            onChange={setStatusFilter}
+            onOpenFilters={() => setIsMobileFilterSheetOpen(true)}
+            activeFilterCount={(naturezaFilter !== 'all' ? 1 : 0) + (formacaoFilter !== 'all' ? 1 : 0)}
+            chips={[
+              { id: 'all', label: 'Todos', count: directors.length },
+              { id: 'Ativo', label: 'Activos', count: activeDirectorsCount },
+              { id: 'Em Avaliação', label: 'Em avaliação', count: evaluatingDirectorsCount },
+              { id: 'Anterior', label: 'Anterior' },
+            ]}
+          />
         </div>
 
         {/* 3. Tabela suave e legível */}
@@ -645,7 +684,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                   <tr>
                     <td colSpan={7} className="py-12 px-4 text-center">
                       <div className="max-w-md mx-auto text-center space-y-3">
-                        <div className="w-12 h-12 rounded-full bg-[#F2F2F7] text-[#6E6E73] mx-auto flex items-center justify-center">
+                        <div className="w-12 h-12 rounded-full bg-[#F3F5F8] text-[#6E6E73] mx-auto flex items-center justify-center">
                           <Search className="w-5 h-5" />
                         </div>
                         <p className="text-sm font-semibold text-[#232529]">
@@ -686,7 +725,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                             {d.schoolName}
                           </div>
                           <div className="text-xs text-[#6E6E73] mt-0.5 flex items-center gap-1.5">
-                            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#6E6E73]">
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F3F5F8] text-[#6E6E73]">
                               {dossier?.naturezaEscola || 'Pública'}
                             </span>
                             <span>{dossier?.municipioEscola || 'Quêssua'}</span>
@@ -724,17 +763,17 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                         {/* 6. Situação */}
                         <td className="whitespace-nowrap">
                           {isAtivo && (
-                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#232529]">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F3F5F8] text-[#232529]">
                               Activo
                             </span>
                           )}
                           {isEmAvaliacao && (
-                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#383B42]">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F3F5F8] text-[#383B42]">
                               Em avaliação
                             </span>
                           )}
                           {!isAtivo && !isEmAvaliacao && (
-                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#6E6E73]">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F3F5F8] text-[#6E6E73]">
                               {d.status}
                             </span>
                           )}
@@ -748,7 +787,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                           >
                             <button
                               onClick={() => setDetailModalDirector(dossier)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] transition-colors cursor-pointer"
                               title="Ver ficha completa no painel lateral"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -756,7 +795,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                             </button>
                             <button
                               onClick={() => setEditingDirectorData(dossier)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#f75142] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] transition-colors cursor-pointer"
                               title="Editar ficha"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
@@ -772,92 +811,78 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             </table>
           </div>
 
-          {/* Layout telemóvel: cartões suaves */}
+          {/* Layout telemóvel: cartões nativos MD3 branco */}
           <div className="md:hidden px-3 pb-3 space-y-3">
-            {paginatedDirectors.length === 0 ? (
-              <div className="p-8 text-center space-y-3 rounded-[20px] bg-[#FBFBFD]">
-                <Search className="w-8 h-8 text-[#6E6E73] mx-auto" />
-                <p className="text-sm font-semibold text-[#232529]">
+            {safeArray(paginatedDirectors).length === 0 ? (
+              <div className="p-8 text-center space-y-3 rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8]">
+                <Search className="w-8 h-8 text-[#5F6368] mx-auto" />
+                <p className="text-[15px] font-semibold text-[#1F1F1F]">
                   Nenhum director encontrado
                 </p>
               </div>
             ) : (
-              paginatedDirectors.map((d) => {
+              safeArray(paginatedDirectors).map((d) => {
                 const dossier = getDossierForDirector(d);
-                const isAtivo = d.status === 'Ativo';
-                const isEmAvaliacao = d.status === 'Em Avaliação';
+                const isAtivo = d?.status === 'Ativo';
+                const isEmAvaliacao = d?.status === 'Em Avaliação';
 
                 return (
-                  <div
-                    key={d.id}
-                    className="p-4 space-y-3 rounded-[22px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04]"
+                  <article
+                    key={d?.id}
+                    className="rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-4 space-y-3"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-bold text-[#232529] leading-tight inline-flex items-center gap-1.5">
-                          <span>{d.name}</span>
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug inline-flex items-center gap-1.5 flex-wrap">
+                          <span className="break-words">{d?.name || 'Director(a)'}</span>
                           <VerifiedBadge category="director" size={15} />
                         </h3>
-                        <p className="text-xs text-[#6E6E73] font-mono mt-0.5">
-                          BI: {dossier?.biNif || '—'}
-                        </p>
                       </div>
 
-                      {isAtivo && (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#232529] shrink-0">
-                          Activo
-                        </span>
-                      )}
-                      {isEmAvaliacao && (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#383B42] shrink-0">
-                          Em avaliação
-                        </span>
-                      )}
-                      {!isAtivo && !isEmAvaliacao && (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#6E6E73] shrink-0">
-                          {d.status}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="text-xs text-[#383B42] bg-white p-3 rounded-[16px] ring-1 ring-[#232529]/[0.04] space-y-1">
-                      <div className="font-semibold text-[#232529] flex items-center gap-1.5">
-                        <School className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
-                        <span className="truncate">{d.schoolName}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-[#6E6E73] text-[11px]">
-                        <span>{dossier?.naturezaEscola || 'Pública'}</span>
-                        <span>Mandato desde {d.appointmentYear}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-[#6E6E73]">
-                      <div>
-                        <span className="font-semibold text-[#232529]">{d.teachersCount}</span> docentes {' '}
-                        <span className="font-semibold text-[#232529]">{d.studentsCount}</span> alunos
-                      </div>
-                      <span className="text-[11px] text-[#6E6E73] truncate max-w-[140px]">
-                        {dossier?.classificacaoPedagogica}
+                      <span
+                        className={`shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                          isAtivo
+                            ? 'bg-[#FDECEB] text-[#C94237]'
+                            : isEmAvaliacao
+                            ? 'bg-[#F3F5F8] text-[#1F1F1F]'
+                            : 'bg-[#F3F5F8] text-[#5F6368]'
+                        }`}
+                      >
+                        {isAtivo ? 'Activo' : isEmAvaliacao ? 'Em avaliação' : d?.status || 'Activo'}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug">
+                      <p className="font-medium text-[#1F1F1F]/80 truncate">
+                        {d?.schoolName || 'Unidade Escolar'}
+                      </p>
+                      <p className="font-mono truncate">
+                        B.I.: {dossier?.biNif || '—'} · Mandato desde {d?.appointmentYear || '—'}
+                      </p>
+                      <p className="tabular-nums truncate">
+                        {d?.teachersCount ?? 0} docentes · {d?.studentsCount ?? 0} alunos · {dossier?.naturezaEscola || 'Pública'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#E1E3E8]/70">
                       <button
+                        type="button"
                         onClick={() => setDetailModalDirector(dossier)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
+                        className="flex-1 min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <Eye className="w-3.5 h-3.5" />
+                        <Eye className="w-4 h-4" />
                         <span>Ver ficha</span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => setEditingDirectorData(dossier)}
-                        className="inline-flex items-center justify-center gap-1 py-2.5 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#f75142] text-xs font-semibold transition-colors cursor-pointer"
+                        className="min-h-[44px] px-4 rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[13px] font-semibold text-[#C94237] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-4 h-4" />
                         <span>Editar</span>
                       </button>
                     </div>
-                  </div>
+                  </article>
                 );
               })
             )}
@@ -874,7 +899,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                 <button
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={safeCurrentPage <= 1}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-semibold bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   <span>Anterior</span>
@@ -887,8 +912,8 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                       onClick={() => setCurrentPage(pageNum)}
                       className={`w-8 h-8 rounded-full text-xs font-semibold transition-all cursor-pointer tabular-nums ${
                         pageNum === safeCurrentPage
-                          ? 'bg-[#f75142] text-white shadow-[0_8px_18px_-8px_rgba(247,81,66,0.55)]'
-                          : 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED]'
+                          ? 'bg-[#E05A4F] text-white shadow-[0_8px_18px_-8px_rgba(247,81,66,0.55)]'
+                          : 'bg-[#F3F5F8] text-[#232529] hover:bg-[#E8E8ED]'
                       }`}
                     >
                       {pageNum}
@@ -899,7 +924,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                 <button
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   disabled={safeCurrentPage >= totalPages}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-semibold bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   <span>Seguinte</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -912,9 +937,67 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
         )}
       </div>
 
-      <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha de direcção..." />}>
-        {/* Modal: Validação de Candidatura Específica do Director */}
-        {selectedApplication && (
+      {/* Mobile NativeBottomSheet Filters */}
+      <NativeBottomSheet
+        isOpen={isMobileFilterSheetOpen}
+        onClose={() => setIsMobileFilterSheetOpen(false)}
+        title="Filtros de Directores"
+        subtitle="Refine por natureza e formação"
+        footer={
+          <div className="flex items-center gap-2 w-full">
+            <button
+              type="button"
+              onClick={() => {
+                handleClearFilters();
+                setIsMobileFilterSheetOpen(false);
+              }}
+              className="flex-1 min-h-[44px] rounded-[12px] bg-[#F3F5F8] text-[#1F1F1F] text-[14px] font-semibold"
+            >
+              Limpar
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMobileFilterSheetOpen(false)}
+              className="flex-1 min-h-[44px] rounded-[12px] bg-[#E05A4F] text-white text-[14px] font-semibold"
+            >
+              Aplicar
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5">Natureza da Escola</label>
+            <select
+              value={naturezaFilter}
+              onChange={(e) => setNaturezaFilter(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F]"
+            >
+              <option value="all">Todas</option>
+              <option value="Pública">Pública</option>
+              <option value="Privada">Privada</option>
+              <option value="Público-Privada">Público-Privada</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5">Formação Pedagógica</label>
+            <select
+              value={formacaoFilter}
+              onChange={(e) => setFormacaoFilter(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F]"
+            >
+              <option value="all">Todas</option>
+              <option value="Com magistério e com IMNE completo">Magistério / IMNE Completo</option>
+              <option value="Sem Magistério e com formação Pedagógica">Com Formação Pedagógica</option>
+              <option value="Sem Magistério e sem Formação pedagógica">Sem Formação Pedagógica</option>
+            </select>
+          </div>
+        </div>
+      </NativeBottomSheet>
+
+      {/* Modal: Validação de Candidatura Específica do Director */}
+      {selectedApplication && (
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir candidatura..." />}>
           <DirectorApplicationModal
             isOpen={selectedApplication !== null}
             onClose={() => setSelectedApplication(null)}
@@ -928,10 +1011,12 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
               setSelectedApplication(null);
             }}
           />
-        )}
+        </Suspense>
+      )}
 
-        {/* Drawer / Painel Lateral: Ver Ficha Cadastral Completa / Histórico */}
-        {detailModalDirector && (
+      {/* Drawer / Painel Lateral: Ver Ficha Cadastral Completa / Histórico */}
+      {detailModalDirector && (
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir ficha de direcção..." />}>
           <DirectorDetailModal
             isOpen={detailModalDirector !== null}
             onClose={() => setDetailModalDirector(null)}
@@ -941,10 +1026,12 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
               setEditingDirectorData(dir);
             }}
           />
-        )}
+        </Suspense>
+      )}
 
-        {/* Modal: Editar Director Existente */}
-        {editingDirectorData && (
+      {/* Modal: Editar Director Existente */}
+      {editingDirectorData && (
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir edição de director..." />}>
           <DirectorRegistrationModal
             isOpen={editingDirectorData !== null}
             onClose={() => setEditingDirectorData(null)}
@@ -953,10 +1040,12 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             authorName="Administrador Municipal"
             onSuccess={handleDirectorSaved}
           />
-        )}
+        </Suspense>
+      )}
 
-        {/* Modal: Homologar Novo Director */}
-        {isRegisterModalOpen && (
+      {/* Modal: Homologar Novo Director */}
+      {isRegisterModalOpen && (
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir homologação..." />}>
           <DirectorRegistrationModal
             isOpen={isRegisterModalOpen}
             onClose={() => setIsRegisterModalOpen(false)}
@@ -964,8 +1053,8 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             authorName="Administrador Municipal"
             onSuccess={handleDirectorSaved}
           />
-        )}
-      </Suspense>
+        </Suspense>
+      )}
     </div>
   );
 };

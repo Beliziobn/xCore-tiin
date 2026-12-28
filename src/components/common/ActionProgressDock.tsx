@@ -26,8 +26,8 @@ const CATEGORY_ICON: Record<ActionProgressTask['category'], React.ComponentType<
 
 /**
  * Global floating progress dock rendered once at App root.
- * Strictly follows the closed 8-color SIGRE palette (#FFFFFF, #FBFBFD, #F2F2F7,
- * #E8E8ED, #232529, #383B42, #6E6E73, #f75142).
+ * Strictly follows the closed 8-color SIGRE palette (#FFFFFF, #F8F9FA, #F3F5F8,
+ * #E8E8ED, #232529, #383B42, #6E6E73, #E05A4F).
  */
 export const ActionProgressDock: React.FC = () => {
   const [tasks, setTasks] = useState<ActionProgressTask[]>([]);
@@ -64,10 +64,10 @@ export const ActionProgressDock: React.FC = () => {
                 <div
                   className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                     task.status === 'error'
-                      ? 'bg-[#f75142]/15 text-[#f75142]'
+                      ? 'bg-[#E05A4F]/15 text-[#E05A4F]'
                       : task.status === 'done'
                         ? 'bg-[#232529]/10 text-[#232529]'
-                        : 'bg-[#f75142]/10 text-[#f75142]'
+                        : 'bg-[#E05A4F]/10 text-[#E05A4F]'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -92,7 +92,7 @@ export const ActionProgressDock: React.FC = () => {
                   type="button"
                   onClick={() => dismissActionProgress(task.id)}
                   aria-label="Fechar indicador de progresso"
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#6E6E73] hover:text-[#232529] hover:bg-[#F3F5F8] transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -100,12 +100,12 @@ export const ActionProgressDock: React.FC = () => {
             </div>
 
             {/* Smooth progress bar track */}
-            <div className="mt-2.5 h-2 w-full rounded-full bg-[#F2F2F7] overflow-hidden">
+            <div className="mt-2.5 h-2 w-full rounded-full bg-[#F3F5F8] overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ease-out ${
                   task.status === 'done'
                     ? 'bg-[#232529]'
-                    : 'bg-[#f75142]'
+                    : 'bg-[#E05A4F]'
                 }`}
                 style={{ width: `${task.status === 'error' ? Math.max(pct, 18) : pct}%` }}
               />

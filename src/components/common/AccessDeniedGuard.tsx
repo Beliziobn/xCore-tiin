@@ -29,11 +29,11 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
     return (
       <div
         id="access-denied-container"
-        className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#F2F2F7]"
+        className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#F3F5F8]"
       >
         <div className="max-w-xl w-full bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] overflow-hidden">
           {/* Header Alert Strip */}
-          <div className="bg-[#f75142] text-white p-6 sm:p-8 text-center flex flex-col items-center">
+          <div className="bg-[#E05A4F] text-white p-6 sm:p-8 text-center flex flex-col items-center">
             <div className="w-12 h-12 rounded-full bg-white/15 text-white flex items-center justify-center mb-3">
               <Lock className="w-6 h-6" strokeWidth={2.2} />
             </div>
@@ -49,7 +49,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
 
           {/* Account Details Box */}
           <div className="p-6 sm:p-7 space-y-4">
-            <div className="bg-[#FBFBFD] rounded-[20px] p-4 border border-[#E8E8ED] flex items-center justify-between text-xs">
+            <div className="bg-[#F8F9FA] rounded-[20px] p-4 border border-[#E8E8ED] flex items-center justify-between text-xs">
               <span className="font-semibold text-[#6E6E73]">Área solicitada</span>
               <span className="font-bold text-[#232529]">{attemptedTitle}</span>
             </div>
@@ -61,7 +61,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
                   id="btn-access-guard-login"
                   type="button"
                   onClick={onNavigateToLogin}
-                  className="flex-1 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs py-3 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
+                  className="flex-1 bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs py-3 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Iniciar Sessão</span>
@@ -72,7 +72,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
                 id="btn-access-guard-home"
                 type="button"
                 onClick={onBackToHome}
-                className="flex-1 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
+                className="flex-1 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Início</span>
@@ -96,12 +96,12 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
   return (
     <div
       id="access-denied-container"
-      className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#F2F2F7]"
+      className="w-full min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#F3F5F8]"
     >
       <div className="max-w-xl w-full bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] shadow-[var(--shadow-soft-card)] overflow-hidden">
         {/* Header Alert Strip */}
-        <div className="bg-[#FBFBFD] border-b border-[#E8E8ED] p-6 sm:p-7 text-center flex flex-col items-center">
-          <div className="w-12 h-12 rounded-full bg-[#f75142] text-white flex items-center justify-center mb-3">
+        <div className="bg-[#F8F9FA] border-b border-[#E8E8ED] p-6 sm:p-7 text-center flex flex-col items-center">
+          <div className="w-12 h-12 rounded-full bg-[#E05A4F] text-white flex items-center justify-center mb-3">
             <ShieldAlert className="w-6 h-6 text-white" strokeWidth={2.2} />
           </div>
 
@@ -116,7 +116,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
 
         {/* Account Details Box */}
         <div className="p-6 sm:p-7 space-y-4">
-          <div className="bg-[#FBFBFD] rounded-[20px] p-4 border border-[#E8E8ED] space-y-2 text-xs">
+          <div className="bg-[#F8F9FA] rounded-[20px] p-4 border border-[#E8E8ED] space-y-2 text-xs">
             <div className="flex items-center justify-between py-1 border-b border-[#E8E8ED]">
               <span className="font-semibold text-[#6E6E73]">Sessão</span>
               <span className="font-bold text-[#232529] flex items-center gap-1.5">
@@ -127,7 +127,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
 
             <div className="flex items-center justify-between py-1">
               <span className="font-semibold text-[#6E6E73]">Área bloqueada</span>
-              <span className="font-bold text-[#f75142]">{attemptedTitle}</span>
+              <span className="font-bold text-[#E05A4F]">{attemptedTitle}</span>
             </div>
           </div>
 
@@ -137,7 +137,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
               id="btn-access-guard-own-profile"
               type="button"
               onClick={onNavigateToOwnProfile}
-              className="flex-1 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs py-3.5 px-4 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="flex-1 bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs py-3.5 px-4 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <User className="w-4 h-4" />
               <span>Ir para o Meu Perfil</span>
@@ -147,7 +147,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
               id="btn-access-guard-home"
               type="button"
               onClick={onBackToHome}
-              className="flex-1 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3.5 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="flex-1 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3.5 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Painel Principal</span>
@@ -158,7 +158,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
             <button
               type="button"
               onClick={onLogout}
-              className="text-xs font-semibold text-[#6E6E73] hover:text-[#f75142] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+              className="text-xs font-semibold text-[#6E6E73] hover:text-[#E05A4F] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Terminar Sessão</span>

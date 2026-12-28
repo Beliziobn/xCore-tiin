@@ -233,7 +233,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                 onClose();
                 onEdit(current);
               }}
-              className="h-10 px-5 rounded-full bg-[#f75142] text-white text-[13.5px] font-semibold hover:brightness-95 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#E05A4F] text-white text-[13.5px] font-semibold hover:brightness-95 active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer"
             >
               <SigreIcon name="edit" size={16} />
               <span>Editar</span>
@@ -247,7 +247,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
         <SoftCard variant="inset" padding="md">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center text-[15px] font-bold shrink-0">
+              <div className="w-12 h-12 rounded-full bg-[#F3F5F8] text-[#232529] flex items-center justify-center text-[15px] font-bold shrink-0">
                 {getInitials(fullName)}
               </div>
               <div className="min-w-0">
@@ -258,7 +258,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     </span>
                   )}
                   {natureza && (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#F2F2F7] text-[#383B42]">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11.5px] font-medium bg-[#F3F5F8] text-[#383B42]">
                       {natureza}
                     </span>
                   )}
@@ -297,7 +297,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
         <SoftTabs items={tabs} activeId={activeSubTab} onChange={setActiveSubTab} />
 
         {isHydrating && (
-          <div className="h-2 w-28 rounded-full bg-[#F2F2F7] animate-pulse" aria-hidden="true" />
+          <div className="h-2 w-28 rounded-full bg-[#F3F5F8] animate-pulse" aria-hidden="true" />
         )}
 
         {activeSubTab === 'ficha' && (
@@ -381,13 +381,13 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     {(current.niveisEscolaOferece || []).map((n) => (
                       <span
                         key={n}
-                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]"
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#383B42]"
                       >
                         {n}
                       </span>
                     ))}
                     {current.niveisEscolaOutro && (
-                      <span className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]">
+                      <span className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#383B42]">
                         {current.niveisEscolaOutro}
                       </span>
                     )}
@@ -451,7 +451,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     {activeFormations.map((item) => (
                       <span
                         key={item}
-                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]"
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#383B42]"
                       >
                         {item}
                       </span>
@@ -470,13 +470,13 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     {(current.desafiosGestao || []).map((d) => (
                       <span
                         key={d}
-                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#f75142]/10 text-[#f75142]"
+                        className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#E05A4F]/10 text-[#E05A4F]"
                       >
                         {d}
                       </span>
                     ))}
                     {current.desafiosGestaoOutro && (
-                      <span className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#383B42]">
+                      <span className="px-3 py-1 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#383B42]">
                         {current.desafiosGestaoOutro}
                       </span>
                     )}
@@ -493,9 +493,9 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     {current.documentosAnexos.map((doc) => (
                       <span
                         key={doc.id}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#F2F2F7] text-[#232529]"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#F3F5F8] text-[#232529]"
                       >
-                        <SigreIcon name="description" size={14} className="text-[#f75142]" />
+                        <SigreIcon name="description" size={14} className="text-[#E05A4F]" />
                         <span>{doc.nome}</span>
                       </span>
                     ))}
@@ -520,13 +520,13 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                 {previousDirectors.map((prev, idx) => (
                   <div
                     key={prev.id || idx}
-                    className="p-4 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] space-y-2"
+                    className="p-4 rounded-[16px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[14px] font-semibold text-[#232529]">
                         {prev.nomeCompleto}
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#383B42] font-mono text-[12px] font-medium">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[#383B42] font-mono text-[12px] font-medium">
                         {formatDatePTAO(prev.periodoInicio)} a {formatDatePTAO(prev.periodoFim)}
                       </span>
                     </div>
@@ -558,7 +558,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                 {auditLogs.map((log) => (
                   <div
                     key={log.id}
-                    className="p-3.5 rounded-[16px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED]"
+                    className="p-3.5 rounded-[16px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED]"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[13.5px] font-semibold text-[#232529]">{log.acao}</span>

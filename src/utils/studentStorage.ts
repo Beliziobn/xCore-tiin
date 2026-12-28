@@ -137,7 +137,7 @@ export const STUDENT_MODALITIES_CATALOG: StudentModalityConfig[] = [
   {
     key: 'primario_especial',
     code: 'E',
-    label: 'E. Ensino Primário Especial',
+    label: 'Ensino Primário Especial',
     categoryName: 'Ensino Primário Especial',
     description: 'Escolas específicas de Ensino Especial Primário (Natureza Pública fixa)',
     isSpecialEducation: true,

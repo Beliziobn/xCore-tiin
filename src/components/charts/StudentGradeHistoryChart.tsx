@@ -231,7 +231,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
       if (showT2) {
         const val = Math.max(0, Math.min(maxScale, d.trim2 ?? 0));
         const h = val > 0 ? Math.max(5, (val / maxScale) * PLOT_H) : 0;
-        items.push({ key: 'trim2', val, x: cursorX, y: baseY - h, w: barW, h, fill: '#f75142' });
+        items.push({ key: 'trim2', val, x: cursorX, y: baseY - h, w: barW, h, fill: '#E05A4F' });
         cursorX += barW + barGap;
       }
       if (showT3) {
@@ -301,7 +301,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
 
       {/* Mini Summary Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-        <div className="p-3 rounded-[18px] bg-[#FBFBFD] text-left">
+        <div className="p-3 rounded-[18px] bg-[#F8F9FA] text-left">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-[#6E6E73]">1º Trimestre</span>
             <span className={`w-2 h-2 rounded-full ${hasTrim1 ? 'bg-[#232529]' : 'bg-[#E8E8ED]'}`} />
@@ -325,12 +325,12 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
           type="button"
           onClick={() => setActiveRange('Período Actual')}
           className={`p-3 rounded-[18px] text-left border-0 transition-colors cursor-pointer ${
-            effectiveRange === 'Período Actual' ? 'bg-[#f75142]/[0.08] ring-1 ring-[#f75142]/25' : 'bg-[#FBFBFD] hover:bg-[#F2F2F7]'
+            effectiveRange === 'Período Actual' ? 'bg-[#E05A4F]/[0.08] ring-1 ring-[#E05A4F]/25' : 'bg-[#F8F9FA] hover:bg-[#F3F5F8]'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#f75142]">Período Actual</span>
-            <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+            <span className="text-[11px] font-medium text-[#E05A4F]">Período Actual</span>
+            <span className="w-2 h-2 rounded-full bg-[#E05A4F]" />
           </div>
           <div className="text-lg font-semibold text-[#232529] mt-1 tabular-nums">
             {summaryStats.avgTrim2.toFixed(1).replace('.', ',')}
@@ -343,7 +343,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
           </span>
         </button>
 
-        <div className="p-3 rounded-[18px] bg-[#FBFBFD] text-left">
+        <div className="p-3 rounded-[18px] bg-[#F8F9FA] text-left">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-[#6E6E73]">3º Trimestre</span>
             <span className={`w-2 h-2 rounded-full ${hasTrim3 ? 'bg-[#6E6E73]' : 'bg-[#E8E8ED]'}`} />
@@ -363,15 +363,15 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
           </span>
         </div>
 
-        <div className="p-3 rounded-[18px] bg-[#FBFBFD]">
+        <div className="p-3 rounded-[18px] bg-[#F8F9FA]">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-[#6E6E73]">Destaque</span>
-            <SigreIcon name="workspace_premium" size={16} className="text-[#f75142]" />
+            <SigreIcon name="workspace_premium" size={16} className="text-[#E05A4F]" />
           </div>
           <div className="text-sm font-semibold text-[#232529] mt-1 truncate" title={summaryStats.bestSubject?.subject}>
             {summaryStats.bestSubject?.shortSubject || '—'}
           </div>
-          <span className="text-[11px] font-medium text-[#f75142] block mt-0.5 tabular-nums">
+          <span className="text-[11px] font-medium text-[#E05A4F] block mt-0.5 tabular-nums">
             {summaryStats.bestSubject && Number.isFinite(Number(summaryStats.bestSubject.trim2))
               ? `${Number(summaryStats.bestSubject.trim2).toFixed(1).replace('.', ',')} ${unitLabel}`
               : '—'}
@@ -391,8 +391,8 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
               onClick={() => handleSelectSubject(item.subject)}
               className={`px-3 py-1 rounded-full text-xs font-medium border-0 transition-colors cursor-pointer shrink-0 tabular-nums ${
                 isSelected
-                  ? 'bg-[#f75142] text-white'
-                  : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42]'
+                  ? 'bg-[#E05A4F] text-white'
+                  : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42]'
               }`}
             >
               <span>{item.shortSubject}</span>
@@ -407,7 +407,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
       {/* Native SVG Bar Chart */}
       <div className="relative h-72 w-full flex items-center justify-center my-2">
         {!trimesterDataset.length ? (
-          <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#FBFBFD] px-4 text-center w-full h-full">
+          <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#F8F9FA] px-4 text-center w-full h-full">
             <SigreIcon name="bar_chart" size={24} className="text-[#6E6E73] mb-1.5" />
             <span className="text-[13px] font-medium text-[#6E6E73]">
               Sem disciplinas registadas neste plano curricular
@@ -434,7 +434,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#f75142] font-medium">Período Actual</span>
+                    <span className="text-[#E05A4F] font-medium">Período Actual</span>
                     <span className="font-semibold text-white">{hoveredGroup.trim2.toFixed(1).replace('.', ',')} {unitLabel}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -574,7 +574,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
                       x={g.cx}
                       y={SVG_H - 10}
                       textAnchor="middle"
-                      fill={isSelected ? '#f75142' : '#6E6E73'}
+                      fill={isSelected ? '#E05A4F' : '#6E6E73'}
                       fontSize={trimesterDataset.length > 9 ? 10.5 : 11}
                       fontWeight={isSelected ? 600 : 400}
                     >
@@ -597,19 +597,19 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -5 }}
             transition={{ duration: 0.22 }}
-            className="my-3 p-4 rounded-[20px] bg-[#FBFBFD] text-xs"
+            className="my-3 p-4 rounded-[20px] bg-[#F8F9FA] text-xs"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E8E8ED]">
               <div className="flex items-center gap-2 min-w-0">
-                <SigreIcon name="menu_book" size={16} className="text-[#f75142]" />
+                <SigreIcon name="menu_book" size={16} className="text-[#E05A4F]" />
                 <span className="font-semibold text-[#232529] text-sm truncate">{inspectedItem.subject}</span>
-                <span className={`text-[11px] font-medium ${inspectedItem.status === 'Aprovado' ? 'text-[#6E6E73]' : 'text-[#f75142]'}`}>
+                <span className={`text-[11px] font-medium ${inspectedItem.status === 'Aprovado' ? 'text-[#6E6E73]' : 'text-[#E05A4F]'}`}>
                   · {inspectedItem.status}
                 </span>
               </div>
 
               {inspectedItem.delta12 !== null && (
-                <span className={`inline-flex items-center gap-1 font-medium text-[11px] tabular-nums ${inspectedItem.delta12 >= 0 ? 'text-[#232529]' : 'text-[#f75142]'}`}>
+                <span className={`inline-flex items-center gap-1 font-medium text-[11px] tabular-nums ${inspectedItem.delta12 >= 0 ? 'text-[#232529]' : 'text-[#E05A4F]'}`}>
                   <SigreIcon name={inspectedItem.delta12 >= 0 ? 'trending_up' : 'trending_down'} size={15} />
                   <span>{inspectedItem.delta12 >= 0 ? `+${inspectedItem.delta12}` : inspectedItem.delta12} {unitLabel} vs 1º</span>
                 </span>
@@ -624,7 +624,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-[#f75142]">Período Actual</div>
+                <div className="text-[11px] text-[#E05A4F]">Período Actual</div>
                 <div className="text-sm font-semibold text-[#232529] mt-0.5">
                   {inspectedItem.trim2.toFixed(1).replace('.', ',')} {unitLabel}
                 </div>
@@ -661,7 +661,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
             </div>
           )}
           <div className="flex items-center gap-1.5 font-medium text-[#232529]">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#f75142] shrink-0" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#E05A4F] shrink-0" />
             <span>Período Actual</span>
           </div>
           {hasTrim3 && (
@@ -672,7 +672,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
           )}
         </div>
         <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#383B42] tabular-nums">
-          <SigreIcon name="target" size={15} className="text-[#f75142]" />
+          <SigreIcon name="target" size={15} className="text-[#E05A4F]" />
           <span>Aprovação ≥ <strong className="text-[#232529] font-semibold">{passingThreshold.toFixed(1)} {unitLabel}</strong></span>
         </div>
       </div>

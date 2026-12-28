@@ -1441,13 +1441,22 @@ export interface FirestoreApplicationsFetchResult {
  * Paginated on-demand query via getDocs (Rule 2: archived/completed states fetched on demand, never onSnapshot).
  */
 export async function fetchApplicationsByStatusPage(options?: {
-  status?: 'pendente' | 'aprovado' | 'rejeitado' | 'todos';
+  status?: 'pendente' | 'indefinido' | 'aprovado' | 'rejeitado' | 'todos';
   pageSize?: number;
   cursor?: QueryDocumentSnapshot<DocumentData> | null;
 }): Promise<FirestorePageResult<PendingApplication>> {
   const status = options?.status || 'pendente';
   if (isSupabaseConfigured()) {
-    const filters: SupabaseFilter[] = status !== 'todos' ? [{ field: 'status', value: status }] : [];
+    const filters: SupabaseFilter[] =
+      status === 'aprovado'
+        ? [{ field: 'status', op: 'in', value: ['aprovado', 'homologado'] }]
+        : status === 'rejeitado'
+        ? [{ field: 'status', op: 'in', value: ['rejeitado', 'indeferido'] }]
+        : status === 'indefinido'
+        ? [{ field: 'status', op: 'in', value: ['indefinido', 'em_analise'] }]
+        : status !== 'todos'
+        ? [{ field: 'status', value: status }]
+        : [];
     const res = await supabaseFetchCollectionPage<PendingApplication>(APPLICATIONS_COL, {
       pageSize: options?.pageSize ?? PAGINATION_PAGE_SIZE,
       cursor: options?.cursor ?? null,

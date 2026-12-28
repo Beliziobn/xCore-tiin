@@ -45,7 +45,7 @@ export const GoogleSheetsConfirmModal: React.FC<GoogleSheetsConfirmModalProps> =
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="px-4 py-2.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#383B42] transition-colors cursor-pointer disabled:opacity-50"
+            className="px-4 py-2.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-xs font-semibold text-[#383B42] transition-colors cursor-pointer disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -67,8 +67,8 @@ export const GoogleSheetsConfirmModal: React.FC<GoogleSheetsConfirmModalProps> =
           {description}
         </p>
 
-        <div className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-[12px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+        <div className="p-4 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] flex items-center gap-3">
+          <div className="w-9 h-9 rounded-[12px] bg-[#E05A4F]/10 text-[#E05A4F] flex items-center justify-center shrink-0">
             <FileSpreadsheet className="w-4.5 h-4.5" />
           </div>
           <div className="min-w-0">

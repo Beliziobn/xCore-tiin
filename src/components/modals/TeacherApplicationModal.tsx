@@ -114,7 +114,7 @@ export const TeacherApplicationModal: React.FC<TeacherApplicationModalProps> = (
                       setIsRejecting(false);
                       setRejectTouched(false);
                     }}
-                    className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold transition-colors cursor-pointer"
+                    className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold transition-colors cursor-pointer"
                   >
                     Cancelar Recusa
                   </button>
@@ -303,12 +303,12 @@ export const TeacherApplicationModal: React.FC<TeacherApplicationModalProps> = (
 
           {/* Campo de Justificativa de Recusa */}
           {isRejecting && (
-            <SoftCard variant="inset" padding="sm" className="space-y-2 ring-1 ring-[#f75142]/30">
+            <SoftCard variant="inset" padding="sm" className="space-y-2 ring-1 ring-[#E05A4F]/30">
               <label
                 htmlFor="teacher-app-reject-reason"
                 className="text-[12.5px] font-semibold text-[#232529] block"
               >
-                Motivo da Recusa / Indeferimento <span className="text-[#f75142]">*</span>
+                Motivo da Recusa / Indeferimento <span className="text-[#E05A4F]">*</span>
               </label>
               <SigreAutoTextarea
                 id="teacher-app-reject-reason"
@@ -321,7 +321,7 @@ export const TeacherApplicationModal: React.FC<TeacherApplicationModalProps> = (
                 )}
               />
               {rejectTouched && !rejectReason.trim() && (
-                <p className="text-[12px] text-[#f75142]">
+                <p className="text-[12px] text-[#E05A4F]">
                   Indique o motivo da recusa antes de confirmar o indeferimento.
                 </p>
               )}

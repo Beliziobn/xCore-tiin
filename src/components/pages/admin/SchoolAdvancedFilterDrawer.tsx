@@ -7,7 +7,9 @@ import { defaultSchoolFilterCriteria } from '../../../types/schoolFilterTypes';
 import { matchesSchool } from '../../../utils/schoolFilterHelper';
 import { SigreIcon } from '../../ui/SigreIcon';
 import { acquireModalBodyScrollLock } from '../../ui/SigrePrimitives';
+import { useModalStackEntry } from '../../../utils/modalStack';
 import { SmoothCollapse } from '../../ui/SmoothCollapse';
+import { NativeBottomSheet, useIsMobileViewport } from '../../mobile-native';
 
 interface SchoolAdvancedFilterDrawerProps {
   isOpen: boolean;
@@ -46,11 +48,11 @@ const CollapsibleFilterGroup: React.FC<FilterGroupProps> = ({
           name={icon}
           size={17}
           hoverEffect="none"
-          className={active ? 'text-[#f75142]' : 'text-[#6E6E73]'}
+          className={active ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}
         />
         <span>{title}</span>
         {active && (
-          <span className="w-1.5 h-1.5 rounded-full bg-[#f75142]" aria-hidden="true" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#E05A4F]" aria-hidden="true" />
         )}
       </span>
       <SigreIcon
@@ -73,6 +75,7 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
   onFilterChange,
   schools,
 }) => {
+  const isMobile = useIsMobileViewport();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     tipo: false,
     desempenho: false,
@@ -113,111 +116,72 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
     onFilterChange(defaultSchoolFilterCriteria);
   };
 
+  const { zIndex: desktopStackZ } = useModalStackEntry({
+    isOpen: isOpen && !isMobile,
+    onClose,
+    baseZIndex: 110,
+  });
+
   useEffect(() => {
-    if (!isOpen) return;
-    const releaseLock = acquireModalBodyScrollLock();
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => {
-      releaseLock();
-      window.removeEventListener('keydown', handleKey);
-    };
-  }, [isOpen, onClose]);
+    if (!isOpen || isMobile) return;
+    return acquireModalBodyScrollLock();
+  }, [isOpen, isMobile]);
 
   if (!isOpen) return null;
 
   const chipClass = (isActive: boolean) =>
     `px-3.5 py-2 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
       isActive
-        ? 'bg-[#f75142] text-white'
-        : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+        ? 'bg-[#E05A4F] text-white'
+        : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
     }`;
 
-  const drawerNode = (
-    <div
-      id="school-advanced-filter-drawer"
-      data-modal-shell="true"
-      data-no-sheet="true"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Filtros avançados de escolas"
-      className="fixed inset-0 z-[110] overflow-hidden bg-[#232529]/45 backdrop-blur-xs flex justify-end transition-opacity duration-200"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-[460px] bg-white h-full shadow-[0_24px_64px_rgba(35,37,41,0.18)] flex flex-col justify-between overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Clean Light Header */}
-        <div className="px-6 py-5 border-b border-[#E8E8ED] bg-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-              <SigreIcon name="tune" size={20} filled hoverEffect="none" />
-            </div>
-            <div>
-              <h2 className="text-[17px] font-bold text-[#232529] tracking-tight">
-                Filtros de Escolas
-              </h2>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar filtros"
-            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <SigreIcon name="close" size={18} />
-          </button>
+  const filterBodyContent = (
+    <div className="space-y-5 text-[#232529]">
+      {/* 1. Identificação (open by default) */}
+      <div className="space-y-3">
+        <h3 className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
+          <SigreIcon name="search" size={17} className="text-[#6E6E73]" hoverEffect="none" />
+          <span>Identificação da Instituição</span>
+        </h3>
+        <div>
+          <label className="text-[12.5px] font-medium text-[#383B42] block mb-1.5">
+            Nome da escola ou código SIGE
+          </label>
+          <input
+            type="text"
+            value={filters.search}
+            onChange={(e) => updateField('search', e.target.value)}
+            placeholder="Pesquisar escola ou código..."
+            className="w-full h-10 max-md:min-h-[48px] max-md:h-auto max-md:py-2.5 text-[13px] max-md:text-[16px] px-3.5 bg-[#F3F5F8] max-md:bg-[#FFFFFF] rounded-[14px] max-md:rounded-[10px] border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] max-md:text-[#1F1F1F] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#232529]/10 max-md:focus:ring-0 max-md:focus:border-2 max-md:focus:border-[#E05A4F] transition"
+          />
         </div>
-
-        {/* Scrollable Body */}
-        <div className="px-6 py-5 overflow-y-auto space-y-5 flex-1 text-[#232529]">
-          {/* 1. Identificação (open by default) */}
-          <div className="space-y-3">
-            <h3 className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
-              <SigreIcon name="search" size={17} className="text-[#6E6E73]" hoverEffect="none" />
-              <span>Identificação da Instituição</span>
-            </h3>
-            <div>
-              <label className="text-[12.5px] font-medium text-[#383B42] block mb-1.5">
-                Nome da escola ou código SIGE
-              </label>
-              <input
-                type="text"
-                value={filters.search}
-                onChange={(e) => updateField('search', e.target.value)}
-                placeholder="Pesquisar escola ou código..."
-                className="w-full h-10 text-[13px] px-3.5 bg-[#F2F2F7] rounded-[14px] border-0 text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#232529]/10 transition"
-              />
-            </div>
-            <div>
-              <label className="text-[12.5px] font-medium text-[#383B42] block mb-1.5">
-                Director responsável
-              </label>
-              <div className="relative">
-                <select
-                  value={filters.directorName}
-                  onChange={(e) => updateField('directorName', e.target.value)}
-                  className="no-soft-select appearance-none cursor-pointer w-full h-10 text-[13px] pl-3.5 pr-9 bg-[#F2F2F7] rounded-[14px] border-0 text-[#232529] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#232529]/10 transition"
-                >
-                  <option value="all">Todos os directores</option>
-                  {directorsList.map((dir) => (
-                    <option key={dir} value={dir}>
-                      {dir}
-                    </option>
-                  ))}
-                </select>
-                <SigreIcon
-                  name="expand_more"
-                  size={18}
-                  hoverEffect="none"
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6E6E73]"
-                />
-              </div>
-            </div>
+        <div>
+          <label className="text-[12.5px] font-medium text-[#383B42] block mb-1.5">
+            Director responsável
+          </label>
+          <div className="relative">
+            <select
+              value={filters.directorName}
+              onChange={(e) => updateField('directorName', e.target.value)}
+              className="no-soft-select appearance-none cursor-pointer w-full h-10 max-md:min-h-[48px] max-md:h-auto max-md:py-2.5 text-[13px] max-md:text-[16px] pl-3.5 pr-9 bg-[#F3F5F8] max-md:bg-[#FFFFFF] rounded-[14px] max-md:rounded-[10px] border-0 max-md:border max-md:border-[#C4C7C5] text-[#232529] max-md:text-[#1F1F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#232529]/10 max-md:focus:ring-0 max-md:focus:border-2 max-md:focus:border-[#E05A4F] transition"
+            >
+              <option value="all">Todos os directores</option>
+              {directorsList.map((dir) => (
+                <option key={dir} value={dir}>
+                  {dir}
+                </option>
+              ))}
+            </select>
+            <SigreIcon
+              name="expand_more"
+              size={18}
+              hoverEffect="none"
+              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6E6E73]"
+            />
           </div>
+        </div>
+      </div>
 
           {/* 2. Zona (open by default — flex-wrap so zero truncation / 2-line wrap) */}
           <div className="space-y-3 pt-4 border-t border-[#E8E8ED]">
@@ -459,29 +423,95 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
               ))}
             </div>
           </CollapsibleFilterGroup>
-        </div>
+    </div>
+  );
 
-        {/* Clean Footer */}
-        <div className="px-6 py-4 border-t border-[#E8E8ED] bg-[#FBFBFD] flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={handleReset}
-            className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <SigreIcon name="restart_alt" size={17} hoverEffect="none" />
-            <span>Limpar</span>
-          </button>
+  const filterFooterContent = (
+    <div className="flex items-center gap-3 w-full">
+      <button
+        type="button"
+        onClick={handleReset}
+        className="h-10 max-md:h-11 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+      >
+        <SigreIcon name="restart_alt" size={17} hoverEffect="none" />
+        <span>Limpar</span>
+      </button>
 
+      <button
+        type="button"
+        onClick={onClose}
+        className="flex-1 h-10 max-md:h-11 px-5 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+      >
+        <SigreIcon name="check" size={17} hoverEffect="none" />
+        <span>
+          Ver {previewCount} {previewCount === 1 ? 'Escola' : 'Escolas'}
+        </span>
+      </button>
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <NativeBottomSheet
+        id="school-advanced-filter-drawer"
+        isOpen={isOpen}
+        onClose={onClose}
+        zIndexClass="z-[110]"
+        title="Filtros de Escolas"
+        bodyClassName="px-5 py-4 overflow-y-auto flex-1 min-h-0 overscroll-contain"
+        footer={filterFooterContent}
+      >
+        {filterBodyContent}
+      </NativeBottomSheet>
+    );
+  }
+
+  const drawerNode = (
+    <div
+      id="school-advanced-filter-drawer"
+      data-modal-shell="true"
+      data-no-sheet="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Filtros avançados de escolas"
+      style={{ zIndex: desktopStackZ }}
+      className="fixed inset-0 z-[110] overflow-hidden bg-[#232529]/45 backdrop-blur-xs flex justify-end transition-opacity duration-200"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[460px] bg-white h-full shadow-[0_24px_64px_rgba(35,37,41,0.18)] flex flex-col justify-between overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Clean Light Header */}
+        <div className="px-6 py-5 border-b border-[#E8E8ED] bg-white flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] flex items-center justify-center shrink-0">
+              <SigreIcon name="tune" size={20} filled hoverEffect="none" />
+            </div>
+            <div>
+              <h2 className="text-[17px] font-bold text-[#232529] tracking-tight">
+                Filtros de Escolas
+              </h2>
+            </div>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 h-10 px-5 bg-[#f75142] hover:brightness-95 text-white rounded-full text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+            aria-label="Fechar filtros"
+            className="w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer"
           >
-            <SigreIcon name="check" size={17} hoverEffect="none" />
-            <span>
-              Ver {previewCount} {previewCount === 1 ? 'Escola' : 'Escolas'}
-            </span>
+            <SigreIcon name="close" size={18} />
           </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="px-6 py-5 overflow-y-auto flex-1">
+          {filterBodyContent}
+        </div>
+
+        {/* Clean Footer */}
+        <div className="px-6 py-4 border-t border-[#E8E8ED] bg-[#F8F9FA] flex items-center gap-3 shrink-0">
+          {filterFooterContent}
         </div>
       </div>
     </div>

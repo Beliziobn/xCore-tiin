@@ -1304,6 +1304,10 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
         writeApplicationsWithoutDirtyEcho(merged);
       }
       lastApplicationsSyncAt = Date.now();
+      if (typeof window !== 'undefined') {
+        const pendingCount = merged.filter((a) => String(a.status || 'pendente').toLowerCase() === 'pendente').length;
+        window.dispatchEvent(new CustomEvent('sigre-pending-apps-count-updated', { detail: { pending: pendingCount } }));
+      }
 
       // 4. Mirror any missing or upgraded ('aprovado'/'rejeitado') apps to Express server in ONE batched POST
       const matchesRecordIdentity = (a: PendingApplication, b: PendingApplication): boolean => {
@@ -1400,7 +1404,7 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
  * Never attaches an onSnapshot listener to completed/rejected archives.
  */
 export async function syncArchivedApplicationsPage(options: {
-  status?: 'aprovado' | 'rejeitado' | 'pendente' | 'todos';
+  status?: 'aprovado' | 'rejeitado' | 'pendente' | 'indefinido' | 'todos';
   pageSize?: number;
   cursor?: CloudPageCursor | null;
 }): Promise<FirestorePageResult<PendingApplication> & { merged: PendingApplication[] }> {
@@ -1466,7 +1470,7 @@ export async function getApplicationsCountsFromServer(forceServer: boolean = fal
       rejeitados: rejeitados + indeferidos,
     };
   } catch (err) {
-    console.error('[authApprovalStorage] Falha ao obter contagens de candidaturas:', err);
+    console.warn('[authApprovalStorage] Falha ao obter contagens de candidaturas:', err);
     const stats = await fetchDashboardStats().catch(() => null);
     if (stats && typeof stats.totalApplications === 'number') {
       return {

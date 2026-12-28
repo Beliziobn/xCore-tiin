@@ -1,10 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { verifyPassword, updatePassword, hasRegisteredPassword } from '../../utils/passwordService';
 import { compressImageFileToDataUrl } from '../../utils/imageCompressor';
-import { User, CreditCard, Bell, Lock, ChevronRight, X, Check, Camera, ArrowLeft } from 'lucide-react';
+import { User, CreditCard, Bell, Lock, X, Check, Camera, ArrowLeft } from 'lucide-react';
 import { SigreIcon } from '../ui/SigreIcon';
-import { ModalShell, SoftCard, ActionProgressButton } from '../ui/SigrePrimitives';
+import { ModalShell, SoftCard } from '../ui/SigrePrimitives';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
+import {
+  GroupedActionList,
+  NativeActionButton,
+  NativeActionButtons,
+  NativeOutlinedInput,
+  NativeOutlinedSelect,
+} from '../mobile-native';
 
 export interface UserProfileData {
   name: string;
@@ -342,16 +349,18 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     <div className={`w-full max-w-xl mx-auto font-sans ${className}`}>
       {/* Toast feedback */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-[9999] bg-[#FFFFFF] text-[#232529] px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.08] flex items-center gap-3 text-[12px] font-semibold animate-in fade-in slide-in-from-top-4 duration-200 max-w-md">
-          <div className="w-7 h-7 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-            <Check className="w-3.5 h-3.5" />
+        <div className="fixed top-5 right-5 z-[9999] bg-[#FFFFFF] text-[#1F1F1F] px-4 py-3 rounded-[16px] border border-[#E1E3E8] shadow-[0_8px_24px_rgba(31,31,31,0.12)] flex items-center gap-3 text-[13px] font-medium animate-in fade-in slide-in-from-top-4 duration-200 max-w-md">
+          <div className="w-8 h-8 rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center shrink-0">
+            <Check className="w-4 h-4" />
           </div>
-          <span>{toastMessage}</span>
+          <span className="flex-1 min-w-0">{toastMessage}</span>
           <button
+            type="button"
             onClick={() => setToastMessage(null)}
-            className="ml-auto text-[#6E6E73] hover:text-[#232529] cursor-pointer"
+            aria-label="Fechar aviso"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8] transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -359,166 +368,126 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
       {/* Body Content - Omitted if modalsOnly */}
       {!modalsOnly && (
         <>
-          {/* Top Header if requested (like in screenshot) */}
+          {/* Top Header if requested */}
           {showBackHeader && (
-        <div className="flex items-center justify-between py-4 mb-4">
-          {onBack ? (
-            <button
-              onClick={onBack}
-              className="w-10 h-10 rounded-full bg-[#FFFFFF] ring-1 ring-[#232529]/[0.06] shadow-[var(--shadow-soft-card)] hover:bg-[#F2F2F7] flex items-center justify-center text-[#383B42] transition-colors cursor-pointer"
-              title="Voltar"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-          ) : (
-            <div className="w-10" />
+            <div className="flex items-center justify-between py-3 mb-4">
+              {onBack ? (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] flex items-center justify-center text-[#1F1F1F] transition-colors cursor-pointer"
+                  title="Voltar"
+                  aria-label="Voltar"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+              ) : (
+                <div className="w-11" />
+              )}
+              <h2 className="text-[18px] font-semibold text-[#1F1F1F] tracking-tight">{title}</h2>
+              <div className="w-11" />
+            </div>
           )}
-          <h2 className="text-lg font-bold text-[#232529] tracking-tight">{title}</h2>
-          <div className="w-10" />
-        </div>
-      )}
 
-      {/* Profile Header Card matching Screenshot (optional) */}
-      {!hideProfileHeaderCard && (
-        <div className="bg-[#FFFFFF] rounded-[28px] p-5 sm:p-6 ring-1 ring-[#232529]/[0.04] shadow-[var(--shadow-soft-card)] mb-6 flex items-center gap-4 sm:gap-5">
-          <div className="relative shrink-0">
-            {editAvatar || user.avatar ? (
-              <img
-                src={(editAvatar || user.avatar) as string}
-                alt={editName || user.name}
-                className="w-16 h-16 sm:w-18 sm:h-18 rounded-full object-cover ring-2 ring-[#FFFFFF]"
-              />
-            ) : (
-              <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-[#f75142] text-white font-bold text-2xl flex items-center justify-center">
-                {(editName || user.name) ? (editName || user.name).charAt(0).toUpperCase() : 'U'}
+          {/* Profile Header Card — Centered MD3 Light layout */}
+          {!hideProfileHeaderCard && (
+            <div className="bg-[#FFFFFF] rounded-[20px] p-6 border border-[#E1E3E8] mb-6 flex flex-col items-center text-center">
+              <div className="relative mb-3.5">
+                {editAvatar || user.avatar ? (
+                  <img
+                    src={(editAvatar || user.avatar) as string}
+                    alt={editName || user.name}
+                    className="w-20 h-20 rounded-full object-cover ring-2 ring-[#F3F5F8]"
+                  />
+                ) : (
+                  <div className="w-20 h-20 rounded-full bg-[#E05A4F] text-white font-semibold text-[28px] flex items-center justify-center">
+                    {(editName || user.name) ? (editName || user.name).charAt(0).toUpperCase() : 'U'}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('manage-profile')}
+                  className="absolute -bottom-1.5 -right-1.5 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[#FFFFFF] text-[#E05A4F] border border-[#E1E3E8] shadow-[0_2px_8px_rgba(31,31,31,0.08)] flex items-center justify-center hover:bg-[#F3F5F8] transition-colors cursor-pointer"
+                  title="Alterar Foto ou Dados"
+                  aria-label="Alterar foto ou dados do perfil"
+                >
+                  <Camera className="w-4 h-4" />
+                </button>
               </div>
-            )}
-            <button
-              onClick={() => setActiveModal('manage-profile')}
-              className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#FFFFFF] text-[#383B42] ring-1 ring-[#E8E8ED] flex items-center justify-center hover:bg-[#F2F2F7] transition-colors cursor-pointer"
-              title="Alterar Foto ou Dados"
-            >
-              <Camera className="w-3 h-3 text-[#f75142]" />
-            </button>
+
+              <h3 className="text-[18px] font-semibold text-[#1F1F1F] leading-snug max-w-full truncate">
+                {editName || user.name}
+              </h3>
+              <p className="text-[13px] text-[#5F6368] mt-0.5 max-w-full truncate">
+                {editEmail || user.email}
+              </p>
+              {(editRole || user.roleTitle) && (
+                <span className="inline-flex items-center mt-2.5 text-[12px] font-medium px-3 py-1 rounded-full bg-[#FDECEB] text-[#C94237]">
+                  {editRole || user.roleTitle}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* SECTION 1: Conta e Identificação */}
+          <div id="secao-conta-dados" className="mb-5 scroll-mt-28">
+            <GroupedActionList
+              heading="Conta e Identificação"
+              items={[
+                {
+                  id: 'btn-gerir-perfil',
+                  title: 'Gerir perfil e contactos',
+                  subtitle: `${editName || user.name}, ${editPhone || user.phone || 'Sem telefone'}`,
+                  icon: <User className="w-5 h-5" />,
+                  showChevron: true,
+                  onClick: () => setActiveModal('manage-profile'),
+                },
+                {
+                  id: 'btn-info-pessoais',
+                  title: 'Informações pessoais e registo oficial',
+                  subtitle: `B.I.: ${biNumber || 'Não definido'}${agentNumber ? `, Agente: ${agentNumber}` : ''}`,
+                  icon: <CreditCard className="w-5 h-5" />,
+                  showChevron: true,
+                  onClick: () => setActiveModal('personal-info'),
+                },
+              ]}
+            />
           </div>
 
-          <div className="flex-1 min-w-0">
-            <h3 className="text-base sm:text-lg font-bold text-[#232529] truncate leading-snug">
-              {editName || user.name}
-            </h3>
-            <p className="text-xs sm:text-sm text-[#6E6E73] truncate mt-0.5">
-              {editEmail || user.email}
-            </p>
-            {(editRole || user.roleTitle) && (
-              <span className="inline-block mt-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#f75142]">
-                {editRole || user.roleTitle}
-              </span>
-            )}
+          {/* SECTION 2: Preferências */}
+          <div className="mb-5">
+            <GroupedActionList
+              heading="Preferências"
+              items={[
+                {
+                  id: 'btn-notificacoes',
+                  title: 'Notificações',
+                  subtitle: 'Canais de alertas, boletins e comunicados',
+                  icon: <Bell className="w-5 h-5" />,
+                  showChevron: true,
+                  onClick: () => setActiveModal('notifications'),
+                },
+              ]}
+            />
           </div>
-        </div>
-      )}
 
-      {/* SECTION 1: Conta */}
-      <div id="secao-conta-dados" className="mb-5 scroll-mt-28">
-        <div className="text-[12px] font-semibold text-[#6E6E73] mb-2 px-1">
-          Conta e Identificação
-        </div>
-        <div className="bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden divide-y divide-[#E8E8ED]">
-          {/* Gerir perfil */}
-          <button
-            id="btn-gerir-perfil"
-            onClick={() => setActiveModal('manage-profile')}
-            className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#FBFBFD] transition-colors text-left group cursor-pointer"
-          >
-            <div className="flex items-center gap-3.5 min-w-0 pr-3">
-              <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] flex items-center justify-center group-hover:bg-[#f75142]/10 group-hover:text-[#f75142] transition-colors shrink-0">
-                <User className="w-4 h-4 stroke-[2]" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-sm font-semibold text-[#232529] block">
-                  Gerir perfil e contactos
-                </span>
-                <span className="text-xs text-[#6E6E73] block truncate">
-                  {editName || user.name}, {editPhone || user.phone || 'Sem telefone'}
-                </span>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529] transition-colors shrink-0" />
-          </button>
-
-          {/* Informações pessoais */}
-          <button
-            id="btn-info-pessoais"
-            onClick={() => setActiveModal('personal-info')}
-            className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#FBFBFD] transition-colors text-left group cursor-pointer"
-          >
-            <div className="flex items-center gap-3.5 min-w-0 pr-3">
-              <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] flex items-center justify-center group-hover:bg-[#f75142]/10 group-hover:text-[#f75142] transition-colors shrink-0">
-                <CreditCard className="w-4 h-4 stroke-[2]" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-sm font-semibold text-[#232529] block">
-                  Informações pessoais e registo oficial
-                </span>
-                <span className="text-xs text-[#6E6E73] block truncate">
-                  B.I.: {biNumber || 'Não definido'}{agentNumber ? `, Agente: ${agentNumber}` : ''}
-                </span>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529] transition-colors shrink-0" />
-          </button>
-        </div>
-      </div>
-
-      {/* SECTION 2: Preferências */}
-      <div className="mb-5">
-        <div className="text-[12px] font-semibold text-[#6E6E73] mb-2 px-1">
-          Preferências
-        </div>
-        <div className="bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden divide-y divide-[#E8E8ED]">
-          {/* Notificações */}
-          <button
-            onClick={() => setActiveModal('notifications')}
-            className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#FBFBFD] transition-colors text-left group cursor-pointer"
-          >
-            <div className="flex items-center gap-3.5">
-              <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] flex items-center justify-center group-hover:bg-[#f75142]/10 group-hover:text-[#f75142] transition-colors">
-                <Bell className="w-4 h-4 stroke-[2]" />
-              </div>
-              <span className="text-sm font-semibold text-[#232529] block">
-                Notificações
-              </span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529] transition-colors" />
-          </button>
-        </div>
-      </div>
-
-      {/* SECTION 3: Segurança */}
-      <div id="secao-seguranca-senha" className="mb-5 scroll-mt-28">
-        <div className="text-[12px] font-semibold text-[#6E6E73] mb-2 px-1">
-          Segurança
-        </div>
-        <div className="bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden divide-y divide-[#E8E8ED]">
-          {/* Alterar palavra-passe */}
-          <button
-            id="btn-alterar-senha"
-            onClick={() => setActiveModal('change-password')}
-            className="w-full px-5 py-4 flex items-center justify-between hover:bg-[#FBFBFD] transition-colors text-left group cursor-pointer"
-          >
-            <div className="flex items-center gap-3.5">
-              <div className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] flex items-center justify-center group-hover:bg-[#f75142]/10 group-hover:text-[#f75142] transition-colors">
-                <Lock className="w-4 h-4 stroke-[2]" />
-              </div>
-              <span className="text-sm font-semibold text-[#232529] block">
-                Alterar palavra-passe
-              </span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529] transition-colors" />
-          </button>
-        </div>
-      </div>
-      </>
+          {/* SECTION 3: Segurança */}
+          <div id="secao-seguranca-senha" className="mb-5 scroll-mt-28">
+            <GroupedActionList
+              heading="Segurança"
+              items={[
+                {
+                  id: 'btn-alterar-senha',
+                  title: 'Alterar palavra-passe',
+                  subtitle: 'Actualize as suas credenciais de acesso',
+                  icon: <Lock className="w-5 h-5" />,
+                  showChevron: true,
+                  onClick: () => setActiveModal('change-password'),
+                },
+              ]}
+            />
+          </div>
+        </>
       )}
 
       {/* ========================================================================= */}
@@ -530,27 +499,40 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
         title="Gerir Perfil e Dados de Registo"
         icon="person"
         maxWidthClass="max-w-lg"
+        footer={
+          <NativeActionButtons direction="row" className="justify-end w-full">
+            <NativeActionButton type="button" variant="outlined" onClick={closeModal}>
+              Cancelar
+            </NativeActionButton>
+            <NativeActionButton
+              type="submit"
+              form="profile-manage-form"
+              variant="primary"
+              icon="save"
+            >
+              Guardar Alterações
+            </NativeActionButton>
+          </NativeActionButtons>
+        }
       >
-        <form onSubmit={handleSaveManageProfile} className="space-y-4">
-          <div className="flex items-center gap-4 pb-4 border-b border-[#E8E8ED]">
+        <form id="profile-manage-form" onSubmit={handleSaveManageProfile} className="space-y-4">
+          <div className="flex items-center gap-4 pb-4 border-b border-[#E1E3E8]">
             <div className="relative shrink-0">
               {editAvatar ? (
                 <img
                   src={editAvatar}
                   alt="Avatar"
-                  className="w-16 h-16 rounded-full object-cover ring-2 ring-[#f75142]/30"
+                  className="w-16 h-16 rounded-full object-cover ring-2 ring-[#E05A4F]/30"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-full bg-[#F2F2F7] text-[#f75142] font-bold text-2xl flex items-center justify-center ring-1 ring-[#E8E8ED]">
+                <div className="w-16 h-16 rounded-full bg-[#F3F5F8] text-[#E05A4F] font-semibold text-2xl flex items-center justify-center border border-[#E1E3E8]">
                   {editName ? editName.charAt(0).toUpperCase() : 'U'}
                 </div>
               )}
             </div>
-            <div className="flex-1 min-w-0">
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                Foto de perfil
-              </label>
-              <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0 space-y-2">
+              <div className="text-[12px] font-medium text-[#5F6368]">Foto de perfil</div>
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   ref={avatarFileInputRef}
                   type="file"
@@ -561,139 +543,95 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => avatarFileInputRef.current?.click()}
-                  className="h-9 px-3.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                  className="min-h-[44px] h-11 px-4 bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] rounded-full text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                 >
-                  <SigreIcon name="upload" size={15} />
+                  <SigreIcon name="upload" size={16} />
                   Carregar
                 </button>
-                <input
-                  type="text"
-                  placeholder="Link da fotografia"
-                  value={editAvatar && editAvatar.startsWith('data:') ? '' : editAvatar || ''}
-                  onChange={(e) => setEditAvatar(e.target.value)}
-                  className="w-full h-9 text-[12.5px] px-3.5 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-                />
                 {editAvatar && (
                   <button
                     type="button"
                     onClick={() => setEditAvatar(null)}
-                    className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/15 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-[#FDECEB] text-[#C94237] hover:bg-[#FDECEB]/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                     title="Remover foto"
+                    aria-label="Remover foto"
                   >
-                    <SigreIcon name="delete" size={16} />
+                    <SigreIcon name="delete" size={18} />
                   </button>
                 )}
               </div>
             </div>
           </div>
 
-          <div>
-            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-              Nome completo
-            </label>
-            <input
-              type="text"
+          <NativeOutlinedInput
+            label="Link da fotografia (opcional)"
+            type="text"
+            placeholder="https://..."
+            value={editAvatar && editAvatar.startsWith('data:') ? '' : editAvatar || ''}
+            onChange={(e) => setEditAvatar(e.target.value)}
+          />
+
+          <NativeOutlinedInput
+            label="Nome completo"
+            type="text"
+            required
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <NativeOutlinedInput
+              label="Endereço de e-mail"
+              type="email"
               required
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              value={editEmail}
+              onChange={(e) => setEditEmail(e.target.value)}
+            />
+
+            <NativeOutlinedInput
+              label="Telefone / WhatsApp"
+              type="tel"
+              placeholder="9XX XXX XXX"
+              value={editPhone}
+              onChange={(e) => setEditPhone(e.target.value)}
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                Endereço de e-mail
-              </label>
-              <input
-                type="email"
-                required
-                value={editEmail}
-                onChange={(e) => setEditEmail(e.target.value)}
-                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                Telefone / WhatsApp
-              </label>
-              <input
-                type="tel"
-                placeholder="9XX XXX XXX"
-                value={editPhone}
-                onChange={(e) => setEditPhone(e.target.value)}
-                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                N.º do Bilhete de Identidade (B.I.)
-              </label>
-              <input
-                type="text"
-                value={biNumber}
-                onChange={(e) => setBiNumber(e.target.value.toUpperCase())}
-                placeholder="000000000LA000"
-                className="w-full h-11 text-[13px] uppercase font-mono px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                N.º de Agente / Mecanográfico
-              </label>
-              <input
-                type="text"
-                value={agentNumber}
-                onChange={(e) => setAgentNumber(e.target.value)}
-                placeholder="AG-2026-8841"
-                className="w-full h-11 text-[13px] font-mono px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-              Cargo / Função institucional
-            </label>
-            <input
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <NativeOutlinedInput
+              label="N.º do Bilhete de Identidade (B.I.)"
               type="text"
-              placeholder="Director Geral, Docente..."
-              value={editRole}
-              onChange={(e) => setEditRole(e.target.value)}
-              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              value={biNumber}
+              onChange={(e) => setBiNumber(e.target.value.toUpperCase())}
+              placeholder="000000000LA000"
+              className="uppercase font-mono"
             />
-          </div>
 
-          <div>
-            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-              Unidade escolar / Instituição
-            </label>
-            <input
+            <NativeOutlinedInput
+              label="N.º de Agente / Mecanográfico"
               type="text"
-              value={schoolName}
-              onChange={(e) => setSchoolName(e.target.value)}
-              placeholder="Nome da escola ou Direcção Municipal"
-              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              value={agentNumber}
+              onChange={(e) => setAgentNumber(e.target.value)}
+              placeholder="AG-2026-8841"
+              className="font-mono"
             />
           </div>
 
-          <div className="pt-4 flex items-center justify-end gap-2 border-t border-[#E8E8ED]">
-            <button
-              type="button"
-              onClick={closeModal}
-              className="h-10 px-5 text-[13px] font-semibold text-[#383B42] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <ActionProgressButton type="submit" variant="primary" icon="save" busyLabel="A guardar...">
-              Guardar Alterações
-            </ActionProgressButton>
-          </div>
+          <NativeOutlinedInput
+            label="Cargo / Função institucional"
+            type="text"
+            placeholder="Director Geral, Docente..."
+            value={editRole}
+            onChange={(e) => setEditRole(e.target.value)}
+          />
+
+          <NativeOutlinedInput
+            label="Unidade escolar / Instituição"
+            type="text"
+            value={schoolName}
+            onChange={(e) => setSchoolName(e.target.value)}
+            placeholder="Nome da escola ou Direcção Municipal"
+          />
         </form>
       </ModalShell>
 
@@ -706,45 +644,46 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
         title="Informações Pessoais e Registo"
         icon="badge"
         maxWidthClass="max-w-lg"
+        footer={
+          <NativeActionButtons direction="row" className="justify-end w-full">
+            <NativeActionButton type="button" variant="outlined" onClick={closeModal}>
+              Cancelar
+            </NativeActionButton>
+            <NativeActionButton
+              type="submit"
+              form="profile-personal-info-form"
+              variant="primary"
+              icon="save"
+            >
+              Guardar Informações
+            </NativeActionButton>
+          </NativeActionButtons>
+        }
       >
-        <form onSubmit={handleSavePersonalInfo} className="space-y-4">
+        <form id="profile-personal-info-form" onSubmit={handleSavePersonalInfo} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <NativeOutlinedInput
+              label="N.º do Bilhete de Identidade (B.I.)"
+              type="text"
+              value={biNumber}
+              onChange={(e) => setBiNumber(e.target.value.toUpperCase())}
+              placeholder="000000000LA000"
+              className="uppercase font-mono"
+            />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                N.º do Bilhete de Identidade (B.I.)
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={biNumber}
-                  onChange={(e) => setBiNumber(e.target.value.toUpperCase())}
-                  placeholder="000000000LA000"
-                  className="w-full h-11 text-[13px] uppercase font-mono px-4 pr-10 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-                />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] flex items-center">
-                  <SigreIcon name="check_circle" size={16} />
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                N.º de Agente / Mecanográfico
-              </label>
-              <input
-                type="text"
-                value={agentNumber}
-                onChange={(e) => setAgentNumber(e.target.value)}
-                placeholder="AG-2026-8841"
-                className="w-full h-11 text-[13px] font-mono px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-              />
-            </div>
+            <NativeOutlinedInput
+              label="N.º de Agente / Mecanográfico"
+              type="text"
+              value={agentNumber}
+              onChange={(e) => setAgentNumber(e.target.value)}
+              placeholder="AG-2026-8841"
+              className="font-mono"
+            />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+              <label className="block text-[12px] font-medium text-[#5F6368] mb-1.5">
                 Data de nascimento
               </label>
               <SigreDatePicker
@@ -754,90 +693,50 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                Género
-              </label>
-              <div className="relative">
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  className="appearance-none w-full h-11 text-[13.5px] pl-4 pr-9 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30 cursor-pointer"
-                >
-                  <option value="Masculino">Masculino</option>
-                  <option value="Feminino">Feminino</option>
-                  <option value="Outro">Não especificado</option>
-                </select>
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] flex items-center">
-                  <SigreIcon name="expand_more" size={18} />
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-              Morada residencial
-            </label>
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Bairro Sede, Quêssua, Malanje"
-              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-              Unidade escolar / Instituição
-            </label>
-            <input
-              type="text"
-              value={schoolName}
-              onChange={(e) => setSchoolName(e.target.value)}
-              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E8E8ED]">
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                Contacto de emergência
-              </label>
-              <input
-                type="text"
-                value={emergencyContact}
-                onChange={(e) => setEmergencyContact(e.target.value)}
-                placeholder="Nome do responsável"
-                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                Telefone de emergência
-              </label>
-              <input
-                type="tel"
-                value={emergencyPhone}
-                onChange={(e) => setEmergencyPhone(e.target.value)}
-                placeholder="9XX XXX XXX"
-                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+            <div className="sm:pt-[22px]">
+              <NativeOutlinedSelect
+                label="Género"
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                options={[
+                  { value: 'Masculino', label: 'Masculino' },
+                  { value: 'Feminino', label: 'Feminino' },
+                  { value: 'Outro', label: 'Não especificado' },
+                ]}
               />
             </div>
           </div>
 
-          <div className="pt-4 flex items-center justify-end gap-2 border-t border-[#E8E8ED]">
-            <button
-              type="button"
-              onClick={closeModal}
-              className="h-10 px-5 text-[13px] font-semibold text-[#383B42] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <ActionProgressButton type="submit" variant="primary" icon="save" busyLabel="A guardar...">
-              Guardar Informações
-            </ActionProgressButton>
+          <NativeOutlinedInput
+            label="Morada residencial"
+            type="text"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="Bairro Sede, Quêssua, Malanje"
+          />
+
+          <NativeOutlinedInput
+            label="Unidade escolar / Instituição"
+            type="text"
+            value={schoolName}
+            onChange={(e) => setSchoolName(e.target.value)}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3 border-t border-[#E1E3E8]">
+            <NativeOutlinedInput
+              label="Contacto de emergência"
+              type="text"
+              value={emergencyContact}
+              onChange={(e) => setEmergencyContact(e.target.value)}
+              placeholder="Nome do responsável"
+            />
+            <NativeOutlinedInput
+              label="Telefone de emergência"
+              type="tel"
+              value={emergencyPhone}
+              onChange={(e) => setEmergencyPhone(e.target.value)}
+              placeholder="9XX XXX XXX"
+            />
           </div>
         </form>
       </ModalShell>
@@ -853,50 +752,62 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
         maxWidthClass="max-w-lg"
         footer={
           <div className="w-full flex justify-end">
-            <button
-              type="button"
-              onClick={closeModal}
-              className="h-10 px-6 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold rounded-full transition-colors cursor-pointer"
-            >
+            <NativeActionButton type="button" variant="tonal" onClick={closeModal}>
               Concluir
-            </button>
+            </NativeActionButton>
           </div>
         }
       >
-        <div className="divide-y divide-[#E8E8ED]">
+        <div className="flex flex-col gap-[3px]">
           {[
-            { key: 'push' as const, title: 'Notificações no navegador' },
-            { key: 'email' as const, title: 'Boletins e actas por e-mail' },
-            { key: 'academic' as const, title: 'Alertas académicos e notas' },
-            { key: 'announcements' as const, title: 'Comunicados da Direcção' },
-            { key: 'security' as const, title: 'Alertas de segurança' },
-            { key: 'sms' as const, title: 'Alertas por SMS de emergência' },
-          ].map((item) => {
+            { key: 'push' as const, title: 'Notificações no navegador', subtitle: 'Alertas imediatos durante a sessão' },
+            { key: 'email' as const, title: 'Boletins e actas por e-mail', subtitle: 'Cópias oficiais e resumos periódicos' },
+            { key: 'academic' as const, title: 'Alertas académicos e notas', subtitle: 'Mini-pautas, prazos e lançamentos' },
+            { key: 'announcements' as const, title: 'Comunicados da Direcção', subtitle: 'Circulares e editais institucionais' },
+            { key: 'security' as const, title: 'Alertas de segurança', subtitle: 'Inícios de sessão e alterações da conta' },
+            { key: 'sms' as const, title: 'Alertas por SMS de emergência', subtitle: 'Avisos urgentes fora da plataforma' },
+          ].map((item, idx, arr) => {
             const active = Boolean(notifications[item.key]);
+            const isFirst = idx === 0;
+            const isLast = idx === arr.length - 1;
+            const radiusClass =
+              isFirst && isLast
+                ? 'rounded-[16px]'
+                : isFirst
+                ? 'rounded-t-[16px] rounded-b-[4px]'
+                : isLast
+                ? 'rounded-t-[4px] rounded-b-[16px]'
+                : 'rounded-[4px]';
             return (
-              <div
+              <button
                 key={item.key}
-                className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
+                type="button"
+                role="switch"
+                aria-checked={active}
+                onClick={() => handleToggleNotification(item.key)}
+                className={`w-full min-h-[48px] px-4 py-3 bg-[#F3F5F8] hover:bg-[#EBEEF2] transition-colors flex items-center justify-between gap-4 text-left cursor-pointer ${radiusClass}`}
               >
-                <span className="text-[13px] font-semibold text-[#232529] min-w-0">
-                  {item.title}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={active}
-                  onClick={() => handleToggleNotification(item.key)}
-                  className={`w-12 h-6.5 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
-                    active ? 'bg-[#f75142]' : 'bg-[#E8E8ED]'
+                <div className="min-w-0 flex-1">
+                  <span className="text-[14px] font-medium text-[#1F1F1F] block leading-snug">
+                    {item.title}
+                  </span>
+                  <span className="text-[12px] text-[#5F6368] block leading-snug mt-0.5">
+                    {item.subtitle}
+                  </span>
+                </div>
+                <span
+                  aria-hidden="true"
+                  className={`relative w-[52px] h-[32px] rounded-full transition-colors shrink-0 flex items-center px-[3px] ${
+                    active ? 'bg-[#E05A4F]' : 'bg-[#E1E3E8] ring-1 ring-inset ring-[#747775]/40'
                   }`}
                 >
-                  <div
-                    className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                      active ? 'translate-x-5.5' : 'translate-x-0'
+                  <span
+                    className={`rounded-full bg-[#FFFFFF] shadow-sm transition-transform duration-200 ${
+                      active ? 'w-6 h-6 translate-x-[20px]' : 'w-4 h-4 translate-x-[3px] bg-[#747775]'
                     }`}
                   />
-                </button>
-              </div>
+                </span>
+              </button>
             );
           })}
         </div>
@@ -911,84 +822,95 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
         title="Alterar Palavra-passe"
         icon="lock"
         maxWidthClass="max-w-md"
+        footer={
+          passwordSuccess ? undefined : (
+            <NativeActionButtons direction="row" className="justify-end w-full">
+              <NativeActionButton type="button" variant="outlined" onClick={closeModal}>
+                Cancelar
+              </NativeActionButton>
+              <NativeActionButton
+                type="submit"
+                form="profile-change-password-form"
+                variant="primary"
+                icon="lock"
+              >
+                Alterar Palavra-passe
+              </NativeActionButton>
+            </NativeActionButtons>
+          )
+        }
       >
         {passwordSuccess ? (
-          <SoftCard variant="inset" padding="lg" className="text-center space-y-2.5">
-            <div className="w-12 h-12 bg-[#f75142]/10 text-[#f75142] rounded-full flex items-center justify-center mx-auto">
+          <SoftCard variant="inset" padding="lg" className="text-center space-y-2.5 bg-[#F3F5F8] border-0">
+            <div className="w-12 h-12 bg-[#FDECEB] text-[#E05A4F] rounded-full flex items-center justify-center mx-auto">
               <SigreIcon name="check_circle" size={26} filled />
             </div>
-            <h5 className="text-[15px] font-bold text-[#232529]">
+            <h5 className="text-[16px] font-semibold text-[#1F1F1F]">
               Palavra-passe alterada com sucesso
             </h5>
-            <p className="text-[12.5px] text-[#6E6E73]">
+            <p className="text-[13px] text-[#5F6368]">
               As novas credenciais foram guardadas na plataforma.
             </p>
           </SoftCard>
         ) : (
-          <form onSubmit={handleChangePassword} className="space-y-4">
+          <form id="profile-change-password-form" onSubmit={handleChangePassword} className="space-y-4">
             {passwordError && (
-              <div className="p-3.5 bg-[#f75142]/10 text-[#f75142] text-[12.5px] font-medium rounded-[16px] flex items-center gap-2">
+              <div className="p-3.5 bg-[#FDECEB] text-[#C94237] text-[13px] font-medium rounded-[12px] flex items-center gap-2">
                 <SigreIcon name="error" size={18} className="shrink-0" />
                 <span>{passwordError}</span>
               </div>
             )}
 
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                Palavra-passe actual
-              </label>
-              <div className="relative">
-                <input
-                  type={showCurrentPw ? 'text' : 'password'}
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full h-11 text-[13.5px] px-4 pr-11 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowCurrentPw(!showCurrentPw)}
-                  aria-label="Mostrar ou ocultar palavra-passe actual"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
-                >
-                  <SigreIcon name={showCurrentPw ? 'visibility_off' : 'visibility'} size={18} />
-                </button>
-              </div>
+            <div className="relative">
+              <NativeOutlinedInput
+                label="Palavra-passe actual"
+                type={showCurrentPw ? 'text' : 'password'}
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="pr-12"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPw(!showCurrentPw)}
+                aria-label="Mostrar ou ocultar palavra-passe actual"
+                className="absolute right-1 top-1 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer"
+              >
+                <SigreIcon name={showCurrentPw ? 'visibility_off' : 'visibility'} size={20} />
+              </button>
             </div>
 
             <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                Nova palavra-passe
-              </label>
               <div className="relative">
-                <input
+                <NativeOutlinedInput
+                  label="Nova palavra-passe"
                   type={showNewPw ? 'text' : 'password'}
                   required
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full h-11 text-[13.5px] px-4 pr-11 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                  className="pr-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowNewPw(!showNewPw)}
                   aria-label="Mostrar ou ocultar nova palavra-passe"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
+                  className="absolute right-1 top-1 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer"
                 >
-                  <SigreIcon name={showNewPw ? 'visibility_off' : 'visibility'} size={18} />
+                  <SigreIcon name={showNewPw ? 'visibility_off' : 'visibility'} size={20} />
                 </button>
               </div>
 
               {newPassword && (
                 <div className="mt-2 space-y-1">
-                  <div className="h-1.5 w-full bg-[#F2F2F7] rounded-full overflow-hidden">
+                  <div className="h-1.5 w-full bg-[#F3F5F8] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#f75142] transition-all duration-300"
+                      className="h-full bg-[#E05A4F] transition-all duration-300"
                       style={{ width: `${pwStrength}%` }}
                     />
                   </div>
-                  <div className="flex justify-between text-[11px] text-[#6E6E73]">
+                  <div className="flex justify-between text-[12px] text-[#5F6368]">
                     <span>Força da palavra-passe</span>
-                    <span className="font-semibold text-[#232529]">
+                    <span className="font-medium text-[#1F1F1F]">
                       {pwStrength <= 25
                         ? 'Fraca'
                         : pwStrength <= 50
@@ -1002,65 +924,48 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
               )}
             </div>
 
-            <div>
-              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
-                Confirmar nova palavra-passe
-              </label>
-              <div className="relative">
-                <input
-                  type={showConfirmPw ? 'text' : 'password'}
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full h-11 text-[13.5px] px-4 pr-11 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPw(!showConfirmPw)}
-                  aria-label="Mostrar ou ocultar confirmação"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
-                >
-                  <SigreIcon name={showConfirmPw ? 'visibility_off' : 'visibility'} size={18} />
-                </button>
-              </div>
+            <div className="relative">
+              <NativeOutlinedInput
+                label="Confirmar nova palavra-passe"
+                type={showConfirmPw ? 'text' : 'password'}
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="pr-12"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPw(!showConfirmPw)}
+                aria-label="Mostrar ou ocultar confirmação"
+                className="absolute right-1 top-1 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer"
+              >
+                <SigreIcon name={showConfirmPw ? 'visibility_off' : 'visibility'} size={20} />
+              </button>
             </div>
 
-            <SoftCard variant="inset" padding="sm" className="text-[12px] text-[#6E6E73] space-y-1">
-              <div className="font-semibold text-[#232529]">Requisitos de segurança</div>
+            <div className="rounded-[12px] bg-[#F3F5F8] p-3.5 text-[12px] text-[#5F6368] space-y-1.5">
+              <div className="font-medium text-[#1F1F1F]">Requisitos de segurança</div>
               <div
                 className={`flex items-center gap-1.5 ${
-                  newPassword.length >= 8 ? 'text-[#232529] font-semibold' : 'text-[#6E6E73]'
+                  newPassword.length >= 8 ? 'text-[#1F1F1F] font-medium' : 'text-[#5F6368]'
                 }`}
               >
                 <SigreIcon name="check" size={14} /> Pelo menos 8 caracteres
               </div>
               <div
                 className={`flex items-center gap-1.5 ${
-                  /[A-Z]/.test(newPassword) ? 'text-[#232529] font-semibold' : 'text-[#6E6E73]'
+                  /[A-Z]/.test(newPassword) ? 'text-[#1F1F1F] font-medium' : 'text-[#5F6368]'
                 }`}
               >
                 <SigreIcon name="check" size={14} /> Letras maiúsculas e minúsculas
               </div>
               <div
                 className={`flex items-center gap-1.5 ${
-                  /[0-9]/.test(newPassword) ? 'text-[#232529] font-semibold' : 'text-[#6E6E73]'
+                  /[0-9]/.test(newPassword) ? 'text-[#1F1F1F] font-medium' : 'text-[#5F6368]'
                 }`}
               >
                 <SigreIcon name="check" size={14} /> Pelo menos um número
               </div>
-            </SoftCard>
-
-            <div className="pt-3 flex items-center justify-end gap-2 border-t border-[#E8E8ED]">
-              <button
-                type="button"
-                onClick={closeModal}
-                className="h-10 px-5 text-[13px] font-semibold text-[#383B42] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <ActionProgressButton type="submit" variant="primary" icon="lock" busyLabel="A alterar...">
-                Alterar Palavra-passe
-              </ActionProgressButton>
             </div>
           </form>
         )}

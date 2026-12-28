@@ -5,7 +5,7 @@ export interface SigreAutoTextareaProps
   extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   /** Número mínimo de linhas visíveis antes de crescer conforme o conteúdo */
   minRows?: number;
-  /** Variante visual: 'default' aplica o padrão SIGRE (#F2F2F7, rounded-[14px]) quando não substituído */
+  /** Variante visual: 'default' aplica o padrão SIGRE (#F3F5F8, rounded-[14px]) quando não substituído */
   variant?: 'default' | 'bare';
 }
 
@@ -104,7 +104,7 @@ export const SigreAutoTextarea = React.forwardRef<
 
     const baseClasses =
       variant === 'default'
-        ? 'w-full rounded-[14px] bg-[#F2F2F7] px-3.5 py-2.5 text-[14px] leading-[1.55] text-[#232529] placeholder:text-[#6E6E73]/70 border border-transparent focus:border-[#f75142]/45 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]/15 transition-[background-color,border-color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-60'
+        ? 'w-full rounded-[14px] bg-[#F3F5F8] px-3.5 py-2.5 text-[14px] leading-[1.55] text-[#232529] placeholder:text-[#6E6E73]/70 border border-transparent focus:border-[#E05A4F]/45 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/15 transition-[background-color,border-color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-60'
         : 'w-full transition-[background-color,border-color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-60';
 
     return (

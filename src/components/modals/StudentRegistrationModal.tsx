@@ -102,7 +102,7 @@ import { RollbackManager } from '../../services/rollbackManager';
 const STUDENT_DRAFT_STORAGE_KEY = 'ge_matricula_rascunho_v1';
 
 const INPUT_CLASS =
-  'w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition';
+  'w-full h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition';
 
 const SELECT_CLASS = `${INPUT_CLASS} no-soft-select appearance-none pr-10 cursor-pointer`;
 
@@ -1685,18 +1685,19 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   const fieldErrors = validation.errors;
 
   return (
+    <>
     <ModalShell
       isOpen={isOpen}
       onClose={onClose}
       title={initialData ? 'Editar Matrícula do Aluno' : 'Registar Aluno'}
       icon="school"
       size="md"
-      bodyClassName="p-6 overflow-y-auto flex-1"
+      bodyClassName="p-6 flex-1"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-h-[20px]">
             {validation.errorCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#f75142]">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#E05A4F]">
                 <SigreIcon name="error" size={16} hoverEffect="none" />
                 <span>
                   {validation.errorCount === 1
@@ -1711,7 +1712,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="h-10 px-4 sm:px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-medium hover:bg-[#E8E8ED] disabled:opacity-50 transition cursor-pointer whitespace-nowrap"
+              className="h-10 px-4 sm:px-5 rounded-full bg-[#F3F5F8] text-[#232529] text-[13px] font-medium hover:bg-[#E8E8ED] disabled:opacity-50 transition cursor-pointer whitespace-nowrap"
             >
               Cancelar
             </button>
@@ -1724,9 +1725,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   formRef.current?.requestSubmit();
                 }}
                 title="Guarda este aluno e mantém Escola, Classe e Turma preenchidos para matricular o próximo imediatamente"
-                className="h-10 px-4 rounded-full bg-[#FFFFFF] border border-[#E8E8ED] text-[#232529] text-[13px] font-semibold hover:bg-[#F2F2F7] disabled:opacity-50 transition cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                className="h-10 px-4 rounded-full bg-[#FFFFFF] border border-[#E8E8ED] text-[#232529] text-[13px] font-semibold hover:bg-[#F3F5F8] disabled:opacity-50 transition cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
               >
-                <SigreIcon name="person_add" size={16} hoverEffect="none" className="text-[#f75142]" />
+                <SigreIcon name="person_add" size={16} hoverEffect="none" className="text-[#E05A4F]" />
                 <span>Guardar e Novo</span>
               </button>
             )}
@@ -1750,9 +1751,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     >
       <form ref={formRef} id={formId} onSubmit={handleSubmit} noValidate className="space-y-5">
         {!initialData && batchEnrolledCount > 0 && (
-          <div className="px-4 py-2.5 rounded-[14px] bg-[#FBFBFD] border border-[#E8E8ED] text-[#232529] text-[12.5px] font-medium flex items-center justify-between gap-2">
+          <div className="px-4 py-2.5 rounded-[14px] bg-[#F8F9FA] border border-[#E8E8ED] text-[#232529] text-[12.5px] font-medium flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2">
-              <SigreIcon name="check_circle" size={16} filled className="text-[#f75142]" />
+              <SigreIcon name="check_circle" size={16} filled className="text-[#E05A4F]" />
               <span>
                 <strong className="tabular-nums">{batchEnrolledCount}</strong>{' '}
                 {batchEnrolledCount === 1 ? 'aluno matriculado' : 'alunos matriculados'} nesta sequência — escola, classe e turma mantidos.
@@ -1764,7 +1765,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         {submitError && (
           <div
             role="alert"
-            className="px-4 py-3 rounded-[14px] bg-[#f75142]/10 text-[#f75142] text-[13px] font-medium flex items-center gap-2"
+            className="px-4 py-3 rounded-[14px] bg-[#E05A4F]/10 text-[#E05A4F] text-[13px] font-medium flex items-center gap-2"
           >
             <SigreIcon name="error" size={18} />
             <span>{submitError}</span>
@@ -1836,7 +1837,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 placeholder="DD/MM/AAAA"
                 minYear={1990}
                 maxYear={new Date().getFullYear()}
-                className={fieldErrors.dataNascimento ? '!bg-[#f75142]/[0.04] ring-2 ring-[#f75142]/40' : ''}
+                className={fieldErrors.dataNascimento ? '!bg-[#E05A4F]/[0.04] ring-2 ring-[#E05A4F]/40' : ''}
               />
             </ValidatedField>
 
@@ -1914,7 +1915,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                           : fieldErrors.numeroDocumento || liveDocumentConflict
                             ? 'invalid'
                             : validation.fieldState('numeroDocumento', Boolean(numeroDocumento.trim())),
-                        'font-mono uppercase disabled:bg-[#FBFBFD] disabled:text-[#6E6E73] disabled:cursor-not-allowed'
+                        'font-mono uppercase disabled:bg-[#F8F9FA] disabled:text-[#6E6E73] disabled:cursor-not-allowed'
                       )}
                     />
                   </ValidatedField>
@@ -1925,7 +1926,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
           {/* Cartão inteligente de sugestão de classe por idade */}
           {ageSuggestion && suggestionDismissedForDate !== dataNascimento && (
-            <div className="bg-[#F2F2F7] rounded-[16px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-[#F3F5F8] rounded-[16px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                 <span className="font-semibold text-[#232529] tabular-nums">
                   {ageSuggestion.age} {ageSuggestion.age === 1 ? 'ano' : 'anos'}
@@ -1965,7 +1966,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                       clearErr('classeEtapaModulo');
                       clearErr('turma');
                     }}
-                    className="h-8 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[12.5px] font-semibold transition cursor-pointer"
+                    className="h-8 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[12.5px] font-semibold transition cursor-pointer"
                   >
                     Sim
                   </button>
@@ -1989,7 +1990,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         </div>
 
         {/* 2. Enquadramento Escolar (Escola → Classe/Curso → Turma → Sala e Período) */}
-        <div className="rounded-[20px] bg-[#FBFBFD] p-4 space-y-4">
+        <div className="rounded-[20px] bg-[#F8F9FA] p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[13px] font-semibold text-[#232529]">
               Enquadramento escolar
@@ -2026,7 +2027,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               </select>
             </ValidatedField>
           ) : (
-            <div className="flex items-center gap-2 text-[12.5px] text-[#383B42] bg-[#F2F2F7] rounded-[14px] px-3.5 py-2.5">
+            <div className="flex items-center gap-2 text-[12.5px] text-[#383B42] bg-[#F3F5F8] rounded-[14px] px-3.5 py-2.5">
               <SigreIcon name="apartment" size={16} className="text-[#6E6E73] shrink-0" />
               <span className="text-[#6E6E73]">Escola:</span>
               <span className="font-semibold text-[#232529] truncate">
@@ -2040,10 +2041,10 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             <div className="flex items-center justify-between gap-2">
               <label className="block text-[13px] font-medium text-[#383B42]">
                 Nível de ensino e classe / módulo / etapa / curso{' '}
-                <span aria-hidden="true" className="text-[#f75142] text-xs font-semibold">*</span>
+                <span aria-hidden="true" className="text-[#E05A4F] text-xs font-semibold">*</span>
               </label>
               {nivelSelection && (
-                <span className="text-[12px] font-semibold text-[#f75142]">
+                <span className="text-[12px] font-semibold text-[#E05A4F]">
                   {nivelSelection.levelId === 'secundario_ii_ciclo'
                     ? `${nivelSelection.curso} · ${nivelSelection.classe}`
                     : nivelSelection.optionId}
@@ -2051,7 +2052,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               )}
             </div>
 
-            <div className={highlightClasse ? 'rounded-[22px] ring-2 ring-[#f75142]/45 p-1' : ''}>
+            <div className={highlightClasse ? 'rounded-[22px] ring-2 ring-[#E05A4F]/45 p-1' : ''}>
               <EducationLevelPicker
                 mode="single"
                 compact
@@ -2082,7 +2083,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             </div>
 
             {fieldErrors.classeEtapaModulo && (
-              <p role="alert" className="text-[12px] text-[#f75142] font-medium">
+              <p role="alert" className="text-[12px] text-[#E05A4F] font-medium">
                 {fieldErrors.classeEtapaModulo}
               </p>
             )}
@@ -2094,15 +2095,15 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               <div className="sm:col-span-2 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-[13px] font-medium text-[#383B42]">
-                    Turma <span className="text-[#f75142] font-semibold">*</span>
+                    Turma <span className="text-[#E05A4F] font-semibold">*</span>
                   </label>
                   {canManageTurmas && classeEtapaModulo && (
                     <button
                       type="button"
                       onClick={openQuickCreateTurma}
-                      className="h-7 px-3 rounded-full bg-[#f75142]/[0.1] hover:bg-[#f75142]/[0.16] text-[#f75142] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      className="h-7 px-3 rounded-full bg-[#E05A4F]/[0.1] hover:bg-[#E05A4F]/[0.16] text-[#E05A4F] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                     >
-                      <SigreIcon name="add" size={14} className="text-[#f75142]" />
+                      <SigreIcon name="add" size={14} className="text-[#E05A4F]" />
                       <span>Criar {logicalNextTurma.nextTurmaName}</span>
                     </button>
                   )}
@@ -2158,7 +2159,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   )}
                 </select>
                 {fieldErrors.turma ? (
-                  <p role="alert" className="text-[12px] text-[#f75142] font-medium">
+                  <p role="alert" className="text-[12px] text-[#E05A4F] font-medium">
                     {fieldErrors.turma}
                   </p>
                 ) : (
@@ -2191,7 +2192,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             {realTurmaOptions.length === 0 && classeEtapaModulo && (
               <div className="rounded-[18px] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs text-[#383B42] font-medium">
-                  <SigreIcon name="info" size={16} className="text-[#f75142] shrink-0" />
+                  <SigreIcon name="info" size={16} className="text-[#E05A4F] shrink-0" />
                   <span>
                     Nenhuma turma criada para {classeEtapaModulo} — será gerada automaticamente a{' '}
                     <strong className="text-[#232529]">{logicalNextTurma.nextTurmaName}</strong>.
@@ -2201,7 +2202,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   <button
                     type="button"
                     onClick={openQuickCreateTurma}
-                    className="h-8 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer transition-all"
+                    className="h-8 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold cursor-pointer transition-all"
                   >
                     Criar {logicalNextTurma.nextTurmaName}
                   </button>
@@ -2211,12 +2212,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
             {/* Aviso inline quando TODAS as turmas da classe atingiram o limite */}
             {realTurmaOptions.length > 0 && allRealTurmasFull && (
-              <div className="rounded-[18px] bg-[#f75142]/[0.07] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-[18px] bg-[#E05A4F]/[0.07] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-xs text-[#232529] font-semibold">
-                  <SigreIcon name="warning" size={16} className="text-[#f75142] shrink-0" />
+                  <SigreIcon name="warning" size={16} className="text-[#E05A4F] shrink-0" />
                   <span>
                     Todas as {realTurmaOptions.length} turmas de {classeEtapaModulo} atingiram o limite — gere a{' '}
-                    <span className="text-[#f75142]">{logicalNextTurma.nextTurmaName}</span>
+                    <span className="text-[#E05A4F]">{logicalNextTurma.nextTurmaName}</span>
                   </span>
                 </div>
                 {canManageTurmas && (
@@ -2224,7 +2225,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                     <button
                       type="button"
                       onClick={openQuickCreateTurma}
-                      className="h-8 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold cursor-pointer"
+                      className="h-8 px-3.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold cursor-pointer"
                     >
                       Criar {logicalNextTurma.nextTurmaName}
                     </button>
@@ -2240,7 +2241,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                           setInlineCapacityOpen(true);
                         }
                       }}
-                      className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[#232529] text-xs font-semibold cursor-pointer"
+                      className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F3F5F8] text-[#232529] text-xs font-semibold cursor-pointer"
                     >
                       Aumentar limite
                     </button>
@@ -2383,17 +2384,17 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         </div>
 
         {/* Acordeão discreto: Condições específicas e dados complementares */}
-        <div className="rounded-[20px] bg-[#FBFBFD] overflow-hidden">
+        <div className="rounded-[20px] bg-[#F8F9FA] overflow-hidden">
           <button
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
             aria-expanded={moreOpen}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-[13px] font-semibold text-[#383B42] hover:bg-[#F2F2F7]/70 transition cursor-pointer"
+            className="w-full px-4 py-3.5 flex items-center justify-between text-[13px] font-semibold text-[#383B42] hover:bg-[#F3F5F8]/70 transition cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
               <span>Mais dados e condições específicas</span>
               {(fieldErrors.escolaOrigem || fieldErrors.tiposDeficiencia) && (
-                <span className="text-[11px] font-semibold text-[#f75142] bg-[#f75142]/10 px-2 py-0.5 rounded-full">
+                <span className="text-[11px] font-semibold text-[#E05A4F] bg-[#E05A4F]/10 px-2 py-0.5 rounded-full">
                   Campo obrigatório pendente
                 </span>
               )}
@@ -2402,7 +2403,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               name="expand_more"
               size={18}
               hoverEffect="none"
-              className={`text-[#6E6E73] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${moreOpen ? 'rotate-180 text-[#f75142]' : ''}`}
+              className={`text-[#6E6E73] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${moreOpen ? 'rotate-180 text-[#E05A4F]' : ''}`}
             />
           </button>
 
@@ -2478,7 +2479,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 <div className="md:col-span-2 lg:col-span-3 space-y-2" data-student-field="tiposDeficiencia">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="block text-[13px] font-medium text-[#383B42]">
-                      Tipos de deficiência <span className="text-[#f75142] text-xs font-semibold">*</span>
+                      Tipos de deficiência <span className="text-[#E05A4F] text-xs font-semibold">*</span>
                     </label>
                     <span className="text-[11.5px] text-[#6E6E73]">
                       Obrigatório por ter marcado necessidades especiais
@@ -2494,8 +2495,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                           onClick={() => handleToggleDisability(opt)}
                           className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition cursor-pointer ${
                             active
-                              ? 'bg-[#f75142] text-white'
-                              : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                              ? 'bg-[#E05A4F] text-white'
+                              : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
                           }`}
                         >
                           {opt}
@@ -2504,7 +2505,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                     })}
                   </div>
                   {fieldErrors.tiposDeficiencia && (
-                    <p role="alert" className="text-[12px] text-[#f75142] font-medium">
+                    <p role="alert" className="text-[12px] text-[#E05A4F] font-medium">
                       {fieldErrors.tiposDeficiencia}
                     </p>
                   )}
@@ -2537,7 +2538,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] transition flex items-center gap-2 cursor-pointer"
+                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] transition flex items-center gap-2 cursor-pointer"
                 >
                   <SigreIcon name="photo_camera" size={18} className="text-[#6E6E73]" />
                   <span className="truncate">{foto ? 'Alterar fotografia' : 'Anexar fotografia'}</span>
@@ -2561,7 +2562,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   type="button"
                   disabled={tipoDocumento === 'sem Documento'}
                   onClick={() => docInputRef.current?.click()}
-                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-2 cursor-pointer"
+                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center gap-2 cursor-pointer"
                 >
                   <SigreIcon name="attach_file" size={18} className="text-[#6E6E73]" />
                   <span className="truncate">
@@ -2579,18 +2580,20 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
                   placeholder="Anotações adicionais sobre o aluno..."
-                  className="bg-[#F2F2F7] border-0 focus:ring-4 focus:ring-[#232529]/[0.06]"
+                  className="bg-[#F3F5F8] border-0 focus:ring-4 focus:ring-[#232529]/[0.06]"
                 />
               </div>
             </div>
           </SmoothCollapse>
         </div>
       </form>
+    </ModalShell>
 
       {/* Criação rápida de turma lógica (A -> B -> C...) perguntando apenas Sala e Período */}
       {inlineCreateTurmaOpen && (
       <ModalShell
         isOpen={inlineCreateTurmaOpen}
+        zIndexClass="z-[60]"
         onClose={() => {
           if (!isSavingQuickTurma) setInlineCreateTurmaOpen(false);
         }}
@@ -2606,7 +2609,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               type="button"
               disabled={isSavingQuickTurma}
               onClick={() => setInlineCreateTurmaOpen(false)}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               Cancelar
             </button>
@@ -2623,10 +2626,10 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       >
         <div className="space-y-4">
           {/* Resumo da turma lógica gerada automaticamente */}
-          <div className="rounded-[20px] bg-[#FBFBFD] p-4 space-y-2">
+          <div className="rounded-[20px] bg-[#F8F9FA] p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="w-9 h-9 rounded-full bg-[#f75142]/[0.1] text-[#f75142] text-sm font-bold flex items-center justify-center shrink-0">
+                <span className="w-9 h-9 rounded-full bg-[#E05A4F]/[0.1] text-[#E05A4F] text-sm font-bold flex items-center justify-center shrink-0">
                   {logicalNextTurma.nextDesignacao}
                 </span>
                 <div>
@@ -2707,7 +2710,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             )}
 
             {quickTurmaSharedNotice && (
-              <div className="flex items-center gap-2 rounded-[14px] bg-[#FBFBFD] px-3 py-2 text-xs text-[#383B42] ring-1 ring-[#E8E8ED]">
+              <div className="flex items-center gap-2 rounded-[14px] bg-[#F8F9FA] px-3 py-2 text-xs text-[#383B42] ring-1 ring-[#E8E8ED]">
                 <SigreIcon name="info" size={16} className="text-[#6E6E73] shrink-0" />
                 <span>{quickTurmaSharedNotice}</span>
               </div>
@@ -2717,7 +2720,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           {/* Pergunta 2: Período (Manhã / Tarde / Noite) */}
           <div className="space-y-2">
             <label className="block text-[13px] font-semibold text-[#232529]">
-              Período <span className="text-[#f75142]">*</span>
+              Período <span className="text-[#E05A4F]">*</span>
             </label>
             <div className="grid grid-cols-3 gap-2">
               {(['Manhã', 'Tarde', 'Noite'] as RealTurno[]).map((p) => {
@@ -2729,8 +2732,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                     onClick={() => setQuickTurmaTurno(p)}
                     className={`h-10 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                       active
-                        ? 'bg-[#f75142] text-white hover:brightness-95'
-                        : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                        ? 'bg-[#E05A4F] text-white hover:brightness-95'
+                        : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
                     }`}
                   >
                     {p}
@@ -2748,7 +2751,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           {quickTurmaError && (
             <div
               role="alert"
-              className="rounded-[14px] bg-[#f75142]/[0.08] px-3.5 py-2.5 text-xs font-semibold text-[#f75142]"
+              className="rounded-[14px] bg-[#E05A4F]/[0.08] px-3.5 py-2.5 text-xs font-semibold text-[#E05A4F]"
             >
               {quickTurmaError}
             </div>
@@ -2761,6 +2764,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       {inlineCapacityOpen && (
       <ModalShell
         isOpen={inlineCapacityOpen}
+        zIndexClass="z-[60]"
         onClose={() => setInlineCapacityOpen(false)}
         size="sm"
         icon="tune"
@@ -2771,7 +2775,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             <button
               type="button"
               onClick={() => setInlineCapacityOpen(false)}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-xs font-semibold cursor-pointer"
             >
               Cancelar
             </button>
@@ -2871,6 +2875,6 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         </div>
       </ModalShell>
       )}
-    </ModalShell>
+    </>
   );
 };

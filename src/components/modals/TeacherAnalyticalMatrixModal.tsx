@@ -165,17 +165,17 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             <SoftTableShell>
               <table className="w-full text-left text-[12.5px] border-collapse">
                 <thead>
-                  <tr className="bg-[#FBFBFD] text-[#383B42] font-semibold border-b border-[#E8E8ED]">
+                  <tr className="bg-[#F8F9FA] text-[#383B42] font-semibold border-b border-[#E8E8ED]">
                     <th className="p-3">Natureza da Escola</th>
                     <th className="p-3 text-center">Com Magistério e IMNE Completo</th>
                     <th className="p-3 text-center">Sem Magistério e com Formação Pedagógica</th>
                     <th className="p-3 text-center">Sem Magistério e sem Formação Pedagógica</th>
-                    <th className="p-3 text-center font-bold bg-[#F2F2F7] text-[#232529]">Total</th>
+                    <th className="p-3 text-center font-bold bg-[#F3F5F8] text-[#232529]">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8E8ED]">
                   {matrix.byNaturezaAndClassificacao.map((row) => (
-                    <tr key={row.natureza} className="hover:bg-[#FBFBFD] transition-colors">
+                    <tr key={row.natureza} className="hover:bg-[#F8F9FA] transition-colors">
                       <td className="p-3 font-bold text-[#232529]">
                         <span className="inline-flex items-center gap-2">
                           <SigreIcon name="account_balance" size={15} className="text-[#6E6E73]" />
@@ -191,19 +191,19 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                       <td className="p-3 text-center font-mono tabular-nums font-semibold text-[#232529]">
                         {row.semMagisterioSemFormacao}
                       </td>
-                      <td className="p-3 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#FBFBFD]">
+                      <td className="p-3 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#F8F9FA]">
                         {row.total}
                       </td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-[#F2F2F7] font-bold text-[#232529] border-t border-[#E8E8ED]">
+                  <tr className="bg-[#F3F5F8] font-bold text-[#232529] border-t border-[#E8E8ED]">
                     <td className="p-3">Total do Município</td>
                     <td className="p-3 text-center font-mono tabular-nums">{totalComMagisterio}</td>
                     <td className="p-3 text-center font-mono tabular-nums">{totalSemMagComForm}</td>
                     <td className="p-3 text-center font-mono tabular-nums">{totalSemMagSemForm}</td>
-                    <td className="p-3 text-center font-mono tabular-nums bg-[#f75142] text-white">
+                    <td className="p-3 text-center font-mono tabular-nums bg-[#E05A4F] text-white">
                       {matrix.totalTeachers}
                     </td>
                   </tr>
@@ -228,22 +228,22 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             <SoftTableShell>
               <table className="w-full text-left text-[12px] border-collapse">
                 <thead>
-                  <tr className="bg-[#FBFBFD] text-[#383B42] font-semibold border-b border-[#E8E8ED]">
+                  <tr className="bg-[#F8F9FA] text-[#383B42] font-semibold border-b border-[#E8E8ED]">
                     <th className="p-2.5">Faixa Etária</th>
                     <th className="p-2.5 text-center">Até 6.ª</th>
                     <th className="p-2.5 text-center">7.ª–8.ª</th>
                     <th className="p-2.5 text-center">9.ª–10.ª</th>
                     <th className="p-2.5 text-center">11.ª–12.ª</th>
                     <th className="p-2.5 text-center">Bacharelato</th>
-                    <th className="p-2.5 text-center bg-[#F2F2F7] text-[#232529]">Licenciado</th>
-                    <th className="p-2.5 text-center bg-[#F2F2F7] text-[#232529]">Pós-Licenciado</th>
+                    <th className="p-2.5 text-center bg-[#F3F5F8] text-[#232529]">Licenciado</th>
+                    <th className="p-2.5 text-center bg-[#F3F5F8] text-[#232529]">Pós-Licenciado</th>
                     <th className="p-2.5 text-center">Outro</th>
-                    <th className="p-2.5 text-center font-bold bg-[#F2F2F7] text-[#232529]">Total</th>
+                    <th className="p-2.5 text-center font-bold bg-[#F3F5F8] text-[#232529]">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8E8ED]">
                   {matrix.byFaixaEtariaAndNivelAcademico.map((row) => (
-                    <tr key={row.faixa} className="hover:bg-[#FBFBFD] transition-colors">
+                    <tr key={row.faixa} className="hover:bg-[#F8F9FA] transition-colors">
                       <td className="p-2.5 font-bold text-[#232529] font-mono tabular-nums whitespace-nowrap">
                         {row.faixa}
                       </td>
@@ -252,14 +252,14 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                       <td className="p-2.5 text-center font-mono tabular-nums text-[#383B42]">{row.nonaDecima}</td>
                       <td className="p-2.5 text-center font-mono tabular-nums text-[#383B42]">{row.decimaPrimeiraSegunda}</td>
                       <td className="p-2.5 text-center font-mono tabular-nums text-[#383B42]">{row.bacharelato}</td>
-                      <td className="p-2.5 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#FBFBFD]">
+                      <td className="p-2.5 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#F8F9FA]">
                         {row.licenciado}
                       </td>
-                      <td className="p-2.5 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#FBFBFD]">
+                      <td className="p-2.5 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#F8F9FA]">
                         {row.posLicenciado}
                       </td>
                       <td className="p-2.5 text-center font-mono tabular-nums text-[#383B42]">{row.outro}</td>
-                      <td className="p-2.5 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#FBFBFD]">
+                      <td className="p-2.5 text-center font-mono tabular-nums font-bold text-[#232529] bg-[#F8F9FA]">
                         {row.total}
                       </td>
                     </tr>
@@ -291,7 +291,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                   className="flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center font-bold font-mono text-[12px] shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] flex items-center justify-center font-bold font-mono text-[12px] shrink-0">
                       {idx + 1}
                     </div>
                     <div className="min-w-0">
@@ -338,7 +338,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                     </div>
                     <div className="flex justify-between items-center text-[#232529]">
                       <span className="text-[#6E6E73]">Pendentes / Sem validação</span>
-                      <span className="font-mono tabular-nums font-bold text-[#f75142]">
+                      <span className="font-mono tabular-nums font-bold text-[#E05A4F]">
                         {reg.naoValidados}
                       </span>
                     </div>

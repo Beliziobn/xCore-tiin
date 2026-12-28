@@ -40,6 +40,8 @@ import type { UserAccount } from '../../types';
 import { submitQuickServiceRequest } from '../../utils/quickServicesStorage';
 import { subscribeToGuiasFerias } from '../../utils/firestoreSync';
 import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
+import { MobileFilterChips, NativeActionButton, NativeActionButtons } from '../mobile-native';
+import { safeArray } from '../../utils/gradeDataSanitizer';
 
 export interface GuiaFeriasSectionProps {
   isLoggedIn?: boolean;
@@ -169,6 +171,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
   const [formErrorBanner, setFormErrorBanner] = useState<string | null>(null);
   const [submittedRecord, setSubmittedRecord] = useState<GuiaFeriasRecord | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [anoFilter, setAnoFilter] = useState('ALL');
   const [recordToDelete, setRecordToDelete] = useState<GuiaFeriasRecord | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [guiaSubView, setGuiaSubView] = useState<'database' | 'preview' | 'form'>('form');
@@ -521,10 +524,10 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
     showToast(`Registo de ${r.nome} (Guia N.º ${r.ng}/${r.ang}) carregado para edição.`);
   };
 
-  const filteredRecords = useMemo(() => {
+  const scopedRecords = useMemo(() => {
     const isAdmin = Boolean(isLoggedIn && currentUser?.role === 'admin');
     const userSchool = (currentUser?.schoolName || '').trim();
-    const scoped = isAdmin
+    return isAdmin
       ? records
       : userSchool
       ? records.filter((r) => {
@@ -535,29 +538,51 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             : false;
         })
       : [];
+  }, [records, isLoggedIn, currentUser?.role, currentUser?.schoolName]);
+
+  const yearChips = useMemo(() => {
+    const counts = new Map<string, number>();
+    scopedRecords.forEach((r) => {
+      const y = (r.ang || r.ano || '').trim();
+      if (y) counts.set(y, (counts.get(y) || 0) + 1);
+    });
+    const list: { id: string; label: string; count?: number }[] = [
+      { id: 'ALL', label: 'Todos', count: scopedRecords.length },
+    ];
+    Array.from(counts.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .forEach(([yr, cnt]) => {
+        list.push({ id: yr, label: yr, count: cnt });
+      });
+    return list;
+  }, [scopedRecords]);
+
+  const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return scoped;
-    return scoped.filter((r) =>
-      [r.ng, r.ang, r.nome, r.agente, r.funcao, r.tipoesc, r.nesc, r.local, r.cat]
+    return scopedRecords.filter((r) => {
+      const yr = (r.ang || r.ano || '').trim();
+      if (anoFilter !== 'ALL' && yr !== anoFilter) return false;
+      if (!q) return true;
+      return [r.ng, r.ang, r.nome, r.agente, r.funcao, r.tipoesc, r.nesc, r.local, r.cat]
         .join(' ')
         .toLowerCase()
-        .includes(q)
-    );
-  }, [records, searchQuery, isLoggedIn, currentUser?.role, currentUser?.schoolName]);
+        .includes(q);
+    });
+  }, [scopedRecords, searchQuery, anoFilter]);
 
   const pillInputClass = (hasError?: boolean) =>
-    `w-full h-11 px-4 rounded-[14px] border bg-[#FBFBFD] text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all ${
+    `w-full min-h-[50px] md:min-h-0 h-auto md:h-11 px-4 rounded-[12px] md:rounded-[14px] border bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-all ${
       hasError
-        ? 'border-[#f75142] bg-[#f75142]/5 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/15'
-        : 'border-[#E8E8ED] focus:bg-[#FFFFFF] focus:border-[#232529] focus:ring-2 focus:ring-[#232529]/10'
+        ? 'border-[#E05A4F] bg-[#E05A4F]/5 focus:border-2 focus:border-[#E05A4F] focus:ring-2 focus:ring-[#E05A4F]/15'
+        : 'border-[#C4C7C5] border-[#E1E3E8] focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F] focus:ring-2 focus:ring-[#1F1F1F]/10'
     }`;
 
   return (
     <div id="guia-ferias-module" className="w-full space-y-6 animate-in fade-in duration-150">
       {/* Toast Feedback */}
       {toastMsg && (
-        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#FFFFFF] text-[#232529] px-4 py-3 rounded-[20px] shadow-[var(--shadow-soft-card)] border border-[#E8E8ED] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-          <Check className="w-4 h-4 text-[#f75142] shrink-0" />
+        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#FFFFFF] text-[#1F1F1F] px-4 py-3 rounded-[20px] border border-[#E1E3E8] border border-[#E1E3E8] flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+          <Check className="w-4 h-4 text-[#E05A4F] shrink-0" />
           <span className="min-w-0 break-words">{toastMsg}</span>
         </div>
       )}
@@ -565,13 +590,13 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
       {/* ================================================================= */}
       {/* EXEMPLAR HEADER: Circular Icon + Title + Actions + Hairline       */}
       {/* ================================================================= */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E8E8ED]">
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E1E3E8]">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529] shrink-0">
+          <div className="w-11 h-11 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1F1F1F] shrink-0">
             <CalendarRange className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#1F1F1F] tracking-tight">
               Guia de Férias
             </h1>
           </div>
@@ -582,7 +607,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             <button
               type="button"
               onClick={handleResetForm}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-xs font-semibold text-[#1F1F1F] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Novo Registo</span>
@@ -590,7 +615,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadGuiaFeriasPdf(livePreviewRecord)}
-              className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Transferir PDF</span>
@@ -598,15 +623,15 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('guia-ferias-a4-sheet')}
-              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
             </button>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FBFBFD] text-[#232529] border border-[#E8E8ED] text-xs font-bold">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#f75142]" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3F5F8] text-[#1F1F1F] border border-[#E1E3E8] text-xs font-bold">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#E05A4F]" />
             <span>Envio Directo para a Administração Municipal</span>
           </div>
         )}
@@ -616,14 +641,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
       {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
       {/* ================================================================= */}
       {isAdminOrDirector && (
-        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-[#FFFFFF] p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E8E8ED] w-full sm:w-fit shadow-[var(--shadow-soft-card)]">
+        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-[#FFFFFF] p-1.5 sm:p-2 rounded-[20px] sm:rounded-full border border-[#E1E3E8] w-full sm:w-fit border border-[#E1E3E8]">
           <button
             type="button"
             onClick={() => setGuiaSubView('database')}
             className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               guiaSubView === 'database'
-                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
-                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
+                ? 'bg-[#F3F5F8] text-[#1F1F1F] font-bold'
+                : 'text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8]'
             }`}
           >
             <Database className="w-4 h-4 shrink-0" />
@@ -635,8 +660,8 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             onClick={() => setGuiaSubView('preview')}
             className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               guiaSubView === 'preview'
-                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
-                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
+                ? 'bg-[#F3F5F8] text-[#1F1F1F] font-bold'
+                : 'text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8]'
             }`}
           >
             <FileText className="w-4 h-4 shrink-0" />
@@ -648,8 +673,8 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             onClick={() => setGuiaSubView('form')}
             className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               guiaSubView === 'form'
-                ? 'bg-[#F2F2F7] text-[#232529] font-bold'
-                : 'text-[#6E6E73] hover:text-[#232529] hover:bg-[#FBFBFD]'
+                ? 'bg-[#F3F5F8] text-[#1F1F1F] font-bold'
+                : 'text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F3F5F8]'
             }`}
           >
             <Edit className="w-4 h-4 shrink-0" />
@@ -664,28 +689,28 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
       {guiaSubView === 'database' && (
         <section
           id="guia-ferias-admin-list"
-          className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] p-4 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-4"
+          className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E1E3E8] p-4 sm:p-6 border border-[#E1E3E8] space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529]">
+              <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1F1F1F]">
                 <Database className="w-4 h-4" />
               </div>
-              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
+              <h2 className="text-sm sm:text-base font-bold text-[#1F1F1F]">
                 Registos ({records.length})
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Pesquisar nome, guia ou agente..."
                   aria-label="Pesquisar registos de guia de férias"
-                  className="w-full h-9 pl-10 pr-3.5 rounded-full border border-[#E8E8ED] bg-[#FBFBFD] text-xs text-[#232529] placeholder:text-[#6E6E73] outline-none focus:bg-[#FFFFFF] focus:border-[#232529]"
+                  className="w-full min-h-[48px] h-12 pl-10 pr-3.5 rounded-full border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F]"
                 />
               </div>
 
@@ -693,7 +718,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#232529] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="min-h-[48px] h-12 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-xs font-semibold text-[#1F1F1F] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Exportar CSV</span>
@@ -702,37 +727,142 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[20px] border border-[#E8E8ED]">
+          {yearChips.length > 1 && (
+            <div className="md:hidden">
+              <MobileFilterChips
+                chips={yearChips}
+                activeId={anoFilter}
+                onChange={setAnoFilter}
+              />
+            </div>
+          )}
+
+          {/* Mobile Compact Cards (< 768px) */}
+          <div className="md:hidden space-y-3">
+            {safeArray(filteredRecords).length === 0 ? (
+              <div className="p-6 text-center text-sm text-[#5F6368] bg-[#F8F9FA] rounded-[16px] border border-[#E1E3E8]">
+                Nenhum registo encontrado na Base de Dados de Guia de Férias.
+              </div>
+            ) : (
+              safeArray(filteredRecords).map((r) => {
+                const escLabel = [r.tipoesc, r.nesc ? `N.º ${r.nesc}` : '']
+                  .filter(Boolean)
+                  .join(' ');
+                return (
+                  <div
+                    key={r.id}
+                    className={`rounded-[16px] bg-[#FFFFFF] border p-4 space-y-3 ${
+                      formData.id === r.id || submittedRecord?.id === r.id
+                        ? 'border-[#E05A4F] ring-1 ring-[#E05A4F]/20'
+                        : 'border-[#E1E3E8]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-[16px] font-semibold text-[#1F1F1F] leading-snug break-words">
+                          {r.nome}
+                        </h3>
+                        <p className="text-xs text-[#5F6368] mt-0.5 truncate">
+                          {r.funcao} · {r.cat} ({r.grau})
+                        </p>
+                      </div>
+                      <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-[#F3F4F6] text-[#1F1F1F]">
+                        {r.ng}/{r.ang}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 text-xs text-[#1F1F1F]">
+                      <p className="font-mono">
+                        Agente <strong className="text-[#1F1F1F]">{r.agente}</strong> · {r.dias} dias
+                      </p>
+                      <p className="text-[#5F6368] line-clamp-1">
+                        {escLabel}
+                        {r.local ? ` – ${r.local}` : ''}
+                      </p>
+                      <p className="text-[11px] text-[#5F6368]">
+                        {formatDateExtenso(r.ini)} a {formatDateExtenso(r.fim)}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E1E3E8]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleEditRecord(r);
+                          setGuiaSubView('preview');
+                        }}
+                        className="min-h-[44px] px-3 rounded-[12px] bg-[#F3F4F6] text-[#1F1F1F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                        <span>Ver Documento</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSubmittedRecord(r);
+                          setTimeout(() => {
+                            downloadGuiaFeriasPdf(r);
+                          }, 60);
+                        }}
+                        className="min-h-[44px] px-3 rounded-[12px] bg-[#E05A4F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <FileDown className="w-4 h-4" />
+                        <span>PDF</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleEditRecord(r)}
+                        className="min-h-[44px] px-3 rounded-[12px] border border-[#E1E3E8] bg-white text-[#1F1F1F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Edit className="w-4 h-4" />
+                        <span>Editar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRecordToDelete(r)}
+                        className="min-h-[44px] px-3 rounded-[12px] border border-[#E05A4F]/30 bg-[#E05A4F]/5 text-[#E05A4F] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>Eliminar</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto max-h-[460px] overflow-y-auto rounded-[20px] border border-[#E1E3E8]">
             <table className="w-full border-collapse text-xs min-w-[780px]">
-              <thead className="sticky top-0 z-10 bg-[#FBFBFD]">
+              <thead className="sticky top-0 z-10 bg-[#F3F5F8]">
                 <tr>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
                     N.º Guia
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
                     Nome Completo
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
                     N.º Agente
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
                     Categoria & Função
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
                     Escola / Colocação
                   </th>
-                  <th className="text-left px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                  <th className="text-left px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
                     Período de Férias
                   </th>
-                  <th className="text-right px-3.5 py-2.5 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
+                  <th className="text-right px-3.5 py-2.5 border-b border-[#E1E3E8] font-semibold text-[#5F6368]">
                     Acções
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E8E8ED]">
+              <tbody className="divide-y divide-[#E1E3E8]">
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-[#6E6E73]">
+                    <td colSpan={7} className="px-4 py-8 text-center text-[#5F6368]">
                       Nenhum registo encontrado na Base de Dados de Guia de Férias.
                     </td>
                   </tr>
@@ -744,34 +874,34 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     return (
                       <tr
                         key={r.id}
-                        className={`hover:bg-[#FBFBFD] transition-colors ${
+                        className={`hover:bg-[#F3F5F8] transition-colors ${
                           formData.id === r.id || submittedRecord?.id === r.id
-                            ? 'bg-[#F2F2F7]/70'
+                            ? 'bg-[#F3F5F8]/70'
                             : ''
                         }`}
                       >
-                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-[#232529]">
+                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap font-semibold text-[#1F1F1F]">
                           {r.ng}/{r.ang}
                         </td>
-                        <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#232529]">
+                        <td className="px-3.5 py-2.5 whitespace-nowrap font-bold text-[#1F1F1F]">
                           {r.nome}
                         </td>
-                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#383B42]">
+                        <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-[#1F1F1F]">
                           {r.agente}
                         </td>
-                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42]">
-                          <span className="font-medium text-[#232529]">{r.funcao}</span>,{' '}
-                          <span className="text-[11px] text-[#6E6E73]">
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1F1F1F]">
+                          <span className="font-medium text-[#1F1F1F]">{r.funcao}</span>,{' '}
+                          <span className="text-[11px] text-[#5F6368]">
                             {r.cat} ({r.grau})
                           </span>
                         </td>
-                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42]">
-                          <span className="font-medium text-[#232529]">{escLabel}</span>
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1F1F1F]">
+                          <span className="font-medium text-[#1F1F1F]">{escLabel}</span>
                           {r.local ? ` – ${r.local}` : ''}
                         </td>
-                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#383B42]">
-                          <span className="font-semibold text-[#232529]">{r.dias} dias</span>,{' '}
-                          <span className="text-[11px] text-[#6E6E73]">
+                        <td className="px-3.5 py-2.5 whitespace-nowrap text-[#1F1F1F]">
+                          <span className="font-semibold text-[#1F1F1F]">{r.dias} dias</span>,{' '}
+                          <span className="text-[11px] text-[#5F6368]">
                             {formatDateExtenso(r.ini)} a {formatDateExtenso(r.fim)}
                           </span>
                         </td>
@@ -783,7 +913,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                                 handleEditRecord(r);
                                 setGuiaSubView('preview');
                               }}
-                              className="px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#232529] text-[11px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer inline-flex items-center gap-1"
+                              className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[11px] font-semibold hover:bg-[#E1E3E8] transition-colors cursor-pointer inline-flex items-center gap-1"
                               title="Ver pré-visualização da guia de férias"
                             >
                               <Eye className="w-3 h-3" />
@@ -797,7 +927,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                                   downloadGuiaFeriasPdf(r);
                                 }, 60);
                               }}
-                              className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:brightness-95 cursor-pointer inline-flex items-center gap-1"
+                              className="px-2.5 py-1 rounded-full bg-[#E05A4F] text-white text-[11px] font-semibold hover:brightness-95 cursor-pointer inline-flex items-center gap-1"
                               title="Transferir PDF (1 Página A4)"
                             >
                               <FileDown className="w-3 h-3" />
@@ -806,7 +936,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => handleEditRecord(r)}
-                              className="p-1.5 rounded-full border border-[#E8E8ED] text-[#383B42] hover:bg-[#F2F2F7] cursor-pointer"
+                              className="p-1.5 rounded-full border border-[#E1E3E8] text-[#1F1F1F] hover:bg-[#F3F5F8] cursor-pointer"
                               title="Editar no formulário"
                             >
                               <Edit className="w-3.5 h-3.5" />
@@ -814,7 +944,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => setRecordToDelete(r)}
-                              className="p-1.5 rounded-full border border-[#f75142]/30 text-[#f75142] hover:bg-[#f75142]/10 cursor-pointer"
+                              className="p-1.5 rounded-full border border-[#E05A4F]/30 text-[#E05A4F] hover:bg-[#E05A4F]/10 cursor-pointer"
                               title="Eliminar registo"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -839,30 +969,30 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
         aria-live="polite"
         className={`${
           guiaSubView === 'preview' ? 'block' : 'hidden print:block'
-        } bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] space-y-4 print:border-0 print:p-0 print:shadow-none`}
+        } bg-[#FFFFFF] rounded-[28px] border border-[#E1E3E8] p-5 sm:p-6 border border-[#E1E3E8] space-y-4 print:border-0 print:p-0 print:shadow-none`}
       >
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E1E3E8]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#232529]">
+            <div className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center text-[#1F1F1F]">
               <FileText className="w-4 h-4" />
             </div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
+              <h2 className="text-sm sm:text-base font-bold text-[#1F1F1F]">
                 Pré-visualização A4
               </h2>
-              <span className="text-xs font-semibold text-[#6E6E73]">— {livePreviewRecord.nome}</span>
+              <span className="text-xs font-semibold text-[#5F6368]">— {livePreviewRecord.nome}</span>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center bg-[#F2F2F7] p-1 rounded-full border border-[#E8E8ED]">
+            <div className="inline-flex items-center bg-[#F3F5F8] p-1 rounded-full border border-[#E1E3E8]">
               <button
                 type="button"
                 onClick={() => handleFieldChange('trat', 'o Senhor')}
                 className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                   livePreviewRecord.trat !== 'a Senhora'
-                    ? 'bg-[#FFFFFF] text-[#232529] shadow-[var(--shadow-soft-card)]'
-                    : 'text-[#6E6E73] hover:text-[#232529]'
+                    ? 'bg-[#FFFFFF] text-[#1F1F1F] border border-[#E1E3E8]'
+                    : 'text-[#5F6368] hover:text-[#1F1F1F]'
                 }`}
               >
                 Senhor
@@ -872,8 +1002,8 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                 onClick={() => handleFieldChange('trat', 'a Senhora')}
                 className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                   livePreviewRecord.trat === 'a Senhora'
-                    ? 'bg-[#FFFFFF] text-[#232529] shadow-[var(--shadow-soft-card)]'
-                    : 'text-[#6E6E73] hover:text-[#232529]'
+                    ? 'bg-[#FFFFFF] text-[#1F1F1F] border border-[#E1E3E8]'
+                    : 'text-[#5F6368] hover:text-[#1F1F1F]'
                 }`}
               >
                 Senhora
@@ -883,7 +1013,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadGuiaFeriasPdf(livePreviewRecord)}
-              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="hidden md:inline-flex h-9 px-3.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Transferir PDF</span>
@@ -892,7 +1022,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('guia-ferias-a4-sheet')}
-              className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="hidden md:inline-flex h-9 px-3.5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-xs font-semibold items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
@@ -900,10 +1030,10 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
           </div>
         </div>
 
-        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#F2F2F7] p-2.5 sm:p-6 rounded-[20px] border border-[#E8E8ED] print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
+        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#F3F5F8] p-2.5 sm:p-6 rounded-[20px] border border-[#E1E3E8] print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
           <div
             id="guia-ferias-a4-sheet"
-            className="bg-white w-full max-w-[210mm] p-6 sm:p-10 md:px-[20mm] md:py-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto"
+            className="bg-white w-full min-w-[640px] md:min-w-0 print:min-w-0 max-w-[210mm] p-6 sm:p-10 md:px-[20mm] md:py-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto"
             style={{ fontFamily: "'Times New Roman', Times, Georgia, serif" }}
           >
             <div style={{ lineHeight: 1.5 }}>
@@ -1031,27 +1161,50 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             </div>
           </div>
         </div>
+
+        <div className="md:hidden no-print sticky bottom-3 z-20 pt-1">
+          <div className="bg-white/95 backdrop-blur-xs rounded-[18px] p-2 border border-[#E1E3E8]">
+            <NativeActionButtons direction="row">
+              <NativeActionButton
+                variant="primary"
+                fullWidth
+                icon={<FileDown className="w-4 h-4" />}
+                onClick={() => downloadGuiaFeriasPdf(livePreviewRecord)}
+              >
+                Transferir PDF
+              </NativeActionButton>
+              <NativeActionButton
+                variant="outlined"
+                fullWidth
+                icon={<Printer className="w-4 h-4" />}
+                onClick={() => printSinglePageA4Clean('guia-ferias-a4-sheet')}
+              >
+                Imprimir A4
+              </NativeActionButton>
+            </NativeActionButtons>
+          </div>
+        </div>
       </section>
 
       {/* ================================================================= */}
       {/* OPÇÃO 3: FORMULÁRIO NO ESTILO DO EXEMPLAR                         */}
       {/* ================================================================= */}
       {guiaSubView === 'form' && (
-        <div className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E8E8ED] p-4 sm:p-6 md:p-8 shadow-[var(--shadow-soft-card)] space-y-6 sm:space-y-7">
+        <div className="no-print bg-[#FFFFFF] rounded-[28px] border border-[#E1E3E8] p-4 sm:p-6 md:p-8 border border-[#E1E3E8] space-y-6 sm:space-y-7">
           {/* Duplicate Alert */}
           {duplicateWarning && duplicateWarning.duplicateRecord && (
             <div
               role="alert"
-              className="bg-[#FBFBFD] border border-[#E8E8ED] rounded-[20px] p-4 flex items-start gap-3 text-[#232529]"
+              className="bg-[#F3F5F8] border border-[#E1E3E8] rounded-[20px] p-4 flex items-start gap-3 text-[#1F1F1F]"
             >
-              <AlertTriangle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[#E05A4F] shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm space-y-1 flex-1">
                 <p className="font-bold">
                   Registo já existente na Guia de Férias (N.º{' '}
                   {duplicateWarning.duplicateRecord.ng}/{duplicateWarning.duplicateRecord.ang})
                 </p>
-                <p className="text-[#383B42]">
-                  Já consta <strong className="text-[#232529]">{duplicateWarning.duplicateRecord.nome}</strong> com o mesmo{' '}
+                <p className="text-[#1F1F1F]">
+                  Já consta <strong className="text-[#1F1F1F]">{duplicateWarning.duplicateRecord.nome}</strong> com o mesmo{' '}
                   {duplicateWarning.reason === 'guia'
                     ? 'número e ano de guia'
                     : 'número de Agente neste ano'}
@@ -1061,7 +1214,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEditRecord(duplicateWarning.duplicateRecord!)}
-                    className="px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold cursor-pointer"
+                    className="px-3.5 py-1.5 bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] rounded-full text-xs font-semibold cursor-pointer"
                   >
                     Carregar Registo Existente
                   </button>
@@ -1072,7 +1225,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
 
           {formData.id && (
             <div className="flex items-center justify-end gap-4">
-              <span className="text-xs font-semibold text-[#232529]">
+              <span className="text-xs font-semibold text-[#1F1F1F]">
                 A editar Guia N.º {formData.ng}/{formData.ang}
               </span>
             </div>
@@ -1082,17 +1235,17 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             {/* SECÇÃO 1: Dados do funcionário */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
                   Dados do funcionário
                 </h3>
-                <div className="h-px bg-[#E8E8ED] flex-1" />
+                <div className="h-px bg-[#E1E3E8] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-guia-trat"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Tratamento
                   </label>
@@ -1112,7 +1265,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-guia-agente"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     N.º de agente
                   </label>
@@ -1127,14 +1280,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     className={`${pillInputClass(Boolean(errors.agente))} font-mono`}
                   />
                   {errors.agente && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.agente}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.agente}</p>
                   )}
                 </div>
 
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-guia-nome"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Nome completo
                   </label>
@@ -1148,14 +1301,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     className={pillInputClass(Boolean(errors.nome))}
                   />
                   {errors.nome && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.nome}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.nome}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-guia-cat"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Categoria (carreira)
                   </label>
@@ -1169,14 +1322,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     className={pillInputClass(Boolean(errors.cat))}
                   />
                   {errors.cat && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.cat}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.cat}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-guia-grau"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Grau
                   </label>
@@ -1190,14 +1343,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     className={pillInputClass(Boolean(errors.grau))}
                   />
                   {errors.grau && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.grau}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.grau}</p>
                   )}
                 </div>
 
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-guia-funcao"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Função
                   </label>
@@ -1222,14 +1375,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                         key={fn}
                         type="button"
                         onClick={() => handleFieldChange('funcao', fn)}
-                        className="text-xs bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-medium rounded-full px-3.5 py-1.5 transition-colors cursor-pointer"
+                        className="text-xs bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] font-medium rounded-full px-3.5 py-1.5 transition-colors cursor-pointer"
                       >
                         {fn}
                       </button>
                     ))}
                   </div>
                   {errors.funcao && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.funcao}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.funcao}</p>
                   )}
                 </div>
               </div>
@@ -1238,17 +1391,17 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             {/* SECÇÃO 2: Local de colocação */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
                   Local de colocação
                 </h3>
-                <div className="h-px bg-[#E8E8ED] flex-1" />
+                <div className="h-px bg-[#E1E3E8] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-guia-tipoesc"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Tipo de escola
                   </label>
@@ -1262,14 +1415,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     className={pillInputClass(Boolean(errors.tipoesc))}
                   />
                   {errors.tipoesc && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.tipoesc}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.tipoesc}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-guia-nesc"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     N.º da escola
                   </label>
@@ -1284,14 +1437,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     className={`${pillInputClass(Boolean(errors.nesc))} font-mono`}
                   />
                   {errors.nesc && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.nesc}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.nesc}</p>
                   )}
                 </div>
 
                 <div className="md:col-span-2">
                   <label
                     htmlFor="f-guia-local"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Localidade
                   </label>
@@ -1319,14 +1472,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                           handleFieldChange('nesc', preset.nesc);
                           handleFieldChange('local', preset.local);
                         }}
-                        className="text-xs bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-medium rounded-full px-3.5 py-1.5 transition-colors cursor-pointer"
+                        className="text-xs bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] font-medium rounded-full px-3.5 py-1.5 transition-colors cursor-pointer"
                       >
                         {preset.tipoesc} N.º {preset.nesc} – {preset.local}
                       </button>
                     ))}
                   </div>
                   {errors.local && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.local}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.local}</p>
                   )}
                 </div>
               </div>
@@ -1335,17 +1488,17 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             {/* SECÇÃO 3: Licença */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
                   Licença e período de gozo
                 </h3>
-                <div className="h-px bg-[#E8E8ED] flex-1" />
+                <div className="h-px bg-[#E1E3E8] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div>
                   <label
                     htmlFor="f-guia-tipolic"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Tipo de licença
                   </label>
@@ -1363,7 +1516,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-guia-ano"
-                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                     >
                       Ano económico
                     </label>
@@ -1379,14 +1532,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       className={`${pillInputClass(Boolean(errors.ano))} font-mono`}
                     />
                     {errors.ano && (
-                      <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.ano}</p>
+                      <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.ano}</p>
                     )}
                   </div>
 
                   <div>
                     <label
                       htmlFor="f-guia-dias"
-                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                     >
                       Duração (dias úteis)
                     </label>
@@ -1400,11 +1553,11 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       onBlur={() => handleFieldBlur('dias')}
                       className={`${pillInputClass(Boolean(errors.dias))} font-mono`}
                     />
-                    <p className="text-[11px] text-[#6E6E73] mt-1">
+                    <p className="text-[11px] text-[#5F6368] mt-1">
                       Sábados e domingos não contam na duração.
                     </p>
                     {errors.dias && (
-                      <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.dias}</p>
+                      <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.dias}</p>
                     )}
                   </div>
                 </div>
@@ -1412,7 +1565,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-guia-ini"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Data de início
                   </label>
@@ -1423,14 +1576,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     aria-label="Data de início"
                   />
                   {errors.ini && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.ini}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.ini}</p>
                   )}
                 </div>
 
                 <div>
                   <label
                     htmlFor="f-guia-fim"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Data de término / regresso (dias úteis; pode alterar){' '}
                   </label>
@@ -1444,13 +1597,13 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     const bd = getGuiaFeriasDateBreakdown(formData.ini, parseInt(formData.dias, 10));
                     if (!bd) return null;
                     return (
-                      <p className="text-[11px] text-[#6E6E73] mt-1 font-medium">
+                      <p className="text-[11px] text-[#5F6368] mt-1 font-medium">
                         {bd.businessDays} dias úteis + {bd.weekendDaysExcluded} sábados/domingos não contabilizados ({bd.totalCalendarDays} dias de calendário).
                       </p>
                     );
                   })()}
                   {errors.fim && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.fim}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.fim}</p>
                   )}
                 </div>
               </div>
@@ -1459,10 +1612,10 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             {/* SECÇÃO 4: Emissão da guia */}
             <div className="space-y-5">
               <div className="flex items-center gap-3">
-                <h3 className="text-[13px] font-bold text-[#232529] whitespace-nowrap">
+                <h3 className="text-[13px] font-bold text-[#1F1F1F] whitespace-nowrap">
                   Emissão da guia e entidade emissora
                 </h3>
-                <div className="h-px bg-[#E8E8ED] flex-1" />
+                <div className="h-px bg-[#E1E3E8] flex-1" />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
@@ -1470,7 +1623,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-guia-ng"
-                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                     >
                       N.º da guia
                     </label>
@@ -1485,14 +1638,14 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       className={`${pillInputClass(Boolean(errors.ng))} font-mono`}
                     />
                     {errors.ng && (
-                      <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.ng}</p>
+                      <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.ng}</p>
                     )}
                   </div>
 
                   <div>
                     <label
                       htmlFor="f-guia-ang"
-                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                     >
                       Ano da guia
                     </label>
@@ -1508,7 +1661,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       className={`${pillInputClass(Boolean(errors.ang))} font-mono`}
                     />
                     {errors.ang && (
-                      <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.ang}</p>
+                      <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.ang}</p>
                     )}
                   </div>
                 </div>
@@ -1517,7 +1670,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-guia-lemi"
-                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                     >
                       Local de emissão
                     </label>
@@ -1534,7 +1687,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-guia-demi"
-                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                     >
                       Data de emissão
                     </label>
@@ -1545,7 +1698,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       aria-label="Data de emissão"
                     />
                     {errors.demi && (
-                      <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.demi}</p>
+                      <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.demi}</p>
                     )}
                   </div>
                 </div>
@@ -1553,7 +1706,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                 <div>
                   <label
                     htmlFor="f-guia-dir"
-                    className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                    className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                   >
                     Nome do Director Municipal
                   </label>
@@ -1567,7 +1720,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     className={pillInputClass(Boolean(errors.dir))}
                   />
                   {errors.dir && (
-                    <p className="text-xs text-[#f75142] mt-1 font-medium">{errors.dir}</p>
+                    <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.dir}</p>
                   )}
                 </div>
 
@@ -1575,7 +1728,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-guia-prov"
-                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                     >
                       Governo Provincial de
                     </label>
@@ -1592,7 +1745,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                   <div>
                     <label
                       htmlFor="f-guia-mun"
-                      className="block text-[13px] font-semibold text-[#232529] mb-1.5"
+                      className="block text-[13px] font-semibold text-[#1F1F1F] mb-1.5"
                     >
                       Município
                     </label>
@@ -1610,17 +1763,17 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             </div>
 
             {formErrorBanner && (
-              <p role="alert" className="text-[#f75142] font-semibold text-xs sm:text-sm m-0">
+              <p role="alert" className="text-[#E05A4F] font-semibold text-xs sm:text-sm m-0">
                 {formErrorBanner}
               </p>
             )}
 
             {/* Submit Footer */}
-            <div className="pt-4 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-4 border-t border-[#E1E3E8] flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  className="h-11 px-7 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2"
+                  className="h-11 px-7 rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2"
                 >
                   <Check className="w-4 h-4" />
                   <span>
@@ -1635,9 +1788,9 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                 <button
                   type="button"
                   onClick={handleResetForm}
-                  className="h-11 px-5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-colors cursor-pointer flex items-center gap-2"
+                  className="h-11 px-5 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] font-semibold text-sm transition-colors cursor-pointer flex items-center gap-2"
                 >
-                  <RotateCcw className="w-4 h-4 text-[#6E6E73]" />
+                  <RotateCcw className="w-4 h-4 text-[#5F6368]" />
                   <span>Limpar campos</span>
                 </button>
               </div>
@@ -1655,19 +1808,19 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
       >
         {recordToDelete && (
           <div className="space-y-4">
-            <p className="text-sm text-[#383B42]">
+            <p className="text-sm text-[#1F1F1F]">
               Tem a certeza que deseja eliminar o registo de{' '}
-              <strong className="text-[#232529]">{recordToDelete.nome}</strong> (Guia N.º{' '}
+              <strong className="text-[#1F1F1F]">{recordToDelete.nome}</strong> (Guia N.º{' '}
               <span className="font-mono">
                 {recordToDelete.ng}/{recordToDelete.ang}
               </span>
               )?
             </p>
-            <div className="flex items-center gap-3 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setRecordToDelete(null)}
-                className="flex-1 h-10 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-sm font-semibold cursor-pointer transition-colors"
+                className="w-full sm:flex-1 h-11 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-sm font-semibold cursor-pointer transition-colors"
               >
                 Cancelar
               </button>
@@ -1682,7 +1835,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                   reloadRecords();
                   showToast('Registo eliminado da Guia de Férias.');
                 }}
-                className="flex-1 h-10 rounded-full bg-[#f75142] hover:brightness-95 text-white text-sm font-semibold cursor-pointer transition-all"
+                className="w-full sm:flex-1 h-11 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-sm font-semibold cursor-pointer transition-all"
               >
                 Eliminar
               </button>

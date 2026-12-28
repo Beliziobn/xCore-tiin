@@ -189,8 +189,8 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
               onClick={() => setTargetRate(rate)}
               className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border-0 transition-colors cursor-pointer tabular-nums ${
                 targetRate === rate
-                  ? 'bg-[#f75142] text-white'
-                  : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42]'
+                  ? 'bg-[#E05A4F] text-white'
+                  : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42]'
               }`}
             >
               {rate}%
@@ -202,7 +202,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
       {/* Native SVG Bar Chart */}
       <div className="relative h-60 w-full flex items-center justify-center my-2">
         {!hasEvaluations ? (
-          <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#FBFBFD] px-4 text-center w-full h-full">
+          <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#F8F9FA] px-4 text-center w-full h-full">
             <SigreIcon name="bar_chart" size={24} className="text-[#6E6E73] mb-1.5" />
             <span className="text-[13px] font-medium text-[#6E6E73]">
               Sem avaliações lançadas para este período
@@ -230,7 +230,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[#E8E8ED]">Reprovação</span>
-                    <span className="font-semibold text-[#f75142]">{hoveredGroup.repVal}%</span>
+                    <span className="font-semibold text-[#E05A4F]">{hoveredGroup.repVal}%</span>
                   </div>
                 </div>
               </div>
@@ -324,7 +324,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
                     {repPath && (
                       <path
                         d={repPath}
-                        fill="#f75142"
+                        fill="#E05A4F"
                         style={{ opacity: isFocused || isSelected ? 1 : 0.85 }}
                         className="transition-all duration-300"
                       />
@@ -382,7 +382,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.22 }}
-            className="my-3 p-3.5 rounded-[18px] bg-[#FBFBFD] flex flex-col gap-2 text-xs"
+            className="my-3 p-3.5 rounded-[18px] bg-[#F8F9FA] flex flex-col gap-2 text-xs"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -396,7 +396,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenDrillDown(selectedItem.period)}
-                  className="inline-flex items-center gap-1 h-7 px-3 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-medium rounded-full border-0 transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1 h-7 px-3 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-medium rounded-full border-0 transition-colors cursor-pointer shrink-0"
                 >
                   <span>Filtrar alunos</span>
                   <SigreIcon name="arrow_forward" size={14} />
@@ -406,7 +406,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             <div className="text-[#6E6E73] text-[11px] flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
               <span>Distinção: <strong className="text-[#232529] font-medium">{selectedItem.distincao ?? 0}</strong></span>
               <span>Regular: <strong className="text-[#383B42] font-medium">{selectedItem.regular ?? 0}</strong></span>
-              <span>Recuperação: <strong className="text-[#f75142] font-medium">{selectedItem.recuperacao ?? 0}</strong></span>
+              <span>Recuperação: <strong className="text-[#E05A4F] font-medium">{selectedItem.recuperacao ?? 0}</strong></span>
             </div>
           </motion.div>
         </AnimatePresence>
@@ -420,12 +420,12 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             <span>Aprovação</span>
           </div>
           <div className="flex items-center gap-1.5 font-medium text-[#383B42]">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#f75142] shrink-0" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#E05A4F] shrink-0" />
             <span>Reprovação</span>
           </div>
         </div>
         <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#383B42] tabular-nums">
-          <SigreIcon name="target" size={15} className="text-[#f75142]" />
+          <SigreIcon name="target" size={15} className="text-[#E05A4F]" />
           <span>Meta <strong className="text-[#232529] font-semibold">{targetRate}%</strong></span>
         </div>
       </div>

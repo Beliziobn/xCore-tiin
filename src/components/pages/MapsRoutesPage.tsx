@@ -299,7 +299,7 @@ const MapCameraAndRoutesController: React.FC<{
         if (typeof route.createPolylines === 'function') {
           const created: google.maps.Polyline[] = route.createPolylines({
             polylineOptions: {
-              strokeColor: '#f75142',
+              strokeColor: '#E05A4F',
               strokeOpacity: 0.9,
               strokeWeight: 5
             }
@@ -558,35 +558,28 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] text-[#232529] pb-24 md:pb-20 pt-6 sm:pt-10">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#1F1F1F] pb-24 md:pb-20 pt-6 sm:pt-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
           <div>
-            <button
-              type="button"
-              onClick={onNavigateHome}
-              className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#6E6E73] hover:text-[#f75142] transition-colors cursor-pointer mb-2"
-            >
-              <span>&larr; Voltar à Página Inicial</span>
-            </button>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#f75142]/10 text-[#f75142] text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] text-[11px] font-semibold">
                 <MapPin className="w-3.5 h-3.5" />
                 Rede Escolar de Quêssua
               </span>
-              <span className="text-xs text-[#6E6E73]">
+              <span className="text-xs text-[#5F6368]">
                 Mapeamento oficial da Direcção Municipal da Educação, Malanje
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#232529] tracking-tight mt-1">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#1F1F1F] tracking-tight mt-1">
               Mapa de Escolas & Planeador de Rotas
             </h1>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-[#232529] ring-1 ring-[#E8E8ED] text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-[#f75142]"></span>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-[#1F1F1F] ring-1 ring-[#E1E3E8] text-xs font-semibold">
+              <span className="w-2 h-2 rounded-full bg-[#E05A4F]"></span>
               <span>{schoolLocations.length} Escolas Oficiais</span>
             </span>
           </div>
@@ -597,51 +590,60 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
           {/* Left Column */}
           <div className="lg:col-span-5 space-y-6">
             {/* Route Planner */}
-            <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-[#E8E8ED]">
+            <div className="bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] p-5 sm:p-6">
+              <div className="flex flex-col gap-3 mb-4 pb-3 border-b border-[#E1E3E8]">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-full bg-[#FDECEB] text-[#E05A4F] flex items-center justify-center shrink-0">
                     <Navigation className="w-4 h-4" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-bold text-[#232529]">Planeador de Rota Pedagógica</h2>
-                    <p className="text-[11px] text-[#6E6E73]">
+                    <h2 className="text-[15px] font-semibold text-[#1F1F1F]">Planeador de Rota Pedagógica</h2>
+                    <p className="text-[12px] text-[#5F6368]">
                       {calculatedRoute.source === 'google-routes'
                         ? 'Rota calculada via Google Maps Routes API'
                         : 'Estimativa rodoviária até à escola seleccionada'}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 bg-[#F2F2F7] p-1 rounded-full text-xs font-semibold">
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
                   <button
                     type="button"
                     onClick={() => setTravelMode('driving')}
                     title="Viatura / Carro"
-                    className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-                      travelMode === 'driving' ? 'bg-white text-[#f75142] shadow-xs font-bold' : 'text-[#6E6E73] hover:text-[#232529]'
+                    className={`min-h-[44px] px-3.5 rounded-full inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      travelMode === 'driving'
+                        ? 'bg-[#FDECEB] text-[#C94237] border border-[#E05A4F]/30'
+                        : 'bg-[#F3F5F8] text-[#5F6368] hover:text-[#1F1F1F] border border-transparent'
                     }`}
                   >
                     <Car className="w-4 h-4" />
+                    <span>Viatura</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setTravelMode('transit')}
                     title="Transporte escolar"
-                    className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-                      travelMode === 'transit' ? 'bg-white text-[#f75142] shadow-xs font-bold' : 'text-[#6E6E73] hover:text-[#232529]'
+                    className={`min-h-[44px] px-3.5 rounded-full inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      travelMode === 'transit'
+                        ? 'bg-[#FDECEB] text-[#C94237] border border-[#E05A4F]/30'
+                        : 'bg-[#F3F5F8] text-[#5F6368] hover:text-[#1F1F1F] border border-transparent'
                     }`}
                   >
                     <Bus className="w-4 h-4" />
+                    <span>Transporte</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setTravelMode('walking')}
                     title="A Pé"
-                    className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-                      travelMode === 'walking' ? 'bg-white text-[#f75142] shadow-xs font-bold' : 'text-[#6E6E73] hover:text-[#232529]'
+                    className={`min-h-[44px] px-3.5 rounded-full inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      travelMode === 'walking'
+                        ? 'bg-[#FDECEB] text-[#C94237] border border-[#E05A4F]/30'
+                        : 'bg-[#F3F5F8] text-[#5F6368] hover:text-[#1F1F1F] border border-transparent'
                     }`}
                   >
                     <Footprints className="w-4 h-4" />
+                    <span>A Pé</span>
                   </button>
                 </div>
               </div>
@@ -649,8 +651,8 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
               {/* Origin */}
               <div className="space-y-2 mb-4">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-[#383B42] flex items-center gap-1.5">
-                    <span className="w-5 h-5 rounded-full bg-[#232529] text-white text-[11px] flex items-center justify-center font-bold">
+                  <label className="text-xs font-semibold text-[#1F1F1F] flex items-center gap-1.5">
+                    <span className="w-5 h-5 rounded-full bg-[#1F1F1F] text-white text-[11px] flex items-center justify-center font-bold">
                       A
                     </span>
                     <span>Ponto de Partida (Origem):</span>
@@ -659,7 +661,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                     type="button"
                     onClick={handleUseMyLocation}
                     disabled={isLocatingUser}
-                    className="text-[11px] font-semibold text-[#f75142] hover:brightness-95 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    className="text-[11px] font-semibold text-[#E05A4F] hover:brightness-95 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                   >
                     <Compass className="w-3.5 h-3.5" />
                     <span>{isLocatingUser ? 'A detetar...' : 'Usar GPS Actual'}</span>
@@ -667,15 +669,15 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                 </div>
 
                 {customOriginLabel ? (
-                  <div className="flex items-center justify-between p-3 rounded-[14px] bg-[#f75142]/8 text-xs">
-                    <span className="font-semibold text-[#232529] flex items-center gap-2">
-                      <MapPin className="w-3.5 h-3.5 text-[#f75142]" />
+                  <div className="flex items-center justify-between p-3 rounded-[14px] bg-[#E05A4F]/8 text-xs">
+                    <span className="font-semibold text-[#1F1F1F] flex items-center gap-2">
+                      <MapPin className="w-3.5 h-3.5 text-[#E05A4F]" />
                       {customOriginLabel}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleSelectPresetOrigin('sede-dme-quessua')}
-                      className="text-[11px] text-[#f75142] font-semibold hover:underline cursor-pointer"
+                      className="text-[11px] text-[#E05A4F] font-semibold hover:underline cursor-pointer"
                     >
                       Alterar
                     </button>
@@ -684,7 +686,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                   <select
                     value={selectedOriginId}
                     onChange={(e) => handleSelectPresetOrigin(e.target.value)}
-                    className="w-full text-xs font-medium bg-[#F2F2F7] border-0 rounded-[14px] px-3.5 py-2.5 text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                    className="w-full text-xs font-medium bg-[#F3F5F8] border-0 rounded-[14px] px-3.5 py-2.5 text-[#1F1F1F] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25"
                   >
                     {ORIGIN_PRESETS.map((preset) => (
                       <option key={preset.id} value={preset.id}>
@@ -694,23 +696,23 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                   </select>
                 )}
                 {locationError && (
-                  <p className="text-[11px] text-[#f75142] font-medium">{locationError}</p>
+                  <p className="text-[11px] text-[#E05A4F] font-medium">{locationError}</p>
                 )}
               </div>
 
               {/* Destination */}
               <div className="space-y-2 mb-4">
-                <label className="text-xs font-semibold text-[#383B42] flex items-center gap-1.5">
-                  <span className="w-5 h-5 rounded-full bg-[#f75142] text-white text-[11px] flex items-center justify-center font-bold">
+                <label className="text-xs font-semibold text-[#1F1F1F] flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-full bg-[#E05A4F] text-white text-[11px] flex items-center justify-center font-bold">
                     B
                   </span>
                   <span>Escola de Destino:</span>
                 </label>
-                <div className="p-3.5 rounded-[20px] bg-[#FBFBFD]">
-                  <div className="text-xs font-bold text-[#232529]">{selectedSchool.name}</div>
-                  <div className="text-[11px] text-[#6E6E73] mt-0.5">{selectedSchool.address}</div>
-                  <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[#383B42] font-semibold">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7]">{selectedSchool.municipality}</span>
+                <div className="p-3.5 rounded-[20px] bg-[#F3F5F8]">
+                  <div className="text-xs font-bold text-[#1F1F1F]">{selectedSchool.name}</div>
+                  <div className="text-[11px] text-[#5F6368] mt-0.5">{selectedSchool.address}</div>
+                  <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[#1F1F1F] font-semibold">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#F3F5F8]">{selectedSchool.municipality}</span>
                     <span className="font-mono">SIGE: {selectedSchool.code}</span>
                   </div>
                 </div>
@@ -718,21 +720,21 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
 
               {/* Metrics */}
               <div className="grid grid-cols-3 gap-2.5 mb-4">
-                <div className="rounded-[20px] bg-[#FBFBFD] p-3 text-center min-w-0">
-                  <div className="text-[11px] font-medium text-[#6E6E73] truncate">Distância</div>
-                  <div className="text-sm sm:text-lg font-bold text-[#232529] tabular-nums">{calculatedRoute.distanceKm} km</div>
+                <div className="rounded-[20px] bg-[#F3F5F8] p-3 text-center min-w-0">
+                  <div className="text-[11px] font-medium text-[#5F6368] truncate">Distância</div>
+                  <div className="text-sm sm:text-lg font-bold text-[#1F1F1F] tabular-nums">{calculatedRoute.distanceKm} km</div>
                 </div>
-                <div className="rounded-[20px] bg-[#FBFBFD] p-3 text-center min-w-0">
-                  <div className="text-[11px] font-medium text-[#6E6E73] truncate">Tempo Est.</div>
-                  <div className="text-sm sm:text-lg font-bold text-[#f75142] tabular-nums">
+                <div className="rounded-[20px] bg-[#F3F5F8] p-3 text-center min-w-0">
+                  <div className="text-[11px] font-medium text-[#5F6368] truncate">Tempo Est.</div>
+                  <div className="text-sm sm:text-lg font-bold text-[#E05A4F] tabular-nums">
                     {calculatedRoute.durationFormatted}
                   </div>
                 </div>
-                <div className="rounded-[20px] bg-[#FBFBFD] p-3 text-center min-w-0">
-                  <div className="text-[11px] font-medium text-[#6E6E73] truncate">
+                <div className="rounded-[20px] bg-[#F3F5F8] p-3 text-center min-w-0">
+                  <div className="text-[11px] font-medium text-[#5F6368] truncate">
                     {travelMode === 'walking' ? 'Passos' : 'Combustível'}
                   </div>
-                  <div className="text-sm sm:text-lg font-bold text-[#383B42] tabular-nums">
+                  <div className="text-sm sm:text-lg font-bold text-[#1F1F1F] tabular-nums">
                     {travelMode === 'walking'
                       ? `${Math.round(calculatedRoute.distanceKm * 1320).toLocaleString()} p`
                       : `${calculatedRoute.fuelEstimateLiters} L`}
@@ -742,20 +744,20 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
 
               {/* Steps */}
               <div className="space-y-2 mb-4">
-                <div className="text-[11px] font-semibold text-[#6E6E73] flex items-center gap-1.5">
-                  <Route className="w-3.5 h-3.5 text-[#f75142]" />
+                <div className="text-[11px] font-semibold text-[#5F6368] flex items-center gap-1.5">
+                  <Route className="w-3.5 h-3.5 text-[#E05A4F]" />
                   <span>Itinerário de Acesso</span>
                 </div>
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 text-xs text-[#383B42] divide-y divide-[#E8E8ED]">
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 text-xs text-[#1F1F1F] divide-y divide-[#E1E3E8]">
                   {calculatedRoute.steps.map((step, sIdx) => (
                     <div key={sIdx} className="pt-2 pb-1 flex items-start gap-2.5">
-                      <span className="w-5 h-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[11px] font-bold shrink-0 flex items-center justify-center mt-0.5 tabular-nums">
+                      <span className="w-5 h-5 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[11px] font-bold shrink-0 flex items-center justify-center mt-0.5 tabular-nums">
                         {sIdx + 1}
                       </span>
                       <div className="flex-1">
-                        <p className="font-semibold text-[#232529]">{step.instruction}</p>
-                        <p className="text-[11px] text-[#6E6E73] flex items-center gap-2 mt-0.5">
-                          <span>Via: {step.road}</span> <span className="font-medium text-[#383B42]">{step.distance}</span>
+                        <p className="font-semibold text-[#1F1F1F]">{step.instruction}</p>
+                        <p className="text-[11px] text-[#5F6368] flex items-center gap-2 mt-0.5">
+                          <span>Via: {step.road}</span> <span className="font-medium text-[#1F1F1F]">{step.distance}</span>
                         </p>
                       </div>
                     </div>
@@ -767,7 +769,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                 href={calculatedRoute.googleMapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-2.5 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all shadow-[var(--shadow-soft-cta)] cursor-pointer"
+                className="w-full min-h-[44px] py-2.5 px-4 rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <span>Navegar no Google Maps GPS</span>
                 <ExternalLink className="w-3.5 h-3.5 text-white" />
@@ -775,17 +777,17 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
             </div>
 
             {/* Directory List */}
-            <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5">
+            <div className="bg-white rounded-[28px] border border-[#E1E3E8] p-5">
               <div className="flex items-center justify-between gap-2 mb-3">
-                <h3 className="text-xs font-bold text-[#232529] flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-[#f75142]" />
+                <h3 className="text-xs font-bold text-[#1F1F1F] flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-[#E05A4F]" />
                   <span>Escolas Oficiais ({filteredSchools.length})</span>
                 </h3>
 
                 <select
                   value={selectedNeighborhoodFilter}
                   onChange={(e) => setSelectedNeighborhoodFilter(e.target.value)}
-                  className="text-xs bg-[#F2F2F7] border-0 rounded-full px-3 py-1.5 text-[#232529] font-semibold focus:outline-none max-w-[165px]"
+                  className="text-xs bg-[#F3F5F8] border-0 rounded-full px-3 py-1.5 text-[#1F1F1F] font-semibold focus:outline-none max-w-[165px]"
                 >
                   <option value="all">Todas as Localidades</option>
                   {neighborhoodOptions.map((n) => (
@@ -797,13 +799,13 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
               </div>
 
               <div className="relative mb-3">
-                <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchSchoolQuery}
                   onChange={(e) => setSearchSchoolQuery(e.target.value)}
                   placeholder="Filtrar por escola, código SIGE ou director..."
-                  className="w-full h-9 pl-10 pr-3 rounded-full border-0 text-xs bg-[#F2F2F7] text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
+                  className="w-full min-h-[48px] h-12 pl-10 pr-4 rounded-full border border-[#E1E3E8] text-[16px] bg-[#F3F5F8] text-[#1F1F1F] placeholder:text-[#5F6368] focus:outline-none focus:border-[#E05A4F] focus:bg-white transition-colors"
                 />
               </div>
 
@@ -819,17 +821,17 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                       }}
                       className={`p-3 rounded-[18px] text-xs transition-all cursor-pointer flex items-start justify-between gap-2 ${
                         isSelected
-                          ? 'bg-[#f75142]/8 ring-1 ring-[#f75142]/35'
-                          : 'bg-[#FBFBFD] hover:bg-[#F2F2F7]'
+                          ? 'bg-[#E05A4F]/8 ring-1 ring-[#E05A4F]/35'
+                          : 'bg-[#F3F5F8] hover:bg-[#F3F5F8]'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="font-bold text-[#232529] truncate">{school.name}</div>
-                        <div className="text-[11px] text-[#6E6E73] truncate">
+                        <div className="font-bold text-[#1F1F1F] truncate">{school.name}</div>
+                        <div className="text-[11px] text-[#5F6368] truncate">
                           {school.neighborhood}, {school.municipality}
                         </div>
-                        <div className="text-[11px] text-[#6E6E73] mt-1 flex items-center gap-1.5">
-                          <span className="font-mono bg-white px-2 py-0.5 rounded-full font-semibold text-[#383B42]">
+                        <div className="text-[11px] text-[#5F6368] mt-1 flex items-center gap-1.5">
+                          <span className="font-mono bg-white px-2 py-0.5 rounded-full font-semibold text-[#1F1F1F]">
                             {school.code}
                           </span>
                           <span className="truncate">{school.directorName}</span>
@@ -837,11 +839,11 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                       </div>
 
                       <div className="shrink-0 flex flex-col items-end">
-                        <span className="text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-white text-[#232529] tabular-nums">
+                        <span className="text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-white text-[#1F1F1F] tabular-nums">
                           {school.studentCount > 0 ? `${school.studentCount.toLocaleString()} Alunos` : `${school.teacherCount} Doc.`}
                         </span>
                         {isSelected && (
-                          <span className="text-[11px] font-semibold text-[#f75142] mt-2">
+                          <span className="text-[11px] font-semibold text-[#E05A4F] mt-2">
                             Destino Activo &rarr;
                           </span>
                         )}
@@ -855,15 +857,15 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
 
           {/* Right Column: Real Google Maps Display */}
           <div className="lg:col-span-7 space-y-4">
-            <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden">
-              <div className="p-4 sm:p-5 bg-[#FBFBFD] text-[#232529] border-b border-[#E8E8ED] flex items-center justify-between flex-wrap gap-3">
+            <div className="bg-white rounded-[28px] border border-[#E1E3E8] overflow-hidden">
+              <div className="p-4 sm:p-5 bg-[#F3F5F8] text-[#1F1F1F] border-b border-[#E1E3E8] flex items-center justify-between flex-wrap gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-[#f75142] flex items-center justify-center text-white">
+                  <div className="w-8 h-8 rounded-full bg-[#E05A4F] flex items-center justify-center text-white">
                     <Layers className="w-4 h-4 text-white" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-bold leading-tight text-[#232529]">Visualização Geográfica Escolar</h2>
-                    <p className="text-[11px] text-[#6E6E73]">
+                    <h2 className="text-sm font-bold leading-tight text-[#1F1F1F]">Visualização Geográfica Escolar</h2>
+                    <p className="text-[11px] text-[#5F6368]">
                       Município de Quêssua, Província de Malanje, Google Maps Platform
                     </p>
                   </div>
@@ -878,7 +880,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                         setInfoWindowOpen(true);
                       }
                     }}
-                    className="px-4 py-1.5 rounded-full bg-white hover:bg-[#F2F2F7] text-[11px] font-semibold transition-colors cursor-pointer text-[#232529] ring-1 ring-[#E8E8ED]"
+                    className="px-4 py-1.5 rounded-full bg-white hover:bg-[#F3F5F8] text-[11px] font-semibold transition-colors cursor-pointer text-[#1F1F1F] ring-1 ring-[#E1E3E8]"
                   >
                     Focar Quêssua Sede
                   </button>
@@ -886,7 +888,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
               </div>
 
               {/* Map Viewport */}
-              <div className="relative w-full h-[520px] bg-[#F2F2F7] overflow-hidden">
+              <div className="relative w-full h-[520px] bg-[#F3F5F8] overflow-hidden">
                 {mapsApiKey ? (
                   <APIProvider apiKey={mapsApiKey} libraries={['routes', 'places']} language="pt" region="AO">
                     <GoogleMap
@@ -910,7 +912,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                         position={currentOrigin.coords}
                         title={`Origem: ${currentOrigin.name}`}
                       >
-                        <Pin background="#232529" borderColor="#ffffff" glyphColor="#ffffff" />
+                        <Pin background="#1F1F1F" borderColor="#ffffff" glyphColor="#ffffff" />
                       </AdvancedMarker>
 
                       {filteredSchools.map((school) => {
@@ -926,7 +928,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                             }}
                           >
                             <Pin
-                              background={isSelected ? '#f75142' : '#232529'}
+                              background={isSelected ? '#E05A4F' : '#1F1F1F'}
                               borderColor="#ffffff"
                               glyphColor="#ffffff"
                               scale={isSelected ? 1.2 : 0.95}
@@ -940,21 +942,21 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                           position={selectedSchool.coordinates}
                           onCloseClick={() => setInfoWindowOpen(false)}
                         >
-                          <div className="p-2 max-w-xs text-[#383B42]">
-                            <h4 className="font-bold text-xs text-[#232529]">{selectedSchool.name}</h4>
-                            <p className="text-[11px] text-[#6E6E73]">{selectedSchool.address}</p>
-                            <div className="mt-1 text-[11px] text-[#6E6E73] font-medium">
+                          <div className="p-2 max-w-xs text-[#1F1F1F]">
+                            <h4 className="font-bold text-xs text-[#1F1F1F]">{selectedSchool.name}</h4>
+                            <p className="text-[11px] text-[#5F6368]">{selectedSchool.address}</p>
+                            <div className="mt-1 text-[11px] text-[#5F6368] font-medium">
                               Director(a): {selectedSchool.directorName}
                             </div>
-                            <div className="mt-2 pt-2 border-t border-[#E8E8ED] flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-bold text-[#232529]">
+                            <div className="mt-2 pt-2 border-t border-[#E1E3E8] flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold text-[#1F1F1F]">
                                 {selectedSchool.studentCount.toLocaleString()} alunos, {selectedSchool.teacherCount} doc.
                               </span>
                               <a
                                 href={calculatedRoute.googleMapsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-[11px] font-bold text-[#f75142] underline"
+                                className="text-[11px] font-bold text-[#E05A4F] underline"
                               >
                                 Como Chegar &rarr;
                               </a>
@@ -965,17 +967,17 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                     </GoogleMap>
                   </APIProvider>
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-[#F2F2F7] text-[#232529]">
-                    <MapPin className="w-9 h-9 text-[#f75142] mb-2.5" />
+                  <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-[#F3F5F8] text-[#1F1F1F]">
+                    <MapPin className="w-9 h-9 text-[#E05A4F] mb-2.5" />
                     <h3 className="text-base font-bold mb-1">Mapa indisponível</h3>
-                    <p className="text-xs text-[#6E6E73] max-w-sm mb-4">
+                    <p className="text-xs text-[#5F6368] max-w-sm mb-4">
                       Abra a localização directamente no Google Maps.
                     </p>
                     <a
                       href={calculatedRoute.googleMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#f75142] text-white font-semibold text-xs hover:brightness-95 transition-all"
+                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#E05A4F] text-white font-semibold text-xs hover:brightness-95 transition-all"
                     >
                       <span>Abrir no Google Maps</span>
                       <ExternalLink className="w-3.5 h-3.5 text-white" />
@@ -985,19 +987,19 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
               </div>
 
               {/* School Details Drawer */}
-              <div className="p-5 sm:p-6 border-t border-[#E8E8ED] bg-white">
+              <div className="p-5 sm:p-6 border-t border-[#E1E3E8] bg-white">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#232529] text-xs font-bold font-mono">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-xs font-bold font-mono">
                         {selectedSchool.code}
                       </span>
-                      <span className="text-xs font-semibold text-[#232529] bg-[#FBFBFD] px-3 py-0.5 rounded-full ring-1 ring-[#E8E8ED]">
+                      <span className="text-xs font-semibold text-[#1F1F1F] bg-[#F3F5F8] px-3 py-0.5 rounded-full ring-1 ring-[#E1E3E8]">
                         Escola Oficial Homologada
                       </span>
                     </div>
-                    <h3 className="text-lg font-bold text-[#232529] mt-1">{selectedSchool.name}</h3>
-                    <p className="text-xs text-[#6E6E73]">
+                    <h3 className="text-lg font-bold text-[#1F1F1F] mt-1">{selectedSchool.name}</h3>
+                    <p className="text-xs text-[#5F6368]">
                       {selectedSchool.address}, Coordenadas: {selectedSchool.coordinates.lat.toFixed(5)},{' '}
                       {selectedSchool.coordinates.lng.toFixed(5)}
                     </p>
@@ -1007,9 +1009,9 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                     {selectedSchool.contactPhone && selectedSchool.contactPhone !== 'Não registado' && (
                       <a
                         href={`tel:${selectedSchool.contactPhone.replace(/\s+/g, '')}`}
-                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors"
+                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] text-xs font-semibold transition-colors"
                       >
-                        <Phone className="w-3.5 h-3.5 text-[#f75142]" />
+                        <Phone className="w-3.5 h-3.5 text-[#E05A4F]" />
                         <span>{selectedSchool.contactPhone}</span>
                       </a>
                     )}
@@ -1017,7 +1019,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                       href={calculatedRoute.googleMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors"
+                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold transition-colors"
                     >
                       <Navigation className="w-3.5 h-3.5 text-white" />
                       <span>Ver Rota GPS</span>
@@ -1025,34 +1027,34 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#E8E8ED] text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#E1E3E8] text-xs">
                   <div>
-                    <span className="text-[#6E6E73] text-[11px] block">Director(a) Geral:</span>
-                    <span className="font-bold text-[#232529]">{selectedSchool.directorName}</span>
+                    <span className="text-[#5F6368] text-[11px] block">Director(a) Geral:</span>
+                    <span className="font-bold text-[#1F1F1F]">{selectedSchool.directorName}</span>
                   </div>
                   <div>
-                    <span className="text-[#6E6E73] text-[11px] block">Corpo Docente:</span>
-                    <span className="font-bold text-[#232529]">{selectedSchool.teacherCount} Professores</span>
+                    <span className="text-[#5F6368] text-[11px] block">Corpo Docente:</span>
+                    <span className="font-bold text-[#1F1F1F]">{selectedSchool.teacherCount} Professores</span>
                   </div>
                   <div>
-                    <span className="text-[#6E6E73] text-[11px] block">Alunos Matriculados:</span>
-                    <span className="font-bold text-[#232529]">{selectedSchool.studentCount.toLocaleString()} Alunos</span>
+                    <span className="text-[#5F6368] text-[11px] block">Alunos Matriculados:</span>
+                    <span className="font-bold text-[#1F1F1F]">{selectedSchool.studentCount.toLocaleString()} Alunos</span>
                   </div>
                   <div>
-                    <span className="text-[#6E6E73] text-[11px] block">Nível de Ensino:</span>
-                    <span className="font-bold text-[#232529]">{selectedSchool.level}</span>
+                    <span className="text-[#5F6368] text-[11px] block">Nível de Ensino:</span>
+                    <span className="font-bold text-[#1F1F1F]">{selectedSchool.level}</span>
                   </div>
                 </div>
 
-                <div className="mt-3 pt-3 border-t border-[#E8E8ED]">
-                  <span className="text-[11px] text-[#6E6E73] font-semibold block mb-1.5">
+                <div className="mt-3 pt-3 border-t border-[#E1E3E8]">
+                  <span className="text-[11px] text-[#5F6368] font-semibold block mb-1.5">
                     Oferta Educativa & Níveis:
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {selectedSchool.courses.map((course, cIdx) => (
                       <span
                         key={cIdx}
-                        className="px-3 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-xs font-medium"
+                        className="px-3 py-1 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-xs font-medium"
                       >
                         {course}
                       </span>
@@ -1062,9 +1064,9 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
               </div>
             </div>
 
-            <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2 text-[#6E6E73]">
-                <Info className="w-4 h-4 text-[#f75142]" />
+            <div className="bg-white rounded-[28px] border border-[#E1E3E8] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 text-[#5F6368]">
+                <Info className="w-4 h-4 text-[#E05A4F]" />
                 <span>Dados geográficos sincronizados directamente com o registo oficial da rede escolar SIGRE.</span>
               </div>
               <div className="flex items-center gap-2">
@@ -1072,7 +1074,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                   <button
                     type="button"
                     onClick={onNavigateFAQ}
-                    className="font-semibold text-[#383B42] hover:text-[#f75142] underline cursor-pointer"
+                    className="font-semibold text-[#1F1F1F] hover:text-[#E05A4F] underline cursor-pointer"
                   >
                     Consultar FAQ
                   </button>
@@ -1081,7 +1083,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                   <button
                     type="button"
                     onClick={onNavigateCases}
-                    className="font-semibold text-[#383B42] hover:text-[#f75142] underline cursor-pointer"
+                    className="font-semibold text-[#1F1F1F] hover:text-[#E05A4F] underline cursor-pointer"
                   >
                     Ver Casos de Sucesso
                   </button>

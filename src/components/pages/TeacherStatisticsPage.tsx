@@ -287,7 +287,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
         <button
           type="button"
           onClick={onNavigateToTeacherProfile}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[#383B42] hover:text-[#232529] bg-white hover:bg-[#FBFBFD] border border-[#E8E8ED] px-5 py-2.5 rounded-full transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#383B42] hover:text-[#232529] bg-white hover:bg-[#F8F9FA] border border-[#E8E8ED] px-5 py-2.5 rounded-full transition-colors cursor-pointer"
         >
           <Users className="w-4 h-4 text-[#6E6E73]" />
           <span>Abrir Meu Perfil Docente</span>
@@ -296,7 +296,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
         <button
           type="button"
           onClick={onNavigateToClass}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 px-5 py-2.5 rounded-full transition-all cursor-pointer border-0"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#E05A4F] hover:brightness-95 px-5 py-2.5 rounded-full transition-all cursor-pointer border-0"
         >
           <span>Gerir Alunos da Minha Turma</span>
           <ArrowRight className="w-4 h-4" />

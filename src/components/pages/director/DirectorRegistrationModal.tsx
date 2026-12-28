@@ -144,6 +144,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
           schoolName={schoolName}
           schoolId={schoolId}
           directorName={directorName}
+          currentUser={currentUser}
         />
       </Suspense>
     );

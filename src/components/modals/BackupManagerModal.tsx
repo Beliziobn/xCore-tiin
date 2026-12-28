@@ -168,7 +168,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold transition-colors cursor-pointer self-end sm:self-auto"
+            className="px-4 py-2 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] font-semibold transition-colors cursor-pointer self-end sm:self-auto"
           >
             Fechar
           </button>
@@ -177,9 +177,9 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
     >
       <div className="space-y-4">
         {/* Action Bar */}
-        <div className="p-4 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
+        <div className="p-4 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-[#6E6E73] font-medium">
-            <ShieldCheck className="w-4 h-4 text-[#f75142] shrink-0" />
+            <ShieldCheck className="w-4 h-4 text-[#E05A4F] shrink-0" />
             <span>
               {isSuperAdmin
                 ? 'Sessão do Administrador Geral autenticada para restauro total.'
@@ -204,7 +204,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
               type="button"
               onClick={loadBackups}
               disabled={isLoading}
-              className="w-9 h-9 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+              className="w-9 h-9 rounded-full bg-white ring-1 ring-[#E8E8ED] hover:bg-[#F3F5F8] text-[#383B42] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
               title="Recarregar lista"
             >
               <RotateCcw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -213,7 +213,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
         </div>
 
         {(isCreating || isRestoring || activeBackupTask) && (
-          <div className="p-3.5 bg-[#FBFBFD] rounded-[20px] ring-1 ring-[#E8E8ED]">
+          <div className="p-3.5 bg-[#F8F9FA] rounded-[20px] ring-1 ring-[#E8E8ED]">
             <InlineProgressBar
               active={true}
               progress={activeBackupTask?.progress ?? 20}
@@ -231,14 +231,14 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
           <div
             className={`p-3.5 rounded-[16px] text-xs flex items-center gap-2.5 font-semibold ring-1 ${
               feedback.type === 'success'
-                ? 'bg-[#FBFBFD] text-[#232529] ring-[#E8E8ED]'
-                : 'bg-[#f75142]/8 text-[#f75142] ring-[#f75142]/25'
+                ? 'bg-[#F8F9FA] text-[#232529] ring-[#E8E8ED]'
+                : 'bg-[#E05A4F]/8 text-[#E05A4F] ring-[#E05A4F]/25'
             }`}
           >
             {feedback.type === 'success' ? (
               <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
             ) : (
-              <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-[#E05A4F] shrink-0" />
             )}
             <span>{feedback.message}</span>
           </div>
@@ -246,10 +246,10 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
 
         {/* Restore Confirmation Drawer */}
         {selectedBackupForRestore && (
-          <div className="p-5 bg-[#FBFBFD] ring-1 ring-[#f75142]/30 rounded-[20px] space-y-3.5 animate-in slide-in-from-top-2">
+          <div className="p-5 bg-[#F8F9FA] ring-1 ring-[#E05A4F]/30 rounded-[20px] space-y-3.5 animate-in slide-in-from-top-2">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2 text-[#232529] font-bold text-sm">
-                <Lock className="w-4 h-4 text-[#f75142]" />
+                <Lock className="w-4 h-4 text-[#E05A4F]" />
                 <span>Confirmação de Restauro em 1 Clique</span>
               </div>
               <button
@@ -280,7 +280,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                   value={confirmationInput}
                   onChange={(e) => setConfirmationInput(e.target.value)}
                   placeholder="Código de autorização mestre"
-                  className="w-full sm:flex-1 sm:min-w-[240px] h-10 px-3.5 rounded-[14px] ring-1 ring-[#E8E8ED] bg-[#F2F2F7] focus:bg-white text-xs font-mono font-bold text-[#232529] outline-none focus:ring-2 focus:ring-[#f75142] transition-all"
+                  className="w-full sm:flex-1 sm:min-w-[240px] h-10 px-3.5 rounded-[14px] ring-1 ring-[#E8E8ED] bg-[#F3F5F8] focus:bg-white text-xs font-mono font-bold text-[#232529] outline-none focus:ring-2 focus:ring-[#E05A4F] transition-all"
                 />
                 <ActionProgressButton
                   type="button"
@@ -311,7 +311,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
             <button
               type="button"
               onClick={handleCreateSnapshot}
-              className="text-xs font-bold text-[#f75142] hover:underline cursor-pointer"
+              className="text-xs font-bold text-[#E05A4F] hover:underline cursor-pointer"
             >
               Gerar o primeiro snapshot de segurança
             </button>
@@ -330,7 +330,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                 return (
                   <div
                     key={b.id}
-                    className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FBFBFD] transition-colors"
+                    className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#F8F9FA] transition-colors"
                   >
                     <div className="space-y-1.5 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -376,7 +376,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                           setConfirmationInput('');
                           setFeedback(null);
                         }}
-                        className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                        className="px-4 py-2 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5 text-white" />
                         <span>Restaurar Este Ponto</span>

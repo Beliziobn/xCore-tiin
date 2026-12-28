@@ -688,14 +688,14 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
           <button
             type="button"
             onClick={() => setActiveTab((prev) => Math.max(1, prev - 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7)}
-            className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <SigreIcon name="chevron_left" size={18} hoverEffect="none" />
             <span>Voltar</span>
           </button>
         )}
         {errorCount > 0 && (
-          <span className="text-[12.5px] font-semibold text-[#f75142] inline-flex items-center gap-1.5">
+          <span className="text-[12.5px] font-semibold text-[#E05A4F] inline-flex items-center gap-1.5">
             <SigreIcon name="error" size={16} hoverEffect="none" />
             <span>
               {errorCount} {errorCount === 1 ? 'campo por corrigir' : 'campos por corrigir'}
@@ -708,7 +708,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
         <button
           type="button"
           onClick={onClose}
-          className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold transition-colors cursor-pointer"
+          className="h-10 px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-[13px] font-semibold transition-colors cursor-pointer"
         >
           Cancelar
         </button>
@@ -717,7 +717,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
           <button
             type="button"
             onClick={validateCurrentStepAndAdvance}
-            className="h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+            className="h-10 px-5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
           >
             <span>Continuar</span>
             <SigreIcon name="chevron_right" size={18} hoverEffect="none" />
@@ -744,11 +744,11 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       icon="school"
       title={isEditing ? 'Editar Escola' : 'Registar Nova Escola'}
       subtitle={`Passo ${activeTab} de 7`}
-      bodyClassName="flex-1 overflow-y-auto px-6 sm:px-7 py-5 space-y-5"
+      bodyClassName="flex-1 px-6 sm:px-7 py-5 space-y-5"
       footer={footer}
     >
       {/* Clean wrapped step tabs — zero horizontal clip */}
-      <div className="bg-[#F2F2F7] p-1.5 rounded-[18px] flex flex-wrap items-center gap-1">
+      <div className="bg-[#F3F5F8] p-1.5 rounded-[18px] flex flex-wrap items-center gap-1">
         {SCHOOL_STEPS.map((step) => {
           const isActive = activeTab === step.id;
           return (
@@ -767,7 +767,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 size={16}
                 filled={isActive}
                 hoverEffect="none"
-                className={isActive ? 'text-[#f75142]' : 'text-[#6E6E73]'}
+                className={isActive ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}
               />
               <span>{step.label}</span>
             </button>
@@ -778,7 +778,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       {submitBanner && (
         <div
           role="alert"
-          className="px-4 py-3 rounded-[16px] bg-[#f75142]/[0.06] text-[#f75142] text-[13px] font-medium flex items-center justify-between gap-3"
+          className="px-4 py-3 rounded-[16px] bg-[#E05A4F]/[0.06] text-[#E05A4F] text-[13px] font-medium flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2 min-w-0">
             <SigreIcon name="error" size={18} hoverEffect="none" className="shrink-0" />
@@ -856,7 +856,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       setNomeOficial(prefix);
                       handleChangeRevalidate('nomeOficial', () => validateNomeOficial(prefix));
                     }}
-                    className="px-2.5 py-1 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] text-[11.5px] font-medium transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] text-[11.5px] font-medium transition-colors cursor-pointer"
                   >
                     {prefix.trim()}
                   </button>
@@ -916,10 +916,10 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
             </div>
 
             {/* Localização */}
-            <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-4">
+            <div className="p-4 sm:p-5 rounded-[20px] bg-[#F8F9FA] space-y-4">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
-                  <SigreIcon name="location_on" size={18} className="text-[#f75142]" hoverEffect="none" />
+                  <SigreIcon name="location_on" size={18} className="text-[#E05A4F]" hoverEffect="none" />
                   <span>Localização</span>
                 </div>
                 {comuna && (
@@ -1010,9 +1010,9 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
             </div>
 
             {/* Director */}
-            <div className="p-4 sm:p-5 pb-6 mb-3 rounded-[20px] bg-[#FBFBFD] space-y-4">
+            <div className="p-4 sm:p-5 pb-6 mb-3 rounded-[20px] bg-[#F8F9FA] space-y-4">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
-                <SigreIcon name="person" size={18} className="text-[#f75142]" hoverEffect="none" />
+                <SigreIcon name="person" size={18} className="text-[#E05A4F]" hoverEffect="none" />
                 <span>Director da Escola</span>
               </div>
 
@@ -1116,8 +1116,8 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     }}
                     className={`p-5 rounded-[20px] text-left transition-all flex flex-col justify-between cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                       isSelected
-                        ? 'bg-[#f75142] text-white'
-                        : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
+                        ? 'bg-[#E05A4F] text-white'
+                        : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
                     }`}
                   >
                     <div>
@@ -1125,7 +1125,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                         <span className="text-[16px] font-bold">{item.title}</span>
                         <span
                           className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                            isSelected ? 'bg-white text-[#f75142]' : 'bg-white/70 text-transparent'
+                            isSelected ? 'bg-white text-[#E05A4F]' : 'bg-white/70 text-transparent'
                           }`}
                         >
                           <SigreIcon name="check" size={16} hoverEffect="none" />
@@ -1144,7 +1144,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
             </div>
             {oferta.ensinoEspecial.activo && (
               <p className="text-[12px] text-[#6E6E73] flex items-center gap-1.5">
-                <SigreIcon name="info" size={16} hoverEffect="none" className="text-[#f75142]" />
+                <SigreIcon name="info" size={16} hoverEffect="none" className="text-[#E05A4F]" />
                 <span>Escolas com Ensino Especial pertencem à rede pública.</span>
               </p>
             )}
@@ -1166,7 +1166,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   key={p.key}
                   type="button"
                   onClick={() => applyEducationalPreset(p.key)}
-                  className="px-3 py-1.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[12px] font-semibold transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[12px] font-semibold transition-colors cursor-pointer"
                 >
                   {p.label}
                 </button>
@@ -1183,7 +1183,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
             />
 
             {/* Ensino Especial */}
-            <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-3">
+            <div className="p-4 sm:p-5 rounded-[20px] bg-[#F8F9FA] space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h4 className="text-[14px] font-semibold text-[#232529]">Educação Especial e Inclusiva</h4>
@@ -1207,7 +1207,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                         onClick={() => handleToggleDeficiencia(defItem.id)}
                         className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
                           isChecked
-                            ? 'bg-[#f75142] text-white'
+                            ? 'bg-[#E05A4F] text-white'
                             : 'bg-white text-[#383B42] hover:bg-[#E8E8ED]'
                         }`}
                       >
@@ -1301,10 +1301,10 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Água */}
-              <div className="p-4 rounded-[20px] bg-[#FBFBFD] space-y-3">
+              <div className="p-4 rounded-[20px] bg-[#F8F9FA] space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
-                    <SigreIcon name="water_drop" size={18} className="text-[#f75142]" hoverEffect="none" />
+                    <SigreIcon name="water_drop" size={18} className="text-[#E05A4F]" hoverEffect="none" />
                     <span>Água potável</span>
                   </div>
                   <div className="flex items-center gap-1 bg-white p-1 rounded-full">
@@ -1312,7 +1312,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       type="button"
                       onClick={() => setTemAguaPotavel(true)}
                       className={`px-3 py-1 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-                        temAguaPotavel ? 'bg-[#f75142] text-white' : 'text-[#6E6E73]'
+                        temAguaPotavel ? 'bg-[#E05A4F] text-white' : 'text-[#6E6E73]'
                       }`}
                     >
                       Sim
@@ -1321,7 +1321,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       type="button"
                       onClick={() => setTemAguaPotavel(false)}
                       className={`px-3 py-1 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-                        !temAguaPotavel ? 'bg-[#F2F2F7] text-[#232529]' : 'text-[#6E6E73]'
+                        !temAguaPotavel ? 'bg-[#F3F5F8] text-[#232529]' : 'text-[#6E6E73]'
                       }`}
                     >
                       Não
@@ -1343,10 +1343,10 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               </div>
 
               {/* Energia */}
-              <div className="p-4 rounded-[20px] bg-[#FBFBFD] space-y-3">
+              <div className="p-4 rounded-[20px] bg-[#F8F9FA] space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-[13px] font-semibold text-[#232529]">
-                    <SigreIcon name="bolt" size={18} className="text-[#f75142]" hoverEffect="none" />
+                    <SigreIcon name="bolt" size={18} className="text-[#E05A4F]" hoverEffect="none" />
                     <span>Energia eléctrica</span>
                   </div>
                   <div className="flex items-center gap-1 bg-white p-1 rounded-full">
@@ -1354,7 +1354,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       type="button"
                       onClick={() => setTemElectricidade(true)}
                       className={`px-3 py-1 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-                        temElectricidade ? 'bg-[#f75142] text-white' : 'text-[#6E6E73]'
+                        temElectricidade ? 'bg-[#E05A4F] text-white' : 'text-[#6E6E73]'
                       }`}
                     >
                       Sim
@@ -1363,7 +1363,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       type="button"
                       onClick={() => setTemElectricidade(false)}
                       className={`px-3 py-1 rounded-full text-[12px] font-semibold cursor-pointer transition-colors ${
-                        !temElectricidade ? 'bg-[#F2F2F7] text-[#232529]' : 'text-[#6E6E73]'
+                        !temElectricidade ? 'bg-[#F3F5F8] text-[#232529]' : 'text-[#6E6E73]'
                       }`}
                     >
                       Não
@@ -1406,7 +1406,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
         {activeTab === 5 && (
           <div className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-3">
+              <div className="p-4 sm:p-5 rounded-[20px] bg-[#F8F9FA] space-y-3">
                 <ValidatedField label="Quota de Alunos Declarados" htmlFor="sch-q-alunos">
                   <input
                     id="sch-q-alunos"
@@ -1434,7 +1434,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     <span className="block text-[11px] text-[#6E6E73]">Pendentes</span>
                     <span
                       className={`text-[15px] font-semibold tabular-nums ${
-                        schoolQuotaStats.pendStudents > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'
+                        schoolQuotaStats.pendStudents > 0 ? 'text-[#E05A4F]' : 'text-[#6E6E73]'
                       }`}
                     >
                       {schoolQuotaStats.pendStudents}
@@ -1443,7 +1443,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 </div>
               </div>
 
-              <div className="p-4 sm:p-5 rounded-[20px] bg-[#FBFBFD] space-y-3">
+              <div className="p-4 sm:p-5 rounded-[20px] bg-[#F8F9FA] space-y-3">
                 <ValidatedField label="Quota de Docentes Declarados" htmlFor="sch-q-doc">
                   <input
                     id="sch-q-doc"
@@ -1476,7 +1476,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     <span className="block text-[11px] text-[#6E6E73]">Pendentes</span>
                     <span
                       className={`text-[15px] font-semibold tabular-nums ${
-                        schoolQuotaStats.pendTeachers > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'
+                        schoolQuotaStats.pendTeachers > 0 ? 'text-[#E05A4F]' : 'text-[#6E6E73]'
                       }`}
                     >
                       {schoolQuotaStats.pendTeachers}
@@ -1552,8 +1552,8 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       onClick={() => handleToggleTurno(t.id)}
                       className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-[#f75142] text-white'
-                          : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
+                          ? 'bg-[#E05A4F] text-white'
+                          : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
                       }`}
                     >
                       <SigreIcon name={t.icon} size={16} hoverEffect="none" />
@@ -1607,7 +1607,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
         {/* ================= STEP 7: VALIDAÇÃO ================= */}
         {activeTab === 7 && (
           <div className="space-y-5">
-            <div className="p-5 rounded-[20px] bg-[#FBFBFD] space-y-4">
+            <div className="p-5 rounded-[20px] bg-[#F8F9FA] space-y-4">
               <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E8E8ED]">
                 <div className="min-w-0">
                   <h4 className="text-[16px] font-bold text-[#232529] truncate">

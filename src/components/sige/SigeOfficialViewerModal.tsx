@@ -2,6 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { SigreIcon } from '../ui/SigreIcon';
 import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
+import { useModalStackEntry } from '../../utils/modalStack';
+import { NativeBottomSheet, useIsMobileViewport } from '../mobile-native';
 import {
   ACADEMIC_YEAR_CURRENT,
   ACADEMIC_CALENDAR_SUMMARY_SHORT,
@@ -152,6 +154,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
   isSchoolScoped,
   activeRole,
 }) => {
+  const isMobile = useIsMobileViewport();
   const [activeTab, setActiveTab] = useState<TabType>('capa');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedEscola, setSelectedEscola] = useState('');
@@ -411,20 +414,20 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
   // Reusable Excel cell styles (strict 8-token palette)
   const TH_LETTER =
-    'bg-[#F2F2F7] text-[#6E6E73] text-[11px] font-semibold text-center h-6 px-1.5 border border-[#E8E8ED] select-none font-mono';
+    'bg-[#F3F5F8] text-[#6E6E73] text-[11px] font-semibold text-center h-6 px-1.5 border border-[#E8E8ED] select-none font-mono';
   const TH_HDR =
-    'bg-[#F2F2F7] text-[#232529] text-[11px] font-semibold px-2.5 py-1.5 border border-[#E8E8ED] whitespace-nowrap select-none';
+    'bg-[#F3F5F8] text-[#232529] text-[11px] font-semibold px-2.5 py-1.5 border border-[#E8E8ED] whitespace-nowrap select-none';
   const TH_SUB =
-    'bg-[#FBFBFD] text-[#383B42] text-[11px] font-semibold px-1.5 py-1 border border-[#E8E8ED] text-right whitespace-nowrap select-none';
+    'bg-[#F8F9FA] text-[#383B42] text-[11px] font-semibold px-1.5 py-1 border border-[#E8E8ED] text-right whitespace-nowrap select-none';
   const TD_ROW_NUM =
-    'bg-[#F2F2F7] text-[#6E6E73] text-[11px] font-medium text-center px-1.5 py-1 border border-[#E8E8ED] w-10 min-w-[40px] sticky left-0 z-10 select-none tabular-nums font-mono';
+    'bg-[#F3F5F8] text-[#6E6E73] text-[11px] font-medium text-center px-1.5 py-1 border border-[#E8E8ED] w-10 min-w-[40px] sticky left-0 z-10 select-none tabular-nums font-mono';
   const TD_TEXT =
     'px-2.5 py-1.5 border border-[#E8E8ED] text-[#232529] text-[12px] whitespace-nowrap cursor-cell';
   const TD_NUM =
     'px-2 py-1.5 border border-[#E8E8ED] text-right tabular-nums text-[12px] whitespace-nowrap cursor-cell';
   const TD_ZERO = 'text-[#6E6E73]/45';
   const TFOOT_CELL =
-    'bg-[#F2F2F7] text-[#232529] font-semibold border border-[#E8E8ED] border-t-2 border-t-[#232529]/25 px-2 py-1.5 text-[12px] tabular-nums whitespace-nowrap';
+    'bg-[#F3F5F8] text-[#232529] font-semibold border border-[#E8E8ED] border-t-2 border-t-[#232529]/25 px-2 py-1.5 text-[12px] tabular-nums whitespace-nowrap';
 
   const selectCell = (colIdx: number, rowNum: number, val: string | number) => {
     setSelectedCell({ coord: `${excelColLetter(colIdx)}${rowNum}`, value: String(val ?? '') });
@@ -433,7 +436,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
   const renderLetterRow = (count: number, stickyCorner = true) => (
     <tr className="print:hidden">
       <th
-        className={`bg-[#F2F2F7] border border-[#E8E8ED] w-10 min-w-[40px] h-6 ${
+        className={`bg-[#F3F5F8] border border-[#E8E8ED] w-10 min-w-[40px] h-6 ${
           stickyCorner ? 'sticky left-0 z-30' : ''
         }`}
         aria-hidden="true"
@@ -557,74 +560,23 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
   const hasActiveFilters = Boolean(searchQuery || selectedEscola || selectedNatureza || selectedNivel);
 
+  const { zIndex: desktopStackZ } = useModalStackEntry({
+    isOpen: isOpen && !isMobile,
+    onClose,
+    baseZIndex: 100,
+  });
+
   useEffect(() => {
-    if (!isOpen) return;
-    const releaseLock = acquireModalBodyScrollLock();
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => {
-      releaseLock();
-      window.removeEventListener('keydown', handleKey);
-    };
-  }, [isOpen, onClose]);
+    if (!isOpen || isMobile) return;
+    return acquireModalBodyScrollLock();
+  }, [isOpen, isMobile]);
 
   if (!isOpen) return null;
 
-  const modalNode = (
-    <div
-      data-modal-shell="true"
-      data-no-sheet="true"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Visualizador Oficial SIGE"
-      className="fixed inset-0 z-[100] flex flex-col bg-[#F2F2F7] text-[#232529] print:static print:bg-white"
-      id="sige-official-print-root"
-    >
-      {/* ── TOP RIBBON BAR (MINIMAL EXCEL WORKBOOK HEADER) ── */}
-      <header className="no-print print:hidden bg-white border-b border-[#E8E8ED] px-3 sm:px-5 h-13 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-8 h-8 rounded-[10px] bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0">
-            <SigreIcon name="table_chart" size={18} />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-sm font-semibold tracking-[-0.015em] text-[#232529] leading-tight truncate m-0">
-              OALE / SIGE {ACADEMIC_YEAR_CURRENT}
-            </h1>
-            <p className="text-[11px] text-[#6E6E73] leading-tight truncate m-0 font-mono">
-              {officialExcelFileName}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            disabled={isExportingExcel}
-            className="h-8 px-3.5 bg-[#f75142] text-white hover:brightness-95 font-semibold text-xs rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 border-0 whitespace-nowrap"
-            title={`Transferir ${officialExcelFileName}`}
-          >
-            <SigreIcon name="download" size={15} />
-            <span className="hidden sm:inline">{isExportingExcel ? 'A exportar...' : 'Exportar .xlsx'}</span>
-            <span className="sm:hidden">.xlsx</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] rounded-full flex items-center justify-center transition-colors cursor-pointer border-0"
-            title="Fechar"
-            aria-label="Fechar"
-          >
-            <SigreIcon name="close" size={17} />
-          </button>
-        </div>
-      </header>
-
+  const workbookBody = (
+    <>
       {/* ── FORMULA BAR (fx) + COMPACT INLINE FILTERS ── */}
-      <div className="no-print print:hidden bg-[#FBFBFD] border-b border-[#E8E8ED] px-3 py-1.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 shrink-0">
+      <div className="no-print print:hidden bg-[#F8F9FA] border-b border-[#E8E8ED] px-3 py-1.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <div
             className="h-7 min-w-[54px] px-2 bg-white border border-[#E8E8ED] rounded-[6px] flex items-center justify-center text-[11px] font-semibold text-[#232529] font-mono shrink-0"
@@ -653,19 +605,19 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 placeholder="Filtrar..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="!h-7 !pl-7 !pr-2.5 !py-0 !text-[11px] !rounded-[6px] w-36 sm:w-44"
+                className="!h-7 max-md:!h-11 !pl-7 !pr-2.5 !py-0 !text-[11px] max-md:!text-[16px] !rounded-[6px] max-md:!rounded-[10px] w-36 sm:w-44"
               />
             </div>
 
             {isSchoolDirector ? (
-              <span className="h-7 px-2.5 inline-flex items-center text-[11px] font-medium bg-[#F2F2F7] border border-[#E8E8ED] rounded-[6px] text-[#232529] truncate max-w-[180px]">
+              <span className="h-7 px-2.5 inline-flex items-center text-[11px] font-medium bg-[#F3F5F8] border border-[#E8E8ED] rounded-[6px] text-[#232529] truncate max-w-[180px]">
                 {resolvedSchoolName}
               </span>
             ) : (
               <select
                 value={selectedEscola}
                 onChange={e => setSelectedEscola(e.target.value)}
-                className="!h-7 !pl-2 !pr-7 !py-0 !text-[11px] !rounded-[6px] max-w-[190px]"
+                className="!h-7 max-md:!h-11 !pl-2 !pr-7 !py-0 !text-[11px] max-md:!text-[16px] !rounded-[6px] max-md:!rounded-[10px] max-w-[190px]"
               >
                 <option value="">Todas as escolas ({availableSchoolNames.length})</option>
                 {availableSchoolNames.map(scName => (
@@ -679,7 +631,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             <select
               value={selectedNatureza}
               onChange={e => setSelectedNatureza(e.target.value)}
-              className="!h-7 !pl-2 !pr-7 !py-0 !text-[11px] !rounded-[6px]"
+              className="!h-7 max-md:!h-11 !pl-2 !pr-7 !py-0 !text-[11px] max-md:!text-[16px] !rounded-[6px] max-md:!rounded-[10px]"
             >
               <option value="">Natureza</option>
               <option value="Pública">Pública</option>
@@ -690,7 +642,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               <select
                 value={selectedNivel}
                 onChange={e => setSelectedNivel(e.target.value)}
-                className="!h-7 !pl-2 !pr-7 !py-0 !text-[11px] !rounded-[6px] max-w-[165px]"
+                className="!h-7 max-md:!h-11 !pl-2 !pr-7 !py-0 !text-[11px] max-md:!text-[16px] !rounded-[6px] max-md:!rounded-[10px] max-w-[165px]"
               >
                 <option value="">Todos os níveis</option>
                 <option value="Pré-Escolar">Pré-Escolar / Iniciação</option>
@@ -708,7 +660,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               <button
                 type="button"
                 onClick={handleClearFilters}
-                className="h-7 px-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] border border-[#E8E8ED] rounded-[6px] text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                className="h-7 px-2 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42] border border-[#E8E8ED] rounded-[6px] text-[11px] font-medium flex items-center gap-1 cursor-pointer"
                 title="Limpar filtros"
               >
                 <SigreIcon name="refresh" size={14} />
@@ -746,7 +698,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             <tbody>
               <tr>
                 <td className={TD_ROW_NUM}>1</td>
-                <td colSpan={4} className="px-4 py-3 border border-[#E8E8ED] bg-[#FBFBFD]">
+                <td colSpan={4} className="px-4 py-3 border border-[#E8E8ED] bg-[#F8F9FA]">
                   <div className="flex items-center gap-3">
                     <img
                       src={emblemAngolaImg}
@@ -807,9 +759,9 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               ].map((r, idx) => {
                 const rowNum = idx + 3;
                 return (
-                  <tr key={r[0]} className="hover:bg-[#F2F2F7]/55">
+                  <tr key={r[0]} className="hover:bg-[#F3F5F8]/55">
                     <td className={TD_ROW_NUM}>{rowNum}</td>
-                    <td className={`${TD_TEXT} font-medium bg-[#FBFBFD]`} onClick={() => selectCell(0, rowNum, r[0])}>
+                    <td className={`${TD_TEXT} font-medium bg-[#F8F9FA]`} onClick={() => selectCell(0, rowNum, r[0])}>
                       {r[0]}
                     </td>
                     <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, r[1])}>
@@ -876,7 +828,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   const cad = row.cadastradosEscola ?? row.total.mf;
                   const pend = row.pendentesEscola ?? Math.max(0, decl - cad);
                   return (
-                    <tr key={idx} className="bg-white hover:bg-[#F2F2F7]/55">
+                    <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                       <td className={TD_ROW_NUM}>{rowNum}</td>
                       <td className={`${TD_TEXT} font-medium sticky left-[40px] z-10 bg-white`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>
                         {row.escola || 'Rede Municipal'}
@@ -886,9 +838,9 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                       <td className={TD_TEXT} onClick={() => selectCell(3, rowNum, row.classe)}>{row.classe}</td>
                       <td className={`${TD_NUM} text-[#383B42]`} onClick={() => selectCell(4, rowNum, decl)}>{decl}</td>
                       <td className={`${TD_NUM} text-[#232529] font-medium`} onClick={() => selectCell(5, rowNum, cad)}>{cad}</td>
-                      <td className={`${TD_NUM} ${pend > 0 ? 'text-[#f75142] font-semibold' : TD_ZERO}`} onClick={() => selectCell(6, rowNum, pend)}>{pend}</td>
-                      <td className={`${TD_NUM} font-semibold text-[#232529] bg-[#FBFBFD]`} onClick={() => selectCell(7, rowNum, row.total.mf)}>{row.total.mf}</td>
-                      <td className={`${TD_NUM} text-[#383B42] bg-[#FBFBFD]`} onClick={() => selectCell(8, rowNum, row.total.f)}>{row.total.f}</td>
+                      <td className={`${TD_NUM} ${pend > 0 ? 'text-[#E05A4F] font-semibold' : TD_ZERO}`} onClick={() => selectCell(6, rowNum, pend)}>{pend}</td>
+                      <td className={`${TD_NUM} font-semibold text-[#232529] bg-[#F8F9FA]`} onClick={() => selectCell(7, rowNum, row.total.mf)}>{row.total.mf}</td>
+                      <td className={`${TD_NUM} text-[#383B42] bg-[#F8F9FA]`} onClick={() => selectCell(8, rowNum, row.total.f)}>{row.total.f}</td>
                       {ALUNOS_IDADE_COLUNAS.map((col, cIdx) => {
                         const counts = getAlunoIdadeCount(row, col.key);
                         return (
@@ -964,7 +916,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   const pend = row.pendentesEscola ?? Math.max(0, decl - cad);
                   const pctF = row.total.mf > 0 ? `${((row.total.f / row.total.mf) * 100).toFixed(1)}%` : '0.0%';
                   return (
-                    <tr key={idx} className="bg-white hover:bg-[#F2F2F7]/55">
+                    <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                       <td className={TD_ROW_NUM}>{rowNum}</td>
                       <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                       <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, row.nivelEnsino)}>{row.nivelEnsino}</td>
@@ -976,7 +928,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                       <td className={`${TD_NUM} text-[#6E6E73]`} onClick={() => selectCell(7, rowNum, pctF)}>{pctF}</td>
                       <td className={`${TD_NUM} text-[#383B42]`} onClick={() => selectCell(8, rowNum, decl)}>{decl}</td>
                       <td className={`${TD_NUM} text-[#232529] font-medium`} onClick={() => selectCell(9, rowNum, cad)}>{cad}</td>
-                      <td className={`${TD_NUM} ${pend > 0 ? 'text-[#f75142] font-semibold' : TD_ZERO}`} onClick={() => selectCell(10, rowNum, pend)}>{pend}</td>
+                      <td className={`${TD_NUM} ${pend > 0 ? 'text-[#E05A4F] font-semibold' : TD_ZERO}`} onClick={() => selectCell(10, rowNum, pend)}>{pend}</td>
                     </tr>
                   );
                 })
@@ -1025,7 +977,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 const rowNum = idx + 2;
                 const totalSalas = row.salasDefinitivas + row.salasProvisorias;
                 return (
-                  <tr key={idx} className="bg-white hover:bg-[#F2F2F7]/55">
+                  <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                     <td className={TD_ROW_NUM}>{rowNum}</td>
                     <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, row.natureza)}>{row.natureza}</td>
@@ -1087,7 +1039,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 const rowNum = idx + 2;
                 const isOk = row.validacao === 'Correcto';
                 return (
-                  <tr key={idx} className="bg-white hover:bg-[#F2F2F7]/55">
+                  <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                     <td className={TD_ROW_NUM}>{rowNum}</td>
                     <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, row.ciclo)}>{row.ciclo}</td>
@@ -1099,9 +1051,9 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                     <td className={TD_NUM} onClick={() => selectCell(7, rowNum, row.aprovados.f)}>{row.aprovados.f}</td>
                     <td className={TD_NUM} onClick={() => selectCell(8, rowNum, row.reprovados.mf)}>{row.reprovados.mf}</td>
                     <td className={TD_NUM} onClick={() => selectCell(9, rowNum, row.reprovados.f)}>{row.reprovados.f}</td>
-                    <td className={`${TD_NUM} ${row.desistidos.mf > 0 ? 'text-[#f75142] font-medium' : TD_ZERO}`} onClick={() => selectCell(10, rowNum, row.desistidos.mf)}>{row.desistidos.mf}</td>
-                    <td className={`${TD_NUM} ${row.desistidos.f > 0 ? 'text-[#f75142]' : TD_ZERO}`} onClick={() => selectCell(11, rowNum, row.desistidos.f)}>{row.desistidos.f}</td>
-                    <td className={`${TD_TEXT} text-center font-semibold ${isOk ? 'text-[#232529]' : 'text-[#f75142]'}`} onClick={() => selectCell(12, rowNum, row.validacao)}>
+                    <td className={`${TD_NUM} ${row.desistidos.mf > 0 ? 'text-[#E05A4F] font-medium' : TD_ZERO}`} onClick={() => selectCell(10, rowNum, row.desistidos.mf)}>{row.desistidos.mf}</td>
+                    <td className={`${TD_NUM} ${row.desistidos.f > 0 ? 'text-[#E05A4F]' : TD_ZERO}`} onClick={() => selectCell(11, rowNum, row.desistidos.f)}>{row.desistidos.f}</td>
+                    <td className={`${TD_TEXT} text-center font-semibold ${isOk ? 'text-[#232529]' : 'text-[#E05A4F]'}`} onClick={() => selectCell(12, rowNum, row.validacao)}>
                       {isOk ? 'OK' : 'Erro'}
                     </td>
                   </tr>
@@ -1169,14 +1121,14 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 filteredRepetentes.map((row, idx) => {
                   const rowNum = idx + 3;
                   return (
-                    <tr key={idx} className="bg-white hover:bg-[#F2F2F7]/55">
+                    <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                       <td className={TD_ROW_NUM}>{rowNum}</td>
                       <td className={`${TD_TEXT} font-medium sticky left-[40px] z-10 bg-white`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                       <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, row.nivel)}>{row.nivel}</td>
                       <td className={TD_TEXT} onClick={() => selectCell(2, rowNum, row.natureza)}>{row.natureza}</td>
                       <td className={TD_TEXT} onClick={() => selectCell(3, rowNum, row.classe)}>{row.classe}</td>
-                      <td className={`${TD_NUM} font-semibold bg-[#FBFBFD]`} onClick={() => selectCell(4, rowNum, row.total.mf)}>{row.total.mf}</td>
-                      <td className={`${TD_NUM} bg-[#FBFBFD]`} onClick={() => selectCell(5, rowNum, row.total.f)}>{row.total.f}</td>
+                      <td className={`${TD_NUM} font-semibold bg-[#F8F9FA]`} onClick={() => selectCell(4, rowNum, row.total.mf)}>{row.total.mf}</td>
+                      <td className={`${TD_NUM} bg-[#F8F9FA]`} onClick={() => selectCell(5, rowNum, row.total.f)}>{row.total.f}</td>
                       {REPETENTES_IDADE_COLUNAS.map((col, cIdx) => {
                         const counts = getRepetenteIdadeCount(row, col.key);
                         return (
@@ -1243,7 +1195,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   : '4. Outras';
                 const pctF = row.total.mf > 0 ? `${((row.total.f / row.total.mf) * 100).toFixed(1)}%` : '0.0%';
                 return (
-                  <tr key={idx} className="bg-white hover:bg-[#F2F2F7]/55">
+                  <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                     <td className={TD_ROW_NUM}>{rowNum}</td>
                     <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, catTutela)}>{catTutela}</td>
@@ -1291,7 +1243,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               {filteredNaoDocentes.map((row, idx) => {
                 const rowNum = idx + 2;
                 return (
-                  <tr key={idx} className="bg-white hover:bg-[#F2F2F7]/55">
+                  <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                     <td className={TD_ROW_NUM}>{rowNum}</td>
                     <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, row.escola || 'Rede Municipal')}>{row.escola || 'Rede Municipal'}</td>
                     <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, row.categoria)}>{row.categoria}</td>
@@ -1339,7 +1291,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 filteredVagas.map((row, idx) => {
                   const rowNum = idx + 2;
                   return (
-                    <tr key={idx} className="bg-white hover:bg-[#F2F2F7]/55">
+                    <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                       <td className={TD_ROW_NUM}>{rowNum}</td>
                       {Object.entries(row).map(([k, val], cIdx) => (
                         <td
@@ -1393,22 +1345,22 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                     const docCad = ec.docentesCadastrados ?? 0;
                     const docPend = ec.docentesPendentes ?? Math.max(0, docDecl - docCad);
                     return (
-                      <tr key={idx} className="bg-white hover:bg-[#F2F2F7]/55">
+                      <tr key={idx} className="bg-white hover:bg-[#F3F5F8]/55">
                         <td className={TD_ROW_NUM}>{rowNum}</td>
                         <td className={`${TD_TEXT} font-medium`} onClick={() => selectCell(0, rowNum, ec.escola)}>{ec.escola}</td>
                         <td className={TD_TEXT} onClick={() => selectCell(1, rowNum, ec.categoria)}>{ec.categoria}</td>
                         <td className={TD_TEXT} onClick={() => selectCell(2, rowNum, ec.natureza)}>{ec.natureza}</td>
                         <td className={TD_NUM} onClick={() => selectCell(3, rowNum, alDecl)}>{alDecl}</td>
                         <td className={`${TD_NUM} font-medium`} onClick={() => selectCell(4, rowNum, alCad)}>{alCad}</td>
-                        <td className={`${TD_NUM} ${alPend > 0 ? 'text-[#f75142] font-semibold' : TD_ZERO}`} onClick={() => selectCell(5, rowNum, alPend)}>{alPend}</td>
+                        <td className={`${TD_NUM} ${alPend > 0 ? 'text-[#E05A4F] font-semibold' : TD_ZERO}`} onClick={() => selectCell(5, rowNum, alPend)}>{alPend}</td>
                         <td className={TD_NUM} onClick={() => selectCell(6, rowNum, docDecl)}>{docDecl}</td>
                         <td className={`${TD_NUM} font-medium`} onClick={() => selectCell(7, rowNum, docCad)}>{docCad}</td>
-                        <td className={`${TD_NUM} ${docPend > 0 ? 'text-[#f75142] font-semibold' : TD_ZERO}`} onClick={() => selectCell(8, rowNum, docPend)}>{docPend}</td>
+                        <td className={`${TD_NUM} ${docPend > 0 ? 'text-[#E05A4F] font-semibold' : TD_ZERO}`} onClick={() => selectCell(8, rowNum, docPend)}>{docPend}</td>
                         <td className={`${TD_NUM} font-semibold`} onClick={() => selectCell(9, rowNum, ec.matriculados.mf)}>{ec.matriculados.mf}</td>
                         <td className={TD_NUM} onClick={() => selectCell(10, rowNum, ec.matriculados.f)}>{ec.matriculados.f}</td>
                         <td className={TD_NUM} onClick={() => selectCell(11, rowNum, ec.aprovados.mf)}>{ec.aprovados.mf}</td>
                         <td className={TD_NUM} onClick={() => selectCell(12, rowNum, ec.reprovados.mf)}>{ec.reprovados.mf}</td>
-                        <td className={`${TD_NUM} ${ec.desistidos.mf > 0 ? 'text-[#f75142]' : TD_ZERO}`} onClick={() => selectCell(13, rowNum, ec.desistidos.mf)}>{ec.desistidos.mf}</td>
+                        <td className={`${TD_NUM} ${ec.desistidos.mf > 0 ? 'text-[#E05A4F]' : TD_ZERO}`} onClick={() => selectCell(13, rowNum, ec.desistidos.mf)}>{ec.desistidos.mf}</td>
                       </tr>
                     );
                   })}
@@ -1438,7 +1390,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   const isTotal = row['SUBSISTEMA / NÍVEL DE ENSINO']?.includes('TOTAL GERAL');
                   const rowNum = idx + 2;
                   return (
-                    <tr key={idx} className={isTotal ? 'bg-[#F2F2F7] font-semibold' : 'bg-white hover:bg-[#F2F2F7]/55'}>
+                    <tr key={idx} className={isTotal ? 'bg-[#F3F5F8] font-semibold' : 'bg-white hover:bg-[#F3F5F8]/55'}>
                       <td className={TD_ROW_NUM}>{isTotal ? 'Σ' : rowNum}</td>
                       <td className={`${TD_TEXT} ${isTotal ? 'font-bold border-t-2 border-t-[#232529]/25' : 'font-medium'}`}>{row['SUBSISTEMA / NÍVEL DE ENSINO']}</td>
                       <td className={`${TD_TEXT} ${isTotal ? 'border-t-2 border-t-[#232529]/25' : ''}`}>{row['DETALHE / ABRANGÊNCIA']}</td>
@@ -1460,7 +1412,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
       </main>
 
       {/* ── BOTTOM EXCEL SHEET TAB BAR ── */}
-      <footer className="no-print print:hidden bg-[#FBFBFD] border-t border-[#E8E8ED] px-2 h-10 flex items-center justify-between gap-2 shrink-0">
+      <footer className="no-print print:hidden bg-[#F8F9FA] border-t border-[#E8E8ED] px-2 h-10 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-stretch h-full overflow-x-auto scrollbar-thin min-w-0">
           {SHEET_TABS.map(tab => {
             const isActive = activeTab === tab.id;
@@ -1474,8 +1426,8 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 }}
                 className={`px-3 text-[11px] whitespace-nowrap cursor-pointer border-0 border-r border-[#E8E8ED] transition-colors flex items-center ${
                   isActive
-                    ? 'bg-white text-[#232529] font-semibold border-b-2 border-b-[#f75142]'
-                    : 'bg-transparent text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#232529] font-medium'
+                    ? 'bg-white text-[#232529] font-semibold border-b-2 border-b-[#E05A4F]'
+                    : 'bg-transparent text-[#6E6E73] hover:bg-[#F3F5F8] hover:text-[#232529] font-medium'
                 }`}
               >
                 {tab.label}
@@ -1490,6 +1442,91 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
           <span>{ACADEMIC_YEAR_CURRENT}</span>
         </div>
       </footer>
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <NativeBottomSheet
+        id="sige-official-print-root"
+        isOpen={isOpen}
+        onClose={onClose}
+        printClean
+        zIndexClass="z-[100]"
+        title={`OALE / SIGE ${ACADEMIC_YEAR_CURRENT}`}
+        subtitle={officialExcelFileName}
+        headerRight={
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={isExportingExcel}
+            className="h-9 px-3.5 bg-[#E05A4F] text-white font-semibold text-xs rounded-full inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            title={`Transferir ${officialExcelFileName}`}
+          >
+            <SigreIcon name="download" size={15} />
+            <span>{isExportingExcel ? '...' : '.xlsx'}</span>
+          </button>
+        }
+        bodyClassName="flex-1 flex flex-col min-h-0 overflow-hidden p-0"
+      >
+        {workbookBody}
+      </NativeBottomSheet>
+    );
+  }
+
+  const modalNode = (
+    <div
+      data-modal-shell="true"
+      data-no-sheet="true"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Visualizador Oficial SIGE"
+      style={{ zIndex: desktopStackZ }}
+      className="fixed inset-0 z-[100] flex flex-col bg-[#F2F2F7] text-[#232529] print:static print:bg-white"
+      id="sige-official-print-root"
+    >
+      {/* ── TOP RIBBON BAR (MINIMAL EXCEL WORKBOOK HEADER) ── */}
+      <header className="no-print print:hidden bg-white border-b border-[#E8E8ED] px-3 sm:px-5 h-13 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-8 h-8 rounded-[10px] bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0">
+            <SigreIcon name="table_chart" size={18} />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold tracking-[-0.015em] text-[#232529] leading-tight truncate m-0">
+              OALE / SIGE {ACADEMIC_YEAR_CURRENT}
+            </h1>
+            <p className="text-[11px] text-[#6E6E73] leading-tight truncate m-0 font-mono">
+              {officialExcelFileName}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={isExportingExcel}
+            className="h-8 px-3.5 bg-[#f75142] text-white hover:brightness-95 font-semibold text-xs rounded-full transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 border-0 whitespace-nowrap"
+            title={`Transferir ${officialExcelFileName}`}
+          >
+            <SigreIcon name="download" size={15} />
+            <span className="hidden sm:inline">{isExportingExcel ? 'A exportar...' : 'Exportar .xlsx'}</span>
+            <span className="sm:hidden">.xlsx</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] rounded-full flex items-center justify-center transition-colors cursor-pointer border-0"
+            title="Fechar"
+            aria-label="Fechar"
+          >
+            <SigreIcon name="close" size={17} />
+          </button>
+        </div>
+      </header>
+
+      {workbookBody}
     </div>
   );
 

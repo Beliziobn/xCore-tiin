@@ -72,7 +72,7 @@ export const QuessuaMunicipalitiesMap: React.FC<QuessuaMunicipalitiesMapProps> =
         >
           <defs>
             <filter id="quessuaSelectedGlow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow dx="0" dy="6" stdDeviation="9" floodColor="#f75142" floodOpacity="0.22" />
+              <feDropShadow dx="0" dy="6" stdDeviation="9" floodColor="#E05A4F" floodOpacity="0.22" />
             </filter>
             <filter id="quessuaHoverElevation" x="-20%" y="-20%" width="140%" height="140%">
               <feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#232529" floodOpacity="0.12" />
@@ -97,19 +97,19 @@ export const QuessuaMunicipalitiesMap: React.FC<QuessuaMunicipalitiesMapProps> =
             const highlighted = isZoneHighlighted(zone.name);
             const zoneCount = getZoneCount(zone.name);
 
-            let fillColor = idx % 2 === 0 ? '#F2F2F7' : '#E8E8ED';
+            let fillColor = idx % 2 === 0 ? '#F3F5F8' : '#E8E8ED';
             let fillOpacity = 1;
             if (isSelected) {
-              fillColor = '#f75142';
+              fillColor = '#E05A4F';
               fillOpacity = 1;
             } else if (isHovered) {
-              fillColor = '#f75142';
+              fillColor = '#E05A4F';
               fillOpacity = 0.28;
             } else if (highlighted && highlightedZones && (
               (highlightedZones instanceof Set && highlightedZones.size > 0) ||
               (Array.isArray(highlightedZones) && highlightedZones.length > 0)
             )) {
-              fillColor = '#f75142';
+              fillColor = '#E05A4F';
               fillOpacity = 0.14;
             }
 

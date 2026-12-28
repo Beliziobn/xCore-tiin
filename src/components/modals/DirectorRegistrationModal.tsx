@@ -55,7 +55,7 @@ import { validateAngolaBI, validateAngolaPhone, validateFullName, validateEmail 
 const DIRECTOR_DRAFT_STORAGE_KEY = 'ucore_director_draft_v1';
 
 const INPUT_CLASS =
-  'w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition';
+  'w-full h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] border-0 text-[14px] text-[#232529] placeholder:text-[#6E6E73]/70 focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#232529]/[0.06] transition';
 
 const SELECT_CLASS = `${INPUT_CLASS} no-soft-select appearance-none pr-10 cursor-pointer`;
 
@@ -524,12 +524,12 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
       title={initialData ? 'Editar Director' : 'Registar Director'}
       icon="badge"
       size="md"
-      bodyClassName="p-6 overflow-y-auto flex-1"
+      bodyClassName="p-6 flex-1"
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-h-[20px]">
             {validation.errorCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#f75142]">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#E05A4F]">
                 <SigreIcon name="error" size={16} hoverEffect="none" />
                 <span>
                   {validation.errorCount === 1
@@ -543,7 +543,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13.5px] font-medium hover:bg-[#E8E8ED] transition cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#F3F5F8] text-[#232529] text-[13.5px] font-medium hover:bg-[#E8E8ED] transition cursor-pointer"
             >
               Cancelar
             </button>
@@ -566,7 +566,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         {submitError && (
           <div
             role="alert"
-            className="px-4 py-3 rounded-[14px] bg-[#f75142]/10 text-[#f75142] text-[13px] font-medium flex items-center gap-2"
+            className="px-4 py-3 rounded-[14px] bg-[#E05A4F]/10 text-[#E05A4F] text-[13px] font-medium flex items-center gap-2"
           >
             <SigreIcon name="error" size={18} />
             <span>{submitError}</span>
@@ -711,19 +711,19 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         </div>
 
         {/* Acordeão discreto: Mais dados */}
-        <div className="rounded-[20px] bg-[#FBFBFD] overflow-hidden">
+        <div className="rounded-[20px] bg-[#F8F9FA] overflow-hidden">
           <button
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
             aria-expanded={moreOpen}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-[13px] font-semibold text-[#383B42] hover:bg-[#F2F2F7]/70 transition cursor-pointer"
+            className="w-full px-4 py-3.5 flex items-center justify-between text-[13px] font-semibold text-[#383B42] hover:bg-[#F3F5F8]/70 transition cursor-pointer"
           >
             <span>Mais dados</span>
             <SigreIcon
               name="expand_more"
               size={18}
               hoverEffect="none"
-              className={`text-[#6E6E73] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${moreOpen ? 'rotate-180 text-[#f75142]' : ''}`}
+              className={`text-[#6E6E73] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${moreOpen ? 'rotate-180 text-[#E05A4F]' : ''}`}
             />
           </button>
 
@@ -904,7 +904,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
                   placeholder="Observações sobre o dirigente escolar..."
-                  className="bg-[#F2F2F7] border-0 focus:ring-4 focus:ring-[#232529]/[0.06]"
+                  className="bg-[#F3F5F8] border-0 focus:ring-4 focus:ring-[#232529]/[0.06]"
                 />
               </div>
 
@@ -921,7 +921,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                 />
                 <label
                   htmlFor={fileInputId}
-                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F2F2F7] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] transition flex items-center gap-2 cursor-pointer"
+                  className="w-full h-11 px-3.5 rounded-[14px] bg-[#F3F5F8] text-[13px] text-[#383B42] hover:bg-[#E8E8ED] transition flex items-center gap-2 cursor-pointer"
                 >
                   <SigreIcon name="attach_file" size={18} className="text-[#6E6E73]" />
                   <span>Anexar ficheiro</span>
@@ -937,7 +937,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                         <button
                           type="button"
                           onClick={() => setDocumentosAnexos((prev) => prev.filter((d) => d.id !== doc.id))}
-                          className="text-[#6E6E73] hover:text-[#f75142] cursor-pointer"
+                          className="text-[#6E6E73] hover:text-[#E05A4F] cursor-pointer"
                           aria-label="Remover anexo"
                         >
                           <SigreIcon name="delete" size={16} />

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Lock, User, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, ChevronRight, ShieldCheck, Building2, GraduationCap, Loader2, BookOpen, FileText, Landmark, Award, BarChart3, Settings, School, Briefcase, Check, Phone, MapPin, Users, Layers, ArrowRight, ChevronDown, ClipboardList, LayoutGrid, CreditCard, Search } from 'lucide-react';
-import teacherImg from '../../assets/images/teacher_classroom.webp';
 import { verifyPassword, updatePassword, encodePasswordVerifier, hasRegisteredPassword } from '../../utils/passwordService';
 import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '../../types';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
@@ -14,6 +13,8 @@ import { saveUserToFirestore, fetchAccountRecordsByEmailFromFirestore, saveAppli
 import { deduplicateSchoolsCanonical, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import { normalizeUserCargoFields } from '../../utils/roleCargoService';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
+import { BrandFlameIcon } from '../ui/BrandFlameIcon';
+import { NativeOutlinedInput, NativeOutlinedSelect } from '../mobile-native';
 
 let lastAuthSchoolSyncAt = 0;
 
@@ -22,7 +23,8 @@ interface AuthPageProps {
   onModeChange?: (mode: 'login' | 'register') => void;
   onLoginSuccess: (user: UserAccount) => void;
   onBackToHome: () => void;
-  hideHeader?: boolean;
+  onOpenQuickServices?: () => void;
+  onNavigateMaps?: () => void;
   onAuthLoadingChange?: (loading: boolean, action?: 'login' | 'register') => void;
   schools?: AdminSchool[];
 }
@@ -247,7 +249,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   onModeChange,
   onLoginSuccess,
   onBackToHome,
-  hideHeader = false,
+  onOpenQuickServices,
+  onNavigateMaps,
   onAuthLoadingChange,
   schools: propSchools,
 }) => {
@@ -1980,45 +1983,40 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   return (
     <div 
       id="auth-full-page" 
-      className="min-h-screen w-full bg-[#F2F2F7] text-[#232529] flex flex-col justify-between selection:bg-[#f75142] selection:text-white font-sans"
+      className="min-h-screen w-full bg-[#FFFFFF] text-[#1F1F1F] flex flex-col selection:bg-[#E05A4F] selection:text-white font-sans"
     >
       <style>{`
         .sigre-register-scope {
-          --coral: #f75142;
-          --coral-dark: #f75142;
-          --navy: #232529;
+          --coral: #E05A4F;
+          --coral-dark: #C94237;
+          --navy: #1F1F1F;
           --navy-soft: #383B42;
-          --ink: #232529;
-          --muted: #6E6E73;
-          --line: #E8E8ED;
-          --line-dark: #E8E8ED;
+          --ink: #1F1F1F;
+          --muted: #5F6368;
+          --line: #E1E3E8;
+          --line-dark: #C4C7C5;
           --surface: #FFFFFF;
-          --soft: #FBFBFD;
-          --soft-blue: #F2F2F7;
-          --success: #232529;
+          --soft: #F8F9FA;
+          --soft-blue: #F3F5F8;
+          --success: #1F1F1F;
           --warning: #383B42;
-          --danger: #f75142;
-          --shadow: 0 20px 50px rgba(35, 37, 41, 0.08);
-          --radius: 28px;
-          width: min(100% - 40px, 1240px);
-          margin: 32px auto 64px;
+          --danger: #E05A4F;
+          --shadow: none;
+          --radius: 24px;
+          width: min(100% - 32px, 760px);
+          margin: 8px auto 48px;
           color: var(--ink);
           line-height: 1.4;
         }
         .sigre-register-scope .register-shell {
-          display: grid;
-          grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.2fr);
-          overflow: hidden;
+          display: block;
+          overflow: visible;
           border: 1px solid var(--line);
           border-radius: var(--radius);
           background: var(--surface);
-          box-shadow: var(--shadow);
         }
         .sigre-register-scope .visual-panel {
-          position: relative;
-          min-height: 770px;
-          overflow: hidden;
-          background: var(--navy);
+          display: none;
         }
         .sigre-register-scope .visual-image {
           width: 100%;
@@ -2045,7 +2043,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         .sigre-register-scope .visual-label {
           display: inline-flex;
           margin-bottom: 16px;
-          color: #F2F2F7;
+          color: #F3F5F8;
           font-size: 11px;
           font-weight: 700;
           letter-spacing: 0.14em;
@@ -2058,12 +2056,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           letter-spacing: 0;
         }
         .sigre-register-scope .visual-copy h2 span {
-          color: #f75142;
+          color: #E05A4F;
         }
         .sigre-register-scope .visual-copy p {
           max-width: 300px;
           margin: 17px 0 0;
-          color: #F2F2F7;
+          color: #F3F5F8;
           font-size: 14px;
         }
         .sigre-register-scope .form-panel {
@@ -2307,7 +2305,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           line-height: 1.3;
         }
         .sigre-register-scope .choice-card.is-selected .choice-copy small {
-          color: #F2F2F7;
+          color: #F3F5F8;
         }
         .sigre-register-scope .choice-check {
           width: 20px;
@@ -2679,9 +2677,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         }
         @media (max-width: 767px) {
           .sigre-register-scope {
-            width: min(100% - 20px, 1240px);
-            margin-top: 12px;
+            width: 100%;
+            margin-top: 0;
             margin-bottom: 24px;
+          }
+          .sigre-register-scope .register-shell {
+            border: 0;
+            border-radius: 0;
+            box-shadow: none;
+            background: #FFFFFF;
           }
           .sigre-register-scope .visual-panel {
             display: none;
@@ -2702,16 +2706,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             display: none;
           }
           .sigre-register-scope .form-panel {
-            padding: 30px 18px 24px;
+            padding: 20px 16px 28px;
+            background: #FFFFFF;
           }
           .sigre-register-scope .form-header {
             display: block;
           }
           .sigre-register-scope .step-count {
-            padding-top: 12px;
+            padding-top: 10px;
           }
           .sigre-register-scope .progress {
-            margin: 25px 0 31px;
+            margin: 22px 0 26px;
           }
           .sigre-register-scope .progress-list {
             gap: 7px;
@@ -2734,13 +2739,37 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             grid-column: auto;
           }
           .sigre-register-scope .choice-card {
-            min-height: 65px;
+            min-height: 68px;
+            border-radius: 16px;
+            border-color: #E1E3E8;
+          }
+          .sigre-register-scope .control input,
+          .sigre-register-scope .control select {
+            min-height: 52px;
+            height: auto;
+            font-size: 16px;
+            background: #FFFFFF;
+            border: 1px solid #C4C7C5;
+            border-radius: 10px;
+            color: #1F1F1F;
+          }
+          .sigre-register-scope .control input:focus,
+          .sigre-register-scope .control select:focus {
+            background: #FFFFFF;
+            border-color: #E05A4F;
+            border-width: 2px;
+            box-shadow: none;
+          }
+          .sigre-register-scope .password-toggle {
+            width: 44px;
+            height: 44px;
           }
           .sigre-register-scope .form-actions {
             flex-direction: column-reverse;
           }
           .sigre-register-scope .form-actions .button {
             width: 100%;
+            min-height: 48px;
           }
           .sigre-register-scope .school-summary__head {
             align-items: flex-start;
@@ -2750,86 +2779,58 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         }
       `}</style>
 
-      {/* Top Header Bar (when standalone) */}
-      {!hideHeader && (
-        <header className="w-full bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E8E8ED] sticky top-0 z-30">
-          <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-2">
-            {/* Logo */}
-            <button
-              id="auth-header-logo-btn"
-              onClick={onBackToHome}
-              className="flex items-center gap-2 group cursor-pointer focus:outline-none shrink-0"
-            >
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#FFFFFF] ring-1 ring-[#E8E8ED] p-1.5 flex items-center justify-center group-hover:scale-105 group-hover:rotate-2 transition-transform duration-300">
-                <img src="/favicon.webp" alt="Sigre" width={28} height={28} decoding="async" className="w-6 h-6 sm:w-7 sm:h-7 object-contain" />
-              </div>
-              <span className="text-xl sm:text-2xl font-bold tracking-tight text-[#232529]">
-                Sigre
-              </span>
-            </button>
+      {/* Minimal Native Top Navigation Strip (Back + Mode Switcher, zero web navbar) */}
+      <div className="w-full max-w-4xl mx-auto px-4 pt-4 pb-2 flex items-center justify-between gap-3">
+        <button
+          id="auth-back-home-btn"
+          type="button"
+          onClick={onBackToHome}
+          aria-label="Voltar"
+          className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#5F6368] hover:text-[#1F1F1F] transition-colors cursor-pointer px-2.5 py-2 min-h-[40px] -ml-2 rounded-full hover:bg-[#F3F5F8]"
+        >
+          <ArrowLeft className="w-4 h-4 shrink-0" />
+          <span>Voltar</span>
+        </button>
 
-            {/* Navigation controls */}
-            <div className="flex items-center gap-1.5 sm:gap-4 min-w-0">
-              <button
-                id="auth-back-home-btn"
-                onClick={onBackToHome}
-                aria-label="Voltar ao Início"
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#6E6E73] hover:text-[#f75142] transition-colors cursor-pointer px-3 py-2 min-h-[40px] rounded-full"
-              >
-                <ArrowLeft className="w-4 h-4 shrink-0" />
-                <span className="hidden sm:inline">Voltar ao Início</span>
-              </button>
-
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <button
-                  id="tab-login-btn"
-                  onClick={() => switchMode('login')}
-                  className={`text-xs sm:text-sm font-semibold px-3.5 sm:px-4 py-2 min-h-[40px] rounded-full transition-all cursor-pointer whitespace-nowrap ${
-                    mode === 'login'
-                      ? 'bg-[#F2F2F7] text-[#232529] font-bold'
-                      : 'text-[#6E6E73] hover:text-[#232529]'
-                  }`}
-                >
-                  Entrar
-                </button>
-                <button
-                  id="tab-register-btn"
-                  onClick={() => switchMode('register')}
-                  className="text-xs sm:text-sm font-bold px-4 sm:px-5 py-2 min-h-[40px] rounded-full transition-all cursor-pointer whitespace-nowrap bg-[#f75142] hover:brightness-95 text-white"
-                >
-                  Inscreva-se
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="w-full h-[2px] bg-[#f75142]" />
-        </header>
-      )}
+        <div className="inline-flex items-center rounded-full bg-[#F3F5F8] p-1">
+          <button
+            id="tab-login-btn"
+            type="button"
+            onClick={() => switchMode('login')}
+            className={`text-[13px] font-semibold px-4 py-1.5 min-h-[34px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+              mode === 'login'
+                ? 'bg-white text-[#1F1F1F] shadow-sm'
+                : 'text-[#5F6368] hover:text-[#1F1F1F]'
+            }`}
+          >
+            Entrar
+          </button>
+          <button
+            id="tab-register-btn"
+            type="button"
+            onClick={() => switchMode('register')}
+            className={`text-[13px] font-semibold px-4 py-1.5 min-h-[34px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+              mode === 'register'
+                ? 'bg-white text-[#1F1F1F] shadow-sm'
+                : 'text-[#5F6368] hover:text-[#1F1F1F]'
+            }`}
+          >
+            Criar conta
+          </button>
+        </div>
+      </div>
 
       {mode === 'register' ? (
-        /* REORGANIZED 3-STEP REGISTRATION VIEW */
+        /* NATIVE SINGLE-COLUMN 3-STEP REGISTRATION VIEW */
         <main className="sigre-register-scope" id="auth-card-container">
-          <section className="register-shell" aria-label="Criação de conta SIGRE">
-            <aside className="visual-panel">
-              <img
-                className="visual-image"
-                src={teacherImg}
-                alt="Profissional de educação"
-                decoding="async"
-                referrerPolicy="no-referrer"
-              />
-              <div className="visual-cover" />
-              <div className="visual-copy">
-                <span className="visual-label">GESTÃO ESCOLAR</span>
-                <h2>
-                  A sua escola,
-                  <br />
-                  <span>mais conectada.</span>
-                </h2>
-                <p>Uma única conta para gerir o seu acesso institucional.</p>
-              </div>
-            </aside>
+          <div className="flex flex-col items-center text-center pt-2 pb-5">
+            <BrandFlameIcon size={40} flameColor="#E05A4F" />
+            <span className="mt-2 text-[22px] font-semibold tracking-[-0.02em] text-[#1F1F1F]">
+              SIGRE
+            </span>
+          </div>
 
+          <section className="register-shell" aria-label="Criação de conta SIGRE">
             <section className="form-panel" id="sigre-register-form-panel">
               <div className="form-header">
                 <div>
@@ -3118,168 +3119,147 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       </div>
 
                       <div className="fields-grid">
-                        <div className={`field field--full ${fieldErrors.municipality ? 'has-error' : ''}`}>
-                          <label className="field-label" htmlFor="municipality">
-                            Município / repartição
-                          </label>
-
-                          <div className="control">
-                            <MapPin />
-                            <select
-                              id="municipality"
-                              name="municipality"
-                              className={fieldErrors.municipality ? 'is-invalid' : ''}
-                              value={regMunicipalityValue}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setRegMunicipalityValue(val);
-                                clearSingleFieldError('municipality');
-                                if (val) {
-                                  const matched = UCORE_MUNICIPALITIES.find((m) =>
-                                    m.toLowerCase().includes(val.toLowerCase())
-                                  );
-                                  setSelectedMunicipality(matched || 'Quêssua (Malanje)');
-                                }
-                              }}
-                            >
-                              <option value="">Selecione o município</option>
-                              <option value="quessua">Quêssua (Malanje)</option>
-                            </select>
-                            <ChevronDown className="select-arrow" />
-                          </div>
-
-                          <small className="field-message">{fieldErrors.municipality}</small>
+                        <div className="field field--full">
+                          <NativeOutlinedSelect
+                            id="municipality"
+                            name="municipality"
+                            label="Município / repartição"
+                            value={regMunicipalityValue}
+                            error={fieldErrors.municipality}
+                            leftIcon={<MapPin className="w-4 h-4 text-[#5F6368]" />}
+                            options={[
+                              { value: '', label: 'Selecione o município' },
+                              { value: 'quessua', label: 'Quêssua (Malanje)' },
+                            ]}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRegMunicipalityValue(val);
+                              clearSingleFieldError('municipality');
+                              if (val) {
+                                const matched = UCORE_MUNICIPALITIES.find((m) =>
+                                  m.toLowerCase().includes(val.toLowerCase())
+                                );
+                                setSelectedMunicipality(matched || 'Quêssua (Malanje)');
+                              }
+                            }}
+                          />
                         </div>
 
-                        <div className={`field field--full ${fieldErrors.school ? 'has-error' : ''}`}>
-                          <label className="field-label" htmlFor="school">
-                            Unidade escolar
-                          </label>
-
+                        <div className="field field--full space-y-2.5">
                           {institutionalScope === 'escola' && regMunicipalityValue && (
-                            <div className="control" style={{ marginBottom: '8px' }}>
-                              <Search />
-                              <input
-                                id="school-search"
-                                type="text"
-                                value={schoolSearchQuery}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setSchoolSearchQuery(val);
-                                  const q = val
-                                    .normalize('NFD')
-                                    .replace(/[\u0300-\u036f]/g, '')
-                                    .trim()
-                                    .toLowerCase();
-                                  if (q) {
-                                    const matches = registeredSchools.filter((sc) => {
-                                      const reg = getSchoolRegistrationData(sc);
-                                      const haystack = `${sc.name || ''} ${reg.codigoSIGE || sc.codigoSIGE || ''} ${sc.directorName || ''} ${sc.location || ''}`
-                                        .normalize('NFD')
-                                        .replace(/[\u0300-\u036f]/g, '')
-                                        .toLowerCase();
-                                      return haystack.includes(q);
-                                    });
-                                    if (matches.length > 0 && !matches.some((m) => m.id === selectedSchoolId)) {
-                                      setSelectedSchoolId(matches[0].id);
-                                      setSchoolOrUnitName(matches[0].name);
-                                      clearSingleFieldError('school');
-                                    }
+                            <NativeOutlinedInput
+                              id="school-search"
+                              type="text"
+                              label="Procurar escola ou código SIGE"
+                              value={schoolSearchQuery}
+                              leftIcon={<Search className="w-4 h-4 text-[#5F6368]" />}
+                              rightIcon={
+                                schoolSearchQuery ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSchoolSearchQuery('')}
+                                    className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[12px] font-semibold cursor-pointer hover:bg-[#E8E8ED]"
+                                  >
+                                    Limpar
+                                  </button>
+                                ) : undefined
+                              }
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setSchoolSearchQuery(val);
+                                const q = val
+                                  .normalize('NFD')
+                                  .replace(/[\u0300-\u036f]/g, '')
+                                  .trim()
+                                  .toLowerCase();
+                                if (q) {
+                                  const matches = registeredSchools.filter((sc) => {
+                                    const reg = getSchoolRegistrationData(sc);
+                                    const haystack = `${sc.name || ''} ${reg.codigoSIGE || sc.codigoSIGE || ''} ${sc.directorName || ''} ${sc.location || ''}`
+                                      .normalize('NFD')
+                                      .replace(/[\u0300-\u036f]/g, '')
+                                      .toLowerCase();
+                                    return haystack.includes(q);
+                                  });
+                                  if (matches.length > 0 && !matches.some((m) => m.id === selectedSchoolId)) {
+                                    setSelectedSchoolId(matches[0].id);
+                                    setSchoolOrUnitName(matches[0].name);
+                                    clearSingleFieldError('school');
                                   }
-                                }}
-                                placeholder="Escreva o nome da escola ou código SIGE para procurar..."
-                                style={{ paddingRight: schoolSearchQuery ? '74px' : '16px' }}
-                              />
-                              {schoolSearchQuery && (
-                                <button
-                                  type="button"
-                                  onClick={() => setSchoolSearchQuery('')}
-                                  style={{
-                                    position: 'absolute',
-                                    right: '10px',
-                                    border: 0,
-                                    background: '#F2F2F7',
-                                    color: '#232529',
-                                    borderRadius: '9999px',
-                                    padding: '4px 10px',
-                                    fontSize: '11px',
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  Limpar
-                                </button>
-                              )}
-                            </div>
+                                }
+                              }}
+                            />
                           )}
 
-                          <div className="control">
-                            <Building2 />
-                            {institutionalScope === 'escola' ? (
-                              <select
-                                id="school"
-                                name="school"
-                                disabled={!regMunicipalityValue}
-                                className={fieldErrors.school ? 'is-invalid' : ''}
-                                value={regMunicipalityValue ? selectedSchoolId : ''}
-                                onChange={(e) => {
-                                  const nextId = e.target.value;
-                                  setSelectedSchoolId(nextId);
-                                  clearSingleFieldError('school');
-                                  const sc = registeredSchools.find((s) => s.id === nextId);
-                                  if (sc) setSchoolOrUnitName(sc.name);
-                                }}
-                              >
-                                {!regMunicipalityValue ? (
-                                  <option value="">Selecione primeiro o município</option>
-                                ) : (
-                                  <>
-                                    <option value="">
-                                      {schoolSearchQuery.trim()
-                                        ? `${filteredRegisteredSchools.length} escola(s) encontrada(s) — selecione abaixo`
-                                        : 'Selecione a unidade escolar'}
-                                    </option>
-                                    {filteredRegisteredSchools.length > 0 ? (
-                                      filteredRegisteredSchools.map((s) => {
-                                        const reg = getSchoolRegistrationData(s);
-                                        const code = reg.codigoSIGE || s.codigoSIGE || 'SIGE-102012';
-                                        return (
-                                          <option key={s.id} value={s.id}>
-                                            {s.name} ({code})
-                                          </option>
-                                        );
-                                      })
-                                    ) : (
-                                      <option value="" disabled>
-                                        {schoolSearchQuery.trim()
-                                          ? `Nenhuma escola encontrada para "${schoolSearchQuery}"`
-                                          : 'Nenhuma unidade escolar registada neste município'}
-                                      </option>
-                                    )}
-                                  </>
-                                )}
-                              </select>
-                            ) : (
-                              <select
-                                id="school"
-                                name="school"
-                                disabled={!regMunicipalityValue}
-                                value={regMunicipalityValue ? 'dme-quessua' : ''}
-                                onChange={() => clearSingleFieldError('school')}
-                              >
-                                {!regMunicipalityValue ? (
-                                  <option value="">Selecione primeiro o município</option>
-                                ) : (
-                                  <option value="dme-quessua">
-                                    Direcção Municipal da Educação de Quêssua (DME)
-                                  </option>
-                                )}
-                              </select>
-                            )}
-                            <ChevronDown className="select-arrow" />
-                          </div>
-
-                          <small className="field-message">{fieldErrors.school}</small>
+                          {institutionalScope === 'escola' ? (
+                            <NativeOutlinedSelect
+                              id="school"
+                              name="school"
+                              label="Unidade escolar"
+                              disabled={!regMunicipalityValue}
+                              error={fieldErrors.school}
+                              leftIcon={<Building2 className="w-4 h-4 text-[#5F6368]" />}
+                              value={regMunicipalityValue ? selectedSchoolId : ''}
+                              onChange={(e) => {
+                                const nextId = e.target.value;
+                                setSelectedSchoolId(nextId);
+                                clearSingleFieldError('school');
+                                const sc = registeredSchools.find((s) => s.id === nextId);
+                                if (sc) setSchoolOrUnitName(sc.name);
+                              }}
+                              options={
+                                !regMunicipalityValue
+                                  ? [{ value: '', label: 'Selecione primeiro o município' }]
+                                  : [
+                                      {
+                                        value: '',
+                                        label: schoolSearchQuery.trim()
+                                          ? `${filteredRegisteredSchools.length} escola(s) encontrada(s) — selecione abaixo`
+                                          : 'Selecione a unidade escolar',
+                                      },
+                                      ...(filteredRegisteredSchools.length > 0
+                                        ? filteredRegisteredSchools.map((s) => {
+                                            const reg = getSchoolRegistrationData(s);
+                                            const code = reg.codigoSIGE || s.codigoSIGE || 'SIGE-102012';
+                                            return {
+                                              value: s.id,
+                                              label: `${s.name} (${code})`,
+                                            };
+                                          })
+                                        : [
+                                            {
+                                              value: '',
+                                              disabled: true,
+                                              label: schoolSearchQuery.trim()
+                                                ? `Nenhuma escola encontrada para "${schoolSearchQuery}"`
+                                                : 'Nenhuma unidade escolar registada neste município',
+                                            },
+                                          ]),
+                                    ]
+                              }
+                            />
+                          ) : (
+                            <NativeOutlinedSelect
+                              id="school"
+                              name="school"
+                              label="Unidade institucional"
+                              disabled={!regMunicipalityValue}
+                              error={fieldErrors.school}
+                              leftIcon={<Building2 className="w-4 h-4 text-[#5F6368]" />}
+                              value={regMunicipalityValue ? 'dme-quessua' : ''}
+                              onChange={() => clearSingleFieldError('school')}
+                              options={
+                                !regMunicipalityValue
+                                  ? [{ value: '', label: 'Selecione primeiro o município' }]
+                                  : [
+                                      {
+                                        value: 'dme-quessua',
+                                        label: 'Direcção Municipal da Educação de Quêssua (DME)',
+                                      },
+                                    ]
+                              }
+                            />
+                          )}
                         </div>
                       </div>
 
@@ -3395,53 +3375,46 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       </div>
 
                       <div className="fields-grid">
-                        <div className={`field ${fieldErrors.bi ? 'has-error' : ''}`}>
-                          <label className="field-label" htmlFor="bi">
-                            N.º do Bilhete de Identidade
-                          </label>
-
-                          <div className="control">
-                            <CreditCard />
-                            <input
-                              id="bi"
-                              name="bi"
-                              type="text"
-                              maxLength={20}
-                              autoComplete="off"
-                              placeholder="Ex.: 008892144AL012"
-                              className={fieldErrors.bi ? 'is-invalid' : ''}
-                              value={biNumber}
-                              onChange={(e) => {
-                                setBiNumber(e.target.value);
-                                clearSingleFieldError('bi');
-                              }}
-                            />
-                          </div>
-
-                          <small className="field-message">{fieldErrors.bi}</small>
+                        <div className="field">
+                          <NativeOutlinedInput
+                            id="bi"
+                            name="bi"
+                            type="text"
+                            label="N.º do Bilhete de Identidade"
+                            maxLength={20}
+                            autoComplete="off"
+                            placeholder="Ex.: 008892144AL012"
+                            leftIcon={<CreditCard className="w-4 h-4 text-[#5F6368]" />}
+                            error={fieldErrors.bi}
+                            value={biNumber}
+                            onChange={(e) => {
+                              setBiNumber(e.target.value);
+                              clearSingleFieldError('bi');
+                            }}
+                          />
                         </div>
 
                         {institutionalScope === 'escola' && schoolRole === 'professor' && linkableTeacher && (
-                          <div className="col-span-full rounded-[16px] border border-[#E8E8ED] bg-[#FBFBFD] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="col-span-full rounded-[16px] border border-[#E1E3E8] bg-[#F8F9FA] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="min-w-0 space-y-1">
-                              <p className="text-xs font-semibold text-[#f75142]">
+                              <p className="text-xs font-semibold text-[#E05A4F]">
                                 Ficha docente encontrada (sem conta de acesso)
                               </p>
-                              <p className="text-sm font-semibold text-[#232529]">
+                              <p className="text-sm font-semibold text-[#1F1F1F]">
                                 {linkableTeacher.name}
                                 {linkableTeacher.schoolName ? ` — ${linkableTeacher.schoolName}` : ''}
                               </p>
-                              <p className="text-xs text-[#6E6E73]">
+                              <p className="text-xs text-[#5F6368]">
                                 Este BI já foi registado pela escola sem login. Confirme abaixo para vincular a sua nova conta à mesma ficha (sem duplicar dados), sujeito a aprovação da Direcção.
                               </p>
                             </div>
                             <button
                               type="button"
                               onClick={() => setRequestTeacherLink((prev) => !prev)}
-                              className={`shrink-0 px-4 py-2 rounded-[12px] text-xs font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                              className={`shrink-0 px-4 py-2 min-h-[44px] rounded-[12px] text-xs font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                                 requestTeacherLink
-                                  ? 'bg-[#f75142] text-white hover:brightness-95 active:scale-[0.97]'
-                                  : 'bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] hover:bg-[#E8E8ED]'
+                                  ? 'bg-[#E05A4F] text-white hover:brightness-95 active:scale-[0.97]'
+                                  : 'bg-[#FFFFFF] text-[#1F1F1F] border border-[#E1E3E8] hover:bg-[#F3F5F8]'
                               }`}
                             >
                               {requestTeacherLink ? (
@@ -3456,201 +3429,150 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           </div>
                         )}
 
-                        <div className={`field ${fieldErrors.phone ? 'has-error' : ''}`}>
-                          <label className="field-label" htmlFor="phone">
-                            Telefone / telemóvel
-                          </label>
-
-                          <div className="control">
-                            <Phone />
-                            <input
-                              id="phone"
-                              name="phone"
-                              type="tel"
-                              inputMode="tel"
-                              autoComplete="tel"
-                              placeholder="9XX XXX XXX"
-                              className={fieldErrors.phone ? 'is-invalid' : ''}
-                              value={phone}
-                              onChange={(e) => {
-                                setPhone(e.target.value);
-                                clearSingleFieldError('phone');
-                              }}
-                            />
-                          </div>
-
-                          <small className="field-message">{fieldErrors.phone}</small>
+                        <div className="field">
+                          <NativeOutlinedInput
+                            id="phone"
+                            name="phone"
+                            type="tel"
+                            inputMode="tel"
+                            autoComplete="tel"
+                            label="Telefone / telemóvel"
+                            placeholder="9XX XXX XXX"
+                            leftIcon={<Phone className="w-4 h-4 text-[#5F6368]" />}
+                            error={fieldErrors.phone}
+                            value={phone}
+                            onChange={(e) => {
+                              setPhone(e.target.value);
+                              clearSingleFieldError('phone');
+                            }}
+                          />
                         </div>
 
-                        <div className={`field ${fieldErrors.firstName ? 'has-error' : ''}`}>
-                          <label className="field-label" htmlFor="firstName">
-                            Primeiro nome
-                          </label>
-
-                          <div className="control">
-                            <User />
-                            <input
-                              id="firstName"
-                              name="firstName"
-                              type="text"
-                              autoComplete="given-name"
-                              placeholder="Ex.: Carlos"
-                              className={fieldErrors.firstName ? 'is-invalid' : ''}
-                              value={firstName}
-                              onChange={(e) => {
-                                setFirstName(e.target.value);
-                                clearSingleFieldError('firstName');
-                              }}
-                            />
-                          </div>
-
-                          <small className="field-message">{fieldErrors.firstName}</small>
+                        <div className="field">
+                          <NativeOutlinedInput
+                            id="firstName"
+                            name="firstName"
+                            type="text"
+                            autoComplete="given-name"
+                            label="Primeiro nome"
+                            placeholder="Ex.: Carlos"
+                            leftIcon={<User className="w-4 h-4 text-[#5F6368]" />}
+                            error={fieldErrors.firstName}
+                            value={firstName}
+                            onChange={(e) => {
+                              setFirstName(e.target.value);
+                              clearSingleFieldError('firstName');
+                            }}
+                          />
                         </div>
 
-                        <div className={`field ${fieldErrors.lastName ? 'has-error' : ''}`}>
-                          <label className="field-label" htmlFor="lastName">
-                            Sobrenome
-                          </label>
-
-                          <div className="control">
-                            <User />
-                            <input
-                              id="lastName"
-                              name="lastName"
-                              type="text"
-                              autoComplete="family-name"
-                              placeholder="Ex.: Silva"
-                              className={fieldErrors.lastName ? 'is-invalid' : ''}
-                              value={lastName}
-                              onChange={(e) => {
-                                setLastName(e.target.value);
-                                clearSingleFieldError('lastName');
-                              }}
-                            />
-                          </div>
-
-                          <small className="field-message">{fieldErrors.lastName}</small>
+                        <div className="field">
+                          <NativeOutlinedInput
+                            id="lastName"
+                            name="lastName"
+                            type="text"
+                            autoComplete="family-name"
+                            label="Sobrenome"
+                            placeholder="Ex.: Silva"
+                            leftIcon={<User className="w-4 h-4 text-[#5F6368]" />}
+                            error={fieldErrors.lastName}
+                            value={lastName}
+                            onChange={(e) => {
+                              setLastName(e.target.value);
+                              clearSingleFieldError('lastName');
+                            }}
+                          />
                         </div>
 
-                        <div className={`field field--full ${fieldErrors.email ? 'has-error' : ''}`}>
-                          <div className="flex items-center justify-between gap-2">
-                            <label className="field-label" htmlFor="email">
-                              E-mail institucional
-                            </label>
-                            {isGoogleLockedEmail && (
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#232529] bg-[#F2F2F7] border border-[#E8E8ED] px-2.5 py-0.5 rounded-full">
-                                <Lock className="w-3 h-3 text-[#f75142]" />
-                                Vinculado ao Google
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="control">
-                            <Mail />
-                            <input
-                              id="email"
-                              name="email"
-                              type="email"
-                              autoComplete="email"
-                              placeholder="seu.nome@sigre.edu.ao"
-                              readOnly={isGoogleLockedEmail}
-                              aria-readonly={isGoogleLockedEmail}
-                              className={`${fieldErrors.email ? 'is-invalid' : ''} ${
-                                isGoogleLockedEmail ? 'bg-[#F2F2F7] text-[#383B42] font-semibold cursor-not-allowed select-none' : ''
-                              }`}
-                              value={email}
-                              onChange={(e) => {
-                                if (isGoogleLockedEmail) return;
-                                setEmail(e.target.value);
-                                clearSingleFieldError('email');
-                              }}
-                            />
-                            {isGoogleLockedEmail && (
-                              <Lock
-                                className="w-4 h-4 text-[#6E6E73]"
-                                style={{ left: 'auto', right: 14 }}
-                              />
-                            )}
-                          </div>
-
-                          <small className="field-message">
-                            {fieldErrors.email ||
-                              (isGoogleLockedEmail
+                        <div className="field field--full">
+                          <NativeOutlinedInput
+                            id="email"
+                            name="email"
+                            type="email"
+                            autoComplete="email"
+                            label="E-mail institucional"
+                            placeholder="seu.nome@sigre.edu.ao"
+                            readOnly={isGoogleLockedEmail}
+                            aria-readonly={isGoogleLockedEmail}
+                            leftIcon={<Mail className="w-4 h-4 text-[#5F6368]" />}
+                            rightIcon={
+                              isGoogleLockedEmail ? (
+                                <Lock className="w-4 h-4 text-[#5F6368]" />
+                              ) : undefined
+                            }
+                            error={fieldErrors.email}
+                            helperText={
+                              !fieldErrors.email && isGoogleLockedEmail
                                 ? 'Este endereço de e-mail foi autenticado pela sua conta Google e está bloqueado para esta inscrição.'
-                                : '')}
-                          </small>
+                                : undefined
+                            }
+                            value={email}
+                            onChange={(e) => {
+                              if (isGoogleLockedEmail) return;
+                              setEmail(e.target.value);
+                              clearSingleFieldError('email');
+                            }}
+                          />
                         </div>
 
-                        <div className={`field ${fieldErrors.password ? 'has-error' : ''}`}>
-                          <label className="field-label" htmlFor="password">
-                            Palavra-passe
-                          </label>
-
-                          <div className="control password-control">
-                            <Lock />
-                            <input
-                              id="password"
-                              name="password"
-                              type={showPassword ? 'text' : 'password'}
-                              minLength={6}
-                              autoComplete="new-password"
-                              placeholder="Mínimo de 6 caracteres"
-                              className={fieldErrors.password ? 'is-invalid' : ''}
-                              value={password}
-                              onChange={(e) => {
-                                setPassword(e.target.value);
-                                clearSingleFieldError('password');
-                              }}
-                            />
-
-                            <button
-                              className="password-toggle"
-                              type="button"
-                              aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                              title={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                              onClick={() => setShowPassword((prev) => !prev)}
-                            >
-                              {showPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
-                            </button>
-                          </div>
-
-                          <small className="field-message">{fieldErrors.password}</small>
+                        <div className="field">
+                          <NativeOutlinedInput
+                            id="password"
+                            name="password"
+                            type={showPassword ? 'text' : 'password'}
+                            minLength={6}
+                            autoComplete="new-password"
+                            label="Palavra-passe"
+                            placeholder="Mínimo de 6 caracteres"
+                            leftIcon={<Lock className="w-4 h-4 text-[#5F6368]" />}
+                            rightIcon={
+                              <button
+                                type="button"
+                                aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                                title={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                                onClick={() => setShowPassword((prev) => !prev)}
+                                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer"
+                              >
+                                {showPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
+                              </button>
+                            }
+                            error={fieldErrors.password}
+                            value={password}
+                            onChange={(e) => {
+                              setPassword(e.target.value);
+                              clearSingleFieldError('password');
+                            }}
+                          />
                         </div>
 
-                        <div className={`field ${fieldErrors.passwordConfirm ? 'has-error' : ''}`}>
-                          <label className="field-label" htmlFor="passwordConfirm">
-                            Confirmar palavra-passe
-                          </label>
-
-                          <div className="control password-control">
-                            <Lock />
-                            <input
-                              id="passwordConfirm"
-                              name="passwordConfirm"
-                              type={showConfirmPassword ? 'text' : 'password'}
-                              minLength={6}
-                              autoComplete="new-password"
-                              placeholder="Repita a palavra-passe"
-                              className={fieldErrors.passwordConfirm ? 'is-invalid' : ''}
-                              value={confirmPassword}
-                              onChange={(e) => {
-                                setConfirmPassword(e.target.value);
-                                clearSingleFieldError('passwordConfirm');
-                              }}
-                            />
-
-                            <button
-                              className="password-toggle"
-                              type="button"
-                              aria-label={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                              title={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                              onClick={() => setShowConfirmPassword((prev) => !prev)}
-                            >
-                              {showConfirmPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
-                            </button>
-                          </div>
-
-                          <small className="field-message">{fieldErrors.passwordConfirm}</small>
+                        <div className="field">
+                          <NativeOutlinedInput
+                            id="passwordConfirm"
+                            name="passwordConfirm"
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            minLength={6}
+                            autoComplete="new-password"
+                            label="Confirmar palavra-passe"
+                            placeholder="Repita a palavra-passe"
+                            leftIcon={<Lock className="w-4 h-4 text-[#5F6368]" />}
+                            rightIcon={
+                              <button
+                                type="button"
+                                aria-label={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                                title={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                                className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#5F6368] hover:text-[#1F1F1F] cursor-pointer"
+                              >
+                                {showConfirmPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
+                              </button>
+                            }
+                            error={fieldErrors.passwordConfirm}
+                            value={confirmPassword}
+                            onChange={(e) => {
+                              setConfirmPassword(e.target.value);
+                              clearSingleFieldError('passwordConfirm');
+                            }}
+                          />
                         </div>
                       </div>
 
@@ -3774,37 +3696,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           </section>
         </main>
       ) : (
-        /* Main Content Area: Balanced 1120px Card (LOGIN & FORGOT PASSWORD) */
-        <main className="flex-1 w-full max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 md:py-10 flex items-center justify-center">
-          <div 
+        /* Pure Native Centered Login & Forgot Password View (Mobile & Desktop) */
+        <main className="flex-1 w-full bg-[#FFFFFF] px-5 sm:px-6 pt-4 pb-12 flex items-center justify-center">
+          <div
             id="auth-card-container"
-            className="w-full bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[560px] lg:min-h-[600px] transition-all"
+            className="w-full max-w-[420px] mx-auto flex flex-col justify-center bg-[#FFFFFF]"
           >
-            
-            {/* Left Column: Visual Photography with Navy Degradé & Context */}
-            <div className="hidden md:block md:col-span-5 lg:col-span-5 relative overflow-hidden bg-[#f75142] select-none">
-              <img
-                src={teacherImg}
-                alt="Professora e ambiente escolar Sigre"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-top filter brightness-[0.98] contrast-[1.02] transition-transform duration-700 hover:scale-105"
-              />
-              
-              {/* Navy Degradé on bottom third - doesn't cover face */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#232529] via-[#232529]/65 via-35% to-transparent pointer-events-none" />
-
-              {/* Context Message */}
-              <div className="absolute bottom-0 inset-x-0 p-6 lg:p-8 text-white z-10 space-y-2">
-                <h3 className="text-2xl lg:text-3xl font-bold tracking-tight text-white leading-tight">
-                  A sua escola, mais conectada.
-                </h3>
+            {/* Centered Brand Flame Emblem (Both Mobile & Desktop) */}
+            <div className="flex flex-col items-center text-center mb-7">
+              <div className="w-16 h-16 rounded-[20px] bg-[#FDECEB]/60 flex items-center justify-center mb-3">
+                <BrandFlameIcon size={40} flameColor="#E05A4F" />
               </div>
+              <span className="text-[24px] font-semibold tracking-[-0.025em] text-[#1F1F1F] leading-tight">
+                SIGRE
+              </span>
+              <span className="text-[13px] font-medium text-[#5F6368] mt-1">
+                Sistema Integrado de Gestão Escolar
+              </span>
             </div>
 
-            {/* Right Column: High-Comfort Form */}
-            <div className="col-span-1 md:col-span-7 lg:col-span-7 p-5 sm:p-8 lg:p-10 flex flex-col justify-center bg-[#FFFFFF]">
-              
+            <div>
               {/* Forgot Password Sub-view (BI-Verified Cloud Reset) */}
               {forgotPasswordOpen ? (
                 <div className="max-w-[420px] mx-auto w-full space-y-5">
@@ -3818,14 +3729,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   </div>
 
                   {forgotError && (
-                    <div className="p-3.5 rounded-[14px] bg-[#f75142]/10 border border-[#f75142]/20 text-[#f75142] text-xs font-semibold flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
+                    <div className="p-3.5 rounded-[14px] bg-[#E05A4F]/10 border border-[#E05A4F]/20 text-[#E05A4F] text-xs font-semibold flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-[#E05A4F] shrink-0 mt-0.5" />
                       <span>{forgotError}</span>
                     </div>
                   )}
 
                   {forgotSuccess ? (
-                    <div className="p-4 rounded-[20px] bg-[#FBFBFD] border border-[#E8E8ED] text-[#232529] flex items-center gap-3">
+                    <div className="p-4 rounded-[20px] bg-[#F8F9FA] border border-[#E8E8ED] text-[#232529] flex items-center gap-3">
                       <CheckCircle2 className="w-5 h-5 text-[#232529] shrink-0" />
                       <p className="text-xs font-semibold">
                         Palavra-passe actualizada com sucesso para <span className="font-bold">{forgotEmail}</span>. A redirecionar...
@@ -3847,7 +3758,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             value={forgotEmail}
                             onChange={(e) => setForgotEmail(e.target.value)}
                             placeholder="seu.email@gmail.com"
-                            className="w-full h-[46px] pl-10 pr-4 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
+                            className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
                           />
                         </div>
                       </div>
@@ -3862,7 +3773,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           value={forgotBi}
                           onChange={(e) => setForgotBi(e.target.value.toUpperCase())}
                           placeholder="Ex: 001234567LA042"
-                          className="w-full h-[46px] px-4 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm font-mono uppercase text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
+                          className="w-full min-h-[52px] md:min-h-0 md:h-[46px] px-4 rounded-[10px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/30 text-[16px] md:text-sm font-mono uppercase text-[#1F1F1F] md:text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
                         />
                       </div>
 
@@ -3878,7 +3789,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             value={forgotNewPassword}
                             onChange={(e) => setForgotNewPassword(e.target.value)}
                             placeholder="Mín. 6 caracteres"
-                            className="w-full h-[46px] px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
+                            className="w-full min-h-[52px] md:min-h-0 md:h-[46px] px-3.5 rounded-[10px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/30 text-[16px] md:text-sm text-[#1F1F1F] md:text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
                           />
                         </div>
                         <div>
@@ -3892,7 +3803,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             value={forgotConfirmPassword}
                             onChange={(e) => setForgotConfirmPassword(e.target.value)}
                             placeholder="Repita a palavra-passe"
-                            className="w-full h-[46px] px-3.5 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
+                            className="w-full min-h-[52px] md:min-h-0 md:h-[46px] px-3.5 rounded-[10px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 focus:bg-[#FFFFFF] focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/30 text-[16px] md:text-sm text-[#1F1F1F] md:text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
                           />
                         </div>
                       </div>
@@ -3900,7 +3811,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       <button
                         type="submit"
                         disabled={forgotLoading}
-                        className="w-full h-[48px] rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white font-bold text-sm tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2"
+                        className="w-full min-h-[48px] h-[48px] rounded-full bg-[#E05A4F] hover:brightness-95 disabled:opacity-60 text-white font-bold text-sm tracking-wide transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
                         <span>{forgotLoading ? 'A validar...' : 'Redefinir palavra-passe'}</span>
                         {!forgotLoading && <ChevronRight className="w-4 h-4" />}
@@ -3913,7 +3824,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             setForgotPasswordOpen(false);
                             setForgotError(null);
                           }}
-                          className="text-xs font-semibold text-[#6E6E73] hover:text-[#f75142] transition-colors cursor-pointer"
+                          className="min-h-[44px] md:min-h-0 px-3 text-xs font-semibold text-[#6E6E73] hover:text-[#E05A4F] transition-colors cursor-pointer"
                         >
                           ← Voltar ao login
                         </button>
@@ -3925,22 +3836,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 /* LOGIN VIEW */
                 <div className="max-w-[420px] mx-auto w-full space-y-5">
                   
-                  {/* Header with refined typography */}
-                  <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold text-[#232529] tracking-tight">
-                      Bem-vindo à Central
+                  {/* Minimal Heading */}
+                  <div className="text-center">
+                    <h1 className="text-[20px] font-semibold text-[#1F1F1F] tracking-[-0.015em]">
+                      Iniciar sessão
                     </h1>
                   </div>
 
                   {/* Feedback Alerts */}
                   {errorMsg && (
-                    <div className="p-3.5 rounded-[14px] bg-[#f75142]/10 border border-[#f75142]/20 text-[#f75142] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
-                      <AlertCircle className="w-4 h-4 text-[#f75142] shrink-0" />
+                    <div className="p-3.5 rounded-[14px] bg-[#E05A4F]/10 border border-[#E05A4F]/20 text-[#E05A4F] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
+                      <AlertCircle className="w-4 h-4 text-[#E05A4F] shrink-0" />
                       <span>{errorMsg}</span>
                     </div>
                   )}
                   {successMsg && (
-                    <div className="p-3.5 rounded-[14px] bg-[#FBFBFD] border border-[#E8E8ED] text-[#232529] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
+                    <div className="p-3.5 rounded-[14px] bg-[#F8F9FA] border border-[#E8E8ED] text-[#232529] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
                       <CheckCircle2 className="w-4 h-4 text-[#383B42] shrink-0" />
                       <span>{successMsg}</span>
                     </div>
@@ -3965,7 +3876,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="seu.email@gmail.com"
-                          className="w-full h-[48px] sm:h-[50px] pl-10 pr-4 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
+                          className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
                         />
                       </div>
                     </div>
@@ -3979,7 +3890,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setForgotPasswordOpen(true)}
-                          className="text-xs font-semibold text-[#f75142] hover:underline cursor-pointer"
+                          className="min-h-[44px] md:min-h-0 inline-flex items-center text-xs font-semibold text-[#E05A4F] hover:underline cursor-pointer"
                         >
                           Esqueceu a palavra-passe?
                         </button>
@@ -3995,12 +3906,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder=""
-                          className="w-full h-[48px] sm:h-[50px] pl-10 pr-11 rounded-[14px] bg-[#F2F2F7] border-0 focus:bg-[#FFFFFF] focus:ring-2 focus:ring-[#f75142]/30 text-sm text-[#232529] placeholder:text-[#6E6E73] outline-none transition-all"
+                          className="w-full h-[52px] pl-10 pr-12 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
-                          className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#6E6E73] hover:text-[#232529] cursor-pointer focus:outline-none"
+                          aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                          className="absolute inset-y-0 right-0 pr-3.5 min-w-[44px] flex items-center justify-center text-[#6E6E73] hover:text-[#232529] cursor-pointer focus:outline-none"
                         >
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-[#6E6E73]" />}
                         </button>
@@ -4027,7 +3939,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="submit-login-btn"
                       type="submit"
                       disabled={loading}
-                      className="w-full h-[48px] sm:h-[50px] rounded-full bg-[#f75142] hover:brightness-95 text-white font-bold text-sm tracking-wide shadow-[0_6px_20px_rgba(247,81,66,0.25)] transition-all duration-200 cursor-pointer active:scale-[0.99] disabled:opacity-70 mt-1 flex items-center justify-center gap-2"
+                      className="w-full min-h-[48px] h-[48px] sm:h-[50px] rounded-full bg-[#E05A4F] hover:brightness-95 text-white font-bold text-sm tracking-wide shadow-[0_6px_20px_rgba(247,81,66,0.25)] transition-all duration-200 cursor-pointer active:scale-[0.99] disabled:opacity-70 mt-1 flex items-center justify-center gap-2"
                     >
                       {loading ? (
                         <>
@@ -4059,7 +3971,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         onClick={handleGoogleSignInFlow}
                         isLoading={isGoogleLoading}
                         label="Continuar com o Google"
-                        className="w-full justify-center"
+                        className="w-full justify-center max-md:min-h-[48px]"
                       />
                     </div>
 
@@ -4070,24 +3982,44 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         type="button"
                         id="switch-to-register-btn"
                         onClick={() => switchMode('register')}
-                        className="font-bold text-[#f75142] hover:underline cursor-pointer"
+                        className="min-h-[44px] md:min-h-0 inline-flex items-center px-1 font-bold text-[#E05A4F] hover:underline cursor-pointer"
                       >
                         Crie a sua conta
                       </button>
                     </div>
+
+                    {(onOpenQuickServices || onNavigateMaps) && (
+                      <div className="pt-3 flex flex-wrap items-center justify-center gap-2 border-t border-[#E1E3E8]">
+                        {onOpenQuickServices && (
+                          <button
+                            type="button"
+                            id="auth-public-quick-services-btn"
+                            onClick={onOpenQuickServices}
+                            className="min-h-[40px] px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1F1F1F] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <ClipboardList className="w-3.5 h-3.5 text-[#E05A4F]" />
+                            <span>Serviços Rápidos</span>
+                          </button>
+                        )}
+                        {onNavigateMaps && (
+                          <button
+                            type="button"
+                            id="auth-public-maps-btn"
+                            onClick={onNavigateMaps}
+                            className="min-h-[40px] px-4 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1F1F1F] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <MapPin className="w-3.5 h-3.5 text-[#E05A4F]" />
+                            <span>Mapa de Escolas</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </form>
                 </div>
               )}
             </div>
           </div>
         </main>
-      )}
-
-      {/* Footer Note (when standalone) */}
-      {!hideHeader && (
-        <footer className="w-full py-4 text-center text-xs text-[#6E6E73] border-t border-[#E8E8ED] bg-[#FFFFFF]">
-          Sigre, Sistema Integrado de Gestão Escolar para Escolas, Professores e Alunos
-        </footer>
       )}
     </div>
   );

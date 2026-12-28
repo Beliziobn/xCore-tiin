@@ -6,6 +6,14 @@ import { SigreIcon } from '../../ui/SigreIcon';
 import { VerifiedBadge } from '../../ui/VerifiedBadge';
 import { ModalShell } from '../../ui/SigrePrimitives';
 import {
+  GroupedActionList,
+  NativeActionButton,
+  NativeActionButtons,
+  NativeOutlinedInput,
+  NativeOutlinedSelect,
+} from '../../mobile-native';
+import { safeArray } from '../../../utils/gradeDataSanitizer';
+import {
   countRealActiveTeachers,
   countCanonicalSchools,
   countCanonicalDirectors,
@@ -542,68 +550,84 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
       .toUpperCase() || 'AG';
 
   return (
-    <div id="admin-profile-page" className="w-full min-h-screen bg-[#F2F2F7]">
-      <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
-        {/* Top Navigation & Sub-View Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-            {onBackToHome && (
+    <div id="admin-profile-page" className="w-full min-h-screen bg-[#FFFFFF]">
+      <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 pb-24 md:pb-10">
+        {/* Top Action Header + MD3 Underline Tabs */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            {onBackToHome ? (
               <button
                 type="button"
                 onClick={onBackToHome}
-                className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-[#232529] hover:bg-[#FBFBFD] font-semibold text-xs transition-all cursor-pointer border-0 active:scale-[0.97]"
+                className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-full bg-[#F3F5F8] hover:bg-[#E1E3E8]/70 text-[#1F1F1F] font-semibold text-[13px] transition-colors cursor-pointer active:scale-[0.98]"
               >
-                <ArrowLeft className="w-4 h-4 text-[#383B42]" />
+                <ArrowLeft className="w-4 h-4 text-[#5F6368]" />
                 <span>Voltar ao painel</span>
               </button>
+            ) : (
+              <div />
             )}
 
-            <div className="inline-flex items-center bg-white p-1 rounded-full shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
-              <button
-                type="button"
-                onClick={() => setActiveTab('visao-geral')}
-                className={`px-4 py-1.5 min-h-[34px] rounded-full text-xs font-semibold transition-all cursor-pointer border-0 ${
-                  activeTab === 'visao-geral'
-                    ? 'bg-[#F2F2F7] text-[#232529]'
-                    : 'text-[#6E6E73] hover:text-[#232529]'
-                }`}
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <NativeActionButton
+                variant="outlined"
+                icon={<Edit3 className="w-4 h-4" />}
+                onClick={() => setActiveModal('manage-profile')}
+                className="flex-1 sm:flex-initial min-h-[44px] text-[13px] px-4"
               >
-                Visão geral
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('configuracoes')}
-                className={`px-4 py-1.5 min-h-[34px] rounded-full text-xs font-semibold transition-all cursor-pointer border-0 ${
-                  activeTab === 'configuracoes'
-                    ? 'bg-[#F2F2F7] text-[#232529]'
-                    : 'text-[#6E6E73] hover:text-[#232529]'
-                }`}
-              >
-                Configurações
-              </button>
+                Editar perfil
+              </NativeActionButton>
+              {canUserAccessView(currentUser ?? null, 'admin-estatisticas').allowed && (
+                <NativeActionButton
+                  variant="primary"
+                  icon={<BarChart3 className="w-4 h-4" />}
+                  onClick={onNavigateToStatistics}
+                  className="flex-1 sm:flex-initial min-h-[44px] text-[13px] px-4"
+                >
+                  Estatísticas da rede
+                </NativeActionButton>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <div
+            role="tablist"
+            aria-label="Secções do perfil de administração"
+            className="flex items-center gap-6 border-b border-[#E1E3E8] overflow-x-auto"
+          >
             <button
               type="button"
-              onClick={() => setActiveModal('manage-profile')}
-              className="flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[40px] rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-[#232529] hover:bg-[#FBFBFD] font-semibold text-xs transition-all flex items-center gap-2 cursor-pointer border-0 active:scale-[0.97]"
+              role="tab"
+              aria-selected={activeTab === 'visao-geral'}
+              onClick={() => setActiveTab('visao-geral')}
+              className={`relative min-h-[44px] px-1 inline-flex items-center gap-2 text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                activeTab === 'visao-geral'
+                  ? 'text-[#E05A4F]'
+                  : 'text-[#5F6368] hover:text-[#1F1F1F]'
+              }`}
             >
-              <Edit3 className="w-3.5 h-3.5 text-[#6E6E73]" />
-              <span>Editar perfil</span>
+              <span>Visão geral</span>
+              {activeTab === 'visao-geral' && (
+                <span className="absolute bottom-0 left-0 right-0 h-[3px] rounded-t-full bg-[#E05A4F]" />
+              )}
             </button>
-            {canUserAccessView(currentUser ?? null, 'admin-estatisticas').allowed && (
-              <button
-                type="button"
-                onClick={onNavigateToStatistics}
-                className="flex-1 sm:flex-initial justify-center px-5 py-2 min-h-[40px] rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-[var(--shadow-soft-cta)] border-0 active:scale-[0.97]"
-              >
-                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                <span>Estatísticas da rede</span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-              </button>
-            )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'configuracoes'}
+              onClick={() => setActiveTab('configuracoes')}
+              className={`relative min-h-[44px] px-1 inline-flex items-center gap-2 text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                activeTab === 'configuracoes'
+                  ? 'text-[#E05A4F]'
+                  : 'text-[#5F6368] hover:text-[#1F1F1F]'
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+              <span>Configurações</span>
+              {activeTab === 'configuracoes' && (
+                <span className="absolute bottom-0 left-0 right-0 h-[3px] rounded-t-full bg-[#E05A4F]" />
+              )}
+            </button>
           </div>
         </div>
 
@@ -612,15 +636,15 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
           <section
             id="admin-profile-summary"
             aria-label="Resumo do Perfil do Administrador Geral"
-            className="lg:col-span-7 bg-white rounded-[28px] p-6 sm:p-8 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between gap-5"
+            className="lg:col-span-7 bg-[#FFFFFF] rounded-[20px] p-5 sm:p-7 border border-[#E1E3E8] flex flex-col justify-between gap-5"
           >
             <div className="flex flex-col-reverse sm:flex-row items-center sm:items-start justify-between gap-5 sm:gap-6">
               <div className="flex-1 text-center sm:text-left min-w-0 w-full">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F2F2F7] text-[11px] font-medium text-[#383B42] mb-2.5">
-                  <SigreIcon name="location_on" size={14} filled className="text-[#f75142]" />
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDECEB] text-[12px] font-medium text-[#C94237] mb-2.5">
+                  <SigreIcon name="location_on" size={14} filled className="text-[#E05A4F]" />
                   <span>Quêssua</span>
                 </div>
-                <h1 className="text-xl sm:text-3xl font-semibold text-[#232529] tracking-tight break-words m-0 inline-flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-3xl font-semibold text-[#1F1F1F] tracking-tight break-words m-0 inline-flex items-center justify-center sm:justify-start gap-2 flex-wrap">
                   <span>{adminData.name}</span>
                   <VerifiedBadge
                     category={isMasterAdminUser ? 'admin' : 'admin_staff'}
@@ -628,18 +652,18 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     showLabel
                   />
                 </h1>
-                <p className="text-sm text-[#6E6E73] mt-1 break-words m-0">{adminData.roleTitle}</p>
+                <p className="text-sm text-[#5F6368] mt-1 break-words m-0">{adminData.roleTitle}</p>
 
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 mt-5 pt-4 border-t border-[#E8E8ED] text-xs text-[#383B42]">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 mt-5 pt-4 border-t border-[#E1E3E8] text-xs text-[#5F6368]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-[#6E6E73]" />
+                    <Mail className="w-3.5 h-3.5 text-[#E05A4F]" />
                     {adminData.email}
                   </span>
                   <span className="inline-flex items-center gap-1.5 font-mono">
-                    <Phone className="w-3.5 h-3.5 text-[#6E6E73]" />
+                    <Phone className="w-3.5 h-3.5 text-[#E05A4F]" />
                     {adminData.phone}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[#6E6E73]">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[#5F6368]">
                     B.I. {adminData.biNumber}
                   </span>
                 </div>
@@ -653,36 +677,36 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                   fallbackInitials={initials}
                   shape="circle"
                   badgePosition="bottom-right"
-                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#F2F2F7] text-[#232529] font-semibold text-3xl flex items-center justify-center ring-1 ring-[#E8E8ED]"
+                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#F3F5F8] text-[#1F1F1F] font-semibold text-3xl flex items-center justify-center ring-1 ring-[#E1E3E8]"
                 />
               </div>
             </div>
           </section>
 
-          <div className="lg:col-span-5 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-center">
+          <div className="lg:col-span-5 bg-[#FFFFFF] rounded-[20px] p-5 sm:p-6 border border-[#E1E3E8] flex flex-col justify-center">
             <ConcentricRingsChart
               size={184}
               showLegend={true}
               centerValue={String(totalSchools)}
               centerLabel="Escolas"
               rings={[
-                { label: 'Escolas', value: schoolsCoveragePct, icon: 'school', color: '#f75142' },
-                { label: 'Directores', value: directorsCoveragePct, icon: 'badge', color: '#232529' },
-                { label: 'Docentes', value: teachersCoveragePct, icon: 'groups', color: '#6E6E73' },
+                { label: 'Escolas', value: schoolsCoveragePct, icon: 'school', color: '#E05A4F' },
+                { label: 'Directores', value: directorsCoveragePct, icon: 'badge', color: '#1F1F1F' },
+                { label: 'Docentes', value: teachersCoveragePct, icon: 'groups', color: '#5F6368' },
               ]}
             />
             <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1 min-w-0">
-                <span className="text-[11px] text-[#6E6E73] block truncate">Directores</span>
-                <span className="text-sm font-semibold text-[#232529] tabular-nums block truncate">{totalDirectors}</span>
+              <div className="rounded-[14px] bg-[#F3F5F8] py-2.5 px-1 min-w-0">
+                <span className="text-[11px] text-[#5F6368] block truncate">Directores</span>
+                <span className="text-sm font-semibold text-[#1F1F1F] tabular-nums block truncate">{totalDirectors}</span>
               </div>
-              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1 min-w-0">
-                <span className="text-[11px] text-[#6E6E73] block truncate">Docentes</span>
-                <span className="text-sm font-semibold text-[#232529] tabular-nums block truncate">{totalTeachers}</span>
+              <div className="rounded-[14px] bg-[#F3F5F8] py-2.5 px-1 min-w-0">
+                <span className="text-[11px] text-[#5F6368] block truncate">Docentes</span>
+                <span className="text-sm font-semibold text-[#1F1F1F] tabular-nums block truncate">{totalTeachers}</span>
               </div>
-              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1 min-w-0">
-                <span className="text-[11px] text-[#6E6E73] block truncate">Alunos</span>
-                <span className="text-sm font-semibold text-[#232529] tabular-nums block truncate">{totalStudents.toLocaleString('pt-AO')}</span>
+              <div className="rounded-[14px] bg-[#F3F5F8] py-2.5 px-1 min-w-0">
+                <span className="text-[11px] text-[#5F6368] block truncate">Alunos</span>
+                <span className="text-sm font-semibold text-[#1F1F1F] tabular-nums block truncate">{totalStudents.toLocaleString('pt-AO')}</span>
               </div>
             </div>
           </div>
@@ -697,44 +721,44 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <section
                 id="admin-institutional-details"
                 aria-label="Dados Institucionais do Administrador Geral"
-                className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden text-left"
+                className="bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] overflow-hidden text-left"
               >
-                <div className="px-6 py-4 border-b border-[#E8E8ED] flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-[#232529]">
+                <div className="px-5 sm:px-6 py-4 border-b border-[#E1E3E8] flex items-center justify-between">
+                  <h2 className="text-base font-semibold text-[#1F1F1F]">
                     Dados Institucionais e Governação
                   </h2>
-                  <Landmark className="w-4 h-4 text-[#6E6E73]" />
+                  <Landmark className="w-4 h-4 text-[#5F6368]" />
                 </div>
 
-                <div className="divide-y divide-[#E8E8ED] text-sm">
-                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
-                    <span className="text-xs font-medium text-[#6E6E73]">B.I. / Registo</span>
-                    <span className="font-semibold text-[#232529] font-mono">
+                <div className="divide-y divide-[#E1E3E8] text-sm">
+                  <div className="px-5 sm:px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#5F6368]">B.I. / Registo</span>
+                    <span className="font-semibold text-[#1F1F1F] font-mono">
                       {adminData.biNumber}
                     </span>
                   </div>
-                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
-                    <span className="text-xs font-medium text-[#6E6E73]">Órgão de Tutela</span>
-                    <span className="font-semibold text-[#232529]">
+                  <div className="px-5 sm:px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#5F6368]">Órgão de Tutela</span>
+                    <span className="font-semibold text-[#1F1F1F]">
                       Governo Provincial de Malanje, Administração Municipal do Quêssua
                     </span>
                   </div>
-                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
-                    <span className="text-xs font-medium text-[#6E6E73]">Repartição Central</span>
-                    <span className="font-semibold text-[#232529]">
+                  <div className="px-5 sm:px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#5F6368]">Repartição Central</span>
+                    <span className="font-semibold text-[#1F1F1F]">
                       {adminData.schoolName}
                     </span>
                   </div>
-                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
-                    <span className="text-xs font-medium text-[#6E6E73]">Cargo Homologado</span>
-                    <span className="font-semibold text-[#232529]">
+                  <div className="px-5 sm:px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#5F6368]">Cargo Homologado</span>
+                    <span className="font-semibold text-[#1F1F1F]">
                       {adminData.roleTitle}
                     </span>
                   </div>
-                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
-                    <span className="text-xs font-medium text-[#6E6E73]">Enquadramento no Sistema</span>
-                    <span className="font-semibold text-[#232529] inline-flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-[#f75142] shrink-0" />
+                  <div className="px-5 sm:px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#5F6368]">Enquadramento no Sistema</span>
+                    <span className="font-semibold text-[#1F1F1F] inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-[#E05A4F] shrink-0" />
                       <span>
                         {isMasterAdminUser
                           ? 'Administrador Geral e Director Municipal (Controlo Total da Rede)'
@@ -742,9 +766,9 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                       </span>
                     </span>
                   </div>
-                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
-                    <span className="text-xs font-medium text-[#6E6E73]">Localização</span>
-                    <span className="font-semibold text-[#232529]">
+                  <div className="px-5 sm:px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#5F6368]">Localização</span>
+                    <span className="font-semibold text-[#1F1F1F]">
                       {adminData.address}
                     </span>
                   </div>
@@ -755,43 +779,43 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <section
                 id="admin-dme-staff-section"
                 aria-label="Quadro de Funcionários da Direcção Municipal da Educação"
-                className="bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-xs overflow-hidden text-left"
+                className="bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] overflow-hidden text-left"
               >
-                <div className="px-6 py-4 border-b border-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <h2 className="text-base font-bold text-[#232529]">
+                <div className="px-4 sm:px-6 py-4 border-b border-[#E1E3E8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <h2 className="text-base font-bold text-[#1F1F1F]">
                     Quadro da Direcção Municipal (DME)
                   </h2>
 
                   {canManageDmeStaff && (
-                    <button
-                      type="button"
+                    <NativeActionButton
+                      variant="primary"
+                      icon={<Plus className="w-4 h-4" />}
                       onClick={() => setIsAddStaffModalOpen(true)}
-                      className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                      className="min-h-[44px] px-4 text-[13px] self-start sm:self-auto"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Registar funcionário</span>
-                    </button>
+                      Registar funcionário
+                    </NativeActionButton>
                   )}
                 </div>
 
-                {dmeStaff.length === 0 ? (
-                  <div className="p-8 text-left">
-                    <p className="text-sm font-semibold text-[#232529]">
+                {safeArray(dmeStaff).length === 0 ? (
+                  <div className="p-6 text-left">
+                    <p className="text-sm font-semibold text-[#1F1F1F]">
                       Nenhum funcionário técnico listado na DME
                     </p>
-                    <p className="text-xs text-[#6E6E73] mt-1 max-w-md">
+                    <p className="text-xs text-[#5F6368] mt-1 max-w-md">
                       Adicione inspectores escolares, chefes de repartição ou técnicos de estatística da Direcção Municipal.
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-[#E8E8ED]">
-                    {dmeStaff.map((member) => (
+                  <div className="divide-y divide-[#E1E3E8]">
+                    {safeArray(dmeStaff).map((member) => (
                       <div
                         key={member.id}
-                        className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-[#F2F2F7] transition-colors"
+                        className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-[#F3F5F8] transition-colors"
                       >
                         <div className="min-w-0 space-y-0.5">
-                          <p className="text-sm font-bold text-[#232529] break-words inline-flex items-center gap-1.5 flex-wrap">
+                          <p className="text-sm font-bold text-[#1F1F1F] break-words inline-flex items-center gap-1.5 flex-wrap">
                             <span>{member.name}</span>
                             <VerifiedBadge
                               category={
@@ -802,11 +826,11 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                               size={16}
                             />
                           </p>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#383B42]">
-                            <span>{member.cargoTitle}</span>
-                            <span className="text-[#6E6E73]">{member.department}</span>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#5F6368]">
+                            <span className="font-medium text-[#1F1F1F]">{member.cargoTitle}</span>
+                            <span>{member.department}</span>
                           </div>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#6E6E73] font-mono break-all">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#5F6368] font-mono break-all">
                             <span>{member.email}</span>
                             <span>{member.phone}</span>
                           </div>
@@ -821,16 +845,16 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                                 setEditMemberRole(member.role || 'chefe_reparticao');
                               }}
                               title="Atribuir / alterar cargo deste funcionário"
-                              className="px-3 py-1.5 min-h-[36px] rounded-full bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                              className="px-3.5 py-1.5 min-h-[44px] rounded-full bg-[#F3F5F8] text-[#1F1F1F] hover:bg-[#E1E3E8] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
-                              <Briefcase className="w-3.5 h-3.5 text-[#6E6E73]" />
+                              <Briefcase className="w-3.5 h-3.5 text-[#5F6368]" />
                               <span>Alterar Cargo</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteStaff(member)}
                               title="Remover funcionário e revogar acesso DME"
-                              className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#6E6E73] hover:text-[#f75142] hover:bg-[#f75142]/10 flex items-center justify-center transition-colors cursor-pointer"
+                              className="w-11 h-11 rounded-full bg-[#F3F5F8] text-[#5F6368] hover:text-[#C94237] hover:bg-[#FDECEB] flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <X className="w-4 h-4" />
                             </button>
@@ -845,167 +869,100 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
 
             {/* Right Column (5 cols): Conta e Definições */}
             <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-20">
-              <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden">
-                <div className="px-5 py-4 border-b border-[#E8E8ED]">
-                  <h2 className="text-sm font-semibold text-[#232529]">
-                    Conta e Configurações
-                  </h2>
-                </div>
-
-                <div className="divide-y divide-[#E8E8ED]">
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('manage-profile')}
-                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
-                  >
-                    <div className="flex items-center gap-3">
-                      <User className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
-                      <span className="text-xs font-medium text-[#232529]">
-                        Gerir perfil
-                      </span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('personal-info')}
-                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
-                  >
-                    <div className="flex items-center gap-3">
-                      <IdCard className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
-                      <span className="text-xs font-medium text-[#232529]">
-                        Informações pessoais
-                      </span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('notifications')}
-                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Bell className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
-                      <span className="text-xs font-medium text-[#232529]">
-                        Notificações
-                      </span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('change-password')}
-                    className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Lock className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
-                      <span className="text-xs font-medium text-[#232529]">
-                        Alterar palavra-passe
-                      </span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
-                  </button>
-
-                  {onOpenSettings && (
-                    <button
-                      type="button"
-                      onClick={onOpenSettings}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Settings className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
-                        <span className="text-xs font-medium text-[#232529]">
-                          Definições da sessão
-                        </span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
-                    </button>
-                  )}
-
-                  {onSelectPage && canApproveAccounts && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectPage('admin-aprovacoes')}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <ClipboardCheck className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
-                        <span className="text-xs font-medium text-[#232529]">
-                          Homologações de contas
-                          {pendingApprovalsCount > 0
-                            ? ` (${pendingApprovalsCount})`
-                            : ''}
-                        </span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
-                    </button>
-                  )}
-
-                  {onSelectPage && canAccessHrDocs && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectPage('declaracao-efectividade')}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <FileText className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
-                        <span className="text-xs font-medium text-[#232529]">
-                          Declarações de efectividade
-                        </span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
-                    </button>
-                  )}
-
-                  {onOpenBackupManager && canManageBackups && (
-                    <button
-                      type="button"
-                      onClick={onOpenBackupManager}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Archive className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
-                        <span className="text-xs font-medium text-[#232529]">
-                          Cofre de backups
-                        </span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
-                    </button>
-                  )}
-
-                  {onOpenAuditLogs && canViewAuditLogs && (
-                    <button
-                      type="button"
-                      onClick={onOpenAuditLogs}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#F2F2F7] transition-colors cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <ShieldAlert className="w-4 h-4 text-[#6E6E73] group-hover:text-[#232529]" />
-                        <span className="text-xs font-medium text-[#232529]">
-                          Registos de auditoria
-                        </span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-[#6E6E73]" />
-                    </button>
-                  )}
-                </div>
-              </div>
+              {/* GroupedActionList MD3 (Mobile e Desktop) */}
+              <GroupedActionList
+                heading="Conta e Configurações"
+                items={[
+                  {
+                    id: 'manage-profile',
+                    title: 'Gerir perfil',
+                    icon: <User className="w-5 h-5" />,
+                    onClick: () => setActiveModal('manage-profile'),
+                  },
+                  {
+                    id: 'personal-info',
+                    title: 'Informações pessoais',
+                    icon: <IdCard className="w-5 h-5" />,
+                    onClick: () => setActiveModal('personal-info'),
+                  },
+                  {
+                    id: 'notifications',
+                    title: 'Notificações',
+                    icon: <Bell className="w-5 h-5" />,
+                    onClick: () => setActiveModal('notifications'),
+                  },
+                  {
+                    id: 'change-password',
+                    title: 'Alterar palavra-passe',
+                    icon: <Lock className="w-5 h-5" />,
+                    onClick: () => setActiveModal('change-password'),
+                  },
+                  ...(onOpenSettings
+                    ? [
+                        {
+                          id: 'session-settings',
+                          title: 'Definições da sessão',
+                          icon: <Settings className="w-5 h-5" />,
+                          onClick: onOpenSettings,
+                        },
+                      ]
+                    : []),
+                  ...(onSelectPage && canApproveAccounts
+                    ? [
+                        {
+                          id: 'admin-aprovacoes',
+                          title: 'Homologações de contas',
+                          badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
+                          icon: <ClipboardCheck className="w-5 h-5" />,
+                          onClick: () => onSelectPage('admin-aprovacoes'),
+                        },
+                      ]
+                    : []),
+                  ...(onSelectPage && canAccessHrDocs
+                    ? [
+                        {
+                          id: 'declaracao-efectividade',
+                          title: 'Declarações de efectividade',
+                          icon: <FileText className="w-5 h-5" />,
+                          onClick: () => onSelectPage('declaracao-efectividade'),
+                        },
+                      ]
+                    : []),
+                  ...(onOpenBackupManager && canManageBackups
+                    ? [
+                        {
+                          id: 'backup-manager',
+                          title: 'Cofre de backups',
+                          icon: <Archive className="w-5 h-5" />,
+                          onClick: onOpenBackupManager,
+                        },
+                      ]
+                    : []),
+                  ...(onOpenAuditLogs && canViewAuditLogs
+                    ? [
+                        {
+                          id: 'audit-logs',
+                          title: 'Registos de auditoria',
+                          icon: <ShieldAlert className="w-5 h-5" />,
+                          onClick: onOpenAuditLogs,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
             </div>
           </div>
         ) : (
           /* Full-width Settings View when "Configurações" tab is selected */
-          <div id="zona-dados-senha" className="scroll-mt-24 bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-8">
-            <div className="pb-4 mb-6 border-b border-[#E8E8ED] flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-[#232529]">
+          <div id="zona-dados-senha" className="scroll-mt-24 bg-[#FFFFFF] rounded-[20px] border border-[#E1E3E8] p-4 sm:p-7">
+            <div className="pb-4 mb-6 border-b border-[#E1E3E8] flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base md:text-lg font-semibold text-[#1F1F1F]">
                 Configurações da Conta e Segurança
               </h2>
               <button
                 type="button"
                 onClick={() => setActiveTab('visao-geral')}
-                className="text-xs font-semibold text-[#f75142] hover:underline cursor-pointer"
+                className="min-h-[44px] px-3 text-[13px] font-semibold text-[#E05A4F] hover:underline cursor-pointer inline-flex items-center"
               >
                 Voltar à visão geral
               </button>
@@ -1048,137 +1005,115 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
         subtitle="Direcção Municipal da Educação de Quêssua"
         icon="person_add"
         maxWidthClass="max-w-lg"
+        footer={
+          <NativeActionButtons direction="row" className="sm:w-auto">
+            <NativeActionButton
+              variant="outlined"
+              disabled={isSavingStaff}
+              onClick={() => setIsAddStaffModalOpen(false)}
+              className="min-h-[44px]"
+            >
+              Cancelar
+            </NativeActionButton>
+            <NativeActionButton
+              variant="primary"
+              type="submit"
+              form="admin-add-staff-form"
+              icon={<Check className="w-4 h-4" />}
+              busy={isSavingStaff}
+              busyLabel="A sincronizar..."
+              className="min-h-[44px]"
+            >
+              Guardar e Activar Cargo
+            </NativeActionButton>
+          </NativeActionButtons>
+        }
       >
-        <form onSubmit={handleAddStaff} className="space-y-4">
+        <form id="admin-add-staff-form" onSubmit={handleAddStaff} className="space-y-4 pt-1">
           {staffModalError && (
-            <div className="p-3.5 rounded-[16px] bg-[#f75142]/10 text-[#f75142] text-xs font-medium">
+            <div className="p-3.5 rounded-[16px] bg-[#FDECEB] text-[#C94237] text-[13px] font-medium">
               {staffModalError}
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-medium text-[#232529] mb-1.5">
-              Cargo / Função na Direcção Municipal (DME)
-            </label>
-            <select
-              value={newStaffRole}
-              onChange={(e) => {
-                setNewStaffRole(e.target.value as AdminStaffRole);
-                setStaffModalError(null);
-              }}
-              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] focus:outline-none transition"
-            >
-              <option value="chefe_reparticao">
-                Chefe de Repartição / Ensino Geral{' '}
-                {occupiedDmeCargos['chefe_reparticao']?.occupied ? '(Já Ocupado)' : ''}
-              </option>
-              <option value="inspetor_escolar">
-                Inspector(a) Escolar Municipal{' '}
-                {occupiedDmeCargos['inspetor_escolar']?.occupied ? '(Já Ocupado)' : ''}
-              </option>
-              <option value="tecnico_estatistica">
-                Técnico(a) de Planeamento e Estatística{' '}
-                {occupiedDmeCargos['tecnico_estatistica']?.occupied ? '(Já Ocupado)' : ''}
-              </option>
-              <option value="tecnico_recursos_humanos">
-                Técnico(a) de Recursos Humanos / Secretaria{' '}
-                {occupiedDmeCargos['tecnico_recursos_humanos']?.occupied ? '(Já Ocupado)' : ''}
-              </option>
-              <option value="diretor_municipal" disabled>
-                Director(a) Municipal da Educação (Já Ocupado)
-              </option>
-              <option value="admin_sistema" disabled>
-                Administrador(a) Geral do Sistema Sigre (Já Ocupado)
-              </option>
-            </select>
-          </div>
+          <NativeOutlinedSelect
+            label="Cargo / Função na Direcção Municipal (DME)"
+            value={newStaffRole}
+            onChange={(e) => {
+              setNewStaffRole(e.target.value as AdminStaffRole);
+              setStaffModalError(null);
+            }}
+            options={[
+              {
+                value: 'chefe_reparticao',
+                label: `Chefe de Repartição / Ensino Geral${occupiedDmeCargos['chefe_reparticao']?.occupied ? ' (Já Ocupado)' : ''}`,
+              },
+              {
+                value: 'inspetor_escolar',
+                label: `Inspector(a) Escolar Municipal${occupiedDmeCargos['inspetor_escolar']?.occupied ? ' (Já Ocupado)' : ''}`,
+              },
+              {
+                value: 'tecnico_estatistica',
+                label: `Técnico(a) de Planeamento e Estatística${occupiedDmeCargos['tecnico_estatistica']?.occupied ? ' (Já Ocupado)' : ''}`,
+              },
+              {
+                value: 'tecnico_recursos_humanos',
+                label: `Técnico(a) de Recursos Humanos / Secretaria${occupiedDmeCargos['tecnico_recursos_humanos']?.occupied ? ' (Já Ocupado)' : ''}`,
+              },
+              {
+                value: 'diretor_municipal',
+                label: 'Director(a) Municipal da Educação (Já Ocupado)',
+                disabled: true,
+              },
+              {
+                value: 'admin_sistema',
+                label: 'Administrador(a) Geral do Sistema Sigre (Já Ocupado)',
+                disabled: true,
+              },
+            ]}
+          />
 
-          <div>
-            <label className="block text-xs font-medium text-[#232529] mb-1.5">
-              Nome Completo
-            </label>
-            <input
-              type="text"
+          <NativeOutlinedInput
+            label="Nome Completo"
+            required
+            value={newStaffName}
+            onChange={(e) => setNewStaffName(e.target.value)}
+            placeholder="Ex: Dra. Helena Sebastião"
+          />
+
+          <NativeOutlinedInput
+            label="Repartição / Gabinete"
+            value={newStaffDept}
+            onChange={(e) => setNewStaffDept(e.target.value)}
+            placeholder="Ex: Repartição de Inspecção Escolar"
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <NativeOutlinedInput
+              type="email"
+              label="E-mail Institucional"
               required
-              value={newStaffName}
-              onChange={(e) => setNewStaffName(e.target.value)}
-              placeholder="Ex: Dra. Helena Sebastião"
-              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
+              value={newStaffEmail}
+              onChange={(e) => setNewStaffEmail(e.target.value)}
+              placeholder="nome@sigre.edu.ao"
+            />
+            <NativeOutlinedInput
+              type="tel"
+              label="Telefone"
+              value={newStaffPhone}
+              onChange={(e) => setNewStaffPhone(e.target.value)}
+              placeholder="9XX XXX XXX"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[#232529] mb-1.5">
-              Repartição / Gabinete
-            </label>
-            <input
-              type="text"
-              value={newStaffDept}
-              onChange={(e) => setNewStaffDept(e.target.value)}
-              placeholder="Ex: Repartição de Inspecção Escolar"
-              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[#232529] mb-1.5">
-                E-mail Institucional
-              </label>
-              <input
-                type="email"
-                required
-                value={newStaffEmail}
-                onChange={(e) => setNewStaffEmail(e.target.value)}
-                placeholder="nome@sigre.edu.ao"
-                className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#232529] mb-1.5">
-                Telefone
-              </label>
-              <input
-                type="tel"
-                value={newStaffPhone}
-                onChange={(e) => setNewStaffPhone(e.target.value)}
-                placeholder="9XX XXX XXX"
-                className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#232529] mb-1.5">
-              Palavra-passe Inicial (Opcional — para acesso imediato)
-            </label>
-            <input
-              type="password"
-              value={newStaffPassword}
-              onChange={(e) => setNewStaffPassword(e.target.value)}
-              placeholder="Mínimo 6 caracteres (deixe vazio se já tiver conta)"
-              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none transition"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E8E8ED]">
-            <button
-              type="button"
-              disabled={isSavingStaff}
-              onClick={() => setIsAddStaffModalOpen(false)}
-              className="px-5 py-2.5 rounded-full bg-[#F2F2F7] text-[#232529] font-semibold text-xs hover:bg-[#E8E8ED] transition-colors cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSavingStaff}
-              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>{isSavingStaff ? 'A sincronizar...' : 'Guardar e Activar Cargo'}</span>
-            </button>
-          </div>
+          <NativeOutlinedInput
+            type="password"
+            label="Palavra-passe Inicial (Opcional)"
+            value={newStaffPassword}
+            onChange={(e) => setNewStaffPassword(e.target.value)}
+            placeholder="Mínimo 6 caracteres"
+            helperText="Deixe vazio se o funcionário já possuir conta."
+          />
         </form>
       </ModalShell>
 
@@ -1191,47 +1126,44 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
         icon="work"
         maxWidthClass="max-w-md"
         footer={
-          <>
-            <button
-              type="button"
+          <NativeActionButtons direction="row" className="sm:w-auto">
+            <NativeActionButton
+              variant="outlined"
               disabled={isUpdatingMemberCargo}
               onClick={() => setEditingDmeMember(null)}
-              className="px-5 py-2.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs cursor-pointer transition-colors"
+              className="min-h-[44px]"
             >
               Cancelar
-            </button>
-            <button
-              type="button"
-              disabled={isUpdatingMemberCargo}
+            </NativeActionButton>
+            <NativeActionButton
+              variant="primary"
+              icon={<Check className="w-4 h-4" />}
+              busy={isUpdatingMemberCargo}
+              busyLabel="A actualizar..."
               onClick={handleConfirmEditMemberCargo}
-              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+              className="min-h-[44px]"
             >
-              <Check className="w-3.5 h-3.5" />
-              <span>{isUpdatingMemberCargo ? 'A actualizar...' : 'Guardar Cargo'}</span>
-            </button>
-          </>
+              Guardar Cargo
+            </NativeActionButton>
+          </NativeActionButtons>
         }
       >
-        <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-[#232529] mb-1.5">
-              Novo Cargo Funcional na Direcção Municipal
-            </label>
-            <select
-              value={editMemberRole}
-              onChange={(e) => setEditMemberRole(e.target.value as AdminStaffRole)}
-              className="w-full px-3.5 py-2.5 rounded-[14px] border-0 bg-[#F2F2F7] focus:bg-white focus:ring-2 focus:ring-[#f75142]/25 text-sm text-[#232529] focus:outline-none transition"
-            >
-              <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
-              <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
-              <option value="tecnico_estatistica">Técnico(a) de Planeamento e Estatística</option>
-              <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
-            </select>
-          </div>
+        <div className="space-y-4 pt-1">
+          <NativeOutlinedSelect
+            label="Novo Cargo Funcional na Direcção Municipal"
+            value={editMemberRole}
+            onChange={(e) => setEditMemberRole(e.target.value as AdminStaffRole)}
+            options={[
+              { value: 'chefe_reparticao', label: 'Chefe de Repartição / Ensino Geral' },
+              { value: 'inspetor_escolar', label: 'Inspector(a) Escolar Municipal' },
+              { value: 'tecnico_estatistica', label: 'Técnico(a) de Planeamento e Estatística' },
+              { value: 'tecnico_recursos_humanos', label: 'Técnico(a) de Recursos Humanos / Secretaria' },
+            ]}
+          />
 
-          <div className="p-4 rounded-[20px] bg-[#FBFBFD] text-xs space-y-1">
-            <p className="font-semibold text-[#232529]">{ADMIN_CARGO_PROFILES[editMemberRole].department}</p>
-            <p className="text-[#6E6E73] leading-relaxed">{ADMIN_CARGO_PROFILES[editMemberRole].accessScope}</p>
+          <div className="p-4 rounded-[16px] bg-[#F3F5F8] text-xs space-y-1">
+            <p className="font-semibold text-[#1F1F1F]">{ADMIN_CARGO_PROFILES[editMemberRole].department}</p>
+            <p className="text-[#5F6368] leading-relaxed">{ADMIN_CARGO_PROFILES[editMemberRole].accessScope}</p>
           </div>
         </div>
       </ModalShell>

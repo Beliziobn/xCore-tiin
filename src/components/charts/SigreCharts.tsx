@@ -21,7 +21,7 @@ export interface RadialPetalChartProps {
 }
 
 const PETAL_PALETTE = [
-  { fill: '#f75142', icon: '#FFFFFF' },
+  { fill: '#E05A4F', icon: '#FFFFFF' },
   { fill: '#232529', icon: '#FFFFFF' },
   { fill: '#383B42', icon: '#FFFFFF' },
   { fill: '#6E6E73', icon: '#FFFFFF' },
@@ -137,7 +137,7 @@ export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
                       {/* Trilho da pétala */}
                       <path
                         d={trackPath}
-                        fill="#F2F2F7"
+                        fill="#F3F5F8"
                         stroke="rgba(110, 110, 115, 0.16)"
                         strokeWidth={1}
                       />
@@ -222,7 +222,7 @@ export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
                 hoveredIdx !== null && !isHighlighted
                   ? 'opacity-40'
                   : isHighlighted
-                    ? 'opacity-100 bg-[#FBFBFD]'
+                    ? 'opacity-100 bg-[#F8F9FA]'
                     : 'opacity-85 hover:opacity-100'
               }`}
             >
@@ -266,7 +266,7 @@ export interface CapsulePillBarChartProps {
   onSelect?: (item: CapsulePillBarItem) => void;
 }
 
-const CAPSULE_SERIES = ['#f75142', '#232529', '#383B42', '#6E6E73'];
+const CAPSULE_SERIES = ['#E05A4F', '#232529', '#383B42', '#6E6E73'];
 
 export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
   data,
@@ -284,7 +284,7 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
 
   if (!items.length) {
     return (
-      <div className="flex items-center justify-center rounded-[20px] bg-[#FBFBFD] text-[13px] font-medium text-[#6E6E73]" style={{ height }}>
+      <div className="flex items-center justify-center rounded-[20px] bg-[#F8F9FA] text-[13px] font-medium text-[#6E6E73]" style={{ height }}>
         Sem dados disponíveis
       </div>
     );
@@ -330,7 +330,7 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
               )}
 
               {/* Trilho em cápsula */}
-              <div className="relative w-full max-w-[54px] flex-1 min-h-[100px] rounded-full bg-[#F2F2F7] overflow-hidden flex items-end">
+              <div className="relative w-full max-w-[54px] flex-1 min-h-[100px] rounded-full bg-[#F3F5F8] overflow-hidden flex items-end">
                 {/* Barra em cápsula */}
                 <div
                   className={`relative w-full rounded-full flex items-end justify-center pb-2.5 overflow-hidden sigre-capsule-alive ${
@@ -398,7 +398,7 @@ export interface ConcentricRingsChartProps {
   showLegend?: boolean;
 }
 
-const RING_DEFAULTS = ['#f75142', '#232529', '#6E6E73'];
+const RING_DEFAULTS = ['#E05A4F', '#232529', '#6E6E73'];
 
 export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
   rings,
@@ -450,13 +450,13 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
                 onMouseEnter={() => setHoveredIdx(idx)}
                 onMouseLeave={() => setHoveredIdx(null)}
               >
-                {/* Trilho claro #F2F2F7 */}
+                {/* Trilho claro #F3F5F8 */}
                 <circle
                   cx={c}
                   cy={c}
                   r={r}
                   fill="none"
-                  stroke="#F2F2F7"
+                  stroke="#F3F5F8"
                   strokeWidth={strokeWidth}
                 />
                 {/* Arco de progresso */}
@@ -523,7 +523,7 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
               <div
                 key={`rl-${ring.label}-${idx}`}
                 className={`flex items-center justify-between gap-4 rounded-[14px] px-3 py-2 cursor-pointer transition-all duration-200 ${
-                  isHighlighted ? 'bg-[#F2F2F7]' : 'bg-[#FBFBFD]'
+                  isHighlighted ? 'bg-[#F3F5F8]' : 'bg-[#F8F9FA]'
                 }`}
                 style={{ opacity: isDimmed ? 0.35 : 1 }}
                 onMouseEnter={() => setHoveredIdx(idx)}
@@ -572,7 +572,7 @@ export interface VariableRadiusSemiDonutProps {
   centerLabel?: string;
 }
 
-const SEMI_COLORS = ['#f75142', '#232529', '#383B42', '#6E6E73'];
+const SEMI_COLORS = ['#E05A4F', '#232529', '#383B42', '#6E6E73'];
 
 export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = ({
   segments,
@@ -599,7 +599,7 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
 
   if (normalized.items.length === 0 || normalized.total === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#FBFBFD] px-4 text-center w-full" style={{ height }}>
+      <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#F8F9FA] px-4 text-center w-full" style={{ height }}>
         <SigreIcon name="pie_chart" size={24} className="text-[#6E6E73] mb-1.5" />
         <span className="text-[13px] font-medium text-[#6E6E73]">Sem dados registados</span>
       </div>

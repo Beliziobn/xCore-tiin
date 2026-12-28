@@ -8,6 +8,8 @@ import {
   MAX_INLINE_IMAGE_BYTES,
 } from '../../utils/imageCompressor';
 import { acquireModalBodyScrollLock } from '../ui/SigrePrimitives';
+import { useModalStackEntry } from '../../utils/modalStack';
+import { NativeBottomSheet, useIsMobileViewport } from '../mobile-native';
 
 interface SupportChatModalProps {
   isOpen: boolean;
@@ -119,6 +121,8 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
   const [currentSenderName, setCurrentSenderName] = useState<string>(defaultSenderName);
   const [currentSenderRole, setCurrentSenderRole] = useState<ChatRole>(defaultSenderRole);
 
+  const isMobile = useIsMobileViewport();
+  const [mobilePane, setMobilePane] = useState<'channels' | 'chat'>('chat');
   const [inputText, setInputText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [isWaitingForReply, setIsWaitingForReply] = useState(false);
@@ -376,26 +380,84 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
     { id: currentUser?.id || 'current-user', name: defaultSenderName, role: defaultSenderRole, online: true },
   ];
 
+  const handleEscapeRequest = () => {
+    if (previewModalImage) {
+      setPreviewModalImage(null);
+    } else {
+      onClose();
+    }
+  };
+
+  useModalStackEntry({
+    isOpen: isOpen && (!isMobile || Boolean(previewModalImage)),
+    onClose: handleEscapeRequest,
+    baseZIndex: previewModalImage ? 160 : 120,
+  });
+
   useEffect(() => {
-    if (!isOpen) return;
-    const releaseLock = acquireModalBodyScrollLock();
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (previewModalImage) {
-          setPreviewModalImage(null);
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => {
-      releaseLock();
-      window.removeEventListener('keydown', handleKey);
-    };
-  }, [isOpen, onClose, previewModalImage]);
+    if (!isOpen || isMobile) return;
+    return acquireModalBodyScrollLock();
+  }, [isOpen, isMobile]);
 
   if (!isOpen) return null;
+
+  const hiddenFileInputs = (
+    <>
+      <input
+        type="file"
+        ref={fileInputRef}
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files[0]) {
+            handleProcessFile(e.target.files[0]);
+          }
+        }}
+      />
+      <input
+        type="file"
+        ref={imageInputRef}
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files && e.target.files[0]) {
+            handleProcessFile(e.target.files[0]);
+          }
+        }}
+      />
+    </>
+  );
+
+  const imageLightbox = previewModalImage && (
+    <div
+      className="fixed inset-0 z-[160] bg-[#232529]/90 flex flex-col items-center justify-center p-4 animate-in fade-in"
+      onClick={() => setPreviewModalImage(null)}
+    >
+      <div className="relative max-w-4xl max-h-[85vh] flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
+        <img
+          src={previewModalImage}
+          alt="Visualização"
+          className="max-h-[80vh] max-w-full rounded-[20px] object-contain border border-white/20"
+        />
+        <div className="mt-3 flex items-center gap-3">
+          <a
+            href={previewModalImage}
+            download="imagem-sigre.png"
+            className="px-5 h-10 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold rounded-full flex items-center gap-2 shadow-md cursor-pointer transition-all"
+          >
+            <Download className="w-4 h-4" /> Transferir Imagem Original
+          </a>
+          <button
+            type="button"
+            onClick={() => setPreviewModalImage(null)}
+            className="px-5 h-10 bg-white/20 hover:bg-white/30 text-white text-xs font-semibold rounded-full cursor-pointer transition-all"
+          >
+            Fechar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   const modalContent = (
     <div
@@ -434,42 +496,12 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
         }}
       />
 
-      {/* Full-Screen Image Lightbox Preview Modal */}
-      {previewModalImage && (
-        <div
-          className="fixed inset-0 z-60 bg-[#232529]/90 flex flex-col items-center justify-center p-4 animate-in fade-in"
-          onClick={() => setPreviewModalImage(null)}
-        >
-          <div className="relative max-w-4xl max-h-[85vh] flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
-            <img
-              src={previewModalImage}
-              alt="Visualização"
-              className="max-h-[80vh] max-w-full rounded-[20px] object-contain shadow-2xl border border-white/20"
-            />
-            <div className="mt-3 flex items-center gap-3">
-              <a
-                href={previewModalImage}
-                download="imagem-sigre.png"
-                className="px-5 h-10 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold rounded-full flex items-center gap-2 shadow-md cursor-pointer transition-all"
-              >
-                <Download className="w-4 h-4" /> Transferir Imagem Original
-              </a>
-              <button
-                type="button"
-                onClick={() => setPreviewModalImage(null)}
-                className="px-5 h-10 bg-white/20 hover:bg-white/30 text-white text-xs font-semibold rounded-full cursor-pointer transition-all"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Hidden image lightbox is rendered exclusively via portal at z-[160] */}
 
       {/* Drag & Drop Visual Indicator */}
       {isDraggingFile && (
-        <div className="absolute inset-4 z-60 rounded-[28px] border-4 border-dashed border-[#f75142] bg-[#f75142]/20 backdrop-blur-xs flex flex-col items-center justify-center text-white pointer-events-none animate-in zoom-in-95">
-          <div className="w-16 h-16 rounded-full bg-[#f75142] flex items-center justify-center shadow-lg mb-3">
+        <div className="absolute inset-4 z-60 rounded-[28px] border-4 border-dashed border-[#E05A4F] bg-[#E05A4F]/20 backdrop-blur-xs flex flex-col items-center justify-center text-white pointer-events-none animate-in zoom-in-95">
+          <div className="w-16 h-16 rounded-full bg-[#E05A4F] flex items-center justify-center mb-3">
             <Paperclip className="w-8 h-8 text-white" />
           </div>
           <h3 className="text-xl font-bold text-white">Solte o ficheiro ou imagem aqui</h3>
@@ -490,7 +522,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
         {/* TOP MESSENGER BAR */}
         <div className="bg-white border-b border-[#E8E8ED] px-5 py-3 flex items-center justify-between shrink-0 select-none">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[#f75142] flex items-center justify-center shadow-xs text-white">
+            <div className="w-8 h-8 rounded-full bg-[#E05A4F] flex items-center justify-center shadow-xs text-white">
               <MessageSquare className="w-4 h-4 fill-white" />
             </div>
             <span className="text-[15px] font-bold text-[#232529]">Mensagens</span>
@@ -500,15 +532,15 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
             <button
               type="button"
               onClick={() => setSoundEnabled((prev) => !prev)}
-              className="w-9 h-9 text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] rounded-full transition-colors cursor-pointer flex items-center justify-center"
+              className="w-9 h-9 text-[#6E6E73] hover:text-[#232529] hover:bg-[#F3F5F8] rounded-full transition-colors cursor-pointer flex items-center justify-center"
               title={soundEnabled ? 'Silenciar sons' : 'Activar sons das mensagens'}
             >
-              {soundEnabled ? <Volume2 className="w-4 h-4 text-[#f75142]" /> : <VolumeX className="w-4 h-4 text-[#6E6E73]" />}
+              {soundEnabled ? <Volume2 className="w-4 h-4 text-[#E05A4F]" /> : <VolumeX className="w-4 h-4 text-[#6E6E73]" />}
             </button>
             <button
               type="button"
               onClick={() => setIsExpanded((prev) => !prev)}
-              className="w-9 h-9 text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] rounded-full transition-colors cursor-pointer hidden sm:flex items-center justify-center"
+              className="w-9 h-9 text-[#6E6E73] hover:text-[#232529] hover:bg-[#F3F5F8] rounded-full transition-colors cursor-pointer hidden sm:flex items-center justify-center"
               title={isExpanded ? 'Reduzir janela' : 'Maximizar'}
             >
               {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -516,7 +548,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 bg-[#F2F2F7] text-[#383B42] hover:text-[#232529] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer flex items-center justify-center"
+              className="w-9 h-9 bg-[#F3F5F8] text-[#383B42] hover:text-[#232529] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer flex items-center justify-center"
               title="Fechar Mensagens"
             >
               <X className="w-4 h-4" />
@@ -527,11 +559,11 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
         {/* WORKSPACE: Channels of YOUR SCHOOL + Chat stream */}
         <div className="flex-1 flex min-h-0 overflow-hidden">
           {/* ================= LEFT SIDEBAR ================= */}
-          <div className="w-full md:w-80 lg:w-84 bg-[#FBFBFD] border-r border-[#E8E8ED] flex flex-col shrink-0">
+          <div className="w-full md:w-80 lg:w-84 bg-[#F8F9FA] border-r border-[#E8E8ED] flex flex-col shrink-0">
             <div className="p-4 pb-2.5">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-[17px] font-bold text-[#232529] tracking-tight">Conversas da Escola</h2>
-                <span className="text-[11px] font-semibold bg-[#F2F2F7] text-[#f75142] px-2.5 py-0.5 rounded-full">
+                <span className="text-[11px] font-semibold bg-[#F3F5F8] text-[#E05A4F] px-2.5 py-0.5 rounded-full">
                   {schoolChannels.length} canais
                 </span>
               </div>
@@ -543,7 +575,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                   placeholder={`Pesquisar em ${userSchoolName}...`}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-10 pl-10 pr-3 bg-[#F2F2F7] hover:bg-[#E8E8ED]/70 focus:bg-white border border-transparent focus:border-[#f75142] rounded-full text-xs text-[#232529] placeholder-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 transition-all"
+                  className="w-full h-10 max-md:min-h-[44px] pl-10 pr-3 bg-[#F3F5F8] max-md:bg-white hover:bg-[#E8E8ED]/70 focus:bg-white border border-transparent max-md:border-[#C4C7C5] focus:border-[#E05A4F] rounded-full max-md:rounded-[10px] text-xs max-md:text-[16px] text-[#232529] placeholder-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/20 transition-all"
                 />
               </div>
             </div>
@@ -571,17 +603,17 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     <div className="relative">
                       <div className={`w-11 h-11 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
                         isCurrent
-                          ? 'ring-2 ring-[#f75142] ring-offset-2 bg-[#f75142] text-white'
-                          : 'bg-[#F2F2F7] text-[#383B42] group-hover:bg-[#E8E8ED]'
+                          ? 'ring-2 ring-[#E05A4F] ring-offset-2 bg-[#E05A4F] text-white'
+                          : 'bg-[#F3F5F8] text-[#383B42] group-hover:bg-[#E8E8ED]'
                       }`}>
                         {initials}
                       </div>
                       {m.online && (
-                        <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#f75142] border-2 border-white" />
+                        <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#E05A4F] border-2 border-white" />
                       )}
                     </div>
                     <span className={`text-[11px] max-w-[58px] truncate text-center ${
-                      isCurrent ? 'font-bold text-[#f75142]' : 'text-[#6E6E73]'
+                      isCurrent ? 'font-bold text-[#E05A4F]' : 'text-[#6E6E73]'
                     }`}>
                       {m.name.split(' ')[0]}
                     </span>
@@ -604,26 +636,26 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     }}
                     className={`w-full p-2.5 rounded-[20px] transition-all cursor-pointer flex items-center gap-3 text-left ${
                       isSelected
-                        ? 'bg-white text-[#f75142] shadow-[0_2px_8px_rgba(35,37,41,0.06)] ring-1 ring-[#232529]/[0.04]'
-                        : 'hover:bg-[#F2F2F7] text-[#232529]'
+                        ? 'bg-white text-[#E05A4F] shadow-[0_2px_8px_rgba(35,37,41,0.06)] ring-1 ring-[#232529]/[0.04]'
+                        : 'hover:bg-[#F3F5F8] text-[#232529]'
                     }`}
                   >
                     <div className="relative shrink-0">
                       <div className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold ${
                         isSelected
-                          ? 'bg-[#f75142] text-white'
-                          : 'bg-[#F2F2F7] text-[#383B42]'
+                          ? 'bg-[#E05A4F] text-white'
+                          : 'bg-[#F3F5F8] text-[#383B42]'
                       }`}>
                         {channel.iconType === 'shield' && <ShieldCheck className="w-5 h-5" />}
                         {channel.iconType === 'school' && <School className="w-5 h-5" />}
                         {channel.iconType === 'user' && <User className="w-5 h-5" />}
                       </div>
-                      <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#f75142] border-2 border-white" />
+                      <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#E05A4F] border-2 border-white" />
                     </div>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between">
-                        <span className={`text-[12.5px] font-bold truncate ${isSelected ? 'text-[#f75142]' : 'text-[#232529]'}`}>
+                        <span className={`text-[12.5px] font-bold truncate ${isSelected ? 'text-[#E05A4F]' : 'text-[#232529]'}`}>
                           {channel.name}
                         </span>
                         <span className="text-[11px] text-[#6E6E73] shrink-0 ml-1">
@@ -632,7 +664,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       </div>
 
                       <p className={`text-[11.5px] truncate mt-0.5 ${
-                        isSelected ? 'text-[#f75142]/90 font-medium' : 'text-[#6E6E73]'
+                        isSelected ? 'text-[#E05A4F]/90 font-medium' : 'text-[#6E6E73]'
                       }`}>
                         {channel.lastMessageSnippet || channel.description}
                       </p>
@@ -648,10 +680,10 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
             <div className="h-16 px-5 border-b border-[#E8E8ED] flex items-center justify-between bg-white shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="relative">
-                  <div className="w-10 h-10 rounded-full bg-[#f75142] flex items-center justify-center text-xs font-bold text-white">
+                  <div className="w-10 h-10 rounded-full bg-[#E05A4F] flex items-center justify-center text-xs font-bold text-white">
                     <School className="w-5 h-5" />
                   </div>
-                  <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#f75142] border-2 border-white" />
+                  <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#E05A4F] border-2 border-white" />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-[14px] font-bold text-[#232529] truncate flex items-center gap-1.5">
@@ -664,7 +696,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-1 text-[#f75142]">
+              <div className="flex items-center gap-1 text-[#E05A4F]">
                 <button
                   type="button"
                   onClick={() => {
@@ -678,7 +710,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       setActiveCallType('audio');
                     }
                   }}
-                  className="p-2 hover:bg-[#F2F2F7] rounded-full transition-colors cursor-pointer"
+                  className="p-2 hover:bg-[#F3F5F8] rounded-full transition-colors cursor-pointer"
                   title="Iniciar chamada de voz funcional em tempo real"
                 >
                   <Phone className="w-5 h-5 fill-current" />
@@ -696,7 +728,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       setActiveCallType('video');
                     }
                   }}
-                  className="p-2 hover:bg-[#F2F2F7] rounded-full transition-colors cursor-pointer"
+                  className="p-2 hover:bg-[#F3F5F8] rounded-full transition-colors cursor-pointer"
                   title="Iniciar chamada de vídeo funcional em tempo real"
                 >
                   <Video className="w-5 h-5 fill-current" />
@@ -705,7 +737,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                   type="button"
                   onClick={() => setShowDetailsSidebar((prev) => !prev)}
                   className={`p-2 rounded-full transition-colors cursor-pointer ${
-                    showDetailsSidebar ? 'bg-[#F2F2F7] text-[#f75142]' : 'hover:bg-[#F2F2F7] text-[#f75142]'
+                    showDetailsSidebar ? 'bg-[#F3F5F8] text-[#E05A4F]' : 'hover:bg-[#F3F5F8] text-[#E05A4F]'
                   }`}
                   title="Detalhes do canal escolar"
                 >
@@ -716,15 +748,15 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
             {/* Audio/Video Active Call Strip */}
             {activeCallType && (
-              <div className="bg-[#FBFBFD] border-b border-[#E8E8ED] text-[#232529] p-3 px-4 flex items-center justify-between gap-3 animate-in slide-in-from-top-3">
+              <div className="bg-[#F8F9FA] border-b border-[#E8E8ED] text-[#232529] p-3 px-4 flex items-center justify-between gap-3 animate-in slide-in-from-top-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] flex items-center justify-center">
                     {activeCallType === 'audio' ? <Phone className="w-4 h-4" /> : <Video className="w-4 h-4" />}
                   </div>
                   <div>
                     <h4 className="text-xs font-bold flex items-center gap-2 text-[#232529]">
                       <span>{activeCallType === 'audio' ? 'Chamada de Voz em Tempo Real' : 'Chamada de Vídeo em Directo'}</span>
-                      <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+                      <span className="w-2 h-2 rounded-full bg-[#E05A4F]" />
                     </h4>
                     <p className="text-[11px] text-[#6E6E73]">
                       Transmissão WebRTC activa com docentes de {userSchoolName}...
@@ -743,7 +775,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                         );
                         setActiveCallType(null);
                       }}
-                      className="px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold cursor-pointer transition-all"
+                      className="px-3.5 py-1.5 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold cursor-pointer transition-all"
                     >
                       Ecrã Zoom
                     </button>
@@ -751,7 +783,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveCallType(null)}
-                    className="px-3.5 py-1.5 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold cursor-pointer transition-all"
+                    className="px-3.5 py-1.5 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-xs font-semibold cursor-pointer transition-all"
                   >
                     Desligar
                   </button>
@@ -762,14 +794,14 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
             {/* MESSAGES FEED */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-white">
               <div className="text-center py-5 border-b border-[#E8E8ED] mb-3">
-                <div className="w-14 h-14 mx-auto rounded-full bg-[#f75142] flex items-center justify-center text-white shadow-xs mb-2">
+                <div className="w-14 h-14 mx-auto rounded-full bg-[#E05A4F] flex items-center justify-center text-white shadow-xs mb-2">
                   <School className="w-7 h-7" />
                 </div>
                 <h3 className="text-base font-bold text-[#232529]">{activeChannel.name}</h3>
                 <p className="text-xs text-[#6E6E73] max-w-sm mx-auto mt-0.5">
                   {userSchoolName} · Membros internos autorizados
                 </p>
-                <div className="mt-2 inline-flex items-center gap-1.5 bg-[#F2F2F7] text-[#383B42] text-[11px] px-3 py-1 rounded-full font-medium">
+                <div className="mt-2 inline-flex items-center gap-1.5 bg-[#F3F5F8] text-[#383B42] text-[11px] px-3 py-1 rounded-full font-medium">
                   <Lock className="w-3 h-3 text-[#232529]" />
                   <span>Isolamento total: mensagens restritas a esta escola.</span>
                 </div>
@@ -796,7 +828,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
                       <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[70%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
                         {!isMine && (
-                          <div className="w-7 h-7 rounded-full bg-[#F2F2F7] text-[#383B42] flex items-center justify-center text-[11px] font-bold shrink-0 mb-0.5">
+                          <div className="w-7 h-7 rounded-full bg-[#F3F5F8] text-[#383B42] flex items-center justify-center text-[11px] font-bold shrink-0 mb-0.5">
                             {msg.senderName.charAt(0)}
                           </div>
                         )}
@@ -805,8 +837,8 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                           <div
                             className={`px-4 py-2.5 text-[14px] leading-relaxed select-text transition-all ${
                               isMine
-                                ? 'bg-[#f75142] text-white rounded-[20px] rounded-br-[4px]'
-                                : 'bg-[#F2F2F7] text-[#232529] rounded-[20px] rounded-bl-[4px]'
+                                ? 'bg-[#E05A4F] text-white rounded-[20px] rounded-br-[4px]'
+                                : 'bg-[#F3F5F8] text-[#232529] rounded-[20px] rounded-bl-[4px]'
                             }`}
                           >
                             {msg.content && (
@@ -836,7 +868,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                                   : 'bg-white border-[#E8E8ED] text-[#232529]'
                               }`}>
                                 <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                                  isMine ? 'bg-white/20 text-white' : 'bg-[#F2F2F7] text-[#f75142]'
+                                  isMine ? 'bg-white/20 text-white' : 'bg-[#F3F5F8] text-[#E05A4F]'
                                 }`}>
                                   {msg.attachmentType === 'pdf' ? (
                                     <FileText className="w-5 h-5" />
@@ -858,7 +890,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                                   href={msg.attachmentUrl}
                                   download={msg.attachmentName || 'documento'}
                                   className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                                    isMine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42]'
+                                    isMine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#383B42]'
                                   }`}
                                   title="Transferir ficheiro"
                                 >
@@ -892,7 +924,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       </div>
 
                       {isMine && msg.id === lastSentMessageId && isWaitingForReply && (
-                        <div className="flex items-center gap-1 mt-1 text-[11px] text-[#f75142] font-semibold pr-1">
+                        <div className="flex items-center gap-1 mt-1 text-[11px] text-[#E05A4F] font-semibold pr-1">
                           <Clock className="w-3 h-3 animate-spin" />
                           <span>Enviado em tempo real · A aguardar resposta do destinatário...</span>
                         </div>
@@ -904,11 +936,11 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
               {remoteTyping && (
                 <div className="flex items-end gap-2 text-[#383B42] pt-1 animate-in fade-in duration-200">
-                  <div className="w-7 h-7 rounded-full bg-[#f75142] text-white flex items-center justify-center text-[11px] font-bold shrink-0 mb-0.5">
+                  <div className="w-7 h-7 rounded-full bg-[#E05A4F] text-white flex items-center justify-center text-[11px] font-bold shrink-0 mb-0.5">
                     {remoteTyping.senderName.charAt(0)}
                   </div>
 
-                  <div className="bg-[#F2F2F7] px-4 py-3 rounded-[20px] rounded-bl-[4px] flex items-center gap-1.5">
+                  <div className="bg-[#F3F5F8] px-4 py-3 rounded-[20px] rounded-bl-[4px] flex items-center gap-1.5">
                     <div className="w-2 h-2 rounded-full bg-[#6E6E73] animate-bounce" style={{ animationDelay: '0ms' }} />
                     <div className="w-2 h-2 rounded-full bg-[#6E6E73] animate-bounce" style={{ animationDelay: '180ms' }} />
                     <div className="w-2 h-2 rounded-full bg-[#6E6E73] animate-bounce" style={{ animationDelay: '360ms' }} />
@@ -924,9 +956,9 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
             </div>
 
             {isWaitingForReply && (
-              <div className="px-4 py-2.5 bg-[#F2F2F7] border-t border-b border-[#E8E8ED] flex items-center justify-between gap-3 text-xs text-[#232529] animate-in fade-in duration-200">
+              <div className="px-4 py-2.5 bg-[#F3F5F8] border-t border-b border-[#E8E8ED] flex items-center justify-between gap-3 text-xs text-[#232529] animate-in fade-in duration-200">
                 <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-full bg-[#f75142] text-white flex items-center justify-center shrink-0">
+                  <div className="w-6 h-6 rounded-full bg-[#E05A4F] text-white flex items-center justify-center shrink-0">
                     <Clock className="w-3 h-3 animate-spin" />
                   </div>
                   <span>
@@ -936,7 +968,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsWaitingForReply(false)}
-                  className="px-3 py-1 bg-white hover:bg-[#E8E8ED] text-[#f75142] text-[11px] font-bold rounded-full cursor-pointer transition-colors shrink-0"
+                  className="px-3 py-1 bg-white hover:bg-[#E8E8ED] text-[#E05A4F] text-[11px] font-bold rounded-full cursor-pointer transition-colors shrink-0"
                   title="Desbloquear para enviar nova mensagem"
                 >
                   Desbloquear Envio
@@ -945,7 +977,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
             )}
 
             {pendingAttachment && (
-              <div className="px-4 py-2.5 bg-[#FBFBFD] border-t border-[#E8E8ED] flex items-center justify-between gap-3 animate-in slide-in-from-bottom-2">
+              <div className="px-4 py-2.5 bg-[#F8F9FA] border-t border-[#E8E8ED] flex items-center justify-between gap-3 animate-in slide-in-from-bottom-2">
                 <div className="flex items-center gap-3 min-w-0">
                   {pendingAttachment.type === 'image' ? (
                     <img
@@ -954,7 +986,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       className="w-10 h-10 rounded-[14px] object-cover border border-[#E8E8ED] shrink-0"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-[14px] bg-[#E8E8ED] text-[#f75142] flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-[14px] bg-[#E8E8ED] text-[#E05A4F] flex items-center justify-center shrink-0">
                       <FileText className="w-5 h-5" />
                     </div>
                   )}
@@ -971,7 +1003,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setPendingAttachment(null)}
-                  className="w-7 h-7 rounded-full text-[#6E6E73] hover:text-[#f75142] hover:bg-[#F2F2F7] flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-full text-[#6E6E73] hover:text-[#E05A4F] hover:bg-[#F3F5F8] flex items-center justify-center cursor-pointer"
                   title="Remover anexo"
                 >
                   <X className="w-4 h-4" />
@@ -987,12 +1019,12 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                 }}
                 className="flex items-center gap-2"
               >
-                <div className="flex items-center gap-1 text-[#f75142]">
+                <div className="flex items-center gap-1 text-[#E05A4F]">
                   <button
                     type="button"
                     disabled={isWaitingForReply}
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-9 h-9 hover:bg-[#F2F2F7] disabled:opacity-40 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer flex items-center justify-center"
+                    className="w-9 h-9 hover:bg-[#F3F5F8] disabled:opacity-40 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer flex items-center justify-center"
                     title="Importar documento oficial (PDF, DOCX, XLSX)"
                   >
                     <Paperclip className="w-4 h-4" />
@@ -1002,7 +1034,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     type="button"
                     disabled={isWaitingForReply}
                     onClick={() => imageInputRef.current?.click()}
-                    className="w-9 h-9 hover:bg-[#F2F2F7] disabled:opacity-40 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer flex items-center justify-center"
+                    className="w-9 h-9 hover:bg-[#F3F5F8] disabled:opacity-40 disabled:cursor-not-allowed rounded-full transition-colors cursor-pointer flex items-center justify-center"
                     title="Importar imagem ou fotografia escolar"
                   >
                     <ImageIcon className="w-4 h-4" />
@@ -1021,10 +1053,10 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                         ? 'A aguardar a resposta do interlocutor...'
                         : `Escrever em tempo real como ${currentSenderName.split(' ')[0]}...`
                     }
-                    className={`w-full h-10 pl-4 pr-10 rounded-full text-xs sm:text-[13px] text-[#232529] transition-all ${
+                    className={`w-full h-10 max-md:min-h-[44px] pl-4 pr-10 rounded-full text-xs sm:text-[13px] max-md:text-[16px] text-[#232529] transition-all ${
                       isWaitingForReply
-                        ? 'bg-[#F2F2F7] text-[#6E6E73] placeholder-[#6E6E73] border border-[#E8E8ED] cursor-not-allowed'
-                        : 'bg-[#F2F2F7] hover:bg-[#E8E8ED]/70 focus:bg-white border border-transparent focus:border-[#f75142] placeholder-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/20'
+                        ? 'bg-[#F3F5F8] text-[#6E6E73] placeholder-[#6E6E73] border border-[#E8E8ED] cursor-not-allowed'
+                        : 'bg-[#F3F5F8] max-md:bg-white hover:bg-[#E8E8ED]/70 focus:bg-white border border-transparent max-md:border-[#C4C7C5] focus:border-[#E05A4F] placeholder-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/20'
                     }`}
                   />
 
@@ -1032,14 +1064,14 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     type="button"
                     disabled={isWaitingForReply}
                     onClick={() => setShowEmojiPicker((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#f75142] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#E05A4F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     title="Escolher emoji"
                   >
                     <Smile className="w-4 h-4" />
                   </button>
 
                   {showEmojiPicker && !isWaitingForReply && (
-                    <div className="absolute bottom-12 right-0 bg-white border border-[#E8E8ED] shadow-xl rounded-[20px] p-2 flex items-center gap-1.5 z-20 animate-in fade-in zoom-in-95">
+                    <div className="absolute bottom-12 right-0 bg-white border border-[#E1E3E8] shadow-sm rounded-[20px] p-2 flex items-center gap-1.5 z-20 animate-in fade-in zoom-in-95">
                       {messengerEmojis.map((emoji) => (
                         <button
                           key={emoji}
@@ -1061,7 +1093,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                   <button
                     type="submit"
                     disabled={isWaitingForReply}
-                    className="w-10 h-10 rounded-full bg-[#f75142] hover:brightness-95 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs"
+                    className="w-10 h-10 rounded-full bg-[#E05A4F] hover:brightness-95 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs"
                     title="Enviar mensagem em tempo real"
                   >
                     <Send className="w-4 h-4 fill-white" />
@@ -1071,7 +1103,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     type="button"
                     disabled={isWaitingForReply}
                     onClick={() => handleSend('👍')}
-                    className="w-10 h-10 rounded-full text-[#f75142] hover:bg-[#F2F2F7] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-all cursor-pointer shrink-0"
+                    className="w-10 h-10 rounded-full text-[#E05A4F] hover:bg-[#F3F5F8] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-all cursor-pointer shrink-0"
                     title="Enviar polegar para cima"
                   >
                     <ThumbsUp className="w-5 h-5 fill-current" />
@@ -1083,20 +1115,20 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
           {/* ================= RIGHT DETAILS SIDEBAR ================= */}
           {showDetailsSidebar && (
-            <div className="w-72 bg-[#FBFBFD] border-l border-[#E8E8ED] flex flex-col shrink-0 overflow-y-auto animate-in slide-in-from-right-3 duration-200">
+            <div className="w-72 bg-[#F8F9FA] border-l border-[#E8E8ED] flex flex-col shrink-0 overflow-y-auto animate-in slide-in-from-right-3 duration-200">
               <div className="p-4 border-b border-[#E8E8ED] flex items-center justify-between">
                 <span className="text-[12px] font-bold text-[#6E6E73]">Detalhes da Unidade</span>
                 <button
                   type="button"
                   onClick={() => setShowDetailsSidebar(false)}
-                  className="w-7 h-7 rounded-full text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] flex items-center justify-center cursor-pointer"
+                  className="w-7 h-7 rounded-full text-[#6E6E73] hover:text-[#232529] hover:bg-[#F3F5F8] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="p-4 text-center border-b border-[#E8E8ED]">
-                <div className="w-16 h-16 mx-auto rounded-full bg-[#f75142] flex items-center justify-center text-xl font-bold text-white shadow-xs mb-2.5">
+                <div className="w-16 h-16 mx-auto rounded-full bg-[#E05A4F] flex items-center justify-center text-xl font-bold text-white shadow-xs mb-2.5">
                   <School className="w-8 h-8" />
                 </div>
                 <h4 className="text-sm font-bold text-[#232529]">{userSchoolName}</h4>
@@ -1115,7 +1147,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                           <span className="font-bold text-[#232529] block">{m.name}</span>
                           <span className="text-[#6E6E73] text-[11px]">{m.role}</span>
                         </div>
-                        <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+                        <span className="w-2 h-2 rounded-full bg-[#E05A4F]" />
                       </div>
                     ))}
                   </div>
@@ -1137,6 +1169,281 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
       </div>
     </div>
   );
+
+  if (isMobile) {
+    return (
+      <>
+        {hiddenFileInputs}
+        {imageLightbox && typeof document !== 'undefined' && document.body
+          ? createPortal(imageLightbox, document.body)
+          : imageLightbox}
+        <NativeBottomSheet
+          id="messenger-school-shell"
+          isOpen={isOpen}
+          onClose={onClose}
+          zIndexClass="z-[100]"
+          closeOnEscape={!previewModalImage}
+          title={mobilePane === 'channels' ? 'Conversas da Escola' : activeChannel.name}
+          subtitle={userSchoolName}
+          headerRight={
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((prev) => !prev)}
+                aria-label={soundEnabled ? 'Silenciar sons' : 'Activar sons'}
+                className="w-9 h-9 rounded-full bg-[#F3F5F8] text-[#1F1F1F] flex items-center justify-center cursor-pointer"
+              >
+                {soundEnabled ? (
+                  <Volume2 className="w-4 h-4 text-[#E05A4F]" />
+                ) : (
+                  <VolumeX className="w-4 h-4 text-[#5F6368]" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobilePane((prev) => (prev === 'chat' ? 'channels' : 'chat'))}
+                className="h-9 px-3 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-xs font-semibold cursor-pointer"
+              >
+                {mobilePane === 'chat' ? `Canais (${schoolChannels.length})` : 'Chat'}
+              </button>
+            </div>
+          }
+          bodyClassName="flex-1 flex flex-col min-h-0 overflow-hidden p-0"
+        >
+          <div
+            className="flex-1 flex flex-col min-h-0 overflow-hidden relative bg-white"
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            {mobilePane === 'channels' ? (
+              <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-[#F8F9FA]">
+                <div className="p-4 pb-2.5">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#5F6368] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder={`Pesquisar em ${userSchoolName}...`}
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full min-h-[48px] pl-10 pr-3 bg-white border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] rounded-[10px] text-[16px] text-[#1F1F1F] placeholder-[#5F6368] focus:outline-none transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="px-3.5 py-2.5 flex items-center gap-3 overflow-x-auto scrollbar-none border-b border-[#E1E3E8] shrink-0">
+                  {schoolMembers.map((m) => {
+                    const isCurrent = m.name === currentSenderName;
+                    const initials = m.name.split(' ').map((w) => w[0]).filter(Boolean).slice(0, 2).join('');
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setCurrentSenderName(m.name);
+                          setCurrentSenderRole((m.role || '').toLowerCase().includes('diretor') ? 'diretor' : 'professor');
+                          setIsWaitingForReply(false);
+                        }}
+                        className="flex flex-col items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <div className={`w-11 h-11 rounded-full flex items-center justify-center text-xs font-bold ${
+                          isCurrent ? 'ring-2 ring-[#E05A4F] ring-offset-2 bg-[#E05A4F] text-white' : 'bg-[#F3F5F8] text-[#1F1F1F]'
+                        }`}>
+                          {initials}
+                        </div>
+                        <span className={`text-[11px] max-w-[58px] truncate ${isCurrent ? 'font-bold text-[#E05A4F]' : 'text-[#5F6368]'}`}>
+                          {m.name.split(' ')[0]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1.5">
+                  {schoolChannels.map((channel) => {
+                    const isSelected = channel.id === activeChannel.id;
+                    return (
+                      <button
+                        key={channel.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedChannelId(channel.id);
+                          setIsWaitingForReply(false);
+                          setMobilePane('chat');
+                        }}
+                        className={`w-full p-3 rounded-[16px] transition-all cursor-pointer flex items-center gap-3 text-left ${
+                          isSelected
+                            ? 'bg-white text-[#E05A4F] ring-1 ring-[#E05A4F]/30 shadow-xs'
+                            : 'bg-white/70 text-[#1F1F1F] hover:bg-[#F3F5F8]'
+                        }`}
+                      >
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                          isSelected ? 'bg-[#E05A4F] text-white' : 'bg-[#F3F5F8] text-[#5F6368]'
+                        }`}>
+                          {channel.iconType === 'shield' && <ShieldCheck className="w-5 h-5" />}
+                          {channel.iconType === 'school' && <School className="w-5 h-5" />}
+                          {channel.iconType === 'user' && <User className="w-5 h-5" />}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[14px] font-semibold truncate">{channel.name}</span>
+                            <span className="text-[11px] text-[#5F6368] shrink-0">{channel.lastMessageTime || 'Agora'}</span>
+                          </div>
+                          <p className="text-[12px] text-[#5F6368] truncate mt-0.5">
+                            {channel.lastMessageSnippet || channel.description}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-white">
+                {/* Compact Action Strip inside chat */}
+                <div className="px-4 py-2 border-b border-[#E1E3E8] flex items-center justify-between bg-white shrink-0">
+                  <div className="inline-flex items-center gap-1.5 text-[11.5px] text-[#5F6368] min-w-0 truncate">
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Canal interno isolado</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[#E05A4F] shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onStartCall) {
+                          onStartCall(`call-${activeChannel.id}`, `Chamada de Voz, ${activeChannel.name}`, false);
+                        } else {
+                          setActiveCallType('audio');
+                        }
+                      }}
+                      className="w-9 h-9 rounded-full hover:bg-[#F3F5F8] flex items-center justify-center cursor-pointer"
+                      title="Chamada de voz"
+                    >
+                      <Phone className="w-4 h-4 fill-current" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onStartCall) {
+                          onStartCall(`call-${activeChannel.id}`, `Chamada de Vídeo, ${activeChannel.name}`, true);
+                        } else {
+                          setActiveCallType('video');
+                        }
+                      }}
+                      className="w-9 h-9 rounded-full hover:bg-[#F3F5F8] flex items-center justify-center cursor-pointer"
+                      title="Chamada de vídeo"
+                    >
+                      <Video className="w-4 h-4 fill-current" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Messages */}
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-white overscroll-contain">
+                  {filteredMessages.length === 0 ? (
+                    <div className="text-center py-10 text-[#5F6368] text-xs">
+                      Nenhuma mensagem neste canal ainda. Seja o primeiro a enviar!
+                    </div>
+                  ) : (
+                    filteredMessages.map((msg) => {
+                      const isMine = msg.senderName === currentSenderName;
+                      return (
+                        <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                          <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-[#5F6368]">
+                            {!isMine && <span className="font-semibold text-[#1F1F1F]">{msg.senderName}</span>}
+                            <span>{msg.timestamp}</span>
+                          </div>
+                          <div
+                            className={`px-3.5 py-2.5 text-[14px] leading-relaxed max-w-[85%] ${
+                              isMine
+                                ? 'bg-[#E05A4F] text-white rounded-[18px] rounded-br-[4px]'
+                                : 'bg-[#F3F5F8] text-[#1F1F1F] rounded-[18px] rounded-bl-[4px]'
+                            }`}
+                          >
+                            {msg.content && <p className="whitespace-pre-line break-words">{msg.content}</p>}
+                            {msg.attachmentType === 'image' && msg.attachmentUrl && (
+                              <img
+                                src={msg.attachmentUrl}
+                                alt={msg.attachmentName || 'Imagem'}
+                                onClick={() => setPreviewModalImage(msg.attachmentUrl || null)}
+                                className="mt-2 max-h-52 max-w-full rounded-[12px] object-cover cursor-pointer"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                {isWaitingForReply && (
+                  <div className="px-4 py-2 bg-[#F3F5F8] border-t border-[#E1E3E8] flex items-center justify-between gap-2 text-xs text-[#1F1F1F]">
+                    <span className="truncate">A aguardar resposta no canal...</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsWaitingForReply(false)}
+                      className="px-3 py-1 bg-white text-[#E05A4F] text-[11px] font-bold rounded-full cursor-pointer shrink-0"
+                    >
+                      Desbloquear
+                    </button>
+                  </div>
+                )}
+
+                <div className="p-3 border-t border-[#E1E3E8] bg-white shrink-0">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSend();
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    <button
+                      type="button"
+                      disabled={isWaitingForReply}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="w-10 h-10 rounded-full text-[#E05A4F] hover:bg-[#F3F5F8] disabled:opacity-40 flex items-center justify-center shrink-0 cursor-pointer"
+                      aria-label="Anexar ficheiro"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isWaitingForReply}
+                      onClick={() => imageInputRef.current?.click()}
+                      className="w-10 h-10 rounded-full text-[#E05A4F] hover:bg-[#F3F5F8] disabled:opacity-40 flex items-center justify-center shrink-0 cursor-pointer"
+                      aria-label="Anexar imagem"
+                    >
+                      <ImageIcon className="w-4 h-4" />
+                    </button>
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      disabled={isWaitingForReply}
+                      value={inputText}
+                      onChange={handleInputChange}
+                      placeholder={
+                        isWaitingForReply ? 'A aguardar resposta...' : 'Escrever mensagem...'
+                      }
+                      className="flex-1 min-h-[44px] px-3.5 rounded-[10px] bg-white border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[16px] text-[#1F1F1F] placeholder-[#5F6368] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isWaitingForReply || (!inputText.trim() && !pendingAttachment)}
+                      className="w-11 h-11 rounded-full bg-[#E05A4F] disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                      aria-label="Enviar mensagem"
+                    >
+                      <Send className="w-4 h-4 fill-white" />
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        </NativeBottomSheet>
+      </>
+    );
+  }
 
   if (typeof document !== 'undefined' && document.body) {
     return createPortal(modalContent, document.body);

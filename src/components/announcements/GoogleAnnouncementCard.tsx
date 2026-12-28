@@ -119,10 +119,10 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
     : `Prazo de vigência do edital concluído em ${formattedExpDate}.`;
 
   const demandBadge = {
-    notas: { label: 'Notas', bg: 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]' },
-    matriculas: { label: 'Matrículas', bg: 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]' },
-    geral: { label: 'Geral', bg: 'bg-[#F2F2F7] text-[#383B42] border-[#E8E8ED]' },
-  }[announcement.demandType] || { label: 'Oficial', bg: 'bg-[#F2F2F7] text-[#383B42] border-[#E8E8ED]' };
+    notas: { label: 'Notas', bg: 'bg-[#F3F5F8] text-[#232529] border-[#E8E8ED]' },
+    matriculas: { label: 'Matrículas', bg: 'bg-[#F3F5F8] text-[#232529] border-[#E8E8ED]' },
+    geral: { label: 'Geral', bg: 'bg-[#F3F5F8] text-[#383B42] border-[#E8E8ED]' },
+  }[announcement.demandType] || { label: 'Oficial', bg: 'bg-[#F3F5F8] text-[#383B42] border-[#E8E8ED]' };
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -152,7 +152,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
       id={`edital-card-${announcement.id}`}
       className={`relative rounded-[24px] border transition-colors ${
         isExpired
-          ? 'border-[#E8E8ED] bg-[#FBFBFD]'
+          ? 'border-[#E8E8ED] bg-[#F8F9FA]'
           : 'bg-[#FFFFFF] border-[#E8E8ED] hover:border-[#232529]/20'
       } ${compact ? 'p-4' : 'p-4 sm:p-5'}`}
     >
@@ -169,16 +169,16 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                 isExpired
-                  ? 'bg-[#F2F2F7] text-[#6E6E73] border-[#E8E8ED]'
+                  ? 'bg-[#F3F5F8] text-[#6E6E73] border-[#E8E8ED]'
                   : progressPct > 80
-                  ? 'bg-[#f75142]/10 text-[#f75142] border-[#f75142]/25'
-                  : 'bg-[#F2F2F7] text-[#232529] border-[#E8E8ED]'
+                  ? 'bg-[#E05A4F]/10 text-[#E05A4F] border-[#E05A4F]/25'
+                  : 'bg-[#F3F5F8] text-[#232529] border-[#E8E8ED]'
               }`}
             >
               {isExpired ? (
                 <Lock className="w-3 h-3 text-[#6E6E73] shrink-0" />
               ) : (
-                <Clock className={`w-3 h-3 shrink-0 ${progressPct > 80 ? 'text-[#f75142]' : 'text-[#232529]'}`} />
+                <Clock className={`w-3 h-3 shrink-0 ${progressPct > 80 ? 'text-[#E05A4F]' : 'text-[#232529]'}`} />
               )}
               <span>{remainingTimeText}</span>
             </span>
@@ -189,7 +189,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
             <button
               type="button"
               onClick={handlePrimaryClick}
-              className="text-left hover:text-[#f75142] transition-colors cursor-pointer"
+              className="text-left hover:text-[#E05A4F] transition-colors cursor-pointer"
             >
               {announcement.title}
             </button>
@@ -202,7 +202,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
             <button
               type="button"
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6E73] hover:text-[#232529] hover:bg-[#F2F2F7] transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-[#6E6E73] hover:text-[#232529] hover:bg-[#F3F5F8] transition-colors cursor-pointer"
               title="Acções administrativas do edital"
               aria-label="Opções administrativas"
               aria-expanded={isMenuOpen}
@@ -223,7 +223,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                       setIsMenuOpen(false);
                       onEdit(announcement);
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-[#F2F2F7] text-[#232529] flex items-center gap-2 cursor-pointer font-medium"
+                    className="w-full text-left px-3 py-2 hover:bg-[#F3F5F8] text-[#232529] flex items-center gap-2 cursor-pointer font-medium"
                   >
                     <Edit3 className="w-3.5 h-3.5 text-[#6E6E73]" />
                     <span>Editar edital</span>
@@ -237,7 +237,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                       setIsMenuOpen(false);
                       onExtendDeadline(announcement, 7);
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-[#F2F2F7] text-[#232529] flex items-center gap-2 cursor-pointer font-medium"
+                    className="w-full text-left px-3 py-2 hover:bg-[#F3F5F8] text-[#232529] flex items-center gap-2 cursor-pointer font-medium"
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-[#232529]" />
                     <span>Prorrogar prazo (+7 dias)</span>
@@ -251,7 +251,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                       setIsMenuOpen(false);
                       onToggleExpireNow(announcement);
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-[#F2F2F7] flex items-center gap-2 cursor-pointer font-medium"
+                    className="w-full text-left px-3 py-2 hover:bg-[#F3F5F8] flex items-center gap-2 cursor-pointer font-medium"
                   >
                     {isExpired ? (
                       <>
@@ -275,9 +275,9 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                         setIsMenuOpen(false);
                         onDelete(announcement.id);
                       }}
-                      className="w-full text-left px-3 py-2 hover:bg-[#f75142]/10 text-[#f75142] flex items-center gap-2 cursor-pointer font-medium"
+                      className="w-full text-left px-3 py-2 hover:bg-[#E05A4F]/10 text-[#E05A4F] flex items-center gap-2 cursor-pointer font-medium"
                     >
-                      <Trash2 className="w-3.5 h-3.5 text-[#f75142]" />
+                      <Trash2 className="w-3.5 h-3.5 text-[#E05A4F]" />
                       <span>Eliminar edital</span>
                     </button>
                   </div>
@@ -292,7 +292,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
       <div className="flex flex-col md:flex-row items-stretch md:items-start gap-4 sm:gap-6">
         <div className="flex-1 min-w-0 space-y-3">
           {/* Heart of the Card: Dedicated Deadline Block */}
-          <div className="bg-[#FBFBFD] rounded-[20px] border border-[#E8E8ED] p-3 sm:p-3.5 space-y-2">
+          <div className="bg-[#F8F9FA] rounded-[20px] border border-[#E8E8ED] p-3 sm:p-3.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 font-semibold text-[#383B42]">
                 <Calendar className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
@@ -302,7 +302,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
               </div>
 
               <span className={`text-[11px] font-bold ${
-                isExpired ? 'text-[#6E6E73]' : progressPct > 80 ? 'text-[#f75142]' : 'text-[#232529]'
+                isExpired ? 'text-[#6E6E73]' : progressPct > 80 ? 'text-[#E05A4F]' : 'text-[#232529]'
               }`}>
                 {isExpired ? '100% transcorrido' : `${progressPct}% do prazo`}
               </span>
@@ -312,7 +312,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
             <div className="w-full h-1.5 bg-[#E8E8ED] rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  isExpired ? 'bg-[#6E6E73]' : 'bg-[#f75142]'
+                  isExpired ? 'bg-[#6E6E73]' : 'bg-[#E05A4F]'
                 }`}
                 style={{ width: `${progressPct}%` }}
               />
@@ -326,7 +326,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
 
           {/* Meta Information Bar: Target Schools & Secondary info */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="inline-flex items-center gap-1.5 bg-[#F2F2F7] px-3 py-1 rounded-full text-[11px] font-medium text-[#383B42]">
+            <span className="inline-flex items-center gap-1.5 bg-[#F3F5F8] px-3 py-1 rounded-full text-[11px] font-medium text-[#383B42]">
               <School className="w-3 h-3 text-[#6E6E73] shrink-0" />
               <span>{announcement.targetSchools}</span>
             </span>
@@ -352,7 +352,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
 
         {/* Cover Image Thumbnail (Right side on desktop, stacked on mobile) */}
         {announcement.coverImage && (
-          <div className="w-full md:w-44 lg:w-48 shrink-0 aspect-[16/10] rounded-[20px] overflow-hidden bg-[#F2F2F7] border border-[#E8E8ED] relative group/thumb self-start">
+          <div className="w-full md:w-44 lg:w-48 shrink-0 aspect-[16/10] rounded-[20px] overflow-hidden bg-[#F3F5F8] border border-[#E8E8ED] relative group/thumb self-start">
             <img
               src={announcement.coverImage}
               alt={announcement.title}
@@ -383,7 +383,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
             <button
               type="button"
               onClick={() => onViewDetails(announcement)}
-              className="px-3.5 py-2 text-xs font-semibold text-[#383B42] hover:text-[#232529] hover:bg-[#F2F2F7] rounded-full transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              className="px-3.5 py-2 text-xs font-semibold text-[#383B42] hover:text-[#232529] hover:bg-[#F3F5F8] rounded-full transition-colors cursor-pointer inline-flex items-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Ver regulamento</span>
@@ -395,8 +395,8 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
             onClick={handlePrimaryClick}
             className={`w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-semibold rounded-full transition-all cursor-pointer inline-flex items-center justify-center gap-2 ${
               isExpired
-                ? 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
-                : 'bg-[#f75142] hover:brightness-95 text-white active:scale-98'
+                ? 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
+                : 'bg-[#E05A4F] hover:brightness-95 text-white active:scale-98'
             }`}
           >
             {isExpired ? (
