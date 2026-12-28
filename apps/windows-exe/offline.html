@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SIGRE Quêssua — Sem ligação</title>
+    <title>SIGRE Quêssua — Pacote em falta</title>
     <style>
       * {
         box-sizing: border-box;
@@ -74,9 +74,9 @@
           />
         </svg>
       </div>
-      <h1>Sem ligação à internet</h1>
+      <h1>Pacote interno não encontrado</h1>
       <p>
-        Não foi possível abrir o SIGRE Quêssua. Verifique a ligação de rede do computador e clique em tentar novamente.
+        Execute <strong>npm run native:sync</strong> antes de compilar o instalador Windows para embutir o aplicativo autónomo da Sigre Tech.
       </p>
       <button type="button" onclick="retry()">Tentar novamente</button>
     </main>
@@ -84,8 +84,6 @@
       function retry() {
         if (window.sigreDesktop && typeof window.sigreDesktop.reload === 'function') {
           window.sigreDesktop.reload();
-        } else {
-          window.location.href = 'https://sigredmedoquessua.com/?platform=exe';
         }
       }
     </script>

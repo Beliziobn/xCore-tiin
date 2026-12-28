@@ -5,24 +5,19 @@ import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -31,30 +26,29 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import androidx.webkit.WebViewAssetLoader
+import java.io.IOException
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var splashOverlay: View
-    private lateinit var offlineContainer: View
+    private lateinit var errorContainer: View
     private lateinit var retryButton: Button
+    private lateinit var assetLoader: WebViewAssetLoader
 
     private val handler = Handler(Looper.getMainLooper())
     private var splashHidden = false
-    private var hasLoadError = false
-
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var cameraPhotoUri: Uri? = null
 
-    private val allowedInternalHosts = setOf(
+    private val localAppHost = "appassets.androidplatform.net"
+
+    private val allowedWebViewHosts = setOf(
+        localAppHost,
         "sigredmedoquessua.com",
         "www.sigredmedoquessua.com",
         "accounts.google.com",
@@ -70,21 +64,16 @@ class MainActivity : AppCompatActivity() {
 
             if (result.resultCode == RESULT_OK) {
                 val data = result.data
-                if (data == null || (data.data == null && data.clipData == null)) {
-                    cameraPhotoUri?.let { uri -> results = arrayOf(uri) }
-                } else {
-                    val clipData = data.clipData
-                    if (clipData != null) {
-                        results = Array(clipData.itemCount) { i -> clipData.getItemAt(i).uri }
-                    } else if (data.data != null) {
-                        results = arrayOf(data.data!!)
-                    }
+                val clipData = data?.clipData
+                if (clipData != null) {
+                    results = Array(clipData.itemCount) { i -> clipData.getItemAt(i).uri }
+                } else if (data?.data != null) {
+                    results = arrayOf(data.data!!)
                 }
             }
 
             callback.onReceiveValue(results)
             filePathCallback = null
-            cameraPhotoUri = null
         }
 
     private val hideSplashRunnable = Runnable { hideSplashOverlay() }
@@ -104,41 +93,35 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            val bottomInset = maxOf(systemBars.bottom, ime.bottom)
-            view.setPadding(systemBars.left, systemBars.top, systemBars.right, bottomInset)
+            view.setPadding(systemBars.left, systemBars.top, systemBars.right, maxOf(systemBars.bottom, ime.bottom))
             insets
         }
 
         webView = findViewById(R.id.sigreWebView)
         splashOverlay = findViewById(R.id.splashOverlay)
-        offlineContainer = findViewById(R.id.offlineContainer)
+        errorContainer = findViewById(R.id.offlineContainer)
         retryButton = findViewById(R.id.retryButton)
 
+        assetLoader = WebViewAssetLoader.Builder()
+            .setDomain(localAppHost)
+            .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
         retryButton.setOnClickListener {
-            loadInitialUrl()
+            loadLocalBundle()
         }
 
         configureWebView()
         setupBackNavigation()
 
-        // Failsafe: nunca prender o utilizador no ecrã de arranque se a rede estiver lenta.
-        handler.postDelayed(hideSplashRunnable, 4500L)
+        // Failsafe para nunca prender o utilizador no ecrã de arranque
+        handler.postDelayed(hideSplashRunnable, 2200L)
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
             hideSplashOverlay()
         } else {
-            val targetUrl = resolveStartUrl(intent)
-            loadUrlWithConnectivityCheck(targetUrl)
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        val deepLinkUrl = resolveStartUrl(intent)
-        if (deepLinkUrl != BuildConfig.SIGRE_ENTRY_URL) {
-            loadUrlWithConnectivityCheck(deepLinkUrl)
+            loadLocalBundle()
         }
     }
 
@@ -162,14 +145,20 @@ class MainActivity : AppCompatActivity() {
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
-            allowFileAccess = true
+
+            // Segurança reforçada contra alertas do Google Play Protect
+            allowFileAccess = false
             allowContentAccess = true
-            javaScriptCanOpenWindowsAutomatically = true
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = false
+            javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             mediaPlaybackRequiresUserGesture = false
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = "$userAgentString SIGREAndroidAPK/${BuildConfig.VERSION_NAME}"
+            userAgentString = "$userAgentString SIGREAndroidAPK/${BuildConfig.VERSION_NAME} SigreTech"
         }
 
         webView.overScrollMode = View.OVER_SCROLL_NEVER
@@ -179,7 +168,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(SigreAndroidBridge(this), "AndroidInterface")
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            enqueueDownload(url, userAgent, contentDisposition, mimeType)
+            enqueueSafeDownload(url, userAgent, contentDisposition, mimeType)
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -190,12 +179,40 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
-                openFileOrCameraChooser(fileChooserParams)
+                openSystemFilePicker(fileChooserParams)
                 return true
             }
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val uri = request?.url ?: return null
+                if (uri.host?.equals(localAppHost, ignoreCase = true) == true) {
+                    val path = uri.path ?: "/"
+                    val normalized = when {
+                        path.isEmpty() || path == "/" -> "/www/index.html"
+                        path.startsWith("/www/") -> path
+                        else -> "/www$path"
+                    }
+                    val mappedUri = uri.buildUpon().path(normalized).build()
+                    val direct = assetLoader.shouldInterceptRequest(mappedUri)
+                    if (direct != null) {
+                        return direct
+                    }
+
+                    // SPA fallback: rotas internas sem extensão retornam index.html embutido
+                    val lastSegment = normalized.substringAfterLast('/')
+                    if (!lastSegment.contains('.')) {
+                        val fallbackUri = uri.buildUpon().path("/www/index.html").build()
+                        return assetLoader.shouldInterceptRequest(fallbackUri)
+                    }
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
@@ -208,12 +225,12 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
 
-                if (scheme != "http" && scheme != "https") {
+                if (scheme != "https" && scheme != "http") {
                     return true
                 }
 
                 val host = uri.host?.lowercase(Locale.ROOT) ?: ""
-                val isAllowed = allowedInternalHosts.any { allowed ->
+                val isAllowed = allowedWebViewHosts.any { allowed ->
                     host == allowed || host.endsWith(".$allowed")
                 }
 
@@ -225,32 +242,12 @@ class MainActivity : AppCompatActivity() {
                 return false
             }
 
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                super.onPageStarted(view, url, favicon)
-                hasLoadError = false
-            }
-
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 CookieManager.getInstance().flush()
-                if (!hasLoadError) {
-                    offlineContainer.visibility = View.GONE
-                    webView.visibility = View.VISIBLE
-                }
+                errorContainer.visibility = View.GONE
+                webView.visibility = View.VISIBLE
                 hideSplashOverlay()
-            }
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
-                super.onReceivedError(view, request, error)
-                if (request?.isForMainFrame == true) {
-                    hasLoadError = true
-                    showOfflineState()
-                    hideSplashOverlay()
-                }
             }
         }
     }
@@ -268,37 +265,24 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun resolveStartUrl(intent: Intent?): String {
-        val data = intent?.data
-        if (data != null && data.host?.equals("sigredmedoquessua.com", ignoreCase = true) == true) {
-            val builder = data.buildUpon()
-            if (data.getQueryParameter("platform") == null) {
-                builder.appendQueryParameter("platform", "apk")
-            }
-            return builder.build().toString()
+    private fun hasBundledApp(): Boolean {
+        return try {
+            assets.open("www/index.html").use { true }
+        } catch (_: IOException) {
+            false
         }
-        return BuildConfig.SIGRE_ENTRY_URL
     }
 
-    private fun loadInitialUrl() {
-        loadUrlWithConnectivityCheck(BuildConfig.SIGRE_ENTRY_URL)
-    }
-
-    private fun loadUrlWithConnectivityCheck(url: String) {
-        if (!isNetworkAvailable()) {
-            showOfflineState()
+    private fun loadLocalBundle() {
+        if (!hasBundledApp()) {
+            webView.visibility = View.INVISIBLE
+            errorContainer.visibility = View.VISIBLE
             hideSplashOverlay()
             return
         }
-        hasLoadError = false
-        offlineContainer.visibility = View.GONE
+        errorContainer.visibility = View.GONE
         webView.visibility = View.VISIBLE
-        webView.loadUrl(url)
-    }
-
-    private fun showOfflineState() {
-        webView.visibility = View.INVISIBLE
-        offlineContainer.visibility = View.VISIBLE
+        webView.loadUrl(BuildConfig.SIGRE_LOCAL_ENTRY_URL)
     }
 
     private fun hideSplashOverlay() {
@@ -307,59 +291,28 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(hideSplashRunnable)
         splashOverlay.animate()
             .alpha(0f)
-            .setDuration(220L)
+            .setDuration(180L)
             .withEndAction { splashOverlay.visibility = View.GONE }
             .start()
     }
 
-    private fun openFileOrCameraChooser(fileChooserParams: WebChromeClient.FileChooserParams?) {
-        val contentIntent = try {
-            fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+    private fun openSystemFilePicker(fileChooserParams: WebChromeClient.FileChooserParams?) {
+        // Usa o seletor nativo do Android (zero permissões perigosas exigidas)
+        val intent = try {
+            fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
             }
         } catch (_: Exception) {
-            Intent(Intent.ACTION_GET_CONTENT).apply {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
             }
         }
 
-        val acceptsImages = fileChooserParams?.acceptTypes?.any {
-            it.contains("image", ignoreCase = true) || it.isBlank()
-        } ?: true
-
-        val extraIntents = mutableListOf<Intent>()
-        if (acceptsImages) {
-            val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-            if (cameraIntent.resolveActivity(packageManager) != null) {
-                try {
-                    val photoFile = createImageFile()
-                    val photoUri = FileProvider.getUriForFile(
-                        this,
-                        "${packageName}.fileprovider",
-                        photoFile
-                    )
-                    cameraPhotoUri = photoUri
-                    cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
-                    cameraIntent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                    extraIntents.add(cameraIntent)
-                } catch (_: Exception) {
-                    cameraPhotoUri = null
-                }
-            }
-        }
-
-        val chooserIntent = Intent(Intent.ACTION_CHOOSER).apply {
-            putExtra(Intent.EXTRA_INTENT, contentIntent)
-            putExtra(Intent.EXTRA_TITLE, getString(R.string.chooser_title))
-            if (extraIntents.isNotEmpty()) {
-                putExtra(Intent.EXTRA_INITIAL_INTENTS, extraIntents.toTypedArray())
-            }
-        }
-
+        val chooser = Intent.createChooser(intent, getString(R.string.chooser_title))
         try {
-            fileChooserLauncher.launch(chooserIntent)
+            fileChooserLauncher.launch(chooser)
         } catch (_: ActivityNotFoundException) {
             filePathCallback?.onReceiveValue(null)
             filePathCallback = null
@@ -367,19 +320,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun createImageFile(): File {
-        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: cacheDir
-        return File.createTempFile("SIGRE_${timestamp}_", ".jpg", dir)
-    }
-
-    private fun enqueueDownload(
+    private fun enqueueSafeDownload(
         url: String,
         userAgent: String,
         contentDisposition: String,
         mimeType: String
     ) {
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
             Toast.makeText(this, getString(R.string.download_unsupported), Toast.LENGTH_SHORT).show()
             return
         }
@@ -388,17 +335,12 @@ class MainActivity : AppCompatActivity() {
             val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
             val request = DownloadManager.Request(Uri.parse(url)).apply {
                 setMimeType(mimeType)
-                val cookies = CookieManager.getInstance().getCookie(url)
-                if (!cookies.isNullOrBlank()) {
-                    addRequestHeader("cookie", cookies)
-                }
                 addRequestHeader("User-Agent", userAgent)
                 setTitle(fileName)
                 setDescription(getString(R.string.download_description))
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
             }
-
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             dm.enqueue(request)
             Toast.makeText(this, getString(R.string.download_started, fileName), Toast.LENGTH_SHORT).show()
@@ -415,17 +357,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isNetworkAvailable(): Boolean {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = cm.activeNetwork ?: return false
-        val capabilities = cm.getNetworkCapabilities(network) ?: return false
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        } else {
-            true
-        }
-    }
-
     override fun onDestroy() {
         handler.removeCallbacks(hideSplashRunnable)
         filePathCallback?.onReceiveValue(null)
@@ -439,33 +370,43 @@ class MainActivity : AppCompatActivity() {
         fun getPlatform(): String = "apk"
 
         @JavascriptInterface
+        fun getPublisher(): String = BuildConfig.SIGRE_PUBLISHER
+
+        @JavascriptInterface
         fun getAppVersion(): String = BuildConfig.VERSION_NAME
 
         @JavascriptInterface
         fun isNativeShell(): Boolean = true
 
         @JavascriptInterface
+        fun isStandalone(): Boolean = true
+
+        @JavascriptInterface
         fun showToast(message: String) {
+            val safeMsg = message.take(180).trim()
+            if (safeMsg.isEmpty()) return
             activity.runOnUiThread {
-                Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, safeMsg, Toast.LENGTH_SHORT).show()
             }
         }
 
         @JavascriptInterface
         fun openExternalUrl(url: String) {
-            if (url.startsWith("https://") || url.startsWith("http://") ||
-                url.startsWith("mailto:") || url.startsWith("tel:")
-            ) {
-                activity.runOnUiThread {
-                    activity.openExternalIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                }
+            val clean = url.trim()
+            val allowed = clean.startsWith("https://") ||
+                clean.startsWith("http://") ||
+                clean.startsWith("mailto:") ||
+                clean.startsWith("tel:")
+            if (!allowed) return
+            activity.runOnUiThread {
+                activity.openExternalIntent(Intent(Intent.ACTION_VIEW, Uri.parse(clean)))
             }
         }
 
         @JavascriptInterface
         fun reloadApp() {
             activity.runOnUiThread {
-                activity.loadInitialUrl()
+                activity.loadLocalBundle()
             }
         }
     }

@@ -10,5 +10,9 @@ bun.lock
 *.pdf
 /saida*.xlsx
 /Instrumento_Complementar_SIGE*.xlsx
-
-
+apps/android-apk/app/src/main/assets/www/
+apps/android-apk/app/build/
+apps/android-apk/.gradle/
+apps/windows-exe/app/
+apps/windows-exe/dist/
+apps/windows-exe/node_modules/

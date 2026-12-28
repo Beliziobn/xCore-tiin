@@ -2,9 +2,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+BUILD_TYPE="${1:-release}"
 
-BUILD_TYPE="${1:-debug}"
+if ! command -v node >/dev/null 2>&1; then
+  echo "Erro: Node.js não encontrado."
+  exit 1
+fi
 
 if ! command -v java >/dev/null 2>&1; then
   echo "Erro: Java 17 (JDK) não encontrado. Instale o JDK 17 antes de compilar o APK."
@@ -16,9 +20,13 @@ if [[ -z "${ANDROID_HOME:-}" && -z "${ANDROID_SDK_ROOT:-}" ]]; then
   exit 1
 fi
 
+echo "=== [1/2] A empacotar o aplicativo autónomo (dist -> assets/www) ==="
+cd "$ROOT_DIR"
+npm run native:sync
+
+cd "$SCRIPT_DIR"
 if [[ ! -x "./gradlew" ]]; then
   if command -v gradle >/dev/null 2>&1; then
-    echo "A gerar Gradle Wrapper..."
     gradle wrapper --gradle-version 8.7
   else
     echo "Erro: ./gradlew não existe e o Gradle não está instalado."
@@ -26,10 +34,15 @@ if [[ ! -x "./gradlew" ]]; then
   fi
 fi
 
+echo "=== [2/2] A compilar APK Android ($BUILD_TYPE) — Sigre Tech ==="
 if [[ "$BUILD_TYPE" == "release" ]]; then
-  ./gradlew assembleRelease
-  echo "APK release gerado em: $SCRIPT_DIR/app/build/outputs/apk/release/"
+  if [[ -z "${SIGRE_KEYSTORE_PATH:-}" ]]; then
+    echo "Aviso: SIGRE_KEYSTORE_PATH não definido. Para evitar avisos do Google Play Protect,"
+    echo "assine o APK com a keystore oficial permanente da Sigre Tech."
+  fi
+  ./gradlew assembleRelease --no-daemon
+  ls -lh app/build/outputs/apk/release/
 else
-  ./gradlew assembleDebug
-  echo "APK debug gerado em: $SCRIPT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+  ./gradlew assembleDebug --no-daemon
+  ls -lh app/build/outputs/apk/debug/
 fi

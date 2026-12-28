@@ -1,41 +1,31 @@
-# SIGRE Quêssua — Aplicativo Android (`.apk`)
+# SIGRE Quêssua — Aplicativo Android Autónomo (`.apk`) • Sigre Tech
 
-Projeto nativo Android (Kotlin + AndroidX WebView) configurado para abrir diretamente:
+Aplicativo nativo Android (Kotlin + AndroidX `WebViewAssetLoader`) **100% autónomo** — todo o sistema compilado (`dist/`), incluindo os ícones Material Symbols offline, fica embutido dentro de `app/src/main/assets/www/`.
 
-```
-https://sigredmedoquessua.com/?platform=apk
-```
+## O que foi corrigido para evitar alertas do Google Play Protect
+1. **Zero dependência de `file://` ou URL remota no arranque:** o código é servido via `https://appassets.androidplatform.net/index.html` com `WebViewAssetLoader` oficial da Google.
+2. **Permissões mínimas estritas:** apenas `INTERNET` e `ACCESS_NETWORK_STATE` (removidas permissões perigosas de câmara/armazenamento; seleção de ficheiros usa o seletor nativo do Android).
+3. **WebView endurecida:** `allowFileAccess = false`, `allowFileAccessFromFileURLs = false`, `allowUniversalAccessFromFileURLs = false`, `javaScriptCanOpenWindowsAutomatically = false`, `usesCleartextTraffic = false`.
+4. **Sem backup indevido:** `android:allowBackup="false"` e `data_extraction_rules.xml` explícito para Android 12+.
+5. **Bytecode limpo (sem ofuscação agressiva):** `isMinifyEnabled = false` no release, evitando heurísticas de falso positivo.
+6. **Ícones oficiais em todas as densidades:** `mipmap-mdpi`, `hdpi`, `xhdpi`, `xxhdpi`, `xxxhdpi` e adaptive icons com a chama coral (`#E05A4F`).
 
-Ao abrir neste modo, a aplicação web ativa automaticamente o **Modo App Nativo Android**:
-- Sem `PublicLandingPage`, sem `Navbar` web, sem `CloudFooter` e sem `CookieConsentBanner`.
-- Arranque com ecrã branco (`#FFFFFF`) e chama coral (`BrandFlameIcon`, `#E05A4F`).
-- Login nativo, `MobileAppShell`, barra superior minimalista e navegação inferior MD3.
-
-## Recursos incluídos
-- Ponte JavaScript `window.AndroidInterface` (`getPlatform()`, `getAppVersion()`, `isNativeShell()`, `showToast()`, `openExternalUrl()`, `reloadApp()`).
-- User-Agent identificado (`SIGREAndroidAPK/1.0.0`).
-- Cookies persistentes e `DOMStorage` ativos para manter sessão.
-- Suporte a upload de ficheiros e câmara (`FileProvider`).
-- Transferências integradas no `DownloadManager` do Android.
-- Navegação de retrocesso (`Back`) integrada no histórico da WebView.
-- Ecrã nativo offline em Português com botão **Tentar novamente**.
-- HTTPS obrigatório (`network_security_config.xml`).
-
-## Como compilar o `.apk`
-
-### Opção 1 — GitHub Actions (recomendado, sem instalar nada no computador)
-No repositório GitHub, aceda a **Actions → Build Native Apps (APK & EXE) → Run workflow** e descarregue o artefacto `SIGRE-Quessua-Android-APK`.
-
-### Opção 2 — Localmente com Android Studio / SDK
-Requisitos: JDK 17 e Android SDK 35 (`ANDROID_HOME` definido).
+## Assinatura oficial (recomendado contra avisos de "app desconhecida")
+Gere **uma única vez** a keystore permanente da **Sigre Tech**:
 
 ```bash
-cd apps/android-apk
-./build-apk.sh debug
-# ou, com keystore configurada:
-./build-apk.sh release
+keytool -genkeypair -v -keystore sigre-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias sigre-tech
 ```
 
-O ficheiro gerado fica em:
-- Debug: `apps/android-apk/app/build/outputs/apk/debug/app-debug.apk`
-- Release: `apps/android-apk/app/build/outputs/apk/release/`
+Guarde o ficheiro `sigre-release.jks` em local seguro e configure os Secrets no GitHub Actions:
+- `SIGRE_KEYSTORE_BASE64` (`base64 -w0 sigre-release.jks`)
+- `SIGRE_KEYSTORE_PASSWORD`
+- `SIGRE_KEY_ALIAS` (`sigre-tech`)
+- `SIGRE_KEY_PASSWORD`
+
+## Compilar localmente
+```bash
+cd apps/android-apk
+./build-apk.sh release
+```
+(O script executa `npm run native:sync` automaticamente antes de compilar.)

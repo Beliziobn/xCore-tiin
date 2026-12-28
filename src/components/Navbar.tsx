@@ -67,6 +67,7 @@ interface NavbarProps {
   isForceSyncing?: boolean;
   hideDesktopBar?: boolean;
   forceMobileBar?: boolean;
+  isNativeAppShell?: boolean;
 }
 
 const emptyNotifications: NotificationItem[] = [];
@@ -99,7 +100,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   isForceSyncing = false,
   hideDesktopBar = false,
   forceMobileBar = false,
+  isNativeAppShell = false,
 }) => {
+  const isNativeMobileBar = forceMobileBar || isNativeAppShell;
   const [showPagesDropdown, setShowPagesDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -872,17 +875,27 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         className={`no-print print:hidden site-header w-full ${
           forceMobileBar
             ? 'sticky top-0 z-30 bg-[var(--md-bg-base,#FFFFFF)] border-b ' + (isScrolled ? 'border-[#E8EAED]' : 'border-transparent')
-            : `${hideDesktopBar ? 'md:hidden' : 'md:bg-[#E05A4F]'} transition-all duration-200 max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-[var(--md-bg-base,#FFFFFF)] max-md:border-b ${
+            : isNativeMobileBar
+            ? `${hideDesktopBar ? 'md:hidden' : 'md:bg-[#E05A4F]'} transition-all duration-200 max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-[var(--md-bg-base,#FFFFFF)] max-md:border-b ${
                 isScrolled
                   ? 'max-md:border-[#E8EAED] md:fixed md:top-0 md:left-0 md:right-0 md:z-30 md:border-b md:border-white/15 md:shadow-[0_6px_24px_rgba(247,81,66,0.28)] is-scrolled'
                   : 'max-md:border-transparent md:relative md:z-30 md:border-b md:border-[#E05A4F]'
               }`
+            : `${hideDesktopBar ? 'md:hidden' : 'md:bg-[#f75142]'} transition-all duration-200 max-md:sticky max-md:top-0 max-md:z-30 max-md:bg-[#f75142] max-md:border-b ${
+                isScrolled
+                  ? 'max-md:border-white/15 max-md:shadow-[0_6px_20px_rgba(247,81,66,0.28)] md:fixed md:top-0 md:left-0 md:right-0 md:z-30 md:border-b md:border-white/15 md:shadow-[0_6px_24px_rgba(247,81,66,0.28)] is-scrolled'
+                  : 'max-md:border-[#f75142] md:relative md:z-30 md:border-b md:border-[#f75142]'
+              }`
         }`}
       >
-        {/* Mobile Native Top App Bar (< 768px, or always on Android APK) */}
+        {/* Mobile Top App Bar (< 768px, or always on Android APK). Coral institutional on Web Site, pure white MD3 on Native App. */}
         <div
           id="mobile-top-app-bar"
-          className={`${forceMobileBar ? 'flex' : 'md:hidden flex'} h-[56px] w-full px-4 items-center justify-between gap-3 bg-[var(--md-bg-base,#FFFFFF)]`}
+          className={`${forceMobileBar ? 'flex' : 'md:hidden flex'} h-[56px] w-full px-4 items-center justify-between gap-3 ${
+            isNativeMobileBar
+              ? 'bg-[var(--md-bg-base,#FFFFFF)]'
+              : 'bg-[#f75142] text-white'
+          }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             {mobileHeaderMeta.isSubScreen ? (
@@ -893,7 +906,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   else onSelectPage('home');
                 }}
                 aria-label="Voltar ao início"
-                className="w-10 h-10 -ml-2 rounded-full text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-surface-1,#F3F5F8)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className={`w-10 h-10 -ml-2 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                  isNativeMobileBar
+                    ? 'text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-surface-1,#F3F5F8)]'
+                    : 'text-white hover:bg-white/15'
+                }`}
               >
                 <ArrowLeft className="w-5 h-5" strokeWidth={2.2} />
               </button>
@@ -907,10 +924,12 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-label="Ir para o início"
                 className="flex items-center justify-center shrink-0 cursor-pointer"
               >
-                <BrandFlameIcon size={28} />
+                <BrandFlameIcon size={28} flameColor={isNativeMobileBar ? '#E05A4F' : '#FFFFFF'} />
               </button>
             )}
-            <h1 className="text-[18px] font-semibold text-[var(--md-ink-primary,#1F1F1F)] leading-tight tracking-tight truncate">
+            <h1 className={`text-[18px] font-semibold leading-tight tracking-tight truncate ${
+              isNativeMobileBar ? 'text-[var(--md-ink-primary,#1F1F1F)]' : 'text-white'
+            }`}>
               {mobileHeaderMeta.title}
             </h1>
           </div>
@@ -931,11 +950,19 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   aria-expanded={showNotifications}
                   aria-haspopup="dialog"
                   aria-label={unreadCount > 0 ? `Notificações (${unreadCount} não lidas)` : 'Notificações'}
-                  className="relative w-10 h-10 rounded-full text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-surface-1,#F3F5F8)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                    isNativeMobileBar
+                      ? 'text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-surface-1,#F3F5F8)]'
+                      : 'text-white hover:bg-white/15'
+                  }`}
                 >
                   <Bell className="w-5 h-5" strokeWidth={2} />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--md-accent-primary,#E05A4F)] text-white text-[11px] font-semibold flex items-center justify-center ring-2 ring-white tabular-nums leading-none">
+                    <span className={`absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-semibold flex items-center justify-center ring-2 tabular-nums leading-none ${
+                      isNativeMobileBar
+                        ? 'bg-[var(--md-accent-primary,#E05A4F)] text-white ring-white'
+                        : 'bg-white text-[#f75142] ring-[#f75142]'
+                    }`}>
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
@@ -951,7 +978,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                     window.dispatchEvent(new CustomEvent('sigre-close-overlays'));
                     setMobileMenuOpen((prev) => !prev);
                   }}
-                  className="relative w-9 h-9 rounded-full overflow-hidden bg-[var(--md-pill-active,#FDECEB)] text-[var(--md-pill-ink,#C94237)] ring-1 ring-[var(--md-outline-variant,#E1E3E8)] flex items-center justify-center text-[13px] font-semibold uppercase cursor-pointer shrink-0"
+                  className={`relative w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-[13px] font-semibold uppercase cursor-pointer shrink-0 ${
+                    isNativeMobileBar
+                      ? 'bg-[var(--md-pill-active,#FDECEB)] text-[var(--md-pill-ink,#C94237)] ring-1 ring-[var(--md-outline-variant,#E1E3E8)]'
+                      : 'bg-white text-[#f75142] ring-2 ring-white/40'
+                  }`}
                 >
                   {userAvatarSrc ? (
                     <img
@@ -970,7 +1001,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   type="button"
                   onClick={handleLoginClick}
                   disabled={isLoginLoading || isRegisterLoading}
-                  className="h-9 px-3.5 rounded-full bg-[var(--md-pill-active,#FDECEB)] text-[var(--md-pill-ink,#C94237)] text-[13px] font-semibold whitespace-nowrap cursor-pointer"
+                  className={`h-9 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                    isNativeMobileBar
+                      ? 'bg-[var(--md-pill-active,#FDECEB)] text-[var(--md-pill-ink,#C94237)]'
+                      : 'bg-white text-[#f75142] hover:bg-white/90'
+                  }`}
                 >
                   {isLoginLoading ? 'A entrar...' : 'Entrar'}
                 </button>
@@ -984,7 +1019,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                     window.dispatchEvent(new CustomEvent('sigre-close-overlays'));
                     setMobileMenuOpen((prev) => !prev);
                   }}
-                  className="w-10 h-10 rounded-full text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-surface-1,#F3F5F8)] flex items-center justify-center cursor-pointer shrink-0"
+                  className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition-colors ${
+                    isNativeMobileBar
+                      ? 'text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-surface-1,#F3F5F8)]'
+                      : 'text-white hover:bg-white/15'
+                  }`}
                 >
                   {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
                 </button>

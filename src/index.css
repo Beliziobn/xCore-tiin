@@ -95,6 +95,87 @@
   --md-ink-secondary: #5F6368;
 }
 
+/* ==========================================================================
+   Modo Site Institucional Web (isNativeAppShell === false)
+   Restaura fundo #F2F2F7, coral original #f75142 e sombras originais do site.
+   ========================================================================== */
+html.sigre-web-site {
+  --surface-page: #F2F2F7;
+  --background: #F2F2F7;
+  --canvas: #F2F2F7;
+  --cream: #F2F2F7;
+  --brand-accent: #f75142;
+  --coral-light: #f75142;
+  --coral-base: #f75142;
+  --coral-deep: #f75142;
+  --coral: #f75142;
+  --danger-text: #f75142;
+  --accent: #f75142;
+  --rams-accent: #f75142;
+  --color-brand: #f75142;
+  --color-brand-600: #f75142;
+  --color-brand-700: #e04133;
+  --color-accent: #f75142;
+  --color-accent-600: #f75142;
+  --md-bg-base: #F2F2F7;
+  --md-accent-primary: #f75142;
+  --shadow-soft-card: 0 4px 16px rgba(35, 37, 41, 0.06), 0 1px 3px rgba(35, 37, 41, 0.03);
+  --shadow-soft-hover: 0 10px 28px rgba(35, 37, 41, 0.09), 0 3px 8px rgba(35, 37, 41, 0.04);
+  --shadow-soft-cta: 0 8px 22px rgba(247, 81, 66, 0.28);
+}
+
+@media screen {
+  html.sigre-web-site,
+  html.sigre-web-site body,
+  html.sigre-web-site #root,
+  html.sigre-web-site #main-content {
+    background-color: #F2F2F7;
+  }
+}
+
+/* ==========================================================================
+   Modo App Nativo (.apk e .exe — isNativeAppShell === true)
+   Mantém 100% da interface Material Design 3 Light pura (#FFFFFF / #E05A4F).
+   ========================================================================== */
+html.sigre-native-app {
+  --surface-page: #FFFFFF;
+  --background: #FFFFFF;
+  --canvas: #FFFFFF;
+  --cream: #FFFFFF;
+  --brand-accent: #E05A4F;
+  --coral-light: #E05A4F;
+  --coral-base: #E05A4F;
+  --coral-deep: #E05A4F;
+  --coral: #E05A4F;
+  --danger-text: #E05A4F;
+  --accent: #E05A4F;
+  --rams-accent: #E05A4F;
+  --color-brand: #E05A4F;
+  --color-brand-600: #E05A4F;
+  --color-brand-700: #C94237;
+  --color-accent: #E05A4F;
+  --color-accent-600: #E05A4F;
+  --md-bg-base: #FFFFFF;
+  --md-surface-1: #F3F5F8;
+  --md-surface-2: #F8F9FA;
+  --md-accent-primary: #E05A4F;
+  --md-pill-active: #FDECEB;
+  --md-pill-ink: #C94237;
+  --md-outline: #C4C7C5;
+  --md-outline-variant: #E1E3E8;
+  --md-ink-primary: #1F1F1F;
+  --md-ink-secondary: #5F6368;
+}
+
+@media screen {
+  html.sigre-native-app,
+  html.sigre-native-app body,
+  html.sigre-native-app #root,
+  html.sigre-native-app #main-content {
+    background-color: #FFFFFF;
+  }
+}
+
 @theme {
   /* Type system — Google Sans universally across the entire SIGRE platform */
   --font-sans: 'Google Sans', ui-sans-serif, system-ui, sans-serif;

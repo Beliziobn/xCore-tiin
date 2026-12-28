@@ -1,4 +1,4 @@
-name: Build Native Apps (APK & EXE)
+name: Build Standalone Native Apps (APK & EXE — Sigre Tech)
 
 on:
   workflow_dispatch:
@@ -7,8 +7,42 @@ on:
       - 'v*'
 
 jobs:
+  build-standalone-bundle:
+    name: Gerar Bundle Autónomo SIGRE
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+
+      - name: Compilar aplicação e preparar bundles autónomos
+        run: npm run native:sync
+
+      - name: Publicar bundle Android
+        uses: actions/upload-artifact@v4
+        with:
+          name: sigre-android-www
+          path: apps/android-apk/app/src/main/assets/www
+          retention-days: 1
+
+      - name: Publicar bundle Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: sigre-windows-app
+          path: apps/windows-exe/app
+          retention-days: 1
+
   build-android-apk:
-    name: Compilar Android APK
+    name: Compilar Android APK (Sigre Tech)
+    needs: build-standalone-bundle
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -16,6 +50,12 @@ jobs:
     steps:
       - name: Checkout do repositório
         uses: actions/checkout@v4
+
+      - name: Descarregar bundle autónomo Android
+        uses: actions/download-artifact@v4
+        with:
+          name: sigre-android-www
+          path: apps/android-apk/app/src/main/assets/www
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -31,18 +71,49 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Gerar APK Debug
-        run: gradle assembleDebug --no-daemon
+      - name: Preparar keystore oficial Sigre Tech (opcional via Secrets)
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGRE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "${{ runner.temp }}/sigre-release.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "SIGRE_KEYSTORE_PATH=${{ runner.temp }}/sigre-release.jks" >> "$GITHUB_ENV"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compilar APK Release (assinado)
+        if: steps.keystore.outputs.signed == 'true'
+        env:
+          SIGRE_KEYSTORE_PASSWORD: ${{ secrets.SIGRE_KEYSTORE_PASSWORD }}
+          SIGRE_KEY_ALIAS: ${{ secrets.SIGRE_KEY_ALIAS }}
+          SIGRE_KEY_PASSWORD: ${{ secrets.SIGRE_KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease --no-daemon
+          sha256sum app/build/outputs/apk/release/*.apk > app/build/outputs/apk/release/SHA256SUMS.txt
+
+      - name: Compilar APK Release (sem keystore configurada)
+        if: steps.keystore.outputs.signed != 'true'
+        run: |
+          gradle assembleDebug --no-daemon
+          sha256sum app/build/outputs/apk/debug/*.apk > app/build/outputs/apk/debug/SHA256SUMS.txt
 
       - name: Publicar artefacto Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: SIGRE-Quessua-Android-APK
-          path: apps/android-apk/app/build/outputs/apk/debug/*.apk
+          name: SIGRE-Quessua-Android-2.4.0-APK
+          path: |
+            apps/android-apk/app/build/outputs/apk/release/*.apk
+            apps/android-apk/app/build/outputs/apk/release/SHA256SUMS.txt
+            apps/android-apk/app/build/outputs/apk/debug/*.apk
+            apps/android-apk/app/build/outputs/apk/debug/SHA256SUMS.txt
           if-no-files-found: error
 
   build-windows-exe:
-    name: Compilar Windows EXE
+    name: Compilar Windows EXE (Sigre Tech)
+    needs: build-standalone-bundle
     runs-on: windows-latest
     defaults:
       run:
@@ -50,6 +121,12 @@ jobs:
     steps:
       - name: Checkout do repositório
         uses: actions/checkout@v4
+
+      - name: Descarregar bundle autónomo Windows
+        uses: actions/download-artifact@v4
+        with:
+          name: sigre-windows-app
+          path: apps/windows-exe/app
 
       - name: Configurar Node.js 20
         uses: actions/setup-node@v4
@@ -59,15 +136,20 @@ jobs:
       - name: Instalar dependências Electron
         run: npm install --no-audit --no-fund
 
-      - name: Gerar instalador NSIS e versão portável
-        run: npm run dist
+      - name: Gerar instalador oficial NSIS (asInvoker, x64)
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.WIN_CSC_LINK != '' && 'true' || 'false' }}
+        run: |
+          npm run dist
+          Get-FileHash -Algorithm SHA256 dist\*.exe | Format-List | Out-File -Encoding utf8 dist\SHA256SUMS.txt
 
       - name: Publicar artefacto Windows EXE
         uses: actions/upload-artifact@v4
         with:
-          name: SIGRE-Quessua-Windows-EXE
+          name: SIGRE-Quessua-Windows-2.4.0-EXE
           path: |
             apps/windows-exe/dist/*.exe
+            apps/windows-exe/dist/SHA256SUMS.txt
           if-no-files-found: error

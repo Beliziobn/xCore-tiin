@@ -19,6 +19,8 @@ const STORAGE_KEY_NATIVE_MODE = 'sigre_native_app_mode';
 const STORAGE_KEY_PLATFORM_TYPE = 'sigre_platform_type';
 
 interface NativeWindow extends Window {
+  __SIGRE_STANDALONE_PLATFORM__?: AppPlatformType;
+  sigreDesktop?: unknown;
   Capacitor?: unknown;
   AndroidInterface?: unknown;
   __TAURI__?: unknown;
@@ -86,9 +88,16 @@ function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
 
   const win = window as NativeWindow;
   const ua = window.navigator?.userAgent || '';
+  const hostname = window.location?.hostname || '';
+  const protocol = window.location?.protocol || '';
 
-  // 1. Android APK / WebView
+  // 0. Embedded standalone native bundle marker (APK / EXE)
+  if (win.__SIGRE_STANDALONE_PLATFORM__ === 'apk') return 'apk';
+  if (win.__SIGRE_STANDALONE_PLATFORM__ === 'exe') return 'exe';
+
+  // 1. Android APK / WebViewAssetLoader
   if (
+    hostname === 'appassets.androidplatform.net' ||
     Boolean(win.Capacitor) ||
     Boolean(win.AndroidInterface) ||
     /;\s*wv\)/i.test(ua) ||
@@ -97,8 +106,10 @@ function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
     return 'apk';
   }
 
-  // 2. Windows EXE / Desktop Wrapper (Electron, Tauri, WebView2)
+  // 2. Windows EXE / Desktop Wrapper (Electron custom protocol, Tauri, WebView2)
   if (
+    protocol === 'sigre-app:' ||
+    Boolean(win.sigreDesktop) ||
     Boolean(win.__TAURI__) ||
     Boolean(win.__TAURI_INTERNALS__) ||
     Boolean(win.chrome?.webview) ||
@@ -187,12 +198,35 @@ export function getAppEnvironment(): AppEnvironment {
   return buildEnv('web', false);
 }
 
+export function applyAppEnvironmentClasses(env: AppEnvironment): void {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  const root = document.documentElement;
+  root.dataset.appEnvironment = env.platformType;
+  root.dataset.nativeAppShell = env.isNativeAppShell ? 'true' : 'false';
+  if (env.isNativeAppShell) {
+    root.classList.add('sigre-native-app');
+    root.classList.remove('sigre-web-site');
+  } else {
+    root.classList.add('sigre-web-site');
+    root.classList.remove('sigre-native-app');
+  }
+}
+
 export function useAppEnvironment(): AppEnvironment {
-  const [env, setEnv] = useState<AppEnvironment>(() => getAppEnvironment());
+  const [env, setEnv] = useState<AppEnvironment>(() => {
+    const initial = getAppEnvironment();
+    applyAppEnvironmentClasses(initial);
+    return initial;
+  });
+
+  useEffect(() => {
+    applyAppEnvironmentClasses(env);
+  }, [env]);
 
   useEffect(() => {
     const syncEnv = () => {
       const next = getAppEnvironment();
+      applyAppEnvironmentClasses(next);
       setEnv((prev) =>
         prev.isNativeAppShell === next.isNativeAppShell &&
         prev.platformType === next.platformType

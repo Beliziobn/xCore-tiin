@@ -2,12 +2,13 @@
 <resources>
     <string name="app_name">SIGRE Quêssua</string>
     <string name="splash_brand">SIGRE</string>
-    <string name="offline_title">Sem ligação à internet</string>
-    <string name="offline_message">Não foi possível ligar ao SIGRE Quêssua. Verifique os dados móveis ou Wi-Fi e tente novamente.</string>
+    <string name="splash_publisher">Sigre Tech</string>
+    <string name="offline_title">Pacote interno não encontrado</string>
+    <string name="offline_message">Execute npm run native:sync antes de compilar o APK para embutir o aplicativo autónomo da Sigre Tech.</string>
     <string name="retry_label">Tentar novamente</string>
     <string name="chooser_title">Selecionar ficheiro ou fotografia</string>
     <string name="file_picker_error">Não foi possível abrir o seletor de ficheiros.</string>
-    <string name="download_description">A descarregar documento do SIGRE Quêssua</string>
+    <string name="download_description">A descarregar documento do SIGRE Quêssua (Sigre Tech)</string>
     <string name="download_started">Transferência iniciada: %1$s</string>
     <string name="download_unsupported">Tipo de transferência não suportado.</string>
     <string name="external_app_error">Nenhuma aplicação disponível para abrir esta ligação.</string>

@@ -2,7 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
   "appId": "com.sigre.quessua.desktop",
   "productName": "SIGRE Quêssua",
-  "copyright": "Copyright © 2026 Direcção Municipal de Educação de Quêssua",
+  "copyright": "Copyright © 2026 Sigre Tech",
+  "asar": true,
   "directories": {
     "output": "dist",
     "buildResources": "assets"
@@ -12,17 +13,19 @@
     "preload.js",
     "splash.html",
     "offline.html",
-    "assets/**/*"
+    "assets/**/*",
+    "app/**/*"
   ],
   "win": {
     "icon": "assets/icon.ico",
+    "requestedExecutionLevel": "asInvoker",
+    "legalTrademarks": "SIGRE Quêssua — Sigre Tech",
+    "publisherName": "Sigre Tech",
+    "signingHashAlgorithms": ["sha256"],
+    "rfc3161TimeStampServer": "http://timestamp.digicert.com",
     "target": [
       {
         "target": "nsis",
-        "arch": ["x64"]
-      },
-      {
-        "target": "portable",
         "arch": ["x64"]
       }
     ]
@@ -30,16 +33,21 @@
   "nsis": {
     "oneClick": false,
     "perMachine": false,
+    "allowElevation": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
     "shortcutName": "SIGRE Quêssua",
-    "artifactName": "SIGRE-Quessua-Setup.${ext}",
+    "uninstallDisplayName": "SIGRE Quêssua (Sigre Tech)",
+    "artifactName": "SIGRE-Quessua-Setup-${version}.${ext}",
     "installerIcon": "assets/icon.ico",
     "uninstallerIcon": "assets/icon.ico",
+    "installerHeaderIcon": "assets/icon.ico",
+    "differentialPackage": false,
+    "deleteAppDataOnUninstall": false,
     "language": "2070"
   },
   "portable": {
-    "artifactName": "SIGRE-Quessua-Portable.${ext}"
+    "artifactName": "SIGRE-Quessua-Portable-${version}.${ext}"
   }
 }

@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test --test-force-exit src/tests/*.test.ts"
+    "test": "node --import tsx --test --test-force-exit src/tests/*.test.ts",
+    "native:sync": "npm run build && node scripts/sync-native-apps.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": ">=1.1.0",

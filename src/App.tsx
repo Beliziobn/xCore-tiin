@@ -194,7 +194,7 @@ import { DesktopAppShell } from './components/layout/DesktopAppShell';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
 import { BrandFlameIcon } from './components/ui/BrandFlameIcon';
 import { CLOSE_ALL_OVERLAYS_EVENT, closeAllOverlays } from './utils/modalStack';
-import { useAppEnvironment } from './utils/appEnvironment';
+import { applyAppEnvironmentClasses, useAppEnvironment } from './utils/appEnvironment';
 import {
   ModalLoadingSkeleton,
   PageRouteSkeleton,
@@ -309,11 +309,8 @@ export default function App() {
   const isNativeAppShell = appEnv.isNativeAppShell;
 
   useEffect(() => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.dataset.appEnvironment = appEnv.platformType;
-      document.documentElement.dataset.nativeAppShell = isNativeAppShell ? 'true' : 'false';
-    }
-  }, [appEnv.platformType, isNativeAppShell]);
+    applyAppEnvironmentClasses(appEnv);
+  }, [appEnv]);
 
   const [currentPage, setCurrentPage] = useState<'home' | 'login' | 'register'>(() => {
     try {
@@ -322,7 +319,14 @@ export default function App() {
         const hasPendingOAuth = sessionStorage.getItem('sigre_supabase_oauth_pending') === '1';
         const hash = window.location.hash || '';
         const search = window.location.search || '';
+        const params = new URLSearchParams(search);
+        const requestedView = (params.get('view') || '').trim().toLowerCase();
+        if (requestedView === 'register' || requestedView === 'registar') {
+          return 'register';
+        }
         if (
+          requestedView === 'login' ||
+          requestedView === 'entrar' ||
           hasPendingOAuth ||
           hash.includes('access_token=') ||
           (search.includes('code=') && search.includes('state='))
@@ -355,23 +359,74 @@ export default function App() {
   }, [isNativeAppShell, showBootSplash]);
   const [currentView, setCurrentView] = useState<string>(() => {
     try {
-      if (typeof window !== 'undefined') {
-        const rawHash = (window.location.hash || '').trim();
-        if (rawHash.startsWith('#/') && !rawHash.includes('access_token=')) {
-          const hashView = decodeURIComponent(rawHash.slice(2)).trim();
-          if (hashView && hashView !== 'ucore-home' && hashView !== 'ucore-parallax') {
-            return hashView;
-          }
-        }
-      }
       const isSessionActive = sessionStorage.getItem('ucore_session_active') === 'true';
       const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
+
       if (isSessionActive && hasUser) {
+        if (typeof window !== 'undefined') {
+          const rawHash = (window.location.hash || '').trim();
+          if (rawHash.startsWith('#/') && !rawHash.includes('access_token=')) {
+            const hashView = decodeURIComponent(rawHash.slice(2)).trim();
+            if (hashView && hashView !== 'ucore-home' && hashView !== 'ucore-parallax') {
+              return hashView;
+            }
+          }
+        }
         const savedSessionView = sessionStorage.getItem('ucore_session_view');
         if (savedSessionView && savedSessionView !== 'ucore-home' && savedSessionView !== 'ucore-parallax') {
           return savedSessionView;
         }
+        return 'home';
       }
+
+      // Unauthenticated boot / F5 refresh: clear any stale residual view keys
+      try {
+        sessionStorage.removeItem('ucore_session_view');
+        localStorage.removeItem('ucore_session_view');
+      } catch {
+        // ignore storage errors
+      }
+
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search || '');
+        const explicitView = (params.get('view') || '').trim().toLowerCase();
+        if (explicitView && PUBLIC_VIEW_IDS.has(explicitView)) {
+          return explicitView;
+        }
+
+        const rawHash = (window.location.hash || '').trim();
+        if (rawHash.startsWith('#/') && !rawHash.includes('access_token=')) {
+          const hashView = decodeURIComponent(rawHash.slice(2)).trim().toLowerCase();
+          const quickServiceAliases = new Set([
+            'servicos-rapidos',
+            'servicos-sem-login',
+            'servicos-cidadao',
+            'balcao-rapido',
+            'pedidos-rapidos',
+          ]);
+          if (quickServiceAliases.has(hashView)) {
+            try {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            } catch {}
+            return 'home';
+          }
+          if (
+            hashView &&
+            hashView !== 'home' &&
+            hashView !== 'ucore-home' &&
+            hashView !== 'ucore-parallax' &&
+            PUBLIC_VIEW_IDS.has(hashView)
+          ) {
+            return hashView;
+          }
+          if (hashView && hashView !== 'home') {
+            try {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            } catch {}
+          }
+        }
+      }
+
       return 'home';
     } catch {
       return 'home';
@@ -3214,8 +3269,12 @@ export default function App() {
       sessionStorage.removeItem('ucore_session_active');
       sessionStorage.removeItem('ucore_session_view');
       sessionStorage.removeItem('sigre_supabase_oauth_pending');
+      localStorage.removeItem('ucore_session_view');
       localStorage.removeItem('ucore_active_user');
       localStorage.removeItem('ucore_active_director_school_id');
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
     } catch {
       // ignore
     }
@@ -3791,7 +3850,7 @@ export default function App() {
             onModeChange={(newMode) => setCurrentPage(newMode)}
             schools={adminSchools}
             onLoginSuccess={handleLoginSuccess}
-            onBackToHome={() => navigateInstant('servicos-rapidos', 'home')}
+            onBackToHome={() => navigateInstant('home', 'home')}
             onOpenQuickServices={() => navigateInstant('servicos-rapidos', 'home')}
             onNavigateMaps={() => navigateInstant('mapas', 'home')}
             onAuthLoadingChange={(loading, action) => {
@@ -5956,8 +6015,8 @@ export default function App() {
           isLoggedIn={isSessionStarted}
         />
 
-        {/* Main Content Area — unified pure white MD3 surface */}
-        <main className="flex-1 w-full bg-[#FFFFFF] relative">
+        {/* Main Content Area — original #F2F2F7 on Web Site, pure white MD3 on Native App */}
+        <main className={`flex-1 w-full relative ${isNativeAppShell ? 'bg-[#FFFFFF]' : 'bg-[#F2F2F7]'}`}>
           {isSessionStarted && activeRole === 'professor' && currentUser && (
             <div className="max-w-[1400px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-3 sm:pt-4">
               <Suspense
@@ -6133,7 +6192,7 @@ export default function App() {
   );
 
   return (
-    <MobileAppShell bare={isAuthRoute || isExeMode}>
+    <MobileAppShell bare={isAuthRoute || isExeMode} isNativeAppShell={isNativeAppShell}>
       {gmpQuotaExceeded && (
         <div className="bg-[#E05A4F]/10 border-b border-[#E05A4F]/20 text-[#232529] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50">
           <span>
@@ -6243,6 +6302,7 @@ export default function App() {
           isForceSyncing={isForceSyncing}
           hideDesktopBar={useDesktopRailShell || isApkMode}
           forceMobileBar={isApkMode}
+          isNativeAppShell={isNativeAppShell}
         />
       )}
 
@@ -6594,6 +6654,7 @@ export default function App() {
           onOpenQuickServices={stableOpenQuickServices}
           onOpenAdminModal={stableOpenAdminModal}
           forceVisible={isApkMode}
+          isNativeAppShell={isNativeAppShell}
         />
       )}
     </MobileAppShell>

@@ -213,7 +213,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       {
         id: 'apk',
         name: 'SIGRE Mobile (Android)',
-        subtitle: 'Direcção Municipal da Educação do Quêssua • Oficial',
+        subtitle: 'Direcção Municipal da Educação do Quêssua • Sigre Tech',
         badgeLabel: 'Android APK',
         badgeClassName: 'bg-[#FDECEB] text-[#C94237]',
         platformIcon: 'android',
@@ -224,13 +224,13 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
         metrics: [
           { id: 'ver', value: versionBadge, label: 'Versão' },
           { id: 'os', value: 'Android 8.0+', label: 'Sistema' },
-          { id: 'ui', value: 'Nativo', label: 'Interface' },
+          { id: 'ui', value: 'Autónomo', label: 'Execução' },
         ],
       },
       {
         id: 'exe',
         name: 'SIGRE Desktop (Windows)',
-        subtitle: 'Direcção Municipal da Educação do Quêssua • Oficial',
+        subtitle: 'Direcção Municipal da Educação do Quêssua • Sigre Tech',
         badgeLabel: 'Windows EXE',
         badgeClassName: 'bg-[#F3F5F8] text-[#1F1F1F]',
         platformIcon: 'desktop_windows',
@@ -241,7 +241,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
         metrics: [
           { id: 'ver', value: versionBadge, label: 'Versão' },
           { id: 'os', value: 'Win 10 / 11', label: 'Sistema' },
-          { id: 'arch', value: '64-bit', label: 'Arquitetura' },
+          { id: 'arch', value: 'Autónomo', label: '64-bit' },
         ],
       },
     ],

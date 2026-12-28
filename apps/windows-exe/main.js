@@ -1,25 +1,58 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, shell, ipcMain, session } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, session, protocol, net } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
 
-const SIGRE_ENTRY_URL = 'https://sigredmedoquessua.com/?platform=exe';
+const APP_SCHEME = 'sigre-app';
+const APP_HOST = 'app';
+const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
+const APP_ENTRY_URL = `${APP_ORIGIN}/index.html`;
 const APP_PARTITION = 'persist:sigre-desktop';
+const APP_DIR = path.join(__dirname, 'app');
 
-const ALLOWED_INTERNAL_HOSTS = [
-  'sigredmedoquessua.com',
-  'www.sigredmedoquessua.com',
-  'accounts.google.com',
-  'apis.google.com',
-  'oauth2.googleapis.com',
-  'ssl.gstatic.com',
-];
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.txt': 'text/plain; charset=utf-8',
+};
 
 const OAUTH_POPUP_HOSTS = [
   'accounts.google.com',
   'apis.google.com',
   'oauth2.googleapis.com',
 ];
+
+const ALLOWED_EXTERNAL_PROTOCOLS = ['https:', 'http:', 'mailto:', 'tel:'];
+
+// Deve ser registado antes de app.whenReady()
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: APP_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+      allowServiceWorkers: false,
+    },
+  },
+]);
 
 let mainWindow = null;
 let splashWindow = null;
@@ -28,9 +61,7 @@ let splashShownAt = 0;
 function isAllowedHost(rawUrl, allowList) {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return false;
-    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
     const hostname = parsed.hostname.toLowerCase();
     return allowList.some((allowed) => hostname === allowed || hostname.endsWith(`.${allowed}`));
   } catch {
@@ -38,10 +69,74 @@ function isAllowedHost(rawUrl, allowList) {
   }
 }
 
+function isSafeExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    return ALLOWED_EXTERNAL_PROTOCOLS.includes(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function resolveLocalAppFile(requestUrl) {
+  const parsed = new URL(requestUrl);
+  let decodedPath = '/';
+  try {
+    decodedPath = decodeURIComponent(parsed.pathname || '/');
+  } catch {
+    decodedPath = '/';
+  }
+
+  const relativePath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  const resolvedRoot = path.resolve(APP_DIR);
+  const candidate = path.resolve(resolvedRoot, relativePath);
+
+  // Previne path traversal fora da pasta empacotada app/
+  if (candidate !== resolvedRoot && !candidate.startsWith(resolvedRoot + path.sep)) {
+    return path.join(resolvedRoot, 'index.html');
+  }
+
+  if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+    return candidate;
+  }
+
+  // SPA fallback para rotas internas sem extensão
+  if (!path.extname(relativePath)) {
+    const fallback = path.join(resolvedRoot, 'index.html');
+    if (fs.existsSync(fallback)) return fallback;
+  }
+
+  return null;
+}
+
+function registerStandaloneProtocol() {
+  protocol.handle(APP_SCHEME, async (request) => {
+    const filePath = resolveLocalAppFile(request.url);
+    if (!filePath) {
+      return new Response('Ficheiro não encontrado', {
+        status: 404,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const fileResponse = await net.fetch(pathToFileURL(filePath).toString());
+    const headers = new Headers(fileResponse.headers);
+    headers.set('Content-Type', contentType);
+    headers.set('X-Content-Type-Options', 'nosniff');
+
+    return new Response(fileResponse.body, {
+      status: fileResponse.status,
+      headers,
+    });
+  });
+}
+
 function closeSplashSafely() {
   if (!splashWindow || splashWindow.isDestroyed()) return;
   const elapsed = Date.now() - splashShownAt;
-  const minDelay = Math.max(0, 420 - elapsed);
+  const minDelay = Math.max(0, 380 - elapsed);
   setTimeout(() => {
     if (splashWindow && !splashWindow.isDestroyed()) {
       splashWindow.close();
@@ -85,7 +180,7 @@ function buildAppMenu() {
           accelerator: 'Alt+Home',
           click: () => {
             if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.loadURL(SIGRE_ENTRY_URL);
+              mainWindow.loadURL(APP_ENTRY_URL);
             }
           },
         },
@@ -138,11 +233,22 @@ function buildAppMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+function configurePermissions(desktopSession) {
+  const allowedPermissions = new Set(['clipboard-read', 'clipboard-sanitized-write', 'notifications']);
+  desktopSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const url = webContents?.getURL() || '';
+    const isLocalOrigin = url.startsWith(APP_ORIGIN);
+    callback(isLocalOrigin && allowedPermissions.has(permission));
+  });
+}
+
 function createMainWindow() {
   const desktopSession = session.fromPartition(APP_PARTITION);
+  configurePermissions(desktopSession);
+
   const baseUA = desktopSession.getUserAgent();
   if (!/SIGREDesktop/i.test(baseUA)) {
-    desktopSession.setUserAgent(`${baseUA} SIGREDesktop/${app.getVersion()} Electron`);
+    desktopSession.setUserAgent(`${baseUA} SIGREDesktop/${app.getVersion()} SigreTech Electron`);
   }
 
   mainWindow = new BrowserWindow({
@@ -161,6 +267,8 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
       spellcheck: true,
     },
   });
@@ -181,42 +289,34 @@ function createMainWindow() {
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
+            webSecurity: true,
           },
         },
       };
     }
 
-    if (isAllowedHost(url, ALLOWED_INTERNAL_HOSTS)) {
+    if (url.startsWith(APP_ORIGIN)) {
       mainWindow.loadURL(url);
       return { action: 'deny' };
     }
 
-    if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) {
+    if (isSafeExternalUrl(url)) {
       shell.openExternal(url);
     }
     return { action: 'deny' };
   });
 
   mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
-    if (targetUrl.startsWith('file://')) return;
-    if (!isAllowedHost(targetUrl, ALLOWED_INTERNAL_HOSTS)) {
-      event.preventDefault();
-      if (/^https?:\/\//i.test(targetUrl) || /^mailto:/i.test(targetUrl)) {
-        shell.openExternal(targetUrl);
-      }
+    if (targetUrl.startsWith(APP_ORIGIN) || targetUrl.startsWith('file://')) return;
+    if (isAllowedHost(targetUrl, OAUTH_POPUP_HOSTS)) return;
+
+    event.preventDefault();
+    if (isSafeExternalUrl(targetUrl)) {
+      shell.openExternal(targetUrl);
     }
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
-    closeSplashSafely();
-  });
-
-  mainWindow.webContents.on('did-fail-load', (_event, errorCode, _errorDescription, validatedURL, isMainFrame) => {
-    // Ignorar cancelamentos normais de navegação (-3)
-    if (!isMainFrame || errorCode === -3 || validatedURL.startsWith('file://')) {
-      return;
-    }
-    mainWindow.loadFile(path.join(__dirname, 'offline.html'));
     closeSplashSafely();
   });
 
@@ -225,11 +325,7 @@ function createMainWindow() {
 
     if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) {
       event.preventDefault();
-      if (mainWindow.webContents.getURL().startsWith('file://')) {
-        mainWindow.loadURL(SIGRE_ENTRY_URL);
-      } else {
-        mainWindow.webContents.reload();
-      }
+      mainWindow.webContents.reload();
     } else if (input.key === 'F11') {
       event.preventDefault();
       mainWindow.setFullScreen(!mainWindow.isFullScreen());
@@ -243,30 +339,50 @@ function createMainWindow() {
     mainWindow = null;
   });
 
-  mainWindow.loadURL(SIGRE_ENTRY_URL);
+  if (fs.existsSync(path.join(APP_DIR, 'index.html'))) {
+    mainWindow.loadURL(APP_ENTRY_URL);
+  } else {
+    mainWindow.loadFile(path.join(__dirname, 'offline.html'));
+  }
 }
 
-ipcMain.handle('sigre:get-info', () => ({
-  platform: 'exe',
-  isNativeShell: true,
-  version: app.getVersion(),
-  entryUrl: SIGRE_ENTRY_URL,
-}));
+function isTrustedSender(event) {
+  const url = event?.senderFrame?.url || '';
+  return url.startsWith(APP_ORIGIN) || url.startsWith('file://');
+}
 
-ipcMain.on('sigre:reload', () => {
+ipcMain.handle('sigre:get-info', (event) => {
+  if (!isTrustedSender(event)) return null;
+  return {
+    platform: 'exe',
+    publisher: 'Sigre Tech',
+    isNativeShell: true,
+    isStandalone: true,
+    version: app.getVersion(),
+  };
+});
+
+ipcMain.on('sigre:reload', (event) => {
+  if (!isTrustedSender(event)) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.loadURL(SIGRE_ENTRY_URL);
+    if (fs.existsSync(path.join(APP_DIR, 'index.html'))) {
+      mainWindow.loadURL(APP_ENTRY_URL);
+    } else {
+      mainWindow.loadFile(path.join(__dirname, 'offline.html'));
+    }
   }
 });
 
-ipcMain.on('sigre:print', () => {
+ipcMain.on('sigre:print', (event) => {
+  if (!isTrustedSender(event)) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.print({ printBackground: true });
   }
 });
 
-ipcMain.on('sigre:open-external', (_event, rawUrl) => {
-  if (typeof rawUrl === 'string' && (/^https?:\/\//i.test(rawUrl) || /^mailto:/i.test(rawUrl))) {
+ipcMain.on('sigre:open-external', (event, rawUrl) => {
+  if (!isTrustedSender(event)) return;
+  if (typeof rawUrl === 'string' && isSafeExternalUrl(rawUrl)) {
     shell.openExternal(rawUrl);
   }
 });
@@ -284,6 +400,7 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     app.setAppUserModelId('com.sigre.quessua.desktop');
+    registerStandaloneProtocol();
     buildAppMenu();
     createSplashWindow();
     createMainWindow();
