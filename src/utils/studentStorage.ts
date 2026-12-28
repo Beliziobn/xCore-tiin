@@ -1262,7 +1262,15 @@ export function saveStudent(
     rawInputSchoolName ||
     'Unidade Escolar';
   const resolvedSchoolId = canonicalSchool?.id || rawInputSchoolId || undefined;
-  const nowTs = Date.now();
+  const existingIndex = currentList.findIndex((s) => s.id === studentData.id);
+  const existingItem = existingIndex >= 0 ? currentList[existingIndex] : undefined;
+  const prevStudentTs = Math.max(
+    Number((existingItem as any)?._updatedAt || 0),
+    Date.parse(String((existingItem as any)?.updatedAt || '')) || 0,
+    Number((studentData as any)?._updatedAt || 0),
+    Date.parse(String((studentData as any)?.updatedAt || '')) || 0
+  );
+  const nowTs = prevStudentTs > 1_000_000_000_000 ? Math.max(prevStudentTs + 1000, Date.now()) : Date.now();
   const nowIso = new Date(nowTs).toISOString();
 
   let updatedList: StudentRegistrationData[];
@@ -1279,7 +1287,6 @@ export function saveStudent(
     ...( { updatedAt: nowIso, _updatedAt: nowTs } as any ),
   };
 
-  const existingIndex = currentList.findIndex((s) => s.id === ensuredData.id);
   if (existingIndex >= 0) {
     updatedList = [...currentList];
     updatedList[existingIndex] = ensuredData;

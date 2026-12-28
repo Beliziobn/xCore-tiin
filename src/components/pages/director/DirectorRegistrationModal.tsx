@@ -18,7 +18,7 @@ interface DirectorRegistrationModalProps {
   isOpen: boolean;
   onClose: () => void;
   entityType: 'professores' | 'alunos' | 'salas' | 'classes';
-  onSuccess: (newItem: any) => void;
+  onSuccess: (newItem: any) => void | { ok: boolean; error?: string } | Promise<void | { ok: boolean; error?: string }>;
   initialData?: any;
   schoolName?: string;
   schoolId?: string;

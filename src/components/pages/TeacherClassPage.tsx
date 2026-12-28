@@ -1357,7 +1357,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   const [announcementsTab, setAnnouncementsTab] = useState<'ativos' | 'encerrados'>('ativos');
 
   return (
-    <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-4 pb-24 md:pb-16 font-sans space-y-4 sm:space-y-6 max-md:bg-[#FFFFFF]">
+    <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-4 pb-24 md:pb-16 font-sans space-y-4 sm:space-y-6 bg-[#F2F2F7]">
       {/* Botão de retorno superior */}
       <div className="flex items-center justify-between">
         <button

@@ -2820,13 +2820,34 @@ async function startServer() {
             ? false
             : existingTs > 0 && (incomingTs === 0 || incomingTs < existingTs);
           const merged = isIncomingOlder ? { ...item, ...existing } : { ...existing, ...item };
+          if (
+            !isIncomingOlder &&
+            existing.registrationData &&
+            typeof existing.registrationData === "object" &&
+            item.registrationData &&
+            typeof item.registrationData === "object"
+          ) {
+            merged.registrationData = {
+              ...existing.registrationData,
+              ...item.registrationData,
+            };
+          }
           const resolvedTs = preferIncoming
-            ? Math.max(existingTs + 1, incomingTs, Date.now())
+            ? Math.max(existingTs + 1000, incomingTs, Date.now())
             : Math.max(existingTs, incomingTs);
           if (resolvedTs > 0) {
+            const resolvedIso = new Date(resolvedTs).toISOString();
             merged._updatedAt = resolvedTs;
-            if (preferIncoming && !merged.updatedAt) {
-              merged.updatedAt = new Date(resolvedTs).toISOString();
+            if (preferIncoming || !merged.updatedAt) {
+              merged.updatedAt = resolvedIso;
+            }
+            if (preferIncoming && merged.registrationData && typeof merged.registrationData === "object") {
+              merged.registrationData = {
+                ...merged.registrationData,
+                _updatedAt: resolvedTs,
+                updatedAt: resolvedIso,
+                atualizadoEm: resolvedIso,
+              };
             }
           }
           const maxCargoTs = Math.max(Number(existing?._cargoUpdatedAt || 0), Number(item?._cargoUpdatedAt || 0));

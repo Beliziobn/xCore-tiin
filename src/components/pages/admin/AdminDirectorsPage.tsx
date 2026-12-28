@@ -2,7 +2,7 @@ import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { Search, Plus, School, CheckCircle2, Clock, Eye, Edit3, RotateCcw, ChevronLeft, ChevronRight, Users, ShieldCheck, X, UserCheck } from 'lucide-react';
 import { Hero } from '../../Hero';
 import type { AdminDirector, AdminSchool, DirectorRegistrationData, PendingApplication } from '../../../types';
-import { getStoredDirectors, saveDirector, buildInitialDirectorDossier } from '../../../utils/directorStorage';
+import { getStoredDirectors, buildInitialDirectorDossier } from '../../../utils/directorStorage';
 import {
   getPendingApplications,
   approveApplicationAsync,
@@ -139,13 +139,31 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
     setCurrentPage(1);
   }, [searchTerm, statusFilter, naturezaFilter, formacaoFilter, pageSize]);
 
-  // Helper to resolve detailed registration dossier for any director
+  // Helper to resolve detailed registration dossier for any director — ALWAYS preserving d.id
   const getDossierForDirector = (d: AdminDirector): DirectorRegistrationData => {
-    if (d.registrationData) return d.registrationData;
-    const found = detailedDirectors.find(
-      (sd) => sd.id === d.id || sd.nomeCompleto.toLowerCase() === d.name.toLowerCase() || sd.nomeEscola === d.schoolName
-    );
-    if (found) return found;
+    if (d.registrationData) {
+      return {
+        ...d.registrationData,
+        id: d.id || d.registrationData.id,
+        nomeCompleto: d.registrationData.nomeCompleto || d.name,
+        nomeEscola: d.registrationData.nomeEscola || d.schoolName,
+        telefone: d.registrationData.telefone || d.phone,
+        emailInstitucional: d.registrationData.emailInstitucional || d.email,
+      };
+    }
+    const found =
+      detailedDirectors.find((sd) => sd.id === d.id) ||
+      detailedDirectors.find(
+        (sd) =>
+          sd.nomeCompleto.trim().toLowerCase() === d.name.trim().toLowerCase() &&
+          (!d.schoolName || sd.nomeEscola === d.schoolName)
+      );
+    if (found) {
+      return {
+        ...found,
+        id: d.id || found.id,
+      };
+    }
 
     const matchedSchool: AdminSchool = schools.find((s) => s.name === d.schoolName) || schools[0] || {
       id: d.id || 'esc-quessua-01',
@@ -163,7 +181,16 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
       phone: d.phone || '',
       email: d.email || 'dmedoquessua@gmail.com',
     };
-    return buildInitialDirectorDossier(matchedSchool, 0);
+    const fallbackDossier = buildInitialDirectorDossier(matchedSchool, 0);
+    return {
+      ...fallbackDossier,
+      id: d.id || fallbackDossier.id,
+      nomeCompleto: d.name || fallbackDossier.nomeCompleto,
+      nomeEscola: d.schoolName || fallbackDossier.nomeEscola,
+      telefone: d.phone || fallbackDossier.telefone,
+      emailInstitucional: d.email || fallbackDossier.emailInstitucional,
+      situacaoMandato: d.status === 'Anterior' ? 'Anterior / Histórico' : fallbackDossier.situacaoMandato,
+    };
   };
 
   // Filtered directors calculation
@@ -220,8 +247,9 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
   const endIndex = Math.min(startIndex + pageSize, totalFiltered);
   const paginatedDirectors = filteredDirectors.slice(startIndex, endIndex);
 
-  const handleDirectorSaved = (saved: DirectorRegistrationData) => {
-    saveDirector(saved, 'Administrador Municipal');
+  const handleDirectorSaved = async (saved: DirectorRegistrationData) => {
+    // DirectorRegistrationModal já confirmou a gravação em base de dados via saveDirectorAsync(saved).
+    // Apenas refresca a lista local e propaga o estado para App sem disparar escritas duplicadas concorrentes.
     const updatedList = getStoredDirectors();
     setDetailedDirectors(updatedList);
 
@@ -240,9 +268,10 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
       registrationData: saved,
     };
 
-    onUpdateDirector?.(updatedAdminDirector);
-    if (!directors.some((d) => d.id === saved.id)) {
-      onAddDirector?.(updatedAdminDirector);
+    if (onUpdateDirector) {
+      await Promise.resolve(onUpdateDirector(updatedAdminDirector));
+    } else if (onAddDirector) {
+      await Promise.resolve(onAddDirector(updatedAdminDirector));
     }
 
     const mappedSchoolRole = mapDirectorCargoToSchoolRole(saved.cargo);

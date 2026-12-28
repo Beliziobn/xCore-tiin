@@ -154,10 +154,15 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
     () => schoolQuotaList.reduce((acc, item) => acc + item.quota.declaredTotal, 0),
     [schoolQuotaList]
   );
-  const totalRegisteredAllSchools = useMemo(
-    () => schoolQuotaList.reduce((acc, item) => acc + item.quota.registeredCount, 0),
-    [schoolQuotaList]
-  );
+  const totalRegisteredAllSchools = useMemo(() => {
+    const teachingActiveCount = detailedTeachers.filter(
+      (t) =>
+        String(t?.status || 'Ativo').toLowerCase() !== 'inativo' &&
+        !isSubdirectorOrNonTeachingRole(t)
+    ).length;
+    const sumBySchool = schoolQuotaList.reduce((acc, item) => acc + item.quota.registeredCount, 0);
+    return teachingActiveCount > 0 ? teachingActiveCount : sumBySchool;
+  }, [detailedTeachers, schoolQuotaList]);
   const totalPendingAllSchools = useMemo(
     () => schoolQuotaList.reduce((acc, item) => acc + item.quota.pendingCount, 0),
     [schoolQuotaList]
@@ -263,7 +268,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
       setSchoolFilter(resolvedSchoolName);
     }
     setDeleteToast(
-      `Professor(a) "${saved.nomeCompleto}" registado(a) com sucesso na escola "${resolvedSchoolName}".`
+      `Registo do professor(a) "${saved.nomeCompleto}" guardado na base de dados (${resolvedSchoolName}).`
     );
     setTimeout(() => setDeleteToast(null), 5000);
   };
@@ -400,7 +405,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   };
 
   return (
-    <div id="admin-teachers-page" className="w-full min-h-screen bg-[#FFFFFF]">
+    <div id="admin-teachers-page" className="w-full min-h-screen bg-[#F2F2F7] overflow-x-clip">
       {/* Hero Header */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -426,10 +431,10 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         )}
 
         {/* Bento Row 1 (8/4): Quotas Docentes | Gráfico Comparativo */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <div className="lg:col-span-8 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 flex flex-col justify-between gap-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch min-w-0">
+          <div className="lg:col-span-8 min-w-0 overflow-hidden bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-6 flex flex-col justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+              <div className="min-w-0">
                 <h3 className="text-base font-semibold text-[#232529]">
                   Quotas por Escola
                 </h3>
@@ -478,7 +483,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
             </div>
           </div>
 
-          <div className="lg:col-span-4 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 flex flex-col justify-between">
+          <div className="lg:col-span-4 min-w-0 overflow-hidden bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 flex flex-col justify-between">
             <h2 className="text-sm font-semibold text-[#232529] mb-2">Balanço Docente</h2>
             <CapsulePillBarChart
               height={128}
@@ -661,7 +666,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
 
         {/* Compact Selected Teacher Action Bar */}
         {activeTeacher && (
-          <div className="bg-white rounded-[24px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white rounded-[24px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0 overflow-hidden">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-full bg-[#E05A4F]/12 text-[#E05A4F] flex items-center justify-center shrink-0">
                 <UserIcon className="w-4 h-4" />
@@ -746,7 +751,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
               safeArray(paginatedTeachers).map((t) => (
                 <article
                   key={t?.id}
-                  className="rounded-[16px] bg-[#FFFFFF] border border-[#E1E3E8] p-4 space-y-3"
+                  className="rounded-[18px] bg-[#FFFFFF] border border-[#E5E5EA] p-4 space-y-3 min-w-0 overflow-hidden"
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0 flex-1">

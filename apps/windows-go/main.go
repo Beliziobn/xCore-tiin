@@ -396,15 +396,15 @@ const offlineHTML = `<!DOCTYPE html>
   .logo { width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 16px; background: #FDECEB; display: flex; align-items: center; justify-content: center; }
   h1 { font-size: 21px; font-weight: 700; margin-bottom: 10px; }
   p { font-size: 14px; color: #5F6368; line-height: 1.55; margin-bottom: 24px; }
-  button { width: 100%; height: 44px; border: none; border-radius: 12px; background: #E05A4F; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
-  button:hover { background: #cf4d42; }
-  .status { font-size: 12px; color: #747775; margin-top: 14px; }
+  button { width: 100%; height: 44px; border: none; border-radius: 999px; background: #f75142; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #e04133; }
+  .status { font-size: 12px; color: #6E6E73; margin-top: 14px; }
 </style>
 </head>
 <body>
   <div class="card">
     <div class="logo">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="#E05A4F"><path d="M12.5 2C12.5 2 18 6.4 18 12.2C18 16.4 15.1 20 11.4 20.8C12.5 19.6 13.1 18.1 13.1 16.5C13.1 14 11.4 11.8 11.4 11.8C11.4 11.8 10.7 13.6 9.5 14.7C8.4 13.6 7.8 12.1 8.1 10.3C6.8 11.6 6 13.4 6 15.3C6 18.8 8.7 21.6 12 22C16.2 21.5 19.5 17.8 19.5 13.1C19.5 7.4 14.7 3.2 12.5 2Z"/></svg>
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="#f75142"><path d="M12.5 2C12.5 2 18 6.4 18 12.2C18 16.4 15.1 20 11.4 20.8C12.5 19.6 13.1 18.1 13.1 16.5C13.1 14 11.4 11.8 11.4 11.8C11.4 11.8 10.7 13.6 9.5 14.7C8.4 13.6 7.8 12.1 8.1 10.3C6.8 11.6 6 13.4 6 15.3C6 18.8 8.7 21.6 12 22C16.2 21.5 19.5 17.8 19.5 13.1C19.5 7.4 14.7 3.2 12.5 2Z"/></svg>
     </div>
     <h1>Sem ligação à internet</h1>
     <p>O SIGRE Quêssua precisa de ligação à internet para sincronizar em tempo real com a base de dados e receber atualizações automáticas do portal.</p>

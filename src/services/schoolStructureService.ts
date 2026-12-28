@@ -2016,7 +2016,11 @@ export async function enrollStudentWithCapacityGuard(params: {
     };
   }
 
-  const nowEnrollTs = Date.now();
+  const prevPayloadTs = Math.max(
+    Number(payload?._updatedAt || 0),
+    Date.parse(String(payload?.updatedAt || '')) || 0
+  );
+  const nowEnrollTs = prevPayloadTs > 1_000_000_000_000 ? Math.max(prevPayloadTs + 1000, Date.now()) : Date.now();
   const nowEnrollIso = new Date(nowEnrollTs).toISOString();
   const enrolledPayload = {
     ...payload,
@@ -2048,8 +2052,12 @@ export async function enrollStudentWithCapacityGuard(params: {
     try {
       const serverRes = await fetch('/api/network/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ students: [enrolledPayload], preferIncoming: true }),
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Sigre-Client-Request': 'sigre-quessua-2026',
+        },
+        body: JSON.stringify({ students: [enrolledPayload], preferIncoming: true, syncImmediate: true }),
       });
       if (!checkExpressApiResponse(serverRes)) {
         return {

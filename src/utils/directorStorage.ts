@@ -236,7 +236,14 @@ export function saveDirector(
   try {
     const current = [...getStoredDirectors()];
     const existingIndex = current.findIndex((d) => d.id === director.id);
-    const nowTs = Date.now();
+    const existingItem = existingIndex >= 0 ? current[existingIndex] : undefined;
+    const prevDirTs = Math.max(
+      Number((existingItem as any)?._updatedAt || 0),
+      Date.parse(String((existingItem as any)?.updatedAt || (existingItem as any)?.atualizadoEm || '')) || 0,
+      Number((director as any)?._updatedAt || 0),
+      Date.parse(String((director as any)?.updatedAt || (director as any)?.atualizadoEm || '')) || 0
+    );
+    const nowTs = prevDirTs > 1_000_000_000_000 ? Math.max(prevDirTs + 1000, Date.now()) : Date.now();
     const now = new Date(nowTs).toISOString();
 
     const auditEntry: DirectorAuditLog = {
@@ -291,7 +298,7 @@ export function saveDirector(
         yearsInRole: updatedDirector.anosExperienciaDirector || 1,
         presenceRate: 100,
         schoolPerformance: 92,
-        status: 'Ativo' as const,
+        status: (updatedDirector.situacaoMandato === 'Anterior / Histórico' ? 'Anterior' : 'Ativo') as 'Ativo' | 'Anterior',
         registrationData: updatedDirector,
         updatedAt: now,
         _updatedAt: nowTs,
@@ -388,11 +395,68 @@ export function saveDirector(
 export async function saveDirectorAsync(
   director: DirectorRegistrationData,
   author: string = 'Administrador Municipal'
-): Promise<{ ok: boolean; error?: string }> {
-  const nowTs = Date.now();
+): Promise<{ ok: boolean; id?: string; director?: DirectorRegistrationData; error?: string }> {
+  const existingStored = getStoredDirectors();
+  const existingIndex = existingStored.findIndex((d) => d.id === director.id);
+  const existingItem = existingIndex >= 0 ? existingStored[existingIndex] : undefined;
+  let adminExistingTs = 0;
+  try {
+    const rawAdminDirs = localStorage.getItem('ucore_admin_directors');
+    const adminList = rawAdminDirs ? JSON.parse(rawAdminDirs) : [];
+    if (Array.isArray(adminList)) {
+      const match = adminList.find((d: any) => d?.id === director.id);
+      if (match) {
+        adminExistingTs = Math.max(
+          Number(match._updatedAt || 0),
+          Date.parse(String(match.updatedAt || '')) || 0
+        );
+      }
+    }
+  } catch {}
+  const prevDirTs = Math.max(
+    adminExistingTs,
+    Number((existingItem as any)?._updatedAt || 0),
+    Date.parse(String((existingItem as any)?.updatedAt || (existingItem as any)?.atualizadoEm || '')) || 0,
+    Number((director as any)?._updatedAt || 0),
+    Date.parse(String((director as any)?.updatedAt || (director as any)?.atualizadoEm || '')) || 0
+  );
+  const nowTs = prevDirTs > 1_000_000_000_000 ? Math.max(prevDirTs + 1000, Date.now()) : Date.now();
   const now = new Date(nowTs).toISOString();
+  const resolvedStatus: 'Ativo' | 'Anterior' =
+    director.situacaoMandato === 'Anterior / Histórico' ? 'Anterior' : 'Ativo';
+  const auditEntry: DirectorAuditLog = {
+    id: `audit-${nowTs}`,
+    data: now,
+    autor: author,
+    acao: existingIndex >= 0 ? 'Atualização' : 'Criação',
+    detalhes:
+      existingIndex >= 0
+        ? `Atualização cadastral do(a) Director(a) ${director.nomeCompleto} na escola ${director.nomeEscola}`
+        : `Homologação e registo inicial do(a) Director(a) ${director.nomeCompleto} (${director.cargo})`,
+  };
+  const updatedDirector: DirectorRegistrationData & { _updatedAt?: number; updatedAt?: string } = {
+    ...director,
+    idade: calculateAge(director.dataNascimento),
+    faixaEtaria: calculateFaixaEtaria(director.dataNascimento),
+    classificacaoPedagogica: computeClassificacaoPedagogica(
+      director.temFormacaoPedagogica,
+      director.temMagisterioCompleto,
+      director.temImneCompleto,
+      director.temOutraFormacaoPedagogica
+    ),
+    atualizadoEm: now,
+    updatedAt: now,
+    _updatedAt: nowTs,
+    historicoAlteracoes: [auditEntry, ...(director.historicoAlteracoes || [])],
+  };
   const updatedWithTs = {
-    ...(director as any),
+    ...(updatedDirector as any),
+    name: updatedDirector.nomeCompleto,
+    phone: updatedDirector.telefone || '',
+    email: updatedDirector.emailInstitucional || updatedDirector.emailPessoal || '',
+    schoolName: updatedDirector.nomeEscola || 'Escola Municipal de Quêssua',
+    schoolId: updatedDirector.escolaId,
+    status: resolvedStatus,
     atualizadoEm: now,
     updatedAt: now,
     _updatedAt: nowTs,
@@ -402,33 +466,7 @@ export async function saveDirectorAsync(
     return { ok: false, error: cloudRes.error || 'Erro ao gravar director na base de dados.' };
   }
   try {
-    const current = [...getStoredDirectors()];
-    const existingIndex = current.findIndex((d) => d.id === director.id);
-    const auditEntry: DirectorAuditLog = {
-      id: `audit-${nowTs}`,
-      data: now,
-      autor: author,
-      acao: existingIndex >= 0 ? 'Atualização' : 'Criação',
-      detalhes:
-        existingIndex >= 0
-          ? `Atualização cadastral do(a) Director(a) ${director.nomeCompleto} na escola ${director.nomeEscola}`
-          : `Homologação e registo inicial do(a) Director(a) ${director.nomeCompleto} (${director.cargo})`,
-    };
-    const updatedDirector: DirectorRegistrationData & { _updatedAt?: number; updatedAt?: string } = {
-      ...director,
-      idade: calculateAge(director.dataNascimento),
-      faixaEtaria: calculateFaixaEtaria(director.dataNascimento),
-      classificacaoPedagogica: computeClassificacaoPedagogica(
-        director.temFormacaoPedagogica,
-        director.temMagisterioCompleto,
-        director.temImneCompleto,
-        director.temOutraFormacaoPedagogica
-      ),
-      atualizadoEm: now,
-      updatedAt: now,
-      _updatedAt: nowTs,
-      historicoAlteracoes: [auditEntry, ...(director.historicoAlteracoes || [])],
-    };
+    const current = [...existingStored];
     if (existingIndex >= 0) {
       current[existingIndex] = updatedDirector;
     } else {
@@ -450,7 +488,7 @@ export async function saveDirectorAsync(
       yearsInRole: updatedDirector.anosExperienciaDirector || 1,
       presenceRate: 100,
       schoolPerformance: 92,
-      status: 'Ativo' as const,
+      status: resolvedStatus,
       registrationData: updatedDirector,
       updatedAt: now,
       _updatedAt: nowTs,
@@ -466,13 +504,59 @@ export async function saveDirectorAsync(
       safeAdminDirs.unshift(adminEntry);
     }
     localStorage.setItem('ucore_admin_directors', JSON.stringify(safeAdminDirs));
+    // Sync matching director user account mirrors so reloads keep edited director info
+    try {
+      const dirEmail = String(updatedDirector.emailInstitucional || updatedDirector.emailPessoal || '').trim().toLowerCase();
+      const dirBi = String(updatedDirector.biNif || '').replace(/\s+/g, '').toUpperCase();
+      const matchesDirUser = (u: any) => {
+        if (!u || typeof u !== 'object') return false;
+        if (updatedDirector.id && (u.id === updatedDirector.id || u.userId === updatedDirector.id)) return true;
+        if (dirEmail && String(u.email || '').trim().toLowerCase() === dirEmail) return true;
+        if (dirBi && String(u.biNumber || u.biNif || '').replace(/\s+/g, '').toUpperCase() === dirBi) return true;
+        return false;
+      };
+      const nameParts = String(updatedDirector.nomeCompleto || '').trim().split(/\s+/);
+      const userPatch = {
+        ...(nameParts[0] ? { firstName: nameParts[0], lastName: nameParts.slice(1).join(' ') } : {}),
+        ...(updatedDirector.telefone ? { phone: updatedDirector.telefone } : {}),
+        ...(dirEmail ? { email: dirEmail } : {}),
+        ...(updatedDirector.nomeEscola ? { schoolName: updatedDirector.nomeEscola } : {}),
+        ...(updatedDirector.escolaId ? { schoolId: updatedDirector.escolaId } : {}),
+        ...(dirBi ? { biNumber: dirBi } : {}),
+        updatedAt: now,
+        _updatedAt: nowTs,
+      };
+      const rawActive = localStorage.getItem('ucore_active_user');
+      if (rawActive) {
+        const activeUser = JSON.parse(rawActive);
+        if (matchesDirUser(activeUser)) {
+          localStorage.setItem('ucore_active_user', JSON.stringify({ ...activeUser, ...userPatch }));
+          window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
+        }
+      }
+      const rawUsers = localStorage.getItem('ucore_registered_users');
+      if (rawUsers) {
+        const usersList = JSON.parse(rawUsers);
+        if (Array.isArray(usersList)) {
+          let usersChanged = false;
+          const nextUsers = usersList.map((u: any) => {
+            if (!matchesDirUser(u)) return u;
+            usersChanged = true;
+            return { ...u, ...userPatch };
+          });
+          if (usersChanged) {
+            localStorage.setItem('ucore_registered_users', JSON.stringify(nextUsers));
+          }
+        }
+      }
+    } catch {}
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     }
   } catch (err) {
     console.warn('[directorStorage] Erro ao actualizar cache local de directores:', err);
   }
-  return { ok: true };
+  return { ok: true, id: cloudRes.id || updatedDirector.id, director: updatedDirector };
 }
 
 /**

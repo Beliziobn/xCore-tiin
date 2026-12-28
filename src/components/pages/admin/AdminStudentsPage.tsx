@@ -40,7 +40,7 @@ interface AdminStudentsPageProps {
   students: AdminStudent[];
   schools: AdminSchool[];
   onOpenRegisterModal?: () => void;
-  onAddStudentGlobal?: (student: AdminStudent) => void | Promise<void>;
+  onAddStudentGlobal?: (student: AdminStudent) => void | { ok: boolean; error?: string } | Promise<void | { ok: boolean; error?: string }>;
   isLoggedIn?: boolean;
 }
 
@@ -1121,13 +1121,17 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
                     schoolId: resolvedSchoolId,
                   },
                 };
-                await onAddStudentGlobal(adminFormatted);
+                const saveOutcome = await onAddStudentGlobal(adminFormatted);
+                if (saveOutcome && typeof saveOutcome === 'object' && saveOutcome.ok === false) {
+                  return saveOutcome;
+                }
               }
               if (schoolFilter !== 'all' && schoolFilter !== resolvedSchoolName) {
                 setSchoolFilter(resolvedSchoolName);
               }
               setSelectedStudentId(studentData.id);
               setEditingStudent(null);
+              return { ok: true };
             }}
           />
         </Suspense>

@@ -26,8 +26,46 @@ export function isStandaloneNativeHost(): boolean {
   return false;
 }
 
+function isLocalExpressHost(): boolean {
+  if (typeof window === 'undefined' || !window.location) return false;
+  if (isStandaloneNativeHost()) return false;
+  const host = (window.location.hostname || '').toLowerCase();
+  const protocol = (window.location.protocol || '').toLowerCase();
+  return (
+    (!protocol || protocol === 'http:' || protocol === 'https:') &&
+    (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app'))
+  );
+}
+
+function isKnownStaticAssetsOrigin(origin: string): boolean {
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'sigredmedoquessua.com' ||
+      host === 'www.sigredmedoquessua.com' ||
+      host.endsWith('.pages.dev') ||
+      host.endsWith('.workers.dev')
+    ) {
+      return true;
+    }
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      const currentOrigin = window.location.origin.replace(/\/+$/, '').toLowerCase();
+      if (!isLocalExpressHost() && origin.replace(/\/+$/, '').toLowerCase() === currentOrigin) {
+        return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
 export function getConfiguredApiOrigin(): string {
   try {
+    // Hosts with a live same-origin Express server (localhost, 127.0.0.1, *.run.app)
+    // must always call their own /api/* instead of being hijacked by a static VITE_API_ORIGIN.
+    if (isLocalExpressHost()) {
+      return '';
+    }
     const injected =
       typeof window !== 'undefined'
         ? String((window as any).__SIGRE_API_ORIGIN__ || '').trim()
@@ -36,9 +74,10 @@ export function getConfiguredApiOrigin(): string {
       typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_ORIGIN
         ? String((import.meta as any).env.VITE_API_ORIGIN).trim()
         : '';
-    const candidate = injected || envOrigin;
+    const candidate = (injected || envOrigin).replace(/\/+$/, '');
     if (!candidate) return '';
-    return candidate.replace(/\/+$/, '');
+    if (isKnownStaticAssetsOrigin(candidate)) return '';
+    return candidate;
   } catch {
     return '';
   }
@@ -57,20 +96,18 @@ export function resolveApiUrl(pathOrUrl: string): string {
 
 function isStaticCloudflareAssetsHost(): boolean {
   if (typeof window === 'undefined' || !window.location) return false;
-  const host = (window.location.hostname || '').toLowerCase();
-  const protocol = (window.location.protocol || '').toLowerCase();
 
-  // Standalone native apps without a pre-embedded VITE_API_ORIGIN do not run a local Express server
+  // Express backend (server.ts) runs on localhost/127.0.0.1 and AI Studio / Cloud Run (*.run.app)
+  if (isLocalExpressHost()) {
+    return false;
+  }
+
+  // Standalone native apps without a valid Express VITE_API_ORIGIN do not run a local Express server
   if (isStandaloneNativeHost()) {
     return !getConfiguredApiOrigin();
   }
 
-  // Express backend (server.ts) runs on localhost/127.0.0.1 and AI Studio / Cloud Run (*.run.app)
-  if ((!protocol || protocol === 'http:' || protocol === 'https:') && (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app'))) {
-    return false;
-  }
-
-  // If an explicit API origin was configured for this build, allow /api/* via that origin
+  // If a real non-static API origin was configured for this build, allow /api/* via that origin
   if (getConfiguredApiOrigin()) {
     return false;
   }
@@ -120,7 +157,7 @@ export async function probeExpressApiAvailability(): Promise<boolean> {
 }
 
 export function markExpressApiStaticOnly(): void {
-  if (!isStaticCloudflareAssetsHost()) {
+  if (isLocalExpressHost()) {
     return;
   }
   expressApiState = 'static-only';
@@ -138,14 +175,14 @@ export function checkExpressApiResponse(res: Response | null | undefined): boole
 
   // If the server returned an HTML page (SPA fallback) on a static/standalone host, disable Express API calls
   if (res.ok && !isJson && contentType.includes('text/html')) {
-    if (isStaticCloudflareAssetsHost()) {
+    if (!isLocalExpressHost()) {
       markExpressApiStaticOnly();
     }
     return false;
   }
 
   if (res.status === 404 || res.status === 405 || res.status === 503) {
-    if (isStaticCloudflareAssetsHost()) {
+    if (!isLocalExpressHost()) {
       markExpressApiStaticOnly();
     }
     return false;

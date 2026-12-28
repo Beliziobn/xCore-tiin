@@ -59,6 +59,7 @@ import {
 import { initialAdminSchools } from '../../data/adminData';
 import { getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
 import { syncSchoolsFromServer } from '../../utils/schoolStorage';
+import { saveTeacherToFirestore } from '../../utils/firestoreSync';
 import {
   validateAngolaBI,
   validateAngolaPhone,
@@ -776,8 +777,19 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         payload.email,
       ]);
 
-      const updated = saveTeacher({ ...payload, searchTokens } as TeacherRegistrationData, authorName);
+      const updated = saveTeacher(
+        { ...payload, searchTokens } as TeacherRegistrationData,
+        authorName,
+        { skipRemoteSync: true }
+      );
       const savedRecord = updated.find((t) => t.id === payload.id) || ({ ...payload, searchTokens } as TeacherRegistrationData);
+
+      const cloudRes = await saveTeacherToFirestore(savedRecord);
+      if (!cloudRes.ok) {
+        const errMsg = cloudRes.error || 'Não foi possível confirmar a gravação do professor na base de dados.';
+        setSubmitError(errMsg);
+        return;
+      }
 
       try {
         localStorage.removeItem(TEACHER_DRAFT_STORAGE_KEY);

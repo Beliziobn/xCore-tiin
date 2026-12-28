@@ -565,8 +565,13 @@ export function buildSupabaseRow(
 ): Record<string, any> {
   const cleanId = sanitizeCleanDocId(id);
   const safeInput = rawData && typeof rawData === 'object' && !Array.isArray(rawData) ? rawData : {};
-  const updatedAtIso = toIsoSafe(safeInput.updatedAt || safeInput.updated_at || safeInput._updatedAt || safeInput.updated_at_ms);
-  const updatedAtMs = toMsSafe(safeInput._updatedAt || safeInput.updated_at_ms || updatedAtIso);
+  const candidateMs = Math.max(
+    toMsSafe(safeInput._updatedAt || safeInput.updated_at_ms || safeInput.updatedAt || safeInput.updated_at),
+    toMsSafe(safeInput.registrationData?._updatedAt || safeInput.registrationData?.updatedAt),
+    Date.now()
+  );
+  const updatedAtMs = Number.isFinite(candidateMs) && candidateMs > 0 ? candidateMs : Date.now();
+  const updatedAtIso = new Date(updatedAtMs).toISOString();
   const cleanData = sanitizeOversizedBase64InRecord(
     sanitizeJsonRootObject({
       ...safeInput,
@@ -1631,7 +1636,7 @@ export async function flushSigrePendingOutbox(): Promise<{
         message: `${errors.length} registo(s) ficaram retidos na fila com erro e NÃO foram perdidos. Clique em "Reenviar pendentes" após verificar: ${errors[0]}`,
       });
     } else if (flushed > 0) {
-      outboxRetryDelayMs = 3_000;
+      outboxRetryDelayMs = 1_000;
       emitOutboxEvent({
         status: 'flushed',
         count: remaining.length,
@@ -1654,7 +1659,7 @@ if (typeof window !== 'undefined') {
   if (!w.__sigreOutboxListenerAttached) {
     w.__sigreOutboxListenerAttached = true;
     window.addEventListener('online', () => {
-      outboxRetryDelayMs = 3_000;
+      outboxRetryDelayMs = 1_000;
       void flushSigrePendingOutbox();
     });
     window.addEventListener('focus', () => {
@@ -1686,7 +1691,7 @@ if (typeof window !== 'undefined') {
         writeOutbox(next);
       }
       if (!isBrowserOffline() && next.some((e) => !e.failed)) {
-        outboxRetryDelayMs = 3_000;
+        outboxRetryDelayMs = 1_000;
         void flushSigrePendingOutbox();
       }
     });
@@ -2682,7 +2687,7 @@ export function supabaseSubscribeCollection<T = any>(
   const client = getSupabaseClient();
   if (!client) return () => {};
   const table = resolveSupabaseTable(colName);
-  const shouldFetchAll = Boolean(options?.fetchAll);
+  const shouldFetchAll = Boolean(options?.fetchAll) || !options?.limitCount;
   const maxItems = shouldFetchAll ? undefined : Math.max(options?.limitCount ?? 200, 1);
 
   const swrKey = buildSwrKey(table, {
@@ -2734,13 +2739,6 @@ export function supabaseSubscribeCollection<T = any>(
         filters: options?.filters,
         orderField: options?.orderField,
         orderDirection: options?.orderDirection,
-        firstChunkSize: 80,
-        onFirstChunk: (firstChunk) => {
-          // Só emite o primeiro bloco se ainda não houver lista completa em ecrã e houver paginação restante
-          if (!active || currentItems.length > 0) return;
-          currentItems = useLightProjection ? firstChunk.map(normalizeForList) : firstChunk;
-          onUpdate(currentItems);
-        },
       });
       if (active) {
         hasAuthoritativeNetworkData = true;

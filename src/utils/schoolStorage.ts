@@ -19,6 +19,8 @@ import {
 } from './localStorageQuotaGuard';
 import { purgeDeletedAccountCredentials, deduplicateApplicationsList, stripAppIdPrefix } from './authApprovalStorage';
 import { isExpressApiAvailable, checkExpressApiResponse, getConfiguredApiOrigin } from './apiAvailability';
+import { isSupabaseConfigured } from '../supabase';
+import { wasEntityRecentlyCloudSynced } from './supabaseSync';
 import {
   getLoadedCanonicalSeedSync,
   loadCanonicalNetworkSeed,
@@ -2656,7 +2658,15 @@ export async function syncSchoolsFromServer(options?: { force?: boolean; keepali
             ...(mergedReg ? { registrationData: mergedReg } : {}),
           });
         };
-        [...localRegDirs, ...localDirs, ...data.directors].forEach(ingestDir);
+        const dirSources = isSupabaseConfigured()
+          ? [
+              ...[...localRegDirs, ...localDirs].filter((d: any) =>
+                Boolean(d?.id && wasEntityRecentlyCloudSynced('directors', String(d.id), 30_000))
+              ),
+              ...data.directors,
+            ]
+          : [...localRegDirs, ...localDirs, ...data.directors];
+        dirSources.forEach(ingestDir);
         const mergedDirs = Array.from(dirMap.values());
         if (JSON.stringify(mergedDirs) !== JSON.stringify(localDirs)) {
           setLocalStorageFromServer('ucore_admin_directors', JSON.stringify(mergedDirs));
@@ -3166,7 +3176,15 @@ export async function syncSchoolsFromServer(options?: { force?: boolean; keepali
           dirIdxStore.setAt(dirIdx, dirEntry);
         };
 
-        [...localRegTeachers, ...localTeachers, ...localDirTeachers, ...data.teachers].forEach(ingestTeacher);
+        const teacherSources = isSupabaseConfigured()
+          ? [
+              ...[...localRegTeachers, ...localTeachers, ...localDirTeachers].filter((t: any) =>
+                Boolean(t?.id && wasEntityRecentlyCloudSynced('teachers', String(t.id), 30_000))
+              ),
+              ...data.teachers,
+            ]
+          : [...localRegTeachers, ...localTeachers, ...localDirTeachers, ...data.teachers];
+        teacherSources.forEach(ingestTeacher);
 
         let teachersChanged = false;
         if (JSON.stringify(adminTList) !== JSON.stringify(localTeachers)) {

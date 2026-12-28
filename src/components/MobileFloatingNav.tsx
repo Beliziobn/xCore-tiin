@@ -423,7 +423,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
             aria-label={fabOpen ? 'Fechar acções rápidas' : 'Abrir acções rápidas'}
             aria-expanded={fabOpen}
             onClick={handleFabClick}
-            className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-14 h-14 rounded-2xl bg-[#E05A4F] text-white shadow-md hover:brightness-95 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+            className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] right-4 z-40 w-14 h-14 rounded-2xl bg-[#f75142] text-white shadow-[0_10px_24px_rgba(247,81,66,0.34)] hover:brightness-95 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
           >
             <Plus className="w-6 h-6" strokeWidth={2.25} />
           </button>
@@ -441,9 +441,9 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
         <nav
           id="mobile-floating-bottom-bar"
           aria-label="Navegação principal móvel"
-          className="fixed bottom-0 inset-x-0 bg-[#F8F9FA] border-t border-[#E8EAED] pb-[env(safe-area-inset-bottom,0px)] z-40 select-none"
+          className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#E5E5EA] pb-[env(safe-area-inset-bottom,0px)] z-40 select-none"
         >
-          <div className="h-[72px] px-2 flex items-center justify-around gap-1">
+          <div className="h-[72px] px-1.5 sm:px-2 flex items-center justify-around gap-0.5 sm:gap-1 max-w-full overflow-hidden">
             {tabs.map((tab) => {
               const TabIcon = tab.icon;
               const prefetchProps = tab.viewKey && tab.viewKey !== 'login' ? getPrefetchHandlers(tab.viewKey) : {};
@@ -458,17 +458,17 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
                   className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 cursor-pointer focus:outline-none active:opacity-80"
                 >
                   <span
-                    className={`inline-flex items-center justify-center rounded-full px-5 py-1 transition-colors ${
+                    className={`inline-flex items-center justify-center rounded-full px-3 sm:px-5 py-1 transition-colors ${
                       tab.isActive
-                        ? 'bg-[#FDECEB] text-[#C94237]'
-                        : 'bg-transparent text-[#5F6368]'
+                        ? 'bg-[#f75142]/12 text-[#f75142]'
+                        : 'bg-transparent text-[#6E6E73]'
                     }`}
                   >
                     <TabIcon className="w-[20px] h-[20px] shrink-0" />
                   </span>
                   <span
-                    className={`text-[12px] font-medium leading-none truncate max-w-full tracking-tight ${
-                      tab.isActive ? 'text-[#1F1F1F] font-semibold' : 'text-[#5F6368]'
+                    className={`text-[11px] sm:text-[12px] font-medium leading-none truncate max-w-full tracking-tight ${
+                      tab.isActive ? 'text-[#f75142] font-semibold' : 'text-[#6E6E73]'
                     }`}
                   >
                     {tab.label}

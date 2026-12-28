@@ -23,12 +23,6 @@ const DUPLICATE_MIRRORS: Array<{ duplicate: string; primary: string }> = [
   { duplicate: 'ucore_registered_schools_v1', primary: 'ucore_admin_schools' },
   { duplicate: 'sigre_admin_other_staff_v1', primary: 'ucore_registered_staff_v1' },
   { duplicate: 'ucore_dme_staff_members_v1', primary: 'ucore_dme_staff_list' },
-  { duplicate: 'ucore_registered_directors_v2', primary: 'ucore_admin_directors' },
-  { duplicate: 'ucore_registered_teachers_v2', primary: 'ucore_admin_teachers' },
-  { duplicate: 'ucore_director_teachers_v1', primary: 'ucore_admin_teachers' },
-  { duplicate: 'ucore_registered_students_v2', primary: 'ucore_admin_students' },
-  { duplicate: 'ucore_director_students', primary: 'ucore_admin_students' },
-  { duplicate: 'ucore_teacher_students', primary: 'ucore_admin_students' },
 ];
 
 const PROTECTED_EXACT_KEYS = new Set([

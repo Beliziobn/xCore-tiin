@@ -4,9 +4,9 @@
         <item name="colorPrimary">@color/sigre_coral</item>
         <item name="colorPrimaryVariant">@color/sigre_coral</item>
         <item name="colorSecondary">@color/sigre_coral</item>
-        <item name="android:windowBackground">@color/sigre_white</item>
-        <item name="android:statusBarColor">@color/sigre_white</item>
-        <item name="android:navigationBarColor">@color/sigre_white</item>
+        <item name="android:windowBackground">@color/sigre_page_bg</item>
+        <item name="android:statusBarColor">@color/sigre_page_bg</item>
+        <item name="android:navigationBarColor">@color/sigre_page_bg</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:fontFamily">sans-serif</item>

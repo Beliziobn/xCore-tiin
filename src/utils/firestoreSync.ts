@@ -58,6 +58,7 @@ import {
   supabaseLookupByEmail,
   fetchAllRows,
   markEntityCloudSynced,
+  wasEntityRecentlyCloudSynced,
   resolveSupabaseTable,
   type SupabaseFilter,
 } from './supabaseSync';
@@ -367,12 +368,59 @@ function logFirestorePermissionOrQuotaError(
   }
 }
 
+function extractRecordUpdatedTs(rec: any): number {
+  if (!rec || typeof rec !== 'object') return 0;
+  const direct = Math.max(
+    Number(rec._updatedAt || 0),
+    Number(rec.updated_at_ms || 0),
+    Number(rec.registrationData?._updatedAt || 0)
+  );
+  if (Number.isFinite(direct) && direct > 1_000_000_000_000) return direct;
+  const raw = String(
+    rec.updatedAt ||
+      rec.atualizadoEm ||
+      rec.actualizadoEm ||
+      rec.registrationData?.updatedAt ||
+      rec.registrationData?.atualizadoEm ||
+      ''
+  ).trim();
+  if (!raw) return 0;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) && parsed > 1_000_000_000_000 ? parsed : 0;
+}
+
+function getMaxExistingEntityTs(storageKeys: string[], entityId: string, incoming?: any): number {
+  let maxTs = extractRecordUpdatedTs(incoming);
+  const normId = String(entityId || '').trim().toLowerCase();
+  if (!normId || typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return maxTs;
+  }
+  for (const key of storageKeys) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (!item || typeof item !== 'object') continue;
+        const itemId = String(item.id || '').trim().toLowerCase();
+        if (itemId === normId) {
+          const ts = extractRecordUpdatedTs(item);
+          if (ts > maxTs) maxTs = ts;
+        }
+      }
+    } catch {}
+  }
+  return maxTs;
+}
+
 function resolveNowTimestamp(existingTs?: any): { nowTs: number; nowIso: string } {
   const numericExisting =
     typeof existingTs === 'number' && Number.isFinite(existingTs) && existingTs > 1_000_000_000_000
       ? existingTs
-      : 0;
-  const numeric = Math.max(numericExisting, Date.now());
+      : extractRecordUpdatedTs(existingTs);
+  // Strictly monotonic: defeats device vs server clock skew (e.g. future timestamps stored in DB)
+  const numeric = numericExisting > 0 ? Math.max(numericExisting + 1000, Date.now()) : Date.now();
   return {
     nowTs: numeric,
     nowIso: new Date(numeric).toISOString(),
@@ -1696,7 +1744,7 @@ export function subscribeToApplications(
     return supabaseSubscribeCollection<PendingApplication>(
       APPLICATIONS_COL,
       {
-        limitCount: 200,
+        fetchAll: true,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       },
@@ -2259,7 +2307,7 @@ export function subscribeToUsers(
     return supabaseSubscribeCollection<UserAccount>(
       USERS_COL,
       {
-        limitCount: 250,
+        fetchAll: true,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       },
@@ -2372,7 +2420,7 @@ export async function fetchSchoolsFromFirestore(
 ): Promise<AdminSchool[]> {
   if (isSupabaseConfigured()) {
     const rawList = await supabaseFetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
-      maxItems: Math.min(Math.max(limitCount, 20), 250),
+      maxItems: Math.min(Math.max(limitCount, 20), 2000),
       orderField: 'updatedAt',
       orderDirection: 'desc',
     });
@@ -2384,7 +2432,7 @@ export async function fetchSchoolsFromFirestore(
     const rawList = await fetchCollectionFromExpressApi<AdminSchool>(SCHOOLS_COL);
     return rawList
       .filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central'))
-      .slice(0, Math.min(Math.max(limitCount, 20), 250));
+      .slice(0, Math.min(Math.max(limitCount, 20), 2000));
   }
   return [];
 }
@@ -2396,7 +2444,12 @@ export function subscribeToSchools(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<AdminSchool>(
       SCHOOLS_COL,
-      { limitCount: Math.max(maxLimit || 200, 60), orderField: 'updatedAt', orderDirection: 'desc' },
+      {
+        fetchAll: !maxLimit || maxLimit >= 200,
+        limitCount: maxLimit && maxLimit < 200 ? maxLimit : undefined,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      },
       (rows) => {
         onUpdate(rows.filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central')));
       }
@@ -2459,7 +2512,12 @@ export async function saveTeacherToFirestore(
       delete mergedPayload.foto;
     }
 
-    const { nowTs, nowIso } = resolveNowTimestamp();
+    const prevTeacherTs = getMaxExistingEntityTs(
+      ['ucore_registered_teachers_v2', 'ucore_admin_teachers', 'ucore_director_teachers_v1'],
+      id,
+      teacher
+    );
+    const { nowTs, nowIso } = resolveNowTimestamp(prevTeacherTs);
     const teacherPayload = cleanObject({
       ...mergedPayload,
       id,
@@ -2472,6 +2530,7 @@ export async function saveTeacherToFirestore(
       ...(rawBi && rawBi !== '004928172ME041' ? { biNif: rawBi } : {}),
       _updatedAt: nowTs,
       updatedAt: nowIso,
+      atualizadoEm: nowIso,
     });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(TEACHERS_COL, id, teacherPayload, false));
@@ -2598,11 +2657,12 @@ export function subscribeToTeachers(
 ): Unsubscribe {
   if (isSupabaseConfigured()) {
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-    const boundedLimit = Math.max(options?.limitCount ?? (canonicalScopeId ? 250 : 120), 25);
+    const hasExplicitLimit = typeof options?.limitCount === 'number' && options.limitCount > 0;
     return supabaseSubscribeCollection<any>(
       TEACHERS_COL,
       {
-        limitCount: boundedLimit,
+        fetchAll: !hasExplicitLimit,
+        limitCount: hasExplicitLimit ? Math.max(options!.limitCount!, 25) : undefined,
         filters: canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined,
         orderField: 'updatedAt',
         orderDirection: 'desc',
@@ -2705,7 +2765,12 @@ export async function saveStudentToFirestore(
       if (typeof mergedPayload.foto === 'string' && mergedPayload.foto.length > MAX_INLINE_DATA_URL_CHARS) {
         delete mergedPayload.foto;
       }
-      const { nowTs, nowIso } = resolveNowTimestamp();
+      const prevStudentTs = getMaxExistingEntityTs(
+        ['ucore_registered_students_v2', 'ucore_admin_students', 'ucore_director_students', 'ucore_teacher_students'],
+        id,
+        student
+      );
+      const { nowTs, nowIso } = resolveNowTimestamp(prevStudentTs);
       const studentPayload = cleanObject({
         ...mergedPayload,
         id,
@@ -2864,11 +2929,12 @@ export function subscribeToStudents(
 ): Unsubscribe {
   if (isSupabaseConfigured()) {
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-    const boundedLimit = Math.max(options?.limitCount ?? (canonicalScopeId ? 450 : 150), 30);
+    const hasExplicitLimit = typeof options?.limitCount === 'number' && options.limitCount > 0;
     return supabaseSubscribeCollection<any>(
       STUDENTS_COL,
       {
-        limitCount: boundedLimit,
+        fetchAll: !hasExplicitLimit,
+        limitCount: hasExplicitLimit ? Math.max(options!.limitCount!, 30) : undefined,
         filters: canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined,
         orderField: 'updatedAt',
         orderDirection: 'desc',
@@ -2898,14 +2964,48 @@ export async function saveDirectorToFirestore(
     if (director.id) removeEntityTombstone(DIRECTORS_COL, String(director.id));
     if (rawName) removeEntityTombstone(DIRECTORS_COL, String(rawName));
     const cleanDirector = stripNestedRegistrationData(director as any);
-    const { nowTs, nowIso } = resolveNowTimestamp();
+    const flatReg = extractFlatRegistrationData(cleanDirector) || {};
+    const { registrationData: _omitDirReg, ...dirRoot } = cleanDirector;
+    const prevDirectorTs = getMaxExistingEntityTs(
+      ['ucore_registered_directors_v2', 'ucore_admin_directors'],
+      id,
+      director
+    );
+    const { nowTs, nowIso } = resolveNowTimestamp(prevDirectorTs);
+    const resolvedDirSchoolName = String(
+      (dirRoot as any).nomeEscola ||
+        (dirRoot as any).schoolName ||
+        (flatReg as any).nomeEscola ||
+        (flatReg as any).schoolName ||
+        ''
+    ).trim();
+    const resolvedDirSchoolId = String(
+      (dirRoot as any).escolaId ||
+        (dirRoot as any).schoolId ||
+        (flatReg as any).escolaId ||
+        (flatReg as any).schoolId ||
+        ''
+    ).trim();
+    const resolvedDirEmail = String(
+      (dirRoot as any).emailInstitucional ||
+        (dirRoot as any).email ||
+        (dirRoot as any).emailPessoal ||
+        (flatReg as any).emailInstitucional ||
+        (flatReg as any).emailPessoal ||
+        ''
+    ).trim();
     const directorPayload = cleanObject({
-      ...cleanDirector,
+      ...flatReg,
+      ...dirRoot,
       id,
       name: rawName || (cleanDirector as any).name,
       nomeCompleto: rawName || (cleanDirector as any).nomeCompleto,
+      ...(resolvedDirSchoolName ? { schoolName: resolvedDirSchoolName, nomeEscola: resolvedDirSchoolName } : {}),
+      ...(resolvedDirSchoolId ? { schoolId: resolvedDirSchoolId, escolaId: resolvedDirSchoolId } : {}),
+      ...(resolvedDirEmail ? { email: resolvedDirEmail } : {}),
       _updatedAt: nowTs,
       updatedAt: nowIso,
+      atualizadoEm: nowIso,
     });
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(strictSupabaseSetDoc(DIRECTORS_COL, id, directorPayload, false));
@@ -2963,8 +3063,8 @@ export async function deleteDirectorFromFirestore(directorId: string): Promise<v
   }
 }
 
-export async function fetchDirectorsFromFirestore(limitCount: number = 60): Promise<any[]> {
-  const boundedMax = Math.min(Math.max(limitCount, 20), 100);
+export async function fetchDirectorsFromFirestore(limitCount: number = 500): Promise<any[]> {
+  const boundedMax = Math.min(Math.max(limitCount, 20), 2000);
   if (isSupabaseConfigured()) {
     return supabaseFetchCollectionPaginated<any>(DIRECTORS_COL, {
       maxItems: boundedMax,
@@ -2983,7 +3083,7 @@ export function subscribeToDirectors(onUpdate: (directors: any[]) => void): Unsu
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       DIRECTORS_COL,
-      { limitCount: 150, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -5188,6 +5288,27 @@ export function initViewScopedRealtimeSync(
                 }
               }
 
+              const itemTeacherTs = Math.max(extractRecordUpdatedTs(item), extractRecordUpdatedTs(regData));
+              const existingTeacherTs = Math.max(
+                extractRecordUpdatedTs(existingAdmin),
+                extractRecordUpdatedTs(existingReg),
+                extractRecordUpdatedTs(existingDir)
+              );
+              const isRecentlySyncedLocally = Boolean(
+                (existingAdmin?.id && wasEntityRecentlyCloudSynced(TEACHERS_COL, String(existingAdmin.id), 30_000)) ||
+                (id && wasEntityRecentlyCloudSynced(TEACHERS_COL, id, 30_000))
+              );
+              if (
+                (!isSupabaseConfigured() || isRecentlySyncedLocally) &&
+                existingAdmin &&
+                existingTeacherTs > 0 &&
+                itemTeacherTs > 0 &&
+                existingTeacherTs > itemTeacherTs
+              ) {
+                return;
+              }
+              const maxTeacherTs = Math.max(itemTeacherTs, existingTeacherTs, resolvedAsgTs);
+
               if (regData && regData.nomeCompleto) {
                 const updatedReg: TeacherRegistrationData = {
                   ...(existingReg || {}),
@@ -5201,7 +5322,8 @@ export function initViewScopedRealtimeSync(
                   schedule: resolvedSchedule,
                   ...(resolvedScheduleUpdatedAt > 0 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt } : {}),
                   _clearAssignments: resolvedClearAssignments,
-                  ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
+                  ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs } : {}),
+                  ...(maxTeacherTs > 0 ? { _updatedAt: maxTeacherTs } : {}),
                   primaryGradeClass: primaryTurmaEntry ? primaryTurmaEntry.gradeClass : '',
                   primaryRoom: primaryTurmaEntry ? primaryTurmaEntry.room : '',
                   primaryTurma: primaryTurmaEntry ? primaryTurmaEntry.turma : '',
@@ -5271,7 +5393,8 @@ export function initViewScopedRealtimeSync(
                 schedule: resolvedSchedule,
                 ...(resolvedScheduleUpdatedAt > 0 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt } : {}),
                 _clearAssignments: resolvedClearAssignments,
-                ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
+                ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs } : {}),
+                ...(maxTeacherTs > 0 ? { _updatedAt: maxTeacherTs } : {}),
                 registrationData: latestReg
                   ? {
                       ...latestReg,
@@ -5316,7 +5439,8 @@ export function initViewScopedRealtimeSync(
                 assignedTurmas,
                 _clearAssignments: resolvedClearAssignments,
                 ...(resolvedScheduleUpdatedAt > 0 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt } : {}),
-                ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
+                ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs } : {}),
+                ...(maxTeacherTs > 0 ? { _updatedAt: maxTeacherTs } : {}),
                 registrationData: adminObj.registrationData,
                 schedule: resolvedSchedule,
               };
@@ -5331,6 +5455,13 @@ export function initViewScopedRealtimeSync(
               localReg.forEach(ingestTeacherItem);
               localAdmin.forEach(ingestTeacherItem);
               localDir.forEach(ingestTeacherItem);
+            } else {
+              // Preserva edições recém-gravadas neste dispositivo (<= 30s) para que leituras em cache/SWR não revertam alterações
+              const keepRecentLocal = (rec: any) =>
+                Boolean(rec?.id && wasEntityRecentlyCloudSynced(TEACHERS_COL, String(rec.id), 30_000));
+              localReg.filter(keepRecentLocal).forEach(ingestTeacherItem);
+              localAdmin.filter(keepRecentLocal).forEach(ingestTeacherItem);
+              localDir.filter(keepRecentLocal).forEach(ingestTeacherItem);
             }
             cloudTeachers.forEach(ingestTeacherItem);
 
@@ -5393,8 +5524,8 @@ export function initViewScopedRealtimeSync(
           }
         },
         scopedSchoolId || scopedSchoolName
-          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 250 }
-          : { limitCount: 120 }
+          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 500 }
+          : { limitCount: 500 }
       )
     );
   }
@@ -5684,12 +5815,19 @@ export function initViewScopedRealtimeSync(
               teacherMap.set(key, teacherStObj);
             };
 
-            // Supabase é a fonte única de verdade; não ressuscitar registos obsoletos de localStorage
+            // Supabase é a fonte principal; preserva apenas edições locais recém-confirmadas (<= 30s) para evitar reversão por cache SWR
             if (!isSupabaseConfigured()) {
               localTeacher.forEach(ingestStudentItem);
               localDir.forEach(ingestStudentItem);
               localAdmin.forEach(ingestStudentItem);
               localReg.forEach(ingestStudentItem);
+            } else {
+              const keepRecentLocalStudent = (rec: any) =>
+                Boolean(rec?.id && wasEntityRecentlyCloudSynced(STUDENTS_COL, String(rec.id), 30_000));
+              localTeacher.filter(keepRecentLocalStudent).forEach(ingestStudentItem);
+              localDir.filter(keepRecentLocalStudent).forEach(ingestStudentItem);
+              localAdmin.filter(keepRecentLocalStudent).forEach(ingestStudentItem);
+              localReg.filter(keepRecentLocalStudent).forEach(ingestStudentItem);
             }
             cloudStudents.forEach(ingestStudentItem);
 
@@ -5708,8 +5846,8 @@ export function initViewScopedRealtimeSync(
           }
         },
         scopedSchoolId || scopedSchoolName
-          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 450 }
-          : { limitCount: 150 }
+          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 1000 }
+          : { limitCount: 1000 }
       )
     );
   }
@@ -5742,13 +5880,13 @@ export function initViewScopedRealtimeSync(
     return merged;
   };
 
-  // 4. ONE-TIME TTL DIRECTORS & DME STAFF UNIFICATION (5-min TTL, limit 40)
+  // 4. ONE-TIME TTL DIRECTORS & DME STAFF UNIFICATION (limit 500 so no director is truncated)
   if (enabledCols.has('directors')) {
     hydrateOnceWithTtl(
       'directors',
       'global',
       5 * 60_000,
-      () => fetchDirectorsFromFirestore(40),
+      () => fetchDirectorsFromFirestore(500),
       (cloudDirs) => {
         try {
           const localReg = safeReadJsonArray<DirectorRegistrationData>('ucore_registered_directors_v2');
@@ -5806,6 +5944,11 @@ export function initViewScopedRealtimeSync(
           if (!isSupabaseConfigured()) {
             localReg.forEach(ingestDirector);
             localAdmin.forEach(ingestDirector);
+          } else {
+            const keepRecentLocalDir = (rec: any) =>
+              Boolean(rec?.id && wasEntityRecentlyCloudSynced(DIRECTORS_COL, String(rec.id), 30_000));
+            localReg.filter(keepRecentLocalDir).forEach(ingestDirector);
+            localAdmin.filter(keepRecentLocalDir).forEach(ingestDirector);
           }
           cloudDirs.forEach(ingestDirector);
 

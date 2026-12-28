@@ -797,12 +797,19 @@ export default function App() {
     turma: 'Turma A',
   });
 
-  // Unified Single Source of Truth — compute full cross-layer merge ONLY on views that consume municipal/school aggregates
+  // Unified Single Source of Truth — compute full cross-layer merge on ALL dashboards and management views
   const needsUnifiedDataset =
     currentView === 'home' ||
+    currentView === 'admin-dashboard' ||
     currentView === 'admin-estatisticas' ||
     currentView === 'admin-escolas' ||
-    currentView === 'diretor-estatisticas';
+    currentView === 'admin-directores' ||
+    currentView === 'admin-professores' ||
+    currentView === 'admin-alunos' ||
+    currentView === 'diretor-dashboard' ||
+    currentView === 'diretor-estatisticas' ||
+    currentView === 'diretor-professores' ||
+    currentView === 'diretor-alunos';
 
   const unifiedDataset = useMemo(() => {
     if (!needsUnifiedDataset) {
@@ -4344,9 +4351,29 @@ export default function App() {
           schools={adminSchools}
           onOpenRegisterModal={() => setAdminModalType('director')}
           onUpdateDirector={async (updatedDir) => {
-            const nowTs = Date.now();
+            const existingDir = adminDirectors.find((d) => d.id === updatedDir.id);
+            const prevTs = Math.max(
+              Number((existingDir as any)?._updatedAt || 0),
+              Number((updatedDir as any)?._updatedAt || 0),
+              Number((updatedDir.registrationData as any)?._updatedAt || 0)
+            );
+            const nowTs = prevTs > 1_000_000_000_000 ? Math.max(prevTs + 1000, Date.now()) : Date.now();
             const nowIso = new Date(nowTs).toISOString();
-            const stampedDir = { ...updatedDir, updatedAt: nowIso, _updatedAt: nowTs };
+            const stampedDir = {
+              ...updatedDir,
+              updatedAt: nowIso,
+              _updatedAt: nowTs,
+              ...(updatedDir.registrationData
+                ? {
+                    registrationData: {
+                      ...updatedDir.registrationData,
+                      updatedAt: nowIso,
+                      atualizadoEm: nowIso,
+                      _updatedAt: nowTs,
+                    },
+                  }
+                : {}),
+            };
             showGlobalSaveSpinner('A guardar alterações do director...');
             try {
               const res = await saveDirectorToFirestore(stampedDir);
@@ -4416,9 +4443,7 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           teachers={adminTeachers}
           schools={adminSchools}
-          onAddTeacherGlobal={(newTeacher) => {
-            const nowTs = Date.now();
-            const nowIso = new Date(nowTs).toISOString();
+          onAddTeacherGlobal={async (newTeacher) => {
             let baseList = adminTeachers;
             try {
               const rawLatest = localStorage.getItem('ucore_admin_teachers');
@@ -4430,6 +4455,13 @@ export default function App() {
               }
             } catch {}
             const existing = baseList.find((t) => isSameCanonicalTeacher(t, newTeacher));
+            const prevTeacherTs = Math.max(
+              Number((existing as any)?._updatedAt || 0),
+              Number((newTeacher as any)?._updatedAt || 0),
+              Number((newTeacher.registrationData as any)?._updatedAt || 0)
+            );
+            const nowTs = prevTeacherTs > 1_000_000_000_000 ? Math.max(prevTeacherTs + 1000, Date.now()) : Date.now();
+            const nowIso = new Date(nowTs).toISOString();
             const resolvedSchedule = Array.isArray(newTeacher.schedule)
               ? newTeacher.schedule
               : Array.isArray(existing?.schedule)
@@ -4450,6 +4482,9 @@ export default function App() {
                     ...(resolvedScheduleUpdatedAt > 0
                       ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
                       : {}),
+                    _updatedAt: nowTs,
+                    updatedAt: nowIso,
+                    atualizadoEm: nowIso,
                   }
                 : undefined;
             const mergedForSync: any = {
@@ -4463,9 +4498,16 @@ export default function App() {
                 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
                 : {}),
               ...(mergedReg ? { registrationData: mergedReg } : {}),
-              _updatedAt: newTeacher._updatedAt || nowTs,
+              _updatedAt: nowTs,
               updatedAt: nowIso,
             };
+            const res = await saveTeacherToFirestore(mergedForSync);
+            if (!res.ok) {
+              const msg = res.error || `Erro ao gravar alterações de "${newTeacher.name}" na base de dados.`;
+              setCloudWriteErrorBanner(msg);
+              showGlobalSaveToast('error', msg);
+              return;
+            }
             const nextList = [
               mergedForSync,
               ...baseList.filter((t) => !isSameCanonicalTeacher(t, mergedForSync)),
@@ -4477,15 +4519,10 @@ export default function App() {
             } catch {}
             setAdminTeachers(nextList);
             setTeacherSyncTick((v) => v + 1);
-            void saveTeacherToFirestore(mergedForSync).then((res) => {
-              if (!res.ok) {
-                const msg = res.error || `Erro ao gravar alterações de "${newTeacher.name}" na base de dados.`;
-                setCloudWriteErrorBanner(msg);
-                showGlobalSaveToast('error', msg);
-              }
-            });
             showToast(
-              `Professor(a) "${newTeacher.name}" cadastrado(a) na escola "${newTeacher.schoolName}" com sucesso!`
+              existing
+                ? `Professor(a) "${newTeacher.name}" actualizado(a) e confirmado(a) na base de dados!`
+                : `Professor(a) "${newTeacher.name}" cadastrado(a) na escola "${newTeacher.schoolName}" com sucesso!`
             );
           }}
           onOpenRegisterModal={() => setAdminModalType('teacher')}
@@ -4500,10 +4537,23 @@ export default function App() {
           students={adminStudents}
           schools={adminSchools}
           onAddStudentGlobal={async (student) => {
-            const isUpdate = adminStudents.some((s) => s.id === student.id);
-            const nowTs = Date.now();
+            const existingSt = adminStudents.find((s) => s.id === student.id);
+            const isUpdate = Boolean(existingSt);
+            const prevStTs = Math.max(
+              Number((existingSt as any)?._updatedAt || 0),
+              Number((student as any)?._updatedAt || 0),
+              Number((student.registrationData as any)?._updatedAt || 0)
+            );
+            const nowTs = prevStTs > 1_000_000_000_000 ? Math.max(prevStTs + 1000, Date.now()) : Date.now();
             const nowIso = new Date(nowTs).toISOString();
-            const stampedStudent = { ...student, _updatedAt: nowTs, updatedAt: nowIso };
+            const stampedStudent = {
+              ...student,
+              _updatedAt: nowTs,
+              updatedAt: nowIso,
+              ...(student.registrationData
+                ? { registrationData: { ...student.registrationData, _updatedAt: nowTs, updatedAt: nowIso } }
+                : {}),
+            };
             const syncStudentsState = (record: AdminStudent) => {
               setAdminStudents((prev) => {
                 const next = prev.some((s) => s.id === record.id)
@@ -4524,7 +4574,7 @@ export default function App() {
                 const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na base de dados.`;
                 setCloudWriteErrorBanner(msg);
                 showToast(msg);
-                return;
+                return { ok: false, error: msg };
               }
               syncStudentsState(stampedStudent);
               showToast(
@@ -4532,6 +4582,7 @@ export default function App() {
                   ? `Matrícula de "${student.name}" actualizada e confirmada na base de dados!`
                   : `Aluno(a) "${student.name}" matriculado(a) na escola "${student.schoolName}" e confirmado(a) na base de dados!`
               );
+              return { ok: true };
             } finally {
               hideGlobalSaveSpinner();
             }
@@ -4761,15 +4812,13 @@ export default function App() {
             currentUser?.schoolId ||
             (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined)
           }
-          onAddTeacherGlobal={(teacher) => {
+          onAddTeacherGlobal={async (teacher) => {
             const targetSchoolId =
               teacher.schoolId ||
               activeDirectorSchool?.id ||
               currentUser?.schoolId ||
               (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined);
             const targetSchoolName = teacher.schoolName || resolvedApprovalsSchoolName;
-            const nowTs = Date.now();
-            const nowIso = new Date(nowTs).toISOString();
             let baseList = adminTeachers;
             try {
               const rawLatest = localStorage.getItem('ucore_admin_teachers');
@@ -4781,6 +4830,14 @@ export default function App() {
               }
             } catch {}
             const existing = baseList.find((t) => isSameCanonicalTeacher(t, teacher));
+            const prevTeacherTs = Math.max(
+              Number((existing as any)?._updatedAt || 0),
+              Number((existing as any)?.registrationData?._updatedAt || 0),
+              Number((teacher as any)?._updatedAt || 0),
+              Number((teacher as any)?.registrationData?._updatedAt || 0)
+            );
+            const nowTs = Math.max(prevTeacherTs > 0 ? prevTeacherTs + 1000 : 0, Date.now());
+            const nowIso = new Date(nowTs).toISOString();
             const resolvedSchedule = Array.isArray(teacher.schedule)
               ? teacher.schedule
               : Array.isArray(existing?.schedule)
@@ -4792,6 +4849,16 @@ export default function App() {
               Number(existing?._scheduleUpdatedAt || 0),
               Number(existing?.registrationData?._scheduleUpdatedAt || 0)
             );
+            const mergedReg =
+              teacher.registrationData || existing?.registrationData
+                ? {
+                    ...(existing?.registrationData || {}),
+                    ...(teacher.registrationData || {}),
+                    _updatedAt: nowTs,
+                    updatedAt: nowIso,
+                    atualizadoEm: nowIso,
+                  }
+                : undefined;
             const merged = {
               ...(existing || {}),
               ...teacher,
@@ -4814,9 +4881,9 @@ export default function App() {
               ...(resolvedScheduleUpdatedAt > 0
                 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
                 : {}),
-              _updatedAt: teacher._updatedAt || nowTs,
+              _updatedAt: nowTs,
               updatedAt: nowIso,
-              registrationData: teacher.registrationData || existing?.registrationData,
+              ...(mergedReg ? { registrationData: mergedReg } : {}),
             };
             const next = [merged, ...baseList.filter((t) => !isSameCanonicalTeacher(t, merged))];
             try {
@@ -4825,13 +4892,39 @@ export default function App() {
               localStorage.setItem('ucore_admin_teachers', nextJson);
             } catch {}
             setAdminTeachers(next);
-            void saveTeacherToFirestore(merged).catch(() => {});
-            showToast(`Professor(a) "${teacher.name}" integrado(a) no quadro docente!`);
+            const res = await saveTeacherToFirestore(merged);
+            if (!res.ok) {
+              const msg = res.error || `Erro ao guardar "${teacher.name}" na base de dados.`;
+              setCloudWriteErrorBanner(msg);
+              showGlobalSaveToast('error', msg);
+              return;
+            }
+            showToast(`Professor(a) "${teacher.name}" integrado(a) e confirmado(a) na base de dados!`);
           }}
           onAddStudentGlobal={async (student) => {
-            const nowTs = Date.now();
+            const existingStudent = adminStudents.find((s) => s.id === student.id);
+            const prevStudentTs = Math.max(
+              Number((existingStudent as any)?._updatedAt || 0),
+              Number((existingStudent as any)?.registrationData?._updatedAt || 0),
+              Number((student as any)?._updatedAt || 0),
+              Number((student as any)?.registrationData?._updatedAt || 0)
+            );
+            const nowTs = Math.max(prevStudentTs > 0 ? prevStudentTs + 1000 : 0, Date.now());
             const nowIso = new Date(nowTs).toISOString();
-            const stampedStudent = { ...student, _updatedAt: nowTs, updatedAt: nowIso };
+            const stampedStudent = {
+              ...student,
+              _updatedAt: nowTs,
+              updatedAt: nowIso,
+              ...(student.registrationData
+                ? {
+                    registrationData: {
+                      ...student.registrationData,
+                      _updatedAt: nowTs,
+                      updatedAt: nowIso,
+                    },
+                  }
+                : {}),
+            };
             const syncStudentsState = (record: AdminStudent) => {
               setAdminStudents((prev) => {
                 const next = [record, ...prev.filter((s) => s.id !== record.id)];
@@ -4850,10 +4943,11 @@ export default function App() {
                 const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na base de dados.`;
                 setCloudWriteErrorBanner(msg);
                 showToast(msg);
-                return;
+                return { ok: false, error: msg };
               }
               syncStudentsState(stampedStudent);
               showToast(`Aluno(a) "${student.name}" matriculado(a) e confirmado(a) na base de dados!`);
+              return { ok: true };
             } finally {
               hideGlobalSaveSpinner();
             }
@@ -4914,14 +5008,12 @@ export default function App() {
           onNavigateToApprovals={() => {
             navigateInstant('diretor-aprovacoes');
           }}
-          onAddTeacherGlobal={(teacher) => {
+          onAddTeacherGlobal={async (teacher) => {
             const targetSchoolId =
               teacher.schoolId ||
               activeDirectorSchool?.id ||
               currentUser?.schoolId ||
               (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined);
-            const nowTs = Date.now();
-            const nowIso = new Date(nowTs).toISOString();
             let baseList = adminTeachers;
             try {
               const rawLatest = localStorage.getItem('ucore_admin_teachers');
@@ -4933,6 +5025,14 @@ export default function App() {
               }
             } catch {}
             const existing = baseList.find((t) => isSameCanonicalTeacher(t, teacher));
+            const prevTeacherTs = Math.max(
+              Number((existing as any)?._updatedAt || 0),
+              Number((existing as any)?.registrationData?._updatedAt || 0),
+              Number((teacher as any)?._updatedAt || 0),
+              Number((teacher as any)?.registrationData?._updatedAt || 0)
+            );
+            const nowTs = Math.max(prevTeacherTs > 0 ? prevTeacherTs + 1000 : 0, Date.now());
+            const nowIso = new Date(nowTs).toISOString();
             const resolvedSchedule = Array.isArray(teacher.schedule)
               ? teacher.schedule
               : Array.isArray(existing?.schedule)
@@ -4953,6 +5053,9 @@ export default function App() {
                     ...(resolvedScheduleUpdatedAt > 0
                       ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
                       : {}),
+                    _updatedAt: nowTs,
+                    updatedAt: nowIso,
+                    atualizadoEm: nowIso,
                   }
                 : undefined;
             const mergedForSync: any = {
@@ -4978,7 +5081,7 @@ export default function App() {
               ...(resolvedScheduleUpdatedAt > 0
                 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
                 : {}),
-              _updatedAt: teacher._updatedAt || nowTs,
+              _updatedAt: nowTs,
               updatedAt: nowIso,
               ...(mergedReg ? { registrationData: mergedReg } : {}),
             };
@@ -4993,15 +5096,15 @@ export default function App() {
             } catch {}
             setAdminTeachers(nextList);
             setTeacherSyncTick((v) => v + 1);
-            void saveTeacherToFirestore(mergedForSync).then((res) => {
-              if (!res.ok) {
-                const msg = res.error || `Erro ao guardar atribuição de "${teacher.name}" na base de dados.`;
-                setCloudWriteErrorBanner(msg);
-                showGlobalSaveToast('error', msg);
-              }
-            });
+            const res = await saveTeacherToFirestore(mergedForSync);
+            if (!res.ok) {
+              const msg = res.error || `Erro ao guardar atribuição de "${teacher.name}" na base de dados.`;
+              setCloudWriteErrorBanner(msg);
+              showGlobalSaveToast('error', msg);
+              return;
+            }
             showToast(
-              `Professor(a) "${teacher.name}" sincronizado(a) no relatório SIGE da escola e da Direção Municipal!`
+              `Professor(a) "${teacher.name}" guardado(a) e confirmado(a) na base de dados!`
             );
           }}
         />
@@ -5016,10 +5119,30 @@ export default function App() {
           allStudents={adminStudents}
           currentUser={currentUser}
           onAddStudentGlobal={async (student) => {
-            const isUpdate = adminStudents.some((s) => s.id === student.id);
-            const nowTs = Date.now();
+            const existingStudent = adminStudents.find((s) => s.id === student.id);
+            const isUpdate = Boolean(existingStudent);
+            const prevStudentTs = Math.max(
+              Number((existingStudent as any)?._updatedAt || 0),
+              Number((existingStudent as any)?.registrationData?._updatedAt || 0),
+              Number((student as any)?._updatedAt || 0),
+              Number((student as any)?.registrationData?._updatedAt || 0)
+            );
+            const nowTs = Math.max(prevStudentTs > 0 ? prevStudentTs + 1000 : 0, Date.now());
             const nowIso = new Date(nowTs).toISOString();
-            const stampedStudent = { ...student, _updatedAt: nowTs, updatedAt: nowIso };
+            const stampedStudent = {
+              ...student,
+              _updatedAt: nowTs,
+              updatedAt: nowIso,
+              ...(student.registrationData
+                ? {
+                    registrationData: {
+                      ...student.registrationData,
+                      _updatedAt: nowTs,
+                      updatedAt: nowIso,
+                    },
+                  }
+                : {}),
+            };
             const syncStudentsState = (record: AdminStudent) => {
               setAdminStudents((prev) => {
                 const next = prev.some((s) => s.id === record.id)
@@ -5040,7 +5163,7 @@ export default function App() {
                 const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na base de dados.`;
                 setCloudWriteErrorBanner(msg);
                 showToast(msg);
-                return;
+                return { ok: false, error: msg };
               }
               syncStudentsState(stampedStudent);
               showToast(
@@ -5048,6 +5171,7 @@ export default function App() {
                   ? `Matrícula de "${student.name}" actualizada pela Direção Escolar e confirmada na base de dados!`
                   : `Aluno(a) "${student.name}" matriculado(a) pela Direção Escolar e confirmado(a) na base de dados!`
               );
+              return { ok: true };
             } finally {
               hideGlobalSaveSpinner();
             }
@@ -5106,8 +5230,6 @@ export default function App() {
               activeDirectorSchool?.id ||
               currentUser?.schoolId ||
               (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined);
-            const nowTs = Date.now();
-            const nowIso = new Date(nowTs).toISOString();
             let baseList = adminTeachers;
             try {
               const rawLatest = localStorage.getItem('ucore_admin_teachers');
@@ -5119,6 +5241,14 @@ export default function App() {
               }
             } catch {}
             const existing = baseList.find((t) => isSameCanonicalTeacher(t, updatedTeacher));
+            const prevTeacherTs = Math.max(
+              Number((existing as any)?._updatedAt || 0),
+              Number((existing as any)?.registrationData?._updatedAt || 0),
+              Number((updatedTeacher as any)?._updatedAt || 0),
+              Number((updatedTeacher as any)?.registrationData?._updatedAt || 0)
+            );
+            const nowTs = Math.max(prevTeacherTs > 0 ? prevTeacherTs + 1000 : 0, Date.now());
+            const nowIso = new Date(nowTs).toISOString();
             const resolvedSchedule = Array.isArray(updatedTeacher.schedule)
               ? updatedTeacher.schedule
               : Array.isArray(existing?.schedule)
@@ -5139,6 +5269,9 @@ export default function App() {
                     ...(resolvedScheduleUpdatedAt > 0
                       ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
                       : {}),
+                    _updatedAt: nowTs,
+                    updatedAt: nowIso,
+                    atualizadoEm: nowIso,
                   }
                 : undefined;
             const mergedForSync: any = {
@@ -5164,7 +5297,7 @@ export default function App() {
               ...(resolvedScheduleUpdatedAt > 0
                 ? { _scheduleUpdatedAt: resolvedScheduleUpdatedAt }
                 : {}),
-              _updatedAt: updatedTeacher._updatedAt || nowTs,
+              _updatedAt: nowTs,
               updatedAt: nowIso,
               ...(mergedReg ? { registrationData: mergedReg } : {}),
             };

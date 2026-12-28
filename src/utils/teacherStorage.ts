@@ -1123,13 +1123,15 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
     const parsedReg = rawReg ? JSON.parse(rawReg) : null;
     if (Array.isArray(parsedReg)) {
       parsedReg.forEach(ingestCandidate);
-    } else {
+    } else if (rawReg === null && rawAdmin === null && rawDir === null && !Array.isArray(overrideAdminTeachers)) {
       const seedTeachers = (getLoadedCanonicalSeedSync()?.CANONICAL_TEACHERS as any[]) || initialTeachersList;
       seedTeachers.forEach(ingestCandidate);
     }
   } catch {
-    const seedTeachers = (getLoadedCanonicalSeedSync()?.CANONICAL_TEACHERS as any[]) || initialTeachersList;
-    seedTeachers.forEach(ingestCandidate);
+    if (rawAdmin === null && rawDir === null && !Array.isArray(overrideAdminTeachers)) {
+      const seedTeachers = (getLoadedCanonicalSeedSync()?.CANONICAL_TEACHERS as any[]) || initialTeachersList;
+      seedTeachers.forEach(ingestCandidate);
+    }
   }
 
   try {
@@ -1269,7 +1271,8 @@ export function getStoredTeachers(): TeacherRegistrationData[] {
 
 export function saveTeacher(
   rawTeacher: TeacherRegistrationData,
-  authorName: string = 'Administrador'
+  authorName: string = 'Administrador',
+  options?: { skipRemoteSync?: boolean }
 ): TeacherRegistrationData[] {
   let teacher: TeacherRegistrationData = normalizeTeacherRegistrationRecord(rawTeacher);
   if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
@@ -1326,9 +1329,19 @@ export function saveTeacher(
   let updatedList: TeacherRegistrationData[];
   const resolvedId = existingIndex >= 0 ? (current[existingIndex].id || teacher.id) : teacher.id;
 
+  const existingRecord = existingIndex >= 0 ? current[existingIndex] : undefined;
+  const prevKnownTs = Math.max(
+    Number((existingRecord as any)?._updatedAt || 0),
+    Date.parse(String((existingRecord as any)?.updatedAt || (existingRecord as any)?.atualizadoEm || '')) || 0,
+    Number((rawTeacher as any)?._updatedAt || 0),
+    Date.parse(String((rawTeacher as any)?.updatedAt || (rawTeacher as any)?.atualizadoEm || '')) || 0
+  );
+  const monotonicNowTs = prevKnownTs > 1_000_000_000_000 ? Math.max(prevKnownTs + 1000, Date.now()) : Date.now();
+  const monotonicNowIso = new Date(monotonicNowTs).toISOString();
+
   if (existingIndex >= 0) {
     const existing = current[existingIndex];
-    const nowTs = Date.now();
+    const nowTs = monotonicNowTs;
     const newLog: TeacherAuditLog = {
       id: `log-${nowTs}`,
       data: now,
@@ -1362,6 +1375,7 @@ export function saveTeacher(
       _assignmentsUpdatedAt: resolvedAssignTs,
       _clearAssignments: resolvedAssignments.length === 0,
       _updatedAt: nowTs,
+      updatedAt: monotonicNowIso,
       faixaEtaria: calculateFaixaEtaria(teacher.dataNascimento),
       classificacaoPedagogica: computeClassificacaoPedagogica(
         teacher.temFormacaoPedagogica,
@@ -1370,13 +1384,13 @@ export function saveTeacher(
         teacher.temOutraFormacaoPedagogica
       ),
       historicoAlteracoes: [newLog, ...(existing.historicoAlteracoes || [])],
-      atualizadoEm: new Date(nowTs).toISOString(),
+      atualizadoEm: monotonicNowIso,
     });
 
     updatedList = [...current];
     updatedList[existingIndex] = updatedTeacher;
   } else {
-    const nowTs = Date.now();
+    const nowTs = monotonicNowTs;
     const newLog: TeacherAuditLog = {
       id: `log-${nowTs}`,
       data: now,
@@ -1445,9 +1459,17 @@ export function saveTeacher(
         : getEffectiveTeacherAssignments(savedRecord);
       const firstAssigned = assignedTurmas[0];
       const assignUpdatedAt =
-        savedRecord._assignmentsUpdatedAt || getTeacherAssignmentTimestamp(savedRecord) || Date.now();
-      const nowSyncTs = Date.now();
+        savedRecord._assignmentsUpdatedAt || getTeacherAssignmentTimestamp(savedRecord) || monotonicNowTs;
+      const mirrorMaxPrevTs = Math.max(
+        monotonicNowTs,
+        Number((prevAdmin as any)?._updatedAt || 0) + 1000,
+        Number((prevDir as any)?._updatedAt || 0) + 1000
+      );
+      const nowSyncTs = Math.max(Date.now(), mirrorMaxPrevTs);
       const nowSyncIso = new Date(nowSyncTs).toISOString();
+      (savedRecord as any)._updatedAt = nowSyncTs;
+      (savedRecord as any).updatedAt = nowSyncIso;
+      savedRecord.atualizadoEm = nowSyncIso;
 
       const resolvedGradeClass = roleProfile.isNonTeaching
         ? roleProfile.areaAtuacao
@@ -1596,22 +1618,24 @@ export function saveTeacher(
         }
       } catch {}
 
-      // 3) Persist immediately to Supabase/Express + defer secondary users/applications mirror scans off main paint frame
+      // 3) Persist immediately to Supabase/Express (unless caller already confirmed remote write via saveTeacherAsync)
       (window as any).__SIGRE_LAST_TEACHER_ASSIGNMENT_TS = nowSyncTs;
-      saveTeacherToFirestore({
-        ...savedRecord,
-        gradeClass: resolvedGradeClass,
-        room: resolvedRoom,
-        turma: resolvedTurma,
-        shift: resolvedShift,
-        assignedTurmas,
-        schedule: resolvedSchedule,
-        _scheduleUpdatedAt: resolvedScheduleUpdatedAt,
-        _assignmentsUpdatedAt: assignUpdatedAt,
-        _clearAssignments: assignedTurmas.length === 0,
-        _updatedAt: nowSyncTs,
-        updatedAt: nowSyncIso,
-      }).catch(() => {});
+      if (!options?.skipRemoteSync) {
+        saveTeacherToFirestore({
+          ...savedRecord,
+          gradeClass: resolvedGradeClass,
+          room: resolvedRoom,
+          turma: resolvedTurma,
+          shift: resolvedShift,
+          assignedTurmas,
+          schedule: resolvedSchedule,
+          _scheduleUpdatedAt: resolvedScheduleUpdatedAt,
+          _assignmentsUpdatedAt: assignUpdatedAt,
+          _clearAssignments: assignedTurmas.length === 0,
+          _updatedAt: nowSyncTs,
+          updatedAt: nowSyncIso,
+        }).catch(() => {});
+      }
 
       const scheduleTeacherDeferred =
         typeof window !== 'undefined' && typeof window.setTimeout === 'function'

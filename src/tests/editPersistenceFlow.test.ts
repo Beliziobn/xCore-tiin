@@ -466,4 +466,183 @@ describe('Edit & Update Persistence Flow (Express + Cloud)', () => {
     const schoolStorageSrc = fs.readFileSync(path.resolve('src/utils/schoolStorage.ts'), 'utf8');
     assert.match(schoolStorageSrc, /setTimeout\(\(\)\s*=>\s*initUniversalRealtimeSyncEngine\(\),\s*0\)/);
   });
+
+  test('Clock-skew resilience: saveStudent, saveTeacher, and saveDirector advance _updatedAt strictly above future timestamps', async () => {
+    const prevWindow = (globalThis as any).window;
+    const prevLocalStorage = (globalThis as any).localStorage;
+    const prevCustomEvent = (globalThis as any).CustomEvent;
+    const prevFetch = globalThis.fetch;
+    const storageMap = new Map<string, string>();
+    const mockLocalStorage = {
+      getItem: (k: string) => (storageMap.has(k) ? storageMap.get(k)! : null),
+      setItem: (k: string, v: string) => storageMap.set(k, String(v)),
+      removeItem: (k: string) => storageMap.delete(k),
+      clear: () => storageMap.clear(),
+    };
+
+    try {
+      (globalThis as any).localStorage = mockLocalStorage;
+      (globalThis as any).CustomEvent = class MockCustomEvent {
+        type: string;
+        detail: any;
+        constructor(type: string, init?: { detail?: any }) {
+          this.type = type;
+          this.detail = init?.detail;
+        }
+      };
+      (globalThis as any).window = {
+        location: { hostname: 'localhost', origin: 'http://localhost:3000' },
+        dispatchEvent: () => true,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        localStorage: mockLocalStorage,
+      };
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })) as typeof fetch;
+
+      const futureTs = Date.now() + 180 * 24 * 60 * 60 * 1000;
+      const futureIso = new Date(futureTs).toISOString();
+
+      // 1) Student with future _updatedAt
+      storageMap.set(
+        'ucore_registered_students_v2',
+        JSON.stringify([{ id: 'std-skew-1', nomeCompleto: 'Antigo', _updatedAt: futureTs, updatedAt: futureIso }])
+      );
+      const { saveStudent } = await import('../utils/studentStorage');
+      const savedStudent: any = saveStudent(
+        {
+          id: 'std-skew-1',
+          name: 'Aluno Actualizado',
+          nomeCompleto: 'Aluno Actualizado',
+          genero: 'F',
+          dataNascimento: '2016-03-10',
+          idade: 10,
+          tipoDocumento: 'BI',
+          numeroDocumento: '009988776LA041',
+          naturezaEscola: 'Pública',
+          tipoEscolaModalidade: 'primario_regular',
+          classeEtapaModulo: '4.ª Classe',
+          classe: '4.ª Classe',
+          turma: 'Turma A',
+          sala: 'Sala 01',
+          escola: 'Escola Primária do Quêssua',
+          condicaoMatricula: 'primeira_vez',
+          encarregado: 'Encarregado Novo',
+          telefone: '923000999',
+          endereco: 'Quêssua',
+        } as any,
+        { skipRemoteSync: true }
+      );
+      assert.ok(savedStudent._updatedAt >= futureTs + 1000, `Expected student _updatedAt >= ${futureTs + 1000}, got ${savedStudent._updatedAt}`);
+
+      // 2) Teacher with future _updatedAt
+      storageMap.set(
+        'ucore_registered_teachers_v2',
+        JSON.stringify([{ id: 'prof-skew-1', nomeCompleto: 'Docente Antigo', _updatedAt: futureTs, updatedAt: futureIso }])
+      );
+      const { saveTeacher } = await import('../utils/teacherStorage');
+      const updatedTeachers = saveTeacher(
+        {
+          id: 'prof-skew-1',
+          nomeCompleto: 'Docente Actualizado',
+          biNif: '004455667ME041',
+          telefone: '924111222',
+          email: 'docente@sigre.ao',
+          nomeEscola: 'Escola Primária do Quêssua',
+          municipioEscola: 'Quêssua',
+          provinciaEscola: 'Malanje',
+          funcaoCategoria: 'Professor',
+          disciplinas: 'Matemática',
+          turnos: ['Manhã'],
+          status: 'Ativo',
+        } as any,
+        'Administrador',
+        { skipRemoteSync: true }
+      );
+      const savedTeacher: any = updatedTeachers.find((t) => t.id === 'prof-skew-1');
+      assert.ok(savedTeacher, 'Expected updated teacher in returned list');
+      assert.ok(savedTeacher._updatedAt >= futureTs + 1000, `Expected teacher _updatedAt >= ${futureTs + 1000}, got ${savedTeacher._updatedAt}`);
+
+      // 3) Director with future _updatedAt & Anterior / Histórico status
+      storageMap.set(
+        'ucore_registered_directors_v2',
+        JSON.stringify([{ id: 'dir-skew-1', nomeCompleto: 'Director Antigo', _updatedAt: futureTs, updatedAt: futureIso }])
+      );
+      const { saveDirector } = await import('../utils/directorStorage');
+      saveDirector({
+        id: 'dir-skew-1',
+        nomeCompleto: 'Director Actualizado',
+        biNif: '007788990ME041',
+        telefone: '925333444',
+        emailInstitucional: 'director@sigre.ao',
+        emailPessoal: '',
+        nomeEscola: 'Escola Primária do Quêssua',
+        municipioEscola: 'Quêssua',
+        provinciaEscola: 'Malanje',
+        dataNomeacao: '2024-02-01',
+        situacaoMandato: 'Anterior / Histórico',
+        professoresSobDirecao: 10,
+        alunosSobDirecao: 200,
+      } as any);
+      const regDirs = JSON.parse(storageMap.get('ucore_registered_directors_v2') || '[]');
+      const savedDir: any = regDirs.find((d: any) => d.id === 'dir-skew-1');
+      assert.ok(savedDir, 'Expected updated director in ucore_registered_directors_v2');
+      assert.ok(savedDir._updatedAt >= futureTs + 1000, `Expected director _updatedAt >= ${futureTs + 1000}, got ${savedDir._updatedAt}`);
+      const adminDirs = JSON.parse(storageMap.get('ucore_admin_directors') || '[]');
+      const adminDirEntry = adminDirs.find((d: any) => d.id === 'dir-skew-1');
+      assert.ok(adminDirEntry, 'Expected director entry in ucore_admin_directors');
+      assert.equal(adminDirEntry.status, 'Anterior', 'situacaoMandato Anterior / Histórico must map to status Anterior');
+      assert.ok(adminDirEntry._updatedAt >= futureTs + 1000);
+    } finally {
+      (globalThis as any).window = prevWindow;
+      (globalThis as any).localStorage = prevLocalStorage;
+      (globalThis as any).CustomEvent = prevCustomEvent;
+      globalThis.fetch = prevFetch;
+    }
+  });
+
+  test('Update persistence guards: no static VITE_API_ORIGIN hijack, confirmed modal DB saves, director ID/flat-field sync, and server monotonic merge', () => {
+    const apiAvailSrc = fs.readFileSync(path.resolve('src/utils/apiAvailability.ts'), 'utf8');
+    assert.match(apiAvailSrc, /function isLocalExpressHost\(/);
+    assert.match(apiAvailSrc, /function isKnownStaticAssetsOrigin\(/);
+    assert.match(apiAvailSrc, /sigredmedoquessua\.com/);
+    assert.match(apiAvailSrc, /if \(isLocalExpressHost\(\)\)\s*\{\s*return '';\s*\}/);
+
+    const serverSrc = fs.readFileSync(path.resolve('server.ts'), 'utf8');
+    assert.match(serverSrc, /Math\.max\(existingTs \+ 1000, incomingTs, Date\.now\(\)\)/);
+    assert.match(serverSrc, /merged\.registrationData = \{/);
+
+    const supabaseSyncSrc = fs.readFileSync(path.resolve('src/utils/supabaseSync.ts'), 'utf8');
+    assert.match(supabaseSyncSrc, /const candidateMs = Math\.max\(/);
+    assert.doesNotMatch(supabaseSyncSrc, /outboxRetryDelayMs = 3_000/);
+
+    const firestoreSyncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
+    assert.match(firestoreSyncSrc, /function getMaxExistingEntityTs\(/);
+    assert.match(firestoreSyncSrc, /fetchDirectorsFromFirestore\(500\)/);
+    assert.match(firestoreSyncSrc, /keepRecentLocal/);
+    assert.match(firestoreSyncSrc, /extractFlatRegistrationData\(cleanDirector\)/);
+    assert.match(firestoreSyncSrc, /existingTeacherTs > itemTeacherTs/);
+
+    const teacherModalSrc = fs.readFileSync(path.resolve('src/components/modals/TeacherRegistrationModal.tsx'), 'utf8');
+    assert.match(teacherModalSrc, /skipRemoteSync:\s*true/);
+    assert.match(teacherModalSrc, /const cloudRes = await saveTeacherToFirestore\(/);
+    assert.match(teacherModalSrc, /if \(!cloudRes\.ok\)/);
+
+    const studentModalSrc = fs.readFileSync(path.resolve('src/components/modals/StudentRegistrationModal.tsx'), 'utf8');
+    assert.match(studentModalSrc, /const onSuccessRes = await Promise\.resolve\(onSuccess\(saved\)\)/);
+    assert.match(studentModalSrc, /onSuccessRes\.ok === false/);
+
+    const adminDirPageSrc = fs.readFileSync(path.resolve('src/components/pages/admin/AdminDirectorsPage.tsx'), 'utf8');
+    assert.match(adminDirPageSrc, /id: d\.id \|\| fallbackDossier\.id/);
+    assert.doesNotMatch(adminDirPageSrc, /\bsaveDirector\(/);
+
+    const adminStudentsPageSrc = fs.readFileSync(path.resolve('src/components/pages/admin/AdminStudentsPage.tsx'), 'utf8');
+    assert.match(adminStudentsPageSrc, /saveOutcome\.ok === false/);
+
+    const dirStudentsPageSrc = fs.readFileSync(path.resolve('src/components/pages/director/DirectorStudentsPage.tsx'), 'utf8');
+    assert.match(dirStudentsPageSrc, /globalRes\.ok === false/);
+  });
 });

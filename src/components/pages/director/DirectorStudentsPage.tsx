@@ -42,7 +42,7 @@ import { safeArray } from '../../../utils/gradeDataSanitizer';
 interface DirectorStudentsPageProps {
   onOpenGetStarted: () => void;
   isLoggedIn?: boolean;
-  onAddStudentGlobal?: (student: AdminStudent) => void | Promise<void>;
+  onAddStudentGlobal?: (student: AdminStudent) => void | { ok: boolean; error?: string } | Promise<void | { ok: boolean; error?: string }>;
   schools?: AdminSchool[];
   allStudents?: AdminStudent[];
   currentUser?: UserAccount | null;
@@ -594,8 +594,12 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
         schoolType: savedReg.naturezaEscola || 'Pública',
         registrationData: savedReg,
       };
-      await onAddStudentGlobal(adminFormatted);
+      const globalRes = await onAddStudentGlobal(adminFormatted);
+      if (globalRes && typeof globalRes === 'object' && globalRes.ok === false) {
+        return globalRes;
+      }
     }
+    return { ok: true };
   };
 
   return (
@@ -1119,10 +1123,14 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
             initialData={editingStudent}
             onSuccess={async (updated) => {
               if (updated) {
-                await handleCreateSuccess(updated);
+                const res = await handleCreateSuccess(updated);
+                if (res && typeof res === 'object' && res.ok === false) {
+                  return res;
+                }
               }
               setIsEditModalOpen(false);
               setEditingStudent(null);
+              return { ok: true };
             }}
             schoolName={editingStudent?.escola || activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName || ''}
             schoolId={editingStudent?.schoolId || activeDirectorSchool?.id || currentUser?.schoolId}

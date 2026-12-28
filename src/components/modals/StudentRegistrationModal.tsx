@@ -252,7 +252,7 @@ const getDocumentNumberMeta = (docType: StudentDocumentType) => {
 interface StudentRegistrationModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (studentData: StudentRegistrationData) => void | Promise<void>;
+  onSuccess: (studentData: StudentRegistrationData) => void | { ok: boolean; error?: string } | Promise<void | { ok: boolean; error?: string }>;
   initialData?: StudentRegistrationData | null;
   defaultGradeClass?: string;
   defaultTurma?: string;
@@ -1567,11 +1567,19 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         payload.classe,
       ]);
 
+      const prevInitialTs = Math.max(
+        Number((initialData as any)?._updatedAt || 0),
+        Date.parse(String((initialData as any)?.updatedAt || '')) || 0
+      );
+      const monotonicStudentTs =
+        prevInitialTs > 1_000_000_000_000 ? Math.max(prevInitialTs + 1000, Date.now()) : Date.now();
+      const monotonicStudentIso = new Date(monotonicStudentTs).toISOString();
+
       // Validação e persistência com controlo transaccional de vagas da turma real
       const guardRes = await enrollStudentWithCapacityGuard({
         studentId: payload.id,
         turmaId: selectedRealTurma.turma.id,
-        payload: { ...payload, searchTokens },
+        payload: { ...payload, searchTokens, _updatedAt: monotonicStudentTs, updatedAt: monotonicStudentIso },
         isEditing,
       });
 
@@ -1583,7 +1591,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       }
 
       const saved = saveStudent(
-        { ...payload, searchTokens } as StudentRegistrationData,
+        { ...payload, searchTokens, _updatedAt: monotonicStudentTs, updatedAt: monotonicStudentIso } as StudentRegistrationData,
         { skipRemoteSync: true }
       );
 
@@ -1623,7 +1631,13 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         details: `${isEditing ? 'Actualização de matrícula' : 'Matrícula'} de ${saved.nomeCompleto || saved.name} (${saved.classe || ''} - ${saved.turma}) em ${saved.escola || ''}.`,
       });
 
-      await Promise.resolve(onSuccess(saved));
+      const onSuccessRes = await Promise.resolve(onSuccess(saved));
+      if (onSuccessRes && typeof onSuccessRes === 'object' && onSuccessRes.ok === false) {
+        const errMsg = onSuccessRes.error || 'Não foi possível confirmar a gravação do aluno na base de dados.';
+        setSubmitError(errMsg);
+        showGlobalSaveToast('error', errMsg);
+        return;
+      }
       if (isEditing) {
         showGlobalSaveToast('success', 'Matrícula actualizada com sucesso.');
         onClose();

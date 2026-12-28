@@ -184,7 +184,7 @@ function createSplashWindow() {
     frame: false,
     resizable: false,
     center: true,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F2F2F7',
     show: true,
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: {
@@ -302,7 +302,7 @@ function createMainWindow() {
     minWidth: 1024,
     minHeight: 680,
     title: 'SIGRE Quêssua',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F2F2F7',
     autoHideMenuBar: true,
     show: false,
     icon: path.join(__dirname, 'assets', 'icon.png'),
@@ -326,7 +326,7 @@ function createMainWindow() {
           width: 520,
           height: 640,
           autoHideMenuBar: true,
-          backgroundColor: '#FFFFFF',
+          backgroundColor: '#F2F2F7',
           parent: mainWindow,
           modal: false,
           webPreferences: {

@@ -3,20 +3,20 @@
     android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/sigre_white">
+    android:background="@color/sigre_page_bg">
 
     <WebView
         android:id="@+id/sigreWebView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/sigre_white" />
+        android:background="@color/sigre_page_bg" />
 
     <!-- Fallback nativo offline em Português (MD3 Light) -->
     <LinearLayout
         android:id="@+id/offlineContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/sigre_white"
+        android:background="@color/sigre_page_bg"
         android:gravity="center"
         android:orientation="vertical"
         android:paddingHorizontal="28dp"
@@ -67,7 +67,7 @@
         android:id="@+id/splashOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/sigre_white"
+        android:background="@color/sigre_page_bg"
         android:gravity="center"
         android:orientation="vertical">
 
