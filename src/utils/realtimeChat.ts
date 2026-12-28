@@ -1,6 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import type { ChatChannel, ChatMessage } from '../types';
-import { isExpressApiAvailable } from './apiAvailability';
+import { isExpressApiAvailable, getConfiguredApiOrigin } from './apiAvailability';
 import {
   saveChatMessageToFirestore,
   subscribeToChatMessages,
@@ -141,14 +141,16 @@ class RealtimeChatManager {
     if (typeof window === 'undefined' || !isExpressApiAvailable()) return;
     if (this.socket) return;
     try {
-      this.socket = io({
+      const apiOrigin = getConfiguredApiOrigin();
+      const socketOpts = {
         path: '/socket.io',
-        transports: ['polling', 'websocket'],
+        transports: ['polling', 'websocket'] as Array<'polling' | 'websocket'>,
         reconnection: true,
         reconnectionAttempts: Infinity,
-        reconnectionDelay: 1200,
-        reconnectionDelayMax: 6000,
-      });
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 5000,
+      };
+      this.socket = apiOrigin ? io(apiOrigin, socketOpts) : io(socketOpts);
 
       this.socket.on('connect', () => {
         this.setConnected(true);

@@ -311,6 +311,53 @@ export function saveDirector(
       localStorage.setItem('ucore_admin_directors', JSON.stringify(safeAdminDirs));
     } catch {}
 
+    // Sync matching director user account (active & registered) so reloads keep edited director info
+    try {
+      const dirEmail = String(updatedDirector.emailInstitucional || updatedDirector.emailPessoal || '').trim().toLowerCase();
+      const dirBi = String(updatedDirector.biNif || '').replace(/\s+/g, '').toUpperCase();
+      const matchesDirUser = (u: any) => {
+        if (!u || typeof u !== 'object') return false;
+        if (updatedDirector.id && (u.id === updatedDirector.id || u.userId === updatedDirector.id)) return true;
+        if (dirEmail && String(u.email || '').trim().toLowerCase() === dirEmail) return true;
+        if (dirBi && String(u.biNumber || u.biNif || '').replace(/\s+/g, '').toUpperCase() === dirBi) return true;
+        return false;
+      };
+      const nameParts = String(updatedDirector.nomeCompleto || '').trim().split(/\s+/);
+      const userPatch = {
+        ...(nameParts[0] ? { firstName: nameParts[0], lastName: nameParts.slice(1).join(' ') } : {}),
+        ...(updatedDirector.telefone ? { phone: updatedDirector.telefone } : {}),
+        ...(dirEmail ? { email: dirEmail } : {}),
+        ...(updatedDirector.nomeEscola ? { schoolName: updatedDirector.nomeEscola } : {}),
+        ...(updatedDirector.escolaId ? { schoolId: updatedDirector.escolaId } : {}),
+        ...(dirBi ? { biNumber: dirBi } : {}),
+        updatedAt: now,
+        _updatedAt: nowTs,
+      };
+      const rawActive = localStorage.getItem('ucore_active_user');
+      if (rawActive) {
+        const activeUser = JSON.parse(rawActive);
+        if (matchesDirUser(activeUser)) {
+          localStorage.setItem('ucore_active_user', JSON.stringify({ ...activeUser, ...userPatch }));
+          window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
+        }
+      }
+      const rawUsers = localStorage.getItem('ucore_registered_users');
+      if (rawUsers) {
+        const usersList = JSON.parse(rawUsers);
+        if (Array.isArray(usersList)) {
+          let usersChanged = false;
+          const nextUsers = usersList.map((u: any) => {
+            if (!matchesDirUser(u)) return u;
+            usersChanged = true;
+            return { ...u, ...userPatch };
+          });
+          if (usersChanged) {
+            localStorage.setItem('ucore_registered_users', JSON.stringify(nextUsers));
+          }
+        }
+      }
+    } catch {}
+
     // Persist immediately to cloud or Express database
     saveDirectorToFirestore({ ...(updatedDirector as any), updatedAt: now, _updatedAt: nowTs }).catch((err) =>
       console.error('[directorStorage] Erro ao gravar director:', err)
@@ -318,8 +365,15 @@ export function saveDirector(
     if (typeof window !== 'undefined' && isExpressApiAvailable() && persistedAdminEntry) {
       fetch('/api/network/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ directors: [persistedAdminEntry], preferIncoming: true }),
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sigre-Client-Request': 'sigre-quessua-2026',
+        },
+        body: JSON.stringify({
+          directors: [persistedAdminEntry],
+          preferIncoming: true,
+          syncImmediate: true,
+        }),
         keepalive: true,
       }).catch(() => {});
     }

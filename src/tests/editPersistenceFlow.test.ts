@@ -341,4 +341,69 @@ describe('Edit & Update Persistence Flow (Express + Cloud)', () => {
     assert.doesNotMatch(appSrc, /let\s+mergedForSync\s*:\s*any\s*=\s*null/);
     assert.match(appSrc, /const\s+mergedForSync\s*:\s*any\s*=\s*\{/);
   });
+
+  test('Fast-sync & native APK/EXE guards: 120ms flush, lifecycle/page-open hooks, syncImmediate, keepalive, retry, and configured API origin for Socket.IO', () => {
+    const schoolStorageSrc = fs.readFileSync(path.resolve('src/utils/schoolStorage.ts'), 'utf8');
+    assert.match(schoolStorageSrc, /export function flushPendingSyncNow/);
+    const scheduleDirtyFlushMatch = schoolStorageSrc.match(/function scheduleDirtyFlush\(\): void \{[\s\S]*?\n\}/);
+    assert.ok(scheduleDirtyFlushMatch, 'scheduleDirtyFlush function must exist');
+    assert.match(scheduleDirtyFlushMatch[0], /\}, 120\);/);
+    assert.doesNotMatch(scheduleDirtyFlushMatch[0], /requestIdleCallback/);
+    assert.match(schoolStorageSrc, /function scheduleDirtyRetry\(\): void \{[\s\S]*?\}, 2500\);/);
+    assert.match(schoolStorageSrc, /window\.addEventListener\('pagehide', flushOnLeave\)/);
+    assert.match(schoolStorageSrc, /window\.addEventListener\('beforeunload', flushOnLeave\)/);
+    assert.match(schoolStorageSrc, /window\.addEventListener\('online', syncOnWake\)/);
+    assert.match(schoolStorageSrc, /document\.addEventListener\('visibilitychange'/);
+    assert.match(schoolStorageSrc, /Date\.now\(\) - lastSyncCompletedAt < 8_000/);
+    assert.match(schoolStorageSrc, /payload\.syncImmediate = true;/);
+    assert.match(schoolStorageSrc, /options\?\.keepalive && serializedBody\.length < 60_000/);
+    assert.match(schoolStorageSrc, /scheduleDirtyRetry\(\);/);
+    assert.match(schoolStorageSrc, /const apiOrigin = getConfiguredApiOrigin\(\);/);
+    assert.match(schoolStorageSrc, /apiOrigin \? io\(apiOrigin, socketOpts\) : io\(socketOpts\)/);
+    assert.match(schoolStorageSrc, /reconnectionAttempts: Infinity/);
+
+    const realtimeChatSrc = fs.readFileSync(path.resolve('src/utils/realtimeChat.ts'), 'utf8');
+    assert.match(realtimeChatSrc, /const apiOrigin = getConfiguredApiOrigin\(\);/);
+    assert.match(realtimeChatSrc, /apiOrigin \? io\(apiOrigin, socketOpts\) : io\(socketOpts\)/);
+    assert.match(realtimeChatSrc, /reconnectionAttempts: Infinity/);
+
+    const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+    assert.match(appSrc, /syncSchoolsFromServer\(\{ force: true \}\)/);
+    assert.match(appSrc, /void flushPendingSyncNow\(\);/);
+  });
+
+  test('Strict permanence guards: no dropped student writes, _updatedAt on all user/profile mirrors, server alias dedup, preserved teacher status, and active user sync on reload', () => {
+    const firestoreSyncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
+    assert.match(firestoreSyncSrc, /PENDING_STUDENT_WRITES/);
+    assert.match(firestoreSyncSrc, /syncImmediate:\s*true/);
+
+    const authSrc = fs.readFileSync(path.resolve('src/utils/authApprovalStorage.ts'), 'utf8');
+    const syncFnMatch = authSrc.match(/export function syncUpdatedUserProfileAcrossSystem[\s\S]*?\n\}/);
+    assert.ok(syncFnMatch, 'syncUpdatedUserProfileAcrossSystem must exist');
+    const updatedAtStamps = syncFnMatch[0].match(/_updatedAt:\s*nowTs/g) || [];
+    assert.ok(updatedAtStamps.length >= 6, `Expected _updatedAt: nowTs on all profile mirrors, found ${updatedAtStamps.length}`);
+    assert.match(syncFnMatch[0], /'X-Sigre-Client-Request':\s*'sigre-quessua-2026'/);
+
+    const directorStorageSrc = fs.readFileSync(path.resolve('src/utils/directorStorage.ts'), 'utf8');
+    assert.match(directorStorageSrc, /'X-Sigre-Client-Request':\s*'sigre-quessua-2026'/);
+    assert.match(directorStorageSrc, /syncImmediate:\s*true/);
+    assert.match(directorStorageSrc, /localStorage\.setItem\('ucore_registered_users'/);
+    assert.match(directorStorageSrc, /localStorage\.setItem\('ucore_active_user'/);
+
+    const schoolStorageSrc = fs.readFileSync(path.resolve('src/utils/schoolStorage.ts'), 'utf8');
+    assert.match(schoolStorageSrc, /localTeacherStudents\.forEach\(addAuthoritativeStudent\)/);
+    assert.match(schoolStorageSrc, /localDirStudents\.forEach\(addAuthoritativeStudent\)/);
+    assert.match(schoolStorageSrc, /const primary = nextTs >= prevTs \? st : prev;/);
+    assert.match(schoolStorageSrc, /if \(serverUTs > activeUTs\)/);
+    assert.match(schoolStorageSrc, /tProfileTs > uProfileTs/);
+
+    const serverSrc = fs.readFileSync(path.resolve('server.ts'), 'utf8');
+    assert.match(serverSrc, /getAliases\?:\s*\(item:\s*any\)\s*=>\s*string\[\]/);
+    assert.match(serverSrc, /aliasToKey/);
+    assert.match(serverSrc, /const normalizedStatus =/);
+    assert.match(serverSrc, /\.\.\.\(normalizedStatus \? \{ status: normalizedStatus \} : \{\}\)/);
+    assert.doesNotMatch(serverSrc, /status: String\(t\.status \|\| ""\)\.trim\(\)\.toLowerCase\(\) === "inativo" \? "Inativo" : "Ativo"/);
+    assert.match(serverSrc, /isNonGenericEmail\(u\.email\)/);
+    assert.match(serverSrc, /normBiAlias\(u\.biNumber \|\| u\.biNif\)/);
+  });
 });

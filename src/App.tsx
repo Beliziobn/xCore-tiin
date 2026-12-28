@@ -21,6 +21,7 @@ import {
   saveRegisteredSchool,
   saveRegisteredSchoolAsync,
   syncSchoolsFromServer,
+  flushPendingSyncNow,
 } from './utils/schoolStorage';
 import {
   showGlobalSaveSpinner,
@@ -1018,7 +1019,7 @@ export default function App() {
       }
     };
 
-    syncSchoolsFromServer()
+    syncSchoolsFromServer({ force: true })
       .then((syncedSchools) => {
         isInitialSyncCompleteRef.current = true;
         if (Array.isArray(syncedSchools) && syncedSchools.length > 0) {
@@ -2992,9 +2993,10 @@ export default function App() {
     return cleanup;
   }, []);
 
-  // When switching page or view, smoothly reset scroll to top, refresh reveals, and update document.title (Prompt Mestre v4 Seção 15.1 & 23.1)
+  // When switching page or view, smoothly reset scroll to top, flush any pending data to DB immediately, and update document.title
   useEffect(() => {
     scrollToTop(true);
+    void flushPendingSyncNow();
     const viewTitles: Record<string, string> = {
       home: 'Painel Institucional',
       'admin-dashboard': 'Painel Central da Administração',

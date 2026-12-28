@@ -4582,7 +4582,8 @@ export function syncUpdatedUserProfileAcrossSystem(
   currentUser: UserAccount | null | undefined,
   updates: UserProfileSyncUpdates
 ): Partial<UserAccount> {
-  const nowIso = new Date().toISOString();
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
   const oldEmail = (currentUser?.email || '').trim().toLowerCase();
   const newEmail = (updates.email || currentUser?.email || '').trim();
   const normNewEmail = newEmail.toLowerCase();
@@ -4656,6 +4657,7 @@ export function syncUpdatedUserProfileAcrossSystem(
         ...(updates.emergencyContact !== undefined ? { emergencyContact: updates.emergencyContact } : {}),
         ...(updates.emergencyPhone !== undefined ? { emergencyPhone: updates.emergencyPhone } : {}),
         updatedAt: nowIso,
+        _updatedAt: nowTs,
       };
       localStorage.setItem('ucore_active_user', JSON.stringify(mergedActive));
       if (mergedActive.id || mergedActive.email) {
@@ -4685,6 +4687,7 @@ export function syncUpdatedUserProfileAcrossSystem(
             ...(updates.gender !== undefined ? { gender: updates.gender } : {}),
             ...(updates.address !== undefined ? { address: updates.address } : {}),
             updatedAt: nowIso,
+            _updatedAt: nowTs,
           };
           const syncKey = String(nextU.email || nextU.id || '').trim().toLowerCase();
           if (syncKey && !syncedUserKeys.has(syncKey)) {
@@ -4702,6 +4705,7 @@ export function syncUpdatedUserProfileAcrossSystem(
           ...currentUser,
           ...updatedUserFields,
           updatedAt: nowIso,
+          _updatedAt: nowTs,
         };
         nextUsers.push(addedU);
         const syncKey = String(addedU.email || addedU.id || '').trim().toLowerCase();
@@ -4748,13 +4752,17 @@ export function syncUpdatedUserProfileAcrossSystem(
                 ...(updates.agentNumber !== undefined ? { numeroAgente: updates.agentNumber } : {}),
               },
               updatedAt: nowIso,
+              _updatedAt: nowTs,
             } as PendingApplication;
 
             saveApplicationToFirestore(nextApp).catch(() => {});
             if (isExpressApiAvailable()) {
               fetch('/api/network/applications', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-Sigre-Client-Request': 'sigre-quessua-2026',
+                },
                 body: JSON.stringify({ application: nextApp }),
                 keepalive: true,
               }).catch(() => {});
@@ -4793,6 +4801,7 @@ export function syncUpdatedUserProfileAcrossSystem(
               ...(updates.gender !== undefined ? { gender: updates.gender } : {}),
               ...(updates.address !== undefined ? { address: updates.address } : {}),
               updatedAt: nowIso,
+              _updatedAt: nowTs,
             };
             saveDmeStaffToFirestore(nextM).catch(() => {});
             return nextM;
@@ -4848,6 +4857,7 @@ export function syncUpdatedUserProfileAcrossSystem(
                   ...(updates.address !== undefined ? { morada: updates.address } : {}),
                 },
                 updatedAt: nowIso,
+                _updatedAt: nowTs,
               };
               saveDirectorToFirestore(nextD).catch(() => {});
               return nextD;
@@ -4957,6 +4967,7 @@ export function syncUpdatedUserProfileAcrossSystem(
                   ...(updates.address !== undefined ? { morada: updates.address } : {}),
                 },
                 updatedAt: nowIso,
+                _updatedAt: nowTs,
               };
               saveTeacherToFirestore(nextT).catch(() => {});
               return nextT;

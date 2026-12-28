@@ -238,6 +238,7 @@ async function awaitCloudWrite<T>(op: Promise<T>, timeoutMs: number = DEFAULT_CL
   }
 }
 const INFLIGHT_STUDENT_WRITES = new Map<string, Promise<CloudWriteResult>>();
+const PENDING_STUDENT_WRITES = new Map<string, Record<string, any>>();
 const ACTIVE_QUICK_REQUEST_STATUSES = [
   'PENDENTE',
   'EM_ANALISE',
@@ -489,13 +490,13 @@ async function persistEntityToExpressApi(
     body = { record: cleanPayload };
   } else if (colName === ATTENDANCE_COL) {
     const syncKey = cleanPayload.attendanceKind === 'teacher' ? 'teacherAttendance' : 'studentAttendance';
-    body = { [syncKey]: [cleanPayload], preferIncoming: true };
+    body = { [syncKey]: [cleanPayload], preferIncoming: true, syncImmediate: true };
   } else {
     const syncKey = EXPRESS_SYNC_KEY_BY_COL[colName];
     if (!syncKey) {
       return { ok: false, error: `Coleção "${colName}" não suportada no servidor local.` };
     }
-    body = { [syncKey]: [cleanPayload], preferIncoming: true };
+    body = { [syncKey]: [cleanPayload], preferIncoming: true, syncImmediate: true };
   }
 
   const res = await postJsonToExpressApi(url, body);
@@ -522,13 +523,14 @@ async function persistBatchToExpressApi(
       ...(studentItems.length > 0 ? { studentAttendance: studentItems } : {}),
       ...(teacherItems.length > 0 ? { teacherAttendance: teacherItems } : {}),
       preferIncoming: true,
+      syncImmediate: true,
     });
   } else {
     const syncKey = EXPRESS_SYNC_KEY_BY_COL[colName];
     if (!syncKey) {
       return { ok: false, count: 0, error: `Coleção "${colName}" não suportada em lote no servidor local.` };
     }
-    res = await postJsonToExpressApi('/api/network/sync', { [syncKey]: items, preferIncoming: true });
+    res = await postJsonToExpressApi('/api/network/sync', { [syncKey]: items, preferIncoming: true, syncImmediate: true });
   }
   if (!res.ok) {
     return { ok: false, count: 0, error: res.error };
@@ -2630,10 +2632,19 @@ export async function saveStudentToFirestore(
   const id = sanitizeDocId(student.id || nomeCompleto);
   if (!id) return { ok: false, error: 'Identificador do estudante inválido.' };
 
-  // Deduplica gravações concorrentes para o mesmo aluno (evita duplo upsert simultâneo e contenção de lock)
+  // Deduplica gravações concorrentes para o mesmo aluno SEM descartar a edição mais recente:
+  // enfileira sempre o payload mais novo para ser enviado assim que a requisição em curso terminar.
   const inflight = INFLIGHT_STUDENT_WRITES.get(id);
   if (inflight) {
-    return inflight;
+    PENDING_STUDENT_WRITES.set(id, { ...(student as any), id });
+    return inflight.then(async () => {
+      const queued = PENDING_STUDENT_WRITES.get(id);
+      if (queued) {
+        PENDING_STUDENT_WRITES.delete(id);
+        return saveStudentToFirestore(queued);
+      }
+      return { ok: true, id };
+    });
   }
 
   const writePromise = (async (): Promise<CloudWriteResult> => {

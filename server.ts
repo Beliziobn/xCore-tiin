@@ -2738,16 +2738,42 @@ async function startServer() {
     list: any[],
     incomingItems: any[],
     getKey: (item: any) => string,
-    preferIncoming: boolean = false
+    preferIncoming: boolean = false,
+    getAliases?: (item: any) => string[]
   ): any[] {
     const map = new Map<string, any>();
+    const aliasToKey = new Map<string, string>();
+    const registerAliases = (key: string, rec: any) => {
+      if (!getAliases || !rec) return;
+      for (const rawAlias of getAliases(rec)) {
+        const a = String(rawAlias || "").trim().toLowerCase();
+        if (a) aliasToKey.set(a, key);
+      }
+    };
     list.forEach((item) => {
       const k = getKey(item);
-      if (k) map.set(k, item);
+      if (k) {
+        map.set(k, item);
+        registerAliases(k, item);
+      }
     });
     incomingItems.forEach((item) => {
       if (!item) return;
-      const k = getKey(item);
+      const rawK = getKey(item);
+      let matchedKey = rawK && map.has(rawK) ? rawK : "";
+      if (!matchedKey && getAliases) {
+        for (const rawAlias of getAliases(item)) {
+          const a = String(rawAlias || "").trim().toLowerCase();
+          if (a && aliasToKey.has(a)) {
+            const candidateKey = aliasToKey.get(a)!;
+            if (map.has(candidateKey)) {
+              matchedKey = candidateKey;
+              break;
+            }
+          }
+        }
+      }
+      const k = matchedKey || rawK;
       if (k) {
         const existing = map.get(k);
         if (existing) {
@@ -3017,8 +3043,10 @@ async function startServer() {
             }
           }
           map.set(k, merged);
+          registerAliases(k, merged);
         } else {
           map.set(k, item);
+          registerAliases(k, item);
         }
       }
     });
@@ -4518,6 +4546,17 @@ async function startServer() {
       }
     }
 
+    const isNonGenericEmail = (val: unknown): string => {
+      const em = String(val || "").trim().toLowerCase();
+      if (!em || !em.includes("@") || em.endsWith("@ucore.edu.ao") || em === "professor@sigre.edu.ao") return "";
+      return `email:${em}`;
+    };
+    const normBiAlias = (val: unknown, ignorePlaceholder?: string): string => {
+      const bi = String(val || "").replace(/\s+/g, "").toUpperCase();
+      if (bi.length < 6 || (ignorePlaceholder && bi === ignorePlaceholder)) return "";
+      return `bi:${bi}`;
+    };
+
     if (Array.isArray(directors) && directors.length > 0) {
       const valid = sanitizeCollectionList("directors", directors, tombstonesSet);
       if (valid.length > 0) {
@@ -4525,7 +4564,13 @@ async function startServer() {
           networkStore.directors,
           valid,
           (d) => String(d.id || d.biNif || d.name || d.nomeCompleto || "").trim().toLowerCase(),
-          preferIncoming
+          preferIncoming,
+          (d) =>
+            [
+              d.id ? `id:${String(d.id).trim().toLowerCase()}` : "",
+              normBiAlias(d.biNif || d.biNumber || d.registrationData?.biNif),
+              isNonGenericEmail(d.email || d.emailInstitucional || d.emailPessoal || d.registrationData?.emailInstitucional || d.registrationData?.emailPessoal),
+            ].filter(Boolean)
         );
         changed = true;
       }
@@ -4541,9 +4586,16 @@ async function startServer() {
           Number(t.registrationData?._scheduleUpdatedAt || 0),
           Date.parse(String(t.updatedAt || t.atualizadoEm || t.actualizadoEm || "")) || 0
         );
+        const rawStatus = typeof t.status === "string" ? t.status.trim().toLowerCase() : "";
+        const normalizedStatus =
+          rawStatus === "inativo"
+            ? "Inativo"
+            : rawStatus === "ativo"
+            ? "Ativo"
+            : undefined;
         return {
           ...t,
-          status: String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo",
+          ...(normalizedStatus ? { status: normalizedStatus } : {}),
           _updatedAt: parsedTs > 0 ? parsedTs : (preferIncoming ? Date.now() : 0),
         };
       });
@@ -4562,7 +4614,14 @@ async function startServer() {
             )
               .trim()
               .toLowerCase(),
-          preferIncoming
+          preferIncoming,
+          (t) =>
+            [
+              t.id ? `tid:${String(stripEntityIdPrefix(t.id)).trim().toLowerCase()}` : "",
+              t.userId ? `tuid:${String(stripEntityIdPrefix(t.userId)).trim().toLowerCase()}` : "",
+              normBiAlias(t.biNif || t.bi || t.registrationData?.biNif, "004928172ME041"),
+              isNonGenericEmail(t.email || t.registrationData?.email),
+            ].filter(Boolean)
         );
         changed = true;
       }
@@ -4575,7 +4634,16 @@ async function startServer() {
           networkStore.students,
           valid,
           (s) => String(s.id || s.numeroDocumento || s.name || s.nomeCompleto || "").trim().toLowerCase(),
-          preferIncoming
+          preferIncoming,
+          (s) => {
+            const docNum = String(s.numeroDocumento || s.registrationData?.numeroDocumento || "")
+              .replace(/\s+/g, "")
+              .toUpperCase();
+            return [
+              s.id ? `sid:${String(s.id).trim().toLowerCase()}` : "",
+              docNum.length >= 5 && s.tipoDocumento !== "sem Documento" ? `sdoc:${docNum}` : "",
+            ].filter(Boolean);
+          }
         );
         changed = true;
       }
@@ -4826,7 +4894,14 @@ async function startServer() {
           networkStore.users,
           valid,
           (u) => String(u.id || u.email || "").trim().toLowerCase(),
-          preferIncoming
+          preferIncoming,
+          (u) =>
+            [
+              u.id ? `uid:${String(u.id).trim().toLowerCase()}` : "",
+              u.userId ? `uid:${String(u.userId).trim().toLowerCase()}` : "",
+              isNonGenericEmail(u.email),
+              normBiAlias(u.biNumber || u.biNif),
+            ].filter(Boolean)
         );
         changed = true;
       }

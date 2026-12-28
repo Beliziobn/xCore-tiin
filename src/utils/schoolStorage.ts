@@ -18,7 +18,7 @@ import {
   ensureWebStorageHeadroom,
 } from './localStorageQuotaGuard';
 import { purgeDeletedAccountCredentials, deduplicateApplicationsList, stripAppIdPrefix } from './authApprovalStorage';
-import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
+import { isExpressApiAvailable, checkExpressApiResponse, getConfiguredApiOrigin } from './apiAvailability';
 import {
   getLoadedCanonicalSeedSync,
   loadCanonicalNetworkSeed,
@@ -1314,21 +1314,54 @@ export function setLocalStorageFromServer(key: string, value: string): void {
 }
 
 let lastSyncCompletedAt = 0;
+let retryDirtyFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let lifecycleFlushInstalled = false;
+
+function scheduleDirtyRetry(): void {
+  if (!isExpressApiAvailable()) return;
+  if (dirtyCollections.size === 0 && Object.keys(dirtyKvStore).length === 0) return;
+  if (retryDirtyFlushTimer) return;
+  retryDirtyFlushTimer = setTimeout(() => {
+    retryDirtyFlushTimer = null;
+    if (dirtyCollections.size > 0 || Object.keys(dirtyKvStore).length > 0) {
+      syncSchoolsFromServer({ force: true }).catch(() => {});
+    }
+  }, 2500);
+}
 
 function scheduleDirtyFlush(): void {
   if (!isExpressApiAvailable()) return;
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(() => {
     flushTimer = null;
-    const runFlush = () => {
-      syncSchoolsFromServer().catch(() => {});
-    };
-    if (typeof window !== 'undefined' && typeof (window as any).requestIdleCallback === 'function') {
-      (window as any).requestIdleCallback(runFlush, { timeout: 2000 });
-    } else {
-      runFlush();
+    syncSchoolsFromServer({ force: true }).catch(() => {});
+  }, 120);
+}
+
+/**
+ * Forces immediate flush of any queued dirty mutations to the backend database
+ * (used on page open, route navigation, tab hide, unload, and reconnect).
+ */
+export function flushPendingSyncNow(options?: { keepalive?: boolean; force?: boolean }): Promise<AdminSchool[]> {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return Promise.resolve([]);
+  }
+  const hasDirty = dirtyCollections.size > 0 || Object.keys(dirtyKvStore).length > 0;
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (!hasDirty && !options?.force) {
+    if (Date.now() - lastSyncCompletedAt < 8_000) {
+      try {
+        const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
+        return Promise.resolve(cachedRaw ? JSON.parse(cachedRaw) : []);
+      } catch {
+        return Promise.resolve([]);
+      }
     }
-  }, 800);
+  }
+  return syncSchoolsFromServer({ force: Boolean(options?.force || hasDirty), keepalive: options?.keepalive });
 }
 
 let realtimeBroadcastChannelInstalled = false;
@@ -1492,18 +1525,45 @@ export function initUniversalRealtimeSyncEngine(): void {
     };
   }
 
+  if (!lifecycleFlushInstalled && typeof window !== 'undefined') {
+    lifecycleFlushInstalled = true;
+    const flushOnLeave = () => {
+      if (dirtyCollections.size > 0 || Object.keys(dirtyKvStore).length > 0) {
+        void flushPendingSyncNow({ keepalive: true, force: true });
+      }
+    };
+    const syncOnWake = () => {
+      void flushPendingSyncNow({ force: true });
+    };
+    window.addEventListener('pagehide', flushOnLeave);
+    window.addEventListener('beforeunload', flushOnLeave);
+    window.addEventListener('online', syncOnWake);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          flushOnLeave();
+        } else if (document.visibilityState === 'visible') {
+          syncOnWake();
+        }
+      });
+    }
+  }
+
   if (!realtimeSocket && isExpressApiAvailable()) {
     void import('socket.io-client')
       .then(({ io }) => {
         if (realtimeSocket || !isExpressApiAvailable()) return;
         try {
-          realtimeSocket = io({
+          const apiOrigin = getConfiguredApiOrigin();
+          const socketOpts = {
             path: '/socket.io',
-            transports: ['websocket', 'polling'],
+            transports: ['polling', 'websocket'] as Array<'polling' | 'websocket'>,
             reconnection: true,
-            reconnectionDelay: 2000,
-            reconnectionAttempts: 3,
-          });
+            reconnectionDelay: 1000,
+            reconnectionDelayMax: 5000,
+            reconnectionAttempts: Infinity,
+          };
+          realtimeSocket = apiOrigin ? io(apiOrigin, socketOpts) : io(socketOpts);
 
           realtimeSocket.on('connect_error', () => {
             if (!isExpressApiAvailable() && realtimeSocket) {
@@ -1520,16 +1580,17 @@ export function initUniversalRealtimeSyncEngine(): void {
             socketPullTimer = setTimeout(() => {
               socketPullTimer = null;
               syncSchoolsFromServer().catch(() => {});
-            }, 600);
+            }, 250);
           });
 
           realtimeSocket.on('connect', () => {
-            // Avoid redundant duplicate full pull when initial sync just succeeded and nothing is dirty
+            if (dirtyCollections.size > 0 || Object.keys(dirtyKvStore).length > 0) {
+              syncSchoolsFromServer({ force: true }).catch(() => {});
+              return;
+            }
             if (
               hasCompletedInitialServerPull &&
-              Date.now() - lastSyncCompletedAt < 5000 &&
-              dirtyCollections.size === 0 &&
-              Object.keys(dirtyKvStore).length === 0
+              Date.now() - lastSyncCompletedAt < 5000
             ) {
               return;
             }
@@ -1557,7 +1618,7 @@ if (typeof window !== 'undefined') {
  * between browser localStorage and the shared backend (/api/network/sync) in real time.
  * Uses an in-flight mutex so overlapping sync calls never flood the browser or server.
  */
-export async function syncSchoolsFromServer(options?: { force?: boolean }): Promise<AdminSchool[]> {
+export async function syncSchoolsFromServer(options?: { force?: boolean; keepalive?: boolean }): Promise<AdminSchool[]> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return [];
   }
@@ -1569,7 +1630,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
     !options?.force &&
     !hasDirtyNow &&
     hasCompletedInitialServerPull &&
-    Date.now() - lastSyncCompletedAt < 45_000
+    Date.now() - lastSyncCompletedAt < 8_000
   ) {
     try {
       const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
@@ -2051,9 +2112,15 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
         payload.teachers = mergedTeachersList;
       }
       if (dirtyCollections.has('students')) {
-        // Always build authoritative union from ucore_registered_students_v2 + ucore_admin_students
-        // so shallow mirrors (ucore_teacher_students / ucore_director_students) never overwrite real school fields on server
+        // Build authoritative union across all 4 student mirrors using _updatedAt/updatedAt precedence
+        // so edits from Admin, Director, or Teacher screens always win over stale mirrors.
         const mergedStudentsMap = new Map<string, any>();
+        const getStudentTs = (rec: any): number =>
+          Math.max(
+            Number(rec?._updatedAt || 0),
+            Number(rec?.registrationData?._updatedAt || 0),
+            Date.parse(String(rec?.updatedAt || rec?.atualizadoEm || rec?.actualizadoEm || rec?.registrationData?.updatedAt || rec?.registrationData?.atualizadoEm || '')) || 0
+          );
         const addAuthoritativeStudent = (st: any) => {
           if (!st || typeof st !== 'object') return;
           const sid = String(st.id || st.numeroDocumento || st.nomeCompleto || st.name || '').trim().toLowerCase();
@@ -2063,18 +2130,27 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             mergedStudentsMap.set(sid, st);
             return;
           }
-          const prevSchool = String(prev.schoolName || prev.escola || prev.registrationData?.escola || '').trim();
-          const nextSchool = String(st.schoolName || st.escola || st.registrationData?.escola || '').trim();
-          const prevValid = Boolean(prevSchool) && !isPlaceholderSchoolName(prevSchool);
-          const nextValid = Boolean(nextSchool) && !isPlaceholderSchoolName(nextSchool);
+          const prevTs = getStudentTs(prev);
+          const nextTs = getStudentTs(st);
+          const primary = nextTs >= prevTs ? st : prev;
+          const secondary = nextTs >= prevTs ? prev : st;
+          const primarySchool = String(primary.schoolName || primary.escola || primary.registrationData?.escola || '').trim();
+          const secondarySchool = String(secondary.schoolName || secondary.escola || secondary.registrationData?.escola || '').trim();
+          const primaryValid = Boolean(primarySchool) && !isPlaceholderSchoolName(primarySchool);
+          const secondaryValid = Boolean(secondarySchool) && !isPlaceholderSchoolName(secondarySchool);
+          const resolvedSchool = primaryValid ? primarySchool : secondaryValid ? secondarySchool : primarySchool || secondarySchool;
+          const maxTs = Math.max(prevTs, nextTs);
           mergedStudentsMap.set(sid, {
-            ...prev,
-            ...st,
-            schoolName: nextValid ? nextSchool : prevValid ? prevSchool : nextSchool || prevSchool,
-            escola: nextValid ? nextSchool : prevValid ? prevSchool : nextSchool || prevSchool,
-            schoolId: (nextValid ? st.schoolId : '') || prev.schoolId || st.schoolId,
+            ...secondary,
+            ...primary,
+            schoolName: resolvedSchool,
+            escola: resolvedSchool,
+            schoolId: (primaryValid ? primary.schoolId : '') || secondary.schoolId || primary.schoolId,
+            ...(maxTs > 0 ? { _updatedAt: maxTs } : {}),
           });
         };
+        localTeacherStudents.forEach(addAuthoritativeStudent);
+        localDirStudents.forEach(addAuthoritativeStudent);
         localRegStudents.forEach(addAuthoritativeStudent);
         localStudents.forEach(addAuthoritativeStudent);
         payload.students = Array.from(mergedStudentsMap.values());
@@ -2107,6 +2183,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
       // Bulk dirty sync MUST use timestamp-based merge (preferIncoming: false) so stale tabs
       // never overwrite newer server edits or bump untouched records' _updatedAt to Date.now().
       payload.preferIncoming = false;
+      payload.syncImmediate = true;
 
       const flushedCollections = Array.from(dirtyCollections);
       const flushedStorageKeyEntries = Array.from(dirtyStorageKeys.entries());
@@ -2115,6 +2192,8 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
         return localSchools;
       }
 
+      const serializedBody = JSON.stringify(payload);
+      const canUseKeepalive = Boolean(options?.keepalive && serializedBody.length < 60_000);
       const postController = new AbortController();
       const postTimer = setTimeout(() => postController.abort(), 20000);
       try {
@@ -2124,15 +2203,20 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
             'Content-Type': 'application/json',
             'X-Sigre-Client-Request': 'sigre-quessua-2026',
           },
-          body: JSON.stringify(payload),
+          body: serializedBody,
+          ...(canUseKeepalive ? { keepalive: true } : {}),
           signal: postController.signal,
         });
+      } catch (postErr) {
+        scheduleDirtyRetry();
+        throw postErr;
       } finally {
         clearTimeout(postTimer);
       }
 
       if (!checkExpressApiResponse(res) || !res.ok) {
-        // Keep dirtyCollections / dirtyKvStore intact so edits are retried on the next flush
+        // Keep dirtyCollections / dirtyKvStore intact and automatically retry shortly
+        scheduleDirtyRetry();
         return localSchools;
       }
 
@@ -2410,6 +2494,59 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
         if (mergedUsers.length > 0 && JSON.stringify(mergedUsers) !== JSON.stringify(localUsers)) {
           setLocalStorageFromServer('ucore_registered_users', JSON.stringify(mergedUsers));
           changed = true;
+        }
+        // Keep ucore_active_user synchronized with newer server user edits on reload (any role)
+        if (typeof window !== 'undefined' && mergedUsers.length > 0) {
+          try {
+            const rawActive = localStorage.getItem('ucore_active_user');
+            if (rawActive) {
+              const activeUser = JSON.parse(rawActive);
+              if (activeUser && (activeUser.id || activeUser.email || activeUser.biNumber)) {
+                const aId = String(activeUser.id || '').trim().toLowerCase();
+                const aEmail = String(activeUser.email || '').trim().toLowerCase();
+                const aBi = String(activeUser.biNumber || '').replace(/\s+/g, '').toUpperCase();
+                const matchedUser = mergedUsers.find((u: any) => {
+                  if (!u) return false;
+                  if (aId && (String(u.id || '').trim().toLowerCase() === aId || String(u.userId || '').trim().toLowerCase() === aId)) return true;
+                  if (aEmail && String(u.email || '').trim().toLowerCase() === aEmail) return true;
+                  if (aBi.length >= 6 && String(u.biNumber || '').replace(/\s+/g, '').toUpperCase() === aBi) return true;
+                  return false;
+                });
+                if (matchedUser) {
+                  const serverUTs = getUserCargoTs(matchedUser);
+                  const activeUTs = getUserCargoTs(activeUser);
+                  if (serverUTs > activeUTs) {
+                    const updatedActive = {
+                      ...activeUser,
+                      ...(matchedUser.firstName !== undefined ? { firstName: matchedUser.firstName } : {}),
+                      ...(matchedUser.lastName !== undefined ? { lastName: matchedUser.lastName } : {}),
+                      ...(matchedUser.phone !== undefined ? { phone: matchedUser.phone } : {}),
+                      ...(matchedUser.email !== undefined ? { email: matchedUser.email } : {}),
+                      ...(matchedUser.biNumber !== undefined ? { biNumber: matchedUser.biNumber } : {}),
+                      ...(matchedUser.agentNumber !== undefined ? { agentNumber: matchedUser.agentNumber } : {}),
+                      ...(matchedUser.schoolName !== undefined ? { schoolName: matchedUser.schoolName } : {}),
+                      ...(matchedUser.schoolId !== undefined ? { schoolId: matchedUser.schoolId } : {}),
+                      ...(matchedUser.cargoTitle !== undefined ? { cargoTitle: matchedUser.cargoTitle } : {}),
+                      ...(matchedUser.roleTitle !== undefined ? { roleTitle: matchedUser.roleTitle } : {}),
+                      ...(matchedUser.avatar !== undefined ? { avatar: matchedUser.avatar } : {}),
+                      ...(matchedUser.birthDate !== undefined ? { birthDate: matchedUser.birthDate } : {}),
+                      ...(matchedUser.gender !== undefined ? { gender: matchedUser.gender } : {}),
+                      ...(matchedUser.address !== undefined ? { address: matchedUser.address } : {}),
+                      ...(matchedUser.emergencyContact !== undefined ? { emergencyContact: matchedUser.emergencyContact } : {}),
+                      ...(matchedUser.emergencyPhone !== undefined ? { emergencyPhone: matchedUser.emergencyPhone } : {}),
+                      ...(matchedUser.status ? { status: matchedUser.status } : {}),
+                      ...(matchedUser.updatedAt ? { updatedAt: matchedUser.updatedAt } : {}),
+                      _updatedAt: serverUTs,
+                    };
+                    if (JSON.stringify(updatedActive) !== JSON.stringify(activeUser)) {
+                      setLocalStorageFromServer('ucore_active_user', JSON.stringify(updatedActive));
+                      window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
+                    }
+                  }
+                }
+              }
+            }
+          } catch {}
         }
       }
 
@@ -3073,9 +3210,25 @@ export async function syncSchoolsFromServer(options?: { force?: boolean }): Prom
                   const uAsgTs = Number(activeUser._assignmentsUpdatedAt || 0);
                   const tSchedTs = Number(matchedTeacher._scheduleUpdatedAt || 0);
                   const uSchedTs = Number(activeUser._scheduleUpdatedAt || 0);
-                  if (tAsgTs >= uAsgTs || tSchedTs >= uSchedTs) {
+                  const tProfileTs = Number(matchedTeacher._updatedAt || 0);
+                  const uProfileTs = Number(activeUser._updatedAt || 0);
+                  if (tAsgTs >= uAsgTs || tSchedTs >= uSchedTs || tProfileTs > uProfileTs) {
+                    const nameParts = String(matchedTeacher.name || '').trim().split(/\s+/);
                     const updatedActive = {
                       ...activeUser,
+                      ...(tProfileTs > uProfileTs
+                        ? {
+                            ...(nameParts[0] ? { firstName: nameParts[0], lastName: nameParts.slice(1).join(' ') } : {}),
+                            ...(matchedTeacher.phone ? { phone: matchedTeacher.phone } : {}),
+                            ...(matchedTeacher.email ? { email: matchedTeacher.email } : {}),
+                            ...(matchedTeacher.schoolName ? { schoolName: matchedTeacher.schoolName } : {}),
+                            ...(matchedTeacher.schoolId ? { schoolId: matchedTeacher.schoolId } : {}),
+                            ...(matchedTeacher.subject ? { subject: matchedTeacher.subject } : {}),
+                            ...(matchedTeacher.avatar || matchedTeacher.foto ? { avatar: matchedTeacher.avatar || matchedTeacher.foto } : {}),
+                            ...(matchedTeacher.status ? { teacherStatus: matchedTeacher.status } : {}),
+                            _updatedAt: tProfileTs,
+                          }
+                        : {}),
                       ...(tAsgTs >= uAsgTs
                         ? {
                             assignedTurmas: Array.isArray(matchedTeacher.assignedTurmas) ? matchedTeacher.assignedTurmas : [],
