@@ -1,8 +1,11 @@
 import { installStaticCdnApiGuard } from './utils/apiAvailability.ts';
 import { installChunkLoadErrorRecovery } from './utils/runtimeRecovery.ts';
+import { initPwaInstallCapture, registerSigreServiceWorker } from './utils/pwaInstall.ts';
 
 installStaticCdnApiGuard();
 installChunkLoadErrorRecovery();
+initPwaInstallCapture();
+registerSigreServiceWorker();
 
 // Google Maps Platform Tier 1 Quota Defense (Demo Key)
 if (typeof window !== 'undefined') {

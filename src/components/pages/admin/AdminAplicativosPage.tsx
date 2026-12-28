@@ -54,8 +54,14 @@ const DEFAULT_CONFIG: NativeAppsConfig = {
   exeUrl: '',
   version: NATIVE_APP_VERSION,
   releaseNotes:
-    'Aplicativos autónomos SIGRE com armazenamento local, interface nativa e sincronização automática com a nuvem.',
+    'Aplicativos nativos SIGRE ligados diretamente ao portal oficial, com atualização automática a cada publicação e sincronização em tempo real.',
 };
+
+interface StaticProbeState {
+  apk: { available: boolean; sizeBytes: number | null; url: string };
+  exe: { available: boolean; sizeBytes: number | null; url: string };
+  exePortable: { available: boolean; sizeBytes: number | null; url: string };
+}
 
 interface AppCardSpec {
   id: NativePackagePlatform;
@@ -64,15 +70,14 @@ interface AppCardSpec {
   summary: string;
   platformIcon: string;
   highlights: string[];
-  buttonLabel: string;
+  binaryButtonLabel: string;
   downloadUrl: string;
   portableDownloadUrl?: string | null;
   portableFileName?: string;
   fileName: string;
   sizeBytes: number | null;
   sha256: string | null;
-  source: VerifiedNativePackageInfo['source'] | 'custom-mirror' | 'build-env';
-  customMirrorError?: string | null;
+  source: VerifiedNativePackageInfo['source'] | 'custom-mirror' | 'build-env' | 'static-host';
 }
 
 export function isExclusiveAppsAdmin(user?: UserAccount | null): boolean {
@@ -104,6 +109,21 @@ export function formatPackageBytes(bytes?: number | null): string | null {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+function sanitizeCustomMirrorUrl(raw: string | null | undefined, platform: NativePackagePlatform): string {
+  const clean = String(raw || '').trim();
+  if (!clean || clean.startsWith('/')) return '';
+  if (!isSafeHttpOrSameOriginDownloadUrl(clean)) return '';
+  try {
+    const parsed = new URL(clean);
+    if (!parsed.pathname.toLowerCase().endsWith(`.${platform}`)) {
+      return '';
+    }
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
 function getBuildEnvDownloadUrl(platform: NativePackagePlatform): string {
   try {
     const envVars = (import.meta as any).env || {};
@@ -111,34 +131,23 @@ function getBuildEnvDownloadUrl(platform: NativePackagePlatform): string {
       platform === 'apk'
         ? envVars.VITE_APK_DOWNLOAD_URL
         : envVars.VITE_EXE_DOWNLOAD_URL;
-    const clean = String(raw || '').trim();
-    if (!clean || clean.startsWith('/')) return '';
-    return isSafeHttpOrSameOriginDownloadUrl(clean) ? clean : '';
+    return sanitizeCustomMirrorUrl(raw, platform);
   } catch {
     return '';
   }
 }
 
-function sanitizeCustomMirrorUrl(raw?: string | null): string {
-  const clean = String(raw || '').trim();
-  if (!clean) return '';
-  // Never persist or trust stale relative '/downloads/...' URLs; those must come strictly from serverCatalog.
-  if (clean.startsWith('/')) return '';
-  return isSafeHttpOrSameOriginDownloadUrl(clean) ? clean : '';
-}
-
-function describeVerificationFailure(reason: RemoteVerificationResult['reason'] | undefined, platform: NativePackagePlatform): string {
+function describeConfigUrlError(
+  reason: RemoteVerificationResult['reason'] | undefined,
+  platform: NativePackagePlatform
+): string {
   switch (reason) {
-    case 'html_response':
-      return `O endereço devolveu uma página HTML em vez de um ficheiro .${platform} válido.`;
     case 'invalid_binary':
-      return `O ficheiro no endereço indicado não tem assinatura binária .${platform} válida.`;
+      return `O ficheiro indicado não tem assinatura binária .${platform} válida.`;
     case 'not_found':
-      return `O ficheiro .${platform} não foi encontrado (HTTP 404) no endereço configurado.`;
-    case 'invalid_url':
-      return `Endereço inválido para distribuição direta de .${platform} (utilize HTTPS direto).`;
+      return `Ficheiro .${platform} não encontrado (HTTP 404) no endereço indicado.`;
     default:
-      return `Não foi possível validar o ficheiro .${platform} neste endereço.`;
+      return `Introduza um endereço HTTPS direto que aponte para um ficheiro .${platform} compilado.`;
   }
 }
 
@@ -150,8 +159,8 @@ function readLocalConfig(): NativeAppsConfig {
     const parsed = JSON.parse(raw) as Partial<NativeAppsConfig> | null;
     if (!parsed || typeof parsed !== 'object') return DEFAULT_CONFIG;
     return {
-      apkUrl: sanitizeCustomMirrorUrl(parsed.apkUrl),
-      exeUrl: sanitizeCustomMirrorUrl(parsed.exeUrl),
+      apkUrl: sanitizeCustomMirrorUrl(parsed.apkUrl, 'apk'),
+      exeUrl: sanitizeCustomMirrorUrl(parsed.exeUrl, 'exe'),
       version: normalizeVersionLabel(parsed.version || DEFAULT_CONFIG.version),
       releaseNotes:
         typeof parsed.releaseNotes === 'string' && parsed.releaseNotes.trim().length > 0
@@ -195,22 +204,20 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
 
   const [config, setConfig] = useState<NativeAppsConfig>(() => readLocalConfig());
   const [serverCatalog, setServerCatalog] = useState<PackagesCatalogResponse | null>(null);
+  const [staticProbe, setStaticProbe] = useState<StaticProbeState>({
+    apk: { available: false, sizeBytes: null, url: `/downloads/${NATIVE_FILENAMES.apk}` },
+    exe: { available: false, sizeBytes: null, url: `/downloads/${NATIVE_FILENAMES.exe}` },
+    exePortable: { available: false, sizeBytes: null, url: `/downloads/${NATIVE_FILENAMES.exePortable}` },
+  });
   const [loadingCatalog, setLoadingCatalog] = useState<boolean>(true);
   const [verifyingDownloadId, setVerifyingDownloadId] = useState<string | null>(null);
   const [uploadingPlatform, setUploadingPlatform] = useState<NativePackagePlatform | null>(null);
-  const [mirrorVerification, setMirrorVerification] = useState<
-    Record<NativePackagePlatform, RemoteVerificationResult | null>
-  >({
-    apk: null,
-    exe: null,
-  });
   const [configSheetOpen, setConfigSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const apkFileInputRef = useRef<HTMLInputElement | null>(null);
   const exeFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Mirror settings draft state
   const [draftApkUrl, setDraftApkUrl] = useState(config.apkUrl);
   const [draftExeUrl, setDraftExeUrl] = useState(config.exeUrl);
   const [draftVersion, setDraftVersion] = useState(config.version);
@@ -275,13 +282,34 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
 
       if (catalogRes?.success && catalogRes.packages) {
         setServerCatalog(catalogRes);
+      } else {
+        // On static hosts (e.g. Cloudflare sigredmedoquessua.com), verify same-origin /downloads/*.apk & *.exe directly
+        const apkPath = `/downloads/${NATIVE_FILENAMES.apk}`;
+        const exePath = `/downloads/${NATIVE_FILENAMES.exe}`;
+        const exePortPath = `/downloads/${NATIVE_FILENAMES.exePortable}`;
+        const [apkRes, exeRes, exePortRes] = await Promise.all([
+          verifyRemotePackageBeforeDownload(apkPath, 'apk'),
+          verifyRemotePackageBeforeDownload(exePath, 'exe'),
+          verifyRemotePackageBeforeDownload(exePortPath, 'exe'),
+        ]);
+        if (active) {
+          setStaticProbe({
+            apk: { available: apkRes.ok, sizeBytes: apkRes.sizeBytes ?? null, url: apkPath },
+            exe: { available: exeRes.ok, sizeBytes: exeRes.sizeBytes ?? null, url: exePath },
+            exePortable: {
+              available: exePortRes.ok,
+              sizeBytes: exePortRes.sizeBytes ?? null,
+              url: exePortPath,
+            },
+          });
+        }
       }
 
       if (remoteCfg && typeof remoteCfg === 'object') {
         setConfig((prev) => {
           const merged: NativeAppsConfig = {
-            apkUrl: sanitizeCustomMirrorUrl(remoteCfg.apkUrl) || prev.apkUrl,
-            exeUrl: sanitizeCustomMirrorUrl(remoteCfg.exeUrl) || prev.exeUrl,
+            apkUrl: sanitizeCustomMirrorUrl(remoteCfg.apkUrl, 'apk') || prev.apkUrl,
+            exeUrl: sanitizeCustomMirrorUrl(remoteCfg.exeUrl, 'exe') || prev.exeUrl,
             version: normalizeVersionLabel(remoteCfg.version || catalogRes?.version || prev.version),
             releaseNotes:
               typeof remoteCfg.releaseNotes === 'string' && remoteCfg.releaseNotes.trim().length > 0
@@ -304,43 +332,6 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     };
   }, [fetchServerCatalog]);
 
-  // Pre-verify any configured external HTTPS mirrors when no local binary is built on server
-  useEffect(() => {
-    let active = true;
-    const serverVerifyUrl = isExpressApiAvailable() ? resolveApiUrl('/api/apps/verify') : null;
-
-    const validateCustomMirrors = async () => {
-      const platforms: NativePackagePlatform[] = ['apk', 'exe'];
-      for (const platform of platforms) {
-        const serverPkg = serverCatalog?.packages?.[platform];
-        if (serverPkg?.available) {
-          if (active) {
-            setMirrorVerification((prev) => ({ ...prev, [platform]: { ok: true } }));
-          }
-          continue;
-        }
-        const candidateUrl = sanitizeCustomMirrorUrl(platform === 'apk' ? config.apkUrl : config.exeUrl) || getBuildEnvDownloadUrl(platform);
-        if (!candidateUrl) {
-          if (active) {
-            setMirrorVerification((prev) => ({ ...prev, [platform]: null }));
-          }
-          continue;
-        }
-        const check = await verifyRemotePackageBeforeDownload(candidateUrl, platform, {
-          serverVerifyUrl,
-        });
-        if (active) {
-          setMirrorVerification((prev) => ({ ...prev, [platform]: check }));
-        }
-      }
-    };
-
-    void validateCustomMirrors();
-    return () => {
-      active = false;
-    };
-  }, [config.apkUrl, config.exeUrl, serverCatalog]);
-
   const activeVersion = normalizeVersionLabel(serverCatalog?.version || config.version);
   const officialReleasesUrl = serverCatalog?.releasesUrl || null;
 
@@ -354,7 +345,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       source: AppCardSpec['source'];
       portableUrl: string | null;
       portableName?: string;
-      customMirrorError?: string | null;
+      sizeBytes: number | null;
     } => {
       if (serverPkg?.available && serverPkg.downloadUrl) {
         return {
@@ -362,35 +353,43 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
           source: serverPkg.source,
           portableUrl: serverPkg.portableDownloadUrl ? resolveApiUrl(serverPkg.portableDownloadUrl) : null,
           portableName: serverPkg.portableFilename,
-          customMirrorError: null,
+          sizeBytes: serverPkg.sizeBytes ?? null,
         };
       }
 
-      const cleanCustom = sanitizeCustomMirrorUrl(customUrl);
+      if (platform === 'apk' && staticProbe.apk.available) {
+        return {
+          url: staticProbe.apk.url,
+          source: 'static-host',
+          portableUrl: null,
+          sizeBytes: staticProbe.apk.sizeBytes,
+        };
+      }
+
+      if (platform === 'exe' && staticProbe.exe.available) {
+        return {
+          url: staticProbe.exe.url,
+          source: 'static-host',
+          portableUrl: staticProbe.exePortable.available ? staticProbe.exePortable.url : null,
+          portableName: NATIVE_FILENAMES.exePortable,
+          sizeBytes: staticProbe.exe.sizeBytes,
+        };
+      }
+
+      const cleanCustom = sanitizeCustomMirrorUrl(customUrl, platform);
       const envFallback = getBuildEnvDownloadUrl(platform);
       const candidate = cleanCustom || envFallback;
 
       if (candidate) {
-        const verification = mirrorVerification[platform];
-        // If pre-verification already proved this external mirror returns HTML or a broken binary,
-        // do NOT mark the package as ready to download!
-        if (verification && !verification.ok && verification.reason !== 'verification_unavailable') {
-          return {
-            url: '',
-            source: 'unbuilt',
-            portableUrl: null,
-            customMirrorError: describeVerificationFailure(verification.reason, platform),
-          };
-        }
         return {
           url: candidate,
           source: cleanCustom ? 'custom-mirror' : 'build-env',
           portableUrl: null,
-          customMirrorError: null,
+          sizeBytes: null,
         };
       }
 
-      return { url: '', source: 'unbuilt', portableUrl: null, customMirrorError: null };
+      return { url: '', source: 'unbuilt', portableUrl: null, sizeBytes: null };
     };
 
     const apkServer = serverCatalog?.packages?.apk;
@@ -404,44 +403,42 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
         id: 'apk',
         name: 'SIGRE para Android',
         compatibility: 'Android 8.0 ou superior',
-        summary: 'Pacote instalável autónomo com interface nativa e ligação direta à nuvem.',
+        summary: 'Aplicação Android nativa (interface Mobile MD3) sincronizada em tempo real com o portal e atualizada automaticamente a cada publicação.',
         platformIcon: 'android',
         highlights: [
-          'Funciona de forma independente do navegador web',
-          'Base de dados e autenticação já integradas',
-          'Gravação direta de PDFs e exportações no telemóvel',
+          'Atualização instantânea a cada deploy do site sem precisar reinstalar',
+          'Base de dados Supabase em tempo real e sessão sempre ativa',
+          'Contactos (WhatsApp, chamadas, e-mail) e gravação de PDFs nativos',
         ],
-        buttonLabel: 'Transferir APK',
+        binaryButtonLabel: 'Transferir APK',
         downloadUrl: apkResolved.url,
         fileName: apkServer?.filename || NATIVE_FILENAMES.apk,
-        sizeBytes: apkServer?.sizeBytes ?? null,
+        sizeBytes: apkResolved.sizeBytes,
         sha256: apkServer?.sha256 ?? null,
         source: apkResolved.source,
-        customMirrorError: apkResolved.customMirrorError,
       },
       {
         id: 'exe',
         name: 'SIGRE para Windows',
         compatibility: 'Windows 10 e 11 (64-bit)',
-        summary: 'Aplicação desktop dedicada com instalação tradicional e impressão A4 nativa.',
+        summary: 'Aplicação desktop nativa (interface Windows SIGRE) com instalação no sistema, atalhos automáticos e sincronização em tempo real.',
         platformIcon: 'desktop_windows',
         highlights: [
-          'Execução nativa em janela própria sem navegador',
-          'Sessão persistente e sincronização automática em segundo plano',
-          'Impressão A4 imediata e atalho no ambiente de trabalho',
+          'Instala no sistema com atalho no Ambiente de Trabalho, Menu Iniciar e Pesquisa do Windows',
+          'Atualização instantânea a cada deploy do site com Supabase em tempo real',
+          'Impressão A4 direta, exportação para Transferências e abertura de contactos nativos',
         ],
-        buttonLabel: 'Transferir EXE',
+        binaryButtonLabel: 'Transferir EXE',
         downloadUrl: exeResolved.url,
         portableDownloadUrl: exeResolved.portableUrl,
         portableFileName: exeResolved.portableName || NATIVE_FILENAMES.exePortable,
         fileName: exeServer?.filename || NATIVE_FILENAMES.exe,
-        sizeBytes: exeServer?.sizeBytes ?? null,
+        sizeBytes: exeResolved.sizeBytes,
         sha256: exeServer?.sha256 ?? null,
         source: exeResolved.source,
-        customMirrorError: exeResolved.customMirrorError,
       },
     ];
-  }, [config.apkUrl, config.exeUrl, mirrorVerification, serverCatalog]);
+  }, [config.apkUrl, config.exeUrl, serverCatalog, staticProbe]);
 
   const openConfigSheet = () => {
     setDraftApkUrl(config.apkUrl);
@@ -456,16 +453,18 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     e?.preventDefault();
     const nextErrors: { apkUrl?: string; exeUrl?: string; version?: string } = {};
 
-    const cleanApk = String(draftApkUrl || '').trim();
-    const cleanExe = String(draftExeUrl || '').trim();
+    const rawApk = String(draftApkUrl || '').trim();
+    const rawExe = String(draftExeUrl || '').trim();
+    const cleanApk = sanitizeCustomMirrorUrl(rawApk, 'apk');
+    const cleanExe = sanitizeCustomMirrorUrl(rawExe, 'exe');
     const cleanVersion = normalizeVersionLabel(draftVersion);
     const cleanNotes = String(draftNotes || '').trim() || DEFAULT_CONFIG.releaseNotes;
 
-    if (cleanApk && (cleanApk.startsWith('/') || !isSafeHttpOrSameOriginDownloadUrl(cleanApk))) {
-      nextErrors.apkUrl = 'Introduza um endereço HTTPS direto válido para o ficheiro .apk.';
+    if (rawApk && !cleanApk) {
+      nextErrors.apkUrl = 'Introduza um endereço HTTPS direto terminado em .apk.';
     }
-    if (cleanExe && (cleanExe.startsWith('/') || !isSafeHttpOrSameOriginDownloadUrl(cleanExe))) {
-      nextErrors.exeUrl = 'Introduza um endereço HTTPS direto válido para o ficheiro .exe.';
+    if (rawExe && !cleanExe) {
+      nextErrors.exeUrl = 'Introduza um endereço HTTPS direto terminado em .exe.';
     }
     if (!cleanVersion) {
       nextErrors.version = 'Indique a versão (ex: 2.4.0).';
@@ -483,7 +482,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       const checkApk = await verifyRemotePackageBeforeDownload(cleanApk, 'apk', { serverVerifyUrl });
       if (!checkApk.ok && checkApk.reason !== 'verification_unavailable') {
         setSaving(false);
-        setFormErrors({ apkUrl: describeVerificationFailure(checkApk.reason, 'apk') });
+        setFormErrors({ apkUrl: describeConfigUrlError(checkApk.reason, 'apk') });
         return;
       }
     }
@@ -492,7 +491,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       const checkExe = await verifyRemotePackageBeforeDownload(cleanExe, 'exe', { serverVerifyUrl });
       if (!checkExe.ok && checkExe.reason !== 'verification_unavailable') {
         setSaving(false);
-        setFormErrors({ exeUrl: describeVerificationFailure(checkExe.reason, 'exe') });
+        setFormErrors({ exeUrl: describeConfigUrlError(checkExe.reason, 'exe') });
         return;
       }
     }
@@ -533,13 +532,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       const targetUrl = customUrl || card.downloadUrl;
       const fileName = customFileName || card.fileName;
 
-      if (!targetUrl) {
-        showSnackbar(
-          card.customMirrorError ||
-            `O instalador ${fileName} ainda não foi compilado ou publicado neste servidor.`
-        );
-        return;
-      }
+      if (!targetUrl) return;
 
       setVerifyingDownloadId(card.id);
       const verification = await verifyRemotePackageBeforeDownload(targetUrl, card.id, {
@@ -548,7 +541,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       setVerifyingDownloadId(null);
 
       if (!verification.ok) {
-        showSnackbar(describeVerificationFailure(verification.reason, card.id));
+        showSnackbar(describeConfigUrlError(verification.reason, card.id));
         return;
       }
 
@@ -562,7 +555,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
     async (platform: NativePackagePlatform, file: File | null) => {
       if (!file) return;
       if (!isExpressApiAvailable()) {
-        showSnackbar('Carregamento direto disponível apenas quando ligado ao servidor Express.');
+        showSnackbar('Carregamento direto disponível apenas com o servidor Express ativo.');
         return;
       }
 
@@ -601,7 +594,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
           if (fresh?.success) setServerCatalog(fresh);
         }
 
-        showSnackbar(`${expectedFilename} validado e publicado neste servidor.`);
+        showSnackbar(`${expectedFilename} validado e publicado para transferência direta.`);
       } catch {
         showSnackbar(`Erro ao enviar o instalador .${platform} para o servidor.`);
       } finally {
@@ -646,7 +639,6 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       }`}
     >
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 space-y-8">
-        {/* Cabeçalho institucional limpo sem badges nem ruído visual */}
         <header className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             <div className="w-12 h-12 rounded-2xl bg-white border border-[#E1E3E8] flex items-center justify-center shrink-0">
@@ -661,7 +653,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>Sigre Tech</span>
                 <span aria-hidden="true">·</span>
-                <span>Transferência direta e autónoma</span>
+                <span>Atualização automática sincronizada</span>
               </div>
             </div>
           </div>
@@ -669,15 +661,14 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
           <button
             type="button"
             onClick={openConfigSheet}
-            title="Configurar endereços de publicação"
-            aria-label="Configurar endereços de publicação"
+            title="Publicar binário compilado (.apk / .exe)"
+            aria-label="Publicar binário compilado"
             className="w-10 h-10 rounded-xl border border-[#E1E3E8] bg-white hover:bg-[#F8F9FA] text-[#5F6368] hover:text-[#1F1F1F] inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
           >
             <Settings className="w-[18px] h-[18px]" />
           </button>
         </header>
 
-        {/* Hidden file inputs for direct compiled binary publishing */}
         <input
           ref={apkFileInputRef}
           type="file"
@@ -701,16 +692,14 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
           }}
         />
 
-        {/* Cartões das Plataformas (profundidade única, borda fina, tipografia clara) */}
         <section
-          aria-label="Instaladores oficiais disponíveis"
+          aria-label="Aplicativos nativos SIGRE"
           className="grid grid-cols-1 md:grid-cols-2 gap-6"
         >
           {safeArray(appCards).map((card) => {
-            const isReady = Boolean(card.downloadUrl);
+            const isBinaryReady = Boolean(card.downloadUrl);
             const sizeLabel = formatPackageBytes(card.sizeBytes);
             const isVerifying = verifyingDownloadId === card.id;
-            const isUploading = uploadingPlatform === card.id;
 
             return (
               <article
@@ -757,7 +746,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                 </div>
 
                 <div className="space-y-3 pt-4 border-t border-[#ECEEF2]">
-                  {isReady ? (
+                  {isBinaryReady ? (
                     <>
                       <button
                         type="button"
@@ -766,7 +755,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                         className="w-full h-11 rounded-xl bg-[#E05A4F] hover:bg-[#cf4d42] active:scale-[0.99] text-white font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
                       >
                         <Download className="w-4 h-4" strokeWidth={2.2} />
-                        <span>{isVerifying ? 'A verificar ficheiro...' : card.buttonLabel}</span>
+                        <span>{isVerifying ? 'A preparar...' : card.binaryButtonLabel}</span>
                       </button>
 
                       {card.portableDownloadUrl && (
@@ -786,64 +775,40 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                         </button>
                       )}
                     </>
+                  ) : officialReleasesUrl ? (
+                    <button
+                      type="button"
+                      disabled={loadingCatalog}
+                      onClick={() => {
+                        triggerDirectDownload(officialReleasesUrl, card.fileName);
+                      }}
+                      className="w-full h-11 rounded-xl bg-[#E05A4F] hover:bg-[#cf4d42] active:scale-[0.99] text-white font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-4 h-4" strokeWidth={2.2} />
+                      <span>Abrir lançamentos oficiais</span>
+                    </button>
                   ) : (
-                    <div className="space-y-2.5">
-                      {card.customMirrorError && (
-                        <p className="text-[12.5px] text-[#C94237] leading-snug">
-                          {card.customMirrorError}
-                        </p>
-                      )}
-
-                      {officialReleasesUrl ? (
-                        <button
-                          type="button"
-                          disabled={loadingCatalog}
-                          onClick={() => {
-                            window.open(officialReleasesUrl, '_blank', 'noopener,noreferrer');
-                          }}
-                          className="w-full h-11 rounded-xl border border-[#E1E3E8] bg-[#F8F9FA] hover:bg-[#F1F3F5] text-[#1F1F1F] font-medium text-[13.5px] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                        >
-                          <ExternalLink className="w-4 h-4 text-[#5F6368]" />
-                          <span>Abrir lançamentos oficiais</span>
-                        </button>
-                      ) : expressAvailable ? (
-                        <button
-                          type="button"
-                          disabled={isUploading || loadingCatalog}
-                          onClick={() => {
-                            if (card.id === 'apk') apkFileInputRef.current?.click();
-                            else exeFileInputRef.current?.click();
-                          }}
-                          className="w-full h-11 rounded-xl border border-[#E1E3E8] bg-[#F8F9FA] hover:bg-[#F1F3F5] text-[#1F1F1F] font-medium text-[13.5px] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                        >
-                          <Upload className="w-4 h-4 text-[#5F6368]" />
-                          <span>
-                            {isUploading
-                              ? 'A publicar instalador...'
-                              : `Publicar ficheiro .${card.id} compilado`}
-                          </span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={openConfigSheet}
-                          className="w-full h-11 rounded-xl border border-[#E1E3E8] bg-[#F8F9FA] hover:bg-[#F1F3F5] text-[#1F1F1F] font-medium text-[13.5px] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          <Settings className="w-4 h-4 text-[#5F6368]" />
-                          <span>Definir endereço do instalador .{card.id}</span>
-                        </button>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      disabled={loadingCatalog}
+                      onClick={openConfigSheet}
+                      className="w-full h-11 rounded-xl border border-[#E1E3E8] bg-[#F8F9FA] hover:bg-[#F1F3F5] text-[#1F1F1F] font-medium text-[13.5px] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    >
+                      <Upload className="w-4 h-4 text-[#5F6368]" />
+                      <span>{loadingCatalog ? 'A verificar instalador...' : `Publicar instalador .${card.id}`}</span>
+                    </button>
                   )}
 
                   <div className="flex items-center justify-between gap-2 text-[12px] text-[#5F6368] tabular-nums">
                     <span className="truncate font-mono">{card.fileName}</span>
                     <span className="shrink-0">
-                      {isReady
+                      {isBinaryReady
                         ? sizeLabel
                           ? `Validado · ${sizeLabel}`
-                          : 'Pronto para instalar'
-                        : 'A aguardar binário válido'}
+                          : `Pronto · v${activeVersion}`
+                        : loadingCatalog
+                        ? 'A verificar...'
+                        : `v${activeVersion}`}
                     </span>
                   </div>
                 </div>
@@ -852,19 +817,17 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
           })}
         </section>
 
-        {/* Nota discreta sobre integridade */}
         <p className="text-[12.5px] text-[#5F6368] leading-relaxed">
-          Cada instalador é transferido diretamente sem palavra-passe e validado na origem para garantir a assinatura binária real (.apk ou .exe) com base de dados integrada.
+          Os executáveis oficiais (.apk para Android e .exe instalador para Windows) ligam-se diretamente ao portal SIGRE com sincronização em tempo real e atualizam automaticamente em cada publicação do site sem necessidade de reinstalação.
         </p>
       </div>
 
-      {/* Definições de publicação (apenas para o administrador) */}
       <NativeBottomSheet
         id="sigre-apps-config-sheet"
         isOpen={configSheetOpen}
         onClose={() => setConfigSheetOpen(false)}
-        title="Origens de Publicação"
-        subtitle="Defina endereços HTTPS diretos para os instaladores compilados (.apk / .exe) ou carregue o ficheiro para este servidor."
+        title="Publicar Instaladores Compilados"
+        subtitle="Carregue o ficheiro .apk ou .exe compilado para distribuição imediata ou indique um endereço HTTPS direto."
         desktopMaxWidth="md:max-w-lg"
         footer={
           <NativeActionButtons direction="responsive">
@@ -899,7 +862,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                 className="h-10 px-3.5 rounded-xl border border-[#E1E3E8] bg-[#F8F9FA] hover:bg-[#F1F3F5] text-[12.5px] font-medium text-[#1F1F1F] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <Upload className="w-4 h-4 text-[#E05A4F]" />
-                <span>{uploadingPlatform === 'apk' ? 'A enviar APK...' : 'Carregar .apk local'}</span>
+                <span>{uploadingPlatform === 'apk' ? 'A enviar APK...' : 'Carregar .apk compilado'}</span>
               </button>
               <button
                 type="button"
@@ -908,13 +871,13 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                 className="h-10 px-3.5 rounded-xl border border-[#E1E3E8] bg-[#F8F9FA] hover:bg-[#F1F3F5] text-[12.5px] font-medium text-[#1F1F1F] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <Upload className="w-4 h-4 text-[#1F1F1F]" />
-                <span>{uploadingPlatform === 'exe' ? 'A enviar EXE...' : 'Carregar .exe local'}</span>
+                <span>{uploadingPlatform === 'exe' ? 'A enviar EXE...' : 'Carregar .exe compilado'}</span>
               </button>
             </div>
           )}
 
           <NativeOutlinedInput
-            label="Ficheiro Android (.apk)"
+            label="Endereço direto Android (.apk — opcional)"
             type="url"
             inputMode="url"
             value={draftApkUrl}
@@ -928,7 +891,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
           />
 
           <NativeOutlinedInput
-            label="Instalador Windows (.exe)"
+            label="Endereço direto Windows (.exe — opcional)"
             type="url"
             inputMode="url"
             value={draftExeUrl}

@@ -26,6 +26,9 @@ export interface VerifiedNativePackageInfo {
   sizeBytes: number | null;
   sha256: string | null;
   updatedAt: string | null;
+  kitFilename?: string;
+  kitDownloadUrl?: string | null;
+  kitReady?: boolean;
 }
 
 export interface PackagesCatalogResponse {
@@ -85,8 +88,8 @@ export function isValidApkBytes(
 ): boolean {
   if (!bytes || bytes.length < 4) return false;
   if (startsWithHtmlMarker(bytes)) return false;
-  // Minimum realistic Android WebView APK bundle size: 500 KB
-  if (totalSize < 500_000) return false;
+  // Minimum realistic native Android APK size: 40 KB (rejects tiny/corrupt stubs while allowing lean live-sync APKs)
+  if (totalSize < 40_000) return false;
   // ZIP local file header PK\x03\x04
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) {
     return false;

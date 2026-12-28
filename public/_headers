@@ -1,65 +1,11 @@
-# Cloudflare Workers / Static Assets (xcore-tin — sigredmedoquessua.com)
-# Cabeçalhos de cache na borda e segurança HTTP.
-# Regras mais específicas abaixo sobrepõem a regra base /*.
-
-/*
+/downloads/*.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment
   X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
-  X-Frame-Options: SAMEORIGIN
   Cache-Control: no-cache
 
-/
+/downloads/*.exe
+  Content-Type: application/vnd.microsoft.portable-executable
+  Content-Disposition: attachment
+  X-Content-Type-Options: nosniff
   Cache-Control: no-cache
-  CDN-Cache-Control: no-cache
-  Cloudflare-CDN-Cache-Control: no-cache
-
-/index.html
-  Cache-Control: no-cache
-  CDN-Cache-Control: no-cache
-  Cloudflare-CDN-Cache-Control: no-cache
-  Pragma: no-cache
-  Expires: 0
-
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-  CDN-Cache-Control: public, max-age=31536000, immutable
-  Cloudflare-CDN-Cache-Control: public, max-age=31536000, immutable
-
-/*.js
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.css
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.webp
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.png
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.jpg
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.jpeg
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.svg
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.ico
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.woff2
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.woff
-  Cache-Control: public, max-age=31536000, immutable
-
-/*.ttf
-  Cache-Control: public, max-age=31536000, immutable
-
-/robots.txt
-  Cache-Control: public, max-age=86400
-
-/sitemap.xml
-  Cache-Control: public, max-age=86400

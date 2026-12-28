@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SIGRE Quêssua</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #ffffff;
+      color: #1f1f1f;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      text-align: center;
+      border: 1px solid #e1e3e8;
+      border-radius: 20px;
+      padding: 32px 24px;
+      background: #ffffff;
+    }
+    .logo {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 18px;
+      border-radius: 16px;
+      background: #fdeceb;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    h1 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    p { font-size: 14px; color: #5f6368; line-height: 1.5; margin-bottom: 22px; }
+    button {
+      width: 100%;
+      height: 44px;
+      border: none;
+      border-radius: 12px;
+      background: #e05a4f;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active { opacity: 0.9; }
+    .hint { font-size: 12px; color: #747775; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="#E05A4F" aria-hidden="true">
+        <path d="M12.5 2C12.5 2 18 6.4 18 12.2C18 16.4 15.1 20 11.4 20.8C12.5 19.6 13.1 18.1 13.1 16.5C13.1 14 11.4 11.8 11.4 11.8C11.4 11.8 10.7 13.6 9.5 14.7C8.4 13.6 7.8 12.1 8.1 10.3C6.8 11.6 6 13.4 6 15.3C6 18.8 8.7 21.6 12 22C16.2 21.5 19.5 17.8 19.5 13.1C19.5 7.4 14.7 3.2 12.5 2Z"/>
+      </svg>
+    </div>
+    <h1>Sem ligação à internet</h1>
+    <p>O SIGRE Quêssua precisa de ligação à internet para sincronizar em tempo real com a base de dados e aplicar as atualizações do portal.</p>
+    <button type="button" onclick="retryNow()">Tentar novamente</button>
+    <div class="hint" id="status">A aguardar ligação automática...</div>
+  </div>
+  <script>
+    function retryNow() {
+      var el = document.getElementById('status');
+      if (el) el.textContent = 'A ligar ao portal SIGRE...';
+      if (window.SigreNative && typeof window.SigreNative.reloadApp === 'function') {
+        window.SigreNative.reloadApp();
+      } else {
+        window.location.href = 'https://sigredmedoquessua.com/?platform=apk';
+      }
+    }
+    window.addEventListener('online', retryNow);
+    setInterval(function () {
+      if (navigator.onLine) retryNow();
+    }, 5000);
+  </script>
+</body>
+</html>

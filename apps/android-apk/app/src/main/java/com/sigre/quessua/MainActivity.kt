@@ -180,7 +180,9 @@ class MainActivity : AppCompatActivity() {
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
 
-        webView.addJavascriptInterface(SigreAndroidBridge(this), "AndroidInterface")
+        val nativeBridge = SigreAndroidBridge(this)
+        webView.addJavascriptInterface(nativeBridge, "AndroidInterface")
+        webView.addJavascriptInterface(nativeBridge, "SigreNative")
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             enqueueSafeDownload(url, userAgent, contentDisposition, mimeType)
@@ -308,6 +310,10 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                view?.evaluateJavascript(
+                    "window.__SIGRE_NATIVE__='android';window.__SIGRE_STANDALONE_PLATFORM__='apk';",
+                    null
+                )
                 CookieManager.getInstance().flush()
                 errorContainer.visibility = View.GONE
                 webView.visibility = View.VISIBLE
@@ -499,7 +505,14 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(hideSplashRunnable)
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
-        webView.destroy()
+        try {
+            webView.stopLoading()
+            webView.removeJavascriptInterface("AndroidInterface")
+            webView.removeJavascriptInterface("SigreNative")
+            webView.webChromeClient = null
+            webView.destroy()
+        } catch (_: Exception) {
+        }
         super.onDestroy()
     }
 

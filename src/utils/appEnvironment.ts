@@ -20,8 +20,10 @@ const STORAGE_KEY_PLATFORM_TYPE = 'sigre_platform_type';
 const ENV_CHANGE_EVENT = 'sigre-app-env-change';
 
 interface NativeWindow extends Window {
+  __SIGRE_NATIVE__?: 'android' | 'windows';
   __SIGRE_STANDALONE_PLATFORM__?: AppPlatformType;
   sigreDesktop?: unknown;
+  SigreNative?: unknown;
   Capacitor?: {
     isNativePlatform?: () => boolean;
   };
@@ -81,11 +83,42 @@ function isInsideIframe(): boolean {
 }
 
 /**
+ * Returns true strictly when running inside a real native container (Android APK or Windows EXE).
+ */
+export function isRealNativeRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as NativeWindow;
+  const host = (window.location?.hostname || '').toLowerCase();
+  const protocol = (window.location?.protocol || '').toLowerCase();
+  const isCapacitorNative =
+    typeof win.Capacitor?.isNativePlatform === 'function' &&
+    win.Capacitor.isNativePlatform() === true;
+
+  return Boolean(
+    win.__SIGRE_NATIVE__ === 'android' ||
+      win.__SIGRE_NATIVE__ === 'windows' ||
+      win.__SIGRE_STANDALONE_PLATFORM__ === 'apk' ||
+      win.__SIGRE_STANDALONE_PLATFORM__ === 'exe' ||
+      win.SigreNative ||
+      win.AndroidInterface ||
+      win.sigreDesktop ||
+      win.__TAURI__ ||
+      win.__TAURI_INTERNALS__ ||
+      isCapacitorNative ||
+      host === 'appassets.androidplatform.net' ||
+      protocol === 'sigre-app:'
+  );
+}
+
+/**
  * Returns true strictly in local dev, preview hosts, iframes, or when `?debug=1` is passed.
- * Always returns false on production `sigredmedoquessua.com` unless `?debug=1` is explicitly present.
+ * NEVER returns true inside real native APK/EXE containers or on production `sigredmedoquessua.com` (unless `?debug=1`).
  */
 export function isPreviewOrDevEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
+
+  // Never show dev/preview controls inside real installed Android APK or Windows EXE apps
+  if (isRealNativeRuntime()) return false;
 
   const host = (window.location?.hostname || '').toLowerCase();
   const params = new URLSearchParams(window.location?.search || '');
@@ -147,12 +180,11 @@ function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
   const ua = window.navigator?.userAgent || '';
   const hostname = window.location?.hostname || '';
   const protocol = window.location?.protocol || '';
-  const inPreview = isPreviewOrDevEnvironment();
   const inIframe = isInsideIframe();
 
   // 0. Embedded standalone native bundle marker (APK / EXE)
-  if (win.__SIGRE_STANDALONE_PLATFORM__ === 'apk') return 'apk';
-  if (win.__SIGRE_STANDALONE_PLATFORM__ === 'exe') return 'exe';
+  if (win.__SIGRE_NATIVE__ === 'android' || win.__SIGRE_STANDALONE_PLATFORM__ === 'apk') return 'apk';
+  if (win.__SIGRE_NATIVE__ === 'windows' || win.__SIGRE_STANDALONE_PLATFORM__ === 'exe') return 'exe';
 
   // 1. Real Android Native Injection / WebViewAssetLoader
   const isCapacitorNative =
@@ -162,6 +194,7 @@ function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
   if (
     hostname === 'appassets.androidplatform.net' ||
     isCapacitorNative ||
+    Boolean(win.SigreNative) ||
     Boolean(win.AndroidInterface) ||
     (!inIframe && /;\s*wv\)/i.test(ua))
   ) {
@@ -180,8 +213,8 @@ function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
     return 'exe';
   }
 
-  // 3. PWA Standalone Display Mode (disabled inside dev/preview iframes & preview domains)
-  if (!inPreview && !inIframe) {
+  // 3. Installed Standalone App Mode (Android WebAPK -> 'apk' design, Windows/Desktop App -> 'exe' design)
+  if (!inIframe) {
     const isStandaloneMedia =
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(display-mode: standalone)').matches;
@@ -189,7 +222,7 @@ function detectRuntimePlatform(): Exclude<AppPlatformType, 'web'> | null {
       (window.navigator as { standalone?: boolean } | undefined)?.standalone === true;
 
     if (isStandaloneMedia || isIosStandalone) {
-      return 'pwa';
+      return inferNativePlatformFromDevice();
     }
   }
 

@@ -122,8 +122,10 @@ function patchStandaloneIndexHtml(targetDir, platformType, hasLocalFont, appVers
   };
 
   // Inject synchronous native shell marker, pre-embedded API origin (if configured), & Android export bridge
+  const nativeTarget = platformType === 'apk' ? 'android' : 'windows';
   const injectedHead = [
     `    <script>`,
+    `      window.__SIGRE_NATIVE__ = ${JSON.stringify(nativeTarget)};`,
     `      window.__SIGRE_STANDALONE_PLATFORM__ = ${JSON.stringify(platformType)};`,
     `      window.__SIGRE_NATIVE_BUILD_INFO__ = ${JSON.stringify(buildInfo)};`,
     ...(configuredApiOrigin ? [`      window.__SIGRE_API_ORIGIN__ = ${JSON.stringify(configuredApiOrigin)};`] : []),

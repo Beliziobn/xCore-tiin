@@ -2,20 +2,21 @@ import React, { useMemo, useState } from 'react';
 import { Monitor, Smartphone, Globe, X } from 'lucide-react';
 import {
   isPreviewOrDevEnvironment,
+  isRealNativeRuntime,
   switchAppEnvironment,
   useAppEnvironment,
 } from '../../utils/appEnvironment';
 
 /**
- * Discrete floating mode switcher visible strictly in development / preview / iframe or `?debug=1`.
- * Never rendered on production `sigredmedoquessua.com` (unless `?debug=1`).
+ * Discrete floating mode switcher visible strictly in development / preview / iframe.
+ * Never rendered inside installed Android APK or Windows EXE apps or on production `sigredmedoquessua.com`.
  */
 export const PreviewEnvironmentSwitcher: React.FC = () => {
-  const show = useMemo(() => isPreviewOrDevEnvironment(), []);
+  const show = useMemo(() => isPreviewOrDevEnvironment() && !isRealNativeRuntime(), []);
   const env = useAppEnvironment();
   const [minimized, setMinimized] = useState(false);
 
-  if (!show) return null;
+  if (!show || isRealNativeRuntime()) return null;
 
   if (minimized) {
     return (

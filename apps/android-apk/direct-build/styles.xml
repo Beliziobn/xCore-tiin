@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SigreQuessua" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/sigre_coral</item>
+        <item name="android:colorPrimaryDark">@color/sigre_white</item>
+        <item name="android:colorAccent">@color/sigre_coral</item>
+        <item name="android:windowBackground">@color/sigre_white</item>
+        <item name="android:statusBarColor">@color/sigre_white</item>
+        <item name="android:navigationBarColor">@color/sigre_white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+</resources>

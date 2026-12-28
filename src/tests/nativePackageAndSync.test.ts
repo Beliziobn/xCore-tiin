@@ -12,6 +12,7 @@ import {
   NATIVE_FILENAMES,
 } from '../utils/nativePackageValidator';
 import {
+  buildNativeSourceKitZip,
   getVerifiedPackagesCatalog,
   resolveVerifiedLocalBinary,
   saveVerifiedUploadedBinary,
@@ -144,5 +145,92 @@ describe('Native Packaging & Database Latency Architecture Verification', () => 
     assert.match(serverSrc, /compactAck/);
     assert.match(serverSrc, /app\.get\("\/downloads\/:filename"/);
     assert.match(serverSrc, /app\.post\(\s*"\/api\/apps\/upload"/);
+    assert.match(serverSrc, /app\.get\("\/api\/apps\/kit\/:platform"/);
+  });
+
+  test('buildNativeSourceKitZip produces valid PKZIP archives with embedded web bundles and native sources', () => {
+    const androidKit = buildNativeSourceKitZip(process.cwd(), 'android');
+    assert.ok(androidKit, 'Android native kit should be generated');
+    assert.equal(androidKit.buffer[0], 0x50);
+    assert.equal(androidKit.buffer[1], 0x4b);
+    assert.equal(androidKit.buffer[2], 0x03);
+    assert.equal(androidKit.buffer[3], 0x04);
+    assert.ok(androidKit.fileCount > 5);
+    assert.equal(androidKit.buffer.includes(Buffer.from('MainActivity.kt', 'utf8')), true);
+    assert.equal(androidKit.buffer.includes(Buffer.from('INSTRUCOES_COMPILACAO.txt', 'utf8')), true);
+
+    const windowsKit = buildNativeSourceKitZip(process.cwd(), 'windows');
+    assert.ok(windowsKit, 'Windows native kit should be generated');
+    assert.equal(windowsKit.buffer[0], 0x50);
+    assert.equal(windowsKit.buffer[1], 0x4b);
+    assert.equal(windowsKit.buffer[2], 0x03);
+    assert.equal(windowsKit.buffer[3], 0x04);
+    assert.ok(windowsKit.fileCount > 5);
+    assert.equal(windowsKit.buffer.includes(Buffer.from('main.js', 'utf8')), true);
+    assert.equal(windowsKit.buffer.includes(Buffer.from('preload.js', 'utf8')), true);
+  });
+
+  test('Native bridges inject __SIGRE_NATIVE__ and Aplicativos page suppresses stale HTML error text', () => {
+    const ktSrc = fs.readFileSync(
+      path.resolve('apps/android-apk/app/src/main/java/com/sigre/quessua/MainActivity.kt'),
+      'utf8'
+    );
+    assert.match(ktSrc, /SigreNative/);
+    assert.match(ktSrc, /__SIGRE_NATIVE__/);
+
+    const preloadSrc = fs.readFileSync(path.resolve('apps/windows-exe/preload.js'), 'utf8');
+    assert.match(preloadSrc, /__SIGRE_NATIVE__/);
+    assert.match(preloadSrc, /saveBase64File/);
+
+    const syncSrc = fs.readFileSync(path.resolve('scripts/sync-native-apps.mjs'), 'utf8');
+    assert.match(syncSrc, /__SIGRE_NATIVE__/);
+
+    const pageSrc = fs.readFileSync(
+      path.resolve('src/components/pages/admin/AdminAplicativosPage.tsx'),
+      'utf8'
+    );
+    assert.equal(pageSrc.includes('O endereço devolveu uma página HTML'), false);
+    assert.equal(pageSrc.includes('/api/apps/kit/'), false);
+    assert.equal(pageSrc.includes('Descarregar Kit'), false);
+
+    const switcherSrc = fs.readFileSync(
+      path.resolve('src/components/common/PreviewEnvironmentSwitcher.tsx'),
+      'utf8'
+    );
+    assert.match(switcherSrc, /isRealNativeRuntime/);
+
+    const androidJavaSrc = fs.readFileSync(
+      path.resolve('apps/android-apk/direct-build/src/com/sigre/quessua/MainActivity.java'),
+      'utf8'
+    );
+    assert.match(androidJavaSrc, /sigredmedoquessua\.com/);
+    assert.match(androidJavaSrc, /platform=apk/);
+    assert.match(androidJavaSrc, /openExternalUrl/);
+    assert.match(androidJavaSrc, /onCreateWindow/);
+
+    const winGoSrc = fs.readFileSync(path.resolve('apps/windows-go/main.go'), 'utf8');
+    assert.match(winGoSrc, /https:\/\/sigredmedoquessua\.com\/\?platform=exe/);
+    assert.match(winGoSrc, /Uninstall\\SigreQuessua/);
+    assert.match(winGoSrc, /createWindowsShortcuts/);
+    assert.match(winGoSrc, /ShellExecuteW/);
+  });
+
+  test('Compiled Android APK and Windows EXE binaries in downloads/ and public/downloads/ pass verification', () => {
+    const catalog = getVerifiedPackagesCatalog(process.cwd());
+    assert.equal(catalog.success, true);
+    assert.equal(catalog.packages.apk.available, true);
+    assert.equal(catalog.packages.apk.source, 'local-server');
+    assert.equal(catalog.packages.apk.downloadUrl, `/downloads/${NATIVE_FILENAMES.apk}`);
+    assert.ok((catalog.packages.apk.sizeBytes || 0) >= 40_000);
+
+    assert.equal(catalog.packages.exe.available, true);
+    assert.equal(catalog.packages.exe.source, 'local-server');
+    assert.equal(catalog.packages.exe.downloadUrl, `/downloads/${NATIVE_FILENAMES.exe}`);
+    assert.ok((catalog.packages.exe.sizeBytes || 0) >= 3_000_000);
+
+    assert.equal(fs.existsSync(path.resolve('public/downloads', NATIVE_FILENAMES.apk)), true);
+    assert.equal(fs.existsSync(path.resolve('public/downloads', NATIVE_FILENAMES.exe)), true);
   });
 });
+
+

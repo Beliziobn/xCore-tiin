@@ -23,9 +23,12 @@ Guarde o ficheiro `sigre-release.jks` em local seguro e configure os Secrets no 
 - `SIGRE_KEY_ALIAS` (`sigre-tech`)
 - `SIGRE_KEY_PASSWORD`
 
+> **Regra crítica de atualizações:** Nunca altere o `applicationId` (`com.sigre.quessua`) nem substitua a keystore `sigre-release.jks` em versões futuras. Manter a mesma assinatura (v1 + v2/v3) garante que o Android atualiza a aplicação instalada sem exigir desinstalação nem perda de sessão local.
+
 ## Compilar localmente
 ```bash
 cd apps/android-apk
 ./build-apk.sh release
 ```
 (O script executa `npm run native:sync` automaticamente antes de compilar.)
+

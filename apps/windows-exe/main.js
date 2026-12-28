@@ -412,11 +412,39 @@ ipcMain.handle('sigre:get-info', (event) => {
   if (!isTrustedSender(event)) return null;
   return {
     platform: 'exe',
+    nativeTarget: 'windows',
     publisher: 'Sigre Tech',
     isNativeShell: true,
     isStandalone: true,
     version: app.getVersion(),
   };
+});
+
+ipcMain.handle('sigre:save-base64-file', async (event, payload) => {
+  if (!isTrustedSender(event) || !payload || typeof payload !== 'object') {
+    return { ok: false, error: 'untrusted_sender' };
+  }
+  try {
+    const rawBase64 = String(payload.base64Data || '');
+    const stripped = rawBase64.includes('base64,') ? rawBase64.split('base64,')[1] : rawBase64;
+    if (!stripped) return { ok: false, error: 'empty_payload' };
+    const buf = Buffer.from(stripped.trim(), 'base64');
+    if (buf.byteLength === 0 || buf.byteLength > 50 * 1024 * 1024) {
+      return { ok: false, error: 'invalid_size' };
+    }
+    const rawName = String(payload.fileName || `SIGRE-Quessua-${Date.now()}.pdf`);
+    const safeName =
+      path.basename(rawName).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().slice(0, 120) ||
+      `SIGRE-Quessua-${Date.now()}.bin`;
+    const downloadRoot = path.join(app.getPath('downloads'), 'SIGRE Quessua');
+    await fs.promises.mkdir(downloadRoot, { recursive: true });
+    const targetPath = path.join(downloadRoot, safeName);
+    await fs.promises.writeFile(targetPath, buf);
+    shell.showItemInFolder(targetPath);
+    return { ok: true, filePath: targetPath };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : 'write_failed' };
+  }
 });
 
 ipcMain.on('sigre:reload', (event) => {

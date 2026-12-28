@@ -8,6 +8,7 @@ import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { setupSignalingServer, getRoomsList, createOrGetRoom, getRoomPresence, dispatchHttpSignal, getSocketIOServer } from "./server/signaling";
 import {
+  buildNativeSourceKitZip,
   getBinaryMimeType,
   getVerifiedPackagesCatalog,
   resolveVerifiedLocalBinary,
@@ -5970,6 +5971,41 @@ async function startServer() {
       });
     }
   );
+
+  // Synchronized native source kit download (.zip) with embedded dist/ bundle — never returns HTML
+  app.get("/api/apps/kit/:platform", (req, res) => {
+    const raw = String(req.params.platform || "").trim().toLowerCase();
+    const target =
+      raw === "android" || raw === "apk"
+        ? "android"
+        : raw === "windows" || raw === "exe"
+        ? "windows"
+        : null;
+
+    if (!target) {
+      return res.status(400).json({
+        success: false,
+        error: "INVALID_KIT_PLATFORM",
+        message: "Plataforma inválida. Utilize 'android' ou 'windows'.",
+      });
+    }
+
+    const kit = buildNativeSourceKitZip(process.cwd(), target);
+    if (!kit) {
+      return res.status(404).json({
+        success: false,
+        error: "KIT_NOT_FOUND",
+        message: "Kit nativo indisponível neste servidor.",
+      });
+    }
+
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Disposition", `attachment; filename="${kit.filename}"`);
+    res.setHeader("Content-Length", kit.buffer.length);
+    return res.end(kit.buffer);
+  });
 
   // Strict binary download endpoint — validates allowlist + path confinement + MZ/APK magic bytes, never falling back to SPA HTML
   app.get("/downloads/:filename", (req, res) => {
