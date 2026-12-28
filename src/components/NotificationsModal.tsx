@@ -383,7 +383,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         aria-modal="true"
         aria-label="Centro de Notificações"
         style={{ top: desktopPos.top, right: desktopPos.right }}
-        className="fixed w-[410px] max-h-[560px] flex flex-col bg-white rounded-[24px] shadow-[0_18px_48px_rgba(35,37,41,0.16)] border border-[#E8E8ED] text-[#232529] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200"
+        className="fixed w-[410px] max-w-[calc(100vw-24px)] max-h-[560px] flex flex-col bg-white rounded-[24px] shadow-[0_18px_48px_rgba(35,37,41,0.16)] border border-[#E8E8ED] text-[#232529] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200"
       >
         {/* Header */}
         <div className="px-5 pt-4 pb-3.5 border-b border-[#E8E8ED] flex items-center justify-between gap-3 shrink-0 bg-white">

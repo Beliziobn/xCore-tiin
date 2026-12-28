@@ -55,7 +55,7 @@ export const CloudFooter: React.FC<CloudFooterProps> = React.memo(({
           onClick={scrollToTop}
           aria-label="Voltar ao início da página"
           title="Voltar ao topo"
-          className="absolute z-20 right-6 sm:right-auto sm:left-[77%] md:left-[78%] top-0 sm:top-1 md:top-2 sm:-translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white hover:bg-[#F8F9FA] border border-[#E8E8ED] text-[#232529] shadow-[0_8px_20px_rgba(35,37,41,0.16)] active:scale-95 transition-all duration-200 flex items-center justify-center cursor-pointer group"
+          className="absolute z-20 right-5 sm:right-8 lg:right-12 top-0 sm:top-1 md:top-2 -translate-y-1/2 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white hover:bg-[#F8F9FA] border border-[#E8E8ED] text-[#232529] shadow-[0_8px_20px_rgba(35,37,41,0.16)] active:scale-95 transition-all duration-200 flex items-center justify-center cursor-pointer group"
         >
           <ArrowUp className="w-4 h-4 text-[#232529] group-hover:-translate-y-0.5 transition-transform stroke-[2.2]" />
         </button>
@@ -71,14 +71,14 @@ export const CloudFooter: React.FC<CloudFooterProps> = React.memo(({
         >
           <path
             d="M 0,90 L 0,68 C 0,38 32,18 78,16 L 1080,4 C 1115,3 1360,10 1400,28 C 1426,38 1440,54 1440,78 L 1440,90 Z"
-            fill="#E05A4F"
+            fill="#f75142"
           />
         </svg>
       </div>
 
       {/* Main Footer Container in brand coral with high-contrast white text (>= 90% opacity) */}
-      <div className="bg-[#E05A4F] text-white border-t border-[#E05A4F]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-28 md:pb-10">
+      <div className="bg-[#f75142] text-white border-t border-[#f75142]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-10">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-white/20">
             {/* Brand column */}
             <div className="md:col-span-5 space-y-3">

@@ -584,7 +584,6 @@ export function inferAdminStaffRole(input?: {
   roleTitle?: string;
 }): AdminStaffRole {
   const emailLow = String(input?.email || '').trim().toLowerCase();
-  if (emailLow === 'beliziodos20@gmail.com') return 'admin_sistema';
   if (emailLow === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase()) return 'diretor_municipal';
 
   const candidates = [input?.adminRole, input?.adminStaffRole];
@@ -657,7 +656,7 @@ export function inferSchoolStaffRole(input?: {
 export function isMasterMunicipalAdmin(user: Partial<UserAccount> | null | undefined): boolean {
   if (!user) return false;
   const emailLow = String(user.email || '').trim().toLowerCase();
-  if (emailLow === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase() || emailLow === 'beliziodos20@gmail.com') {
+  if (emailLow === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase()) {
     return true;
   }
   const resolvedAdminRole = user.adminRole || user.adminStaffRole;
@@ -697,8 +696,7 @@ export function hasCargoCapability(
  */
 export function normalizeUserCargoFields(user: UserAccount): UserAccount {
   const emailLow = String(user.email || '').trim().toLowerCase();
-  const isMaster =
-    emailLow === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase() || emailLow === 'beliziodos20@gmail.com';
+  const isMaster = emailLow === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase();
   const isExplicitSchoolScope = !isMaster && user.scope === 'escola' && user.role !== 'admin';
   const isDmeScope =
     isMaster ||
@@ -733,18 +731,6 @@ export function normalizeUserCargoFields(user: UserAccount): UserAccount {
       greeting: `Olá ${resolvedPrefix ? resolvedPrefix + ' ' : ''}${first}`,
     };
     return normalizedDme;
-  }
-
-  if ((user.role || '').toLowerCase() === 'aluno') {
-    const first = (user.firstName || 'Aluno').trim();
-    return {
-      ...user,
-      role: 'aluno',
-      scope: 'escola',
-      adminRole: undefined,
-      adminStaffRole: undefined,
-      greeting: user.greeting || `Olá ${first}`,
-    };
   }
 
   const resolvedSchoolRole = inferSchoolStaffRole(user);

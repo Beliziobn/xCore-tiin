@@ -297,7 +297,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
           </div>
 
           {/* Horizontal KPI Bar with crisp 1px vertical dividers */}
-          <div className="grid grid-cols-4 pt-4 border-t border-[#E1E3E8] divide-x divide-[#E1E3E8]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-3 sm:gap-y-0 pt-4 border-t border-[#E1E3E8] sm:divide-x divide-[#E1E3E8]">
             <div className="text-center px-2">
               <span className="block text-[18px] sm:text-[20px] font-semibold text-[#1F1F1F] tabular-nums leading-tight">
                 {totalSalas}

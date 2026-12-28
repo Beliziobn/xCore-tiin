@@ -321,8 +321,8 @@ export default function App() {
         const hash = window.location.hash || '';
         const search = window.location.search || '';
         const params = new URLSearchParams(search);
-        const requestedView = (params.get('view') || '').trim().toLowerCase();
-        if (requestedView === 'register' || requestedView === 'registar') {
+        const requestedView = (params.get('view') || params.get('page') || '').trim().toLowerCase();
+        if (requestedView === 'register' || requestedView === 'registar' || requestedView === 'criar-conta' || requestedView === 'registo') {
           return 'register';
         }
         if (
@@ -390,7 +390,7 @@ export default function App() {
 
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search || '');
-        const explicitView = (params.get('view') || '').trim().toLowerCase();
+        const explicitView = (params.get('view') || params.get('page') || '').trim().toLowerCase();
         if (explicitView && PUBLIC_VIEW_IDS.has(explicitView)) {
           return explicitView;
         }
@@ -484,9 +484,23 @@ export default function App() {
         ? currentView
         : '';
     const nextHash = targetSlug ? `#/${encodeURIComponent(targetSlug)}` : '';
-    if (window.location.hash !== nextHash) {
+    let nextSearch = window.location.search;
+    if (currentPage === 'home' && currentView === 'home' && nextSearch) {
       try {
-        window.history.replaceState(null, '', nextHash || window.location.pathname + window.location.search);
+        const cleanedParams = new URLSearchParams(nextSearch);
+        if (cleanedParams.has('view') || cleanedParams.has('page')) {
+          cleanedParams.delete('view');
+          cleanedParams.delete('page');
+          const serialized = cleanedParams.toString();
+          nextSearch = serialized ? `?${serialized}` : '';
+        }
+      } catch {}
+    }
+    const nextUrl = `${window.location.pathname}${nextSearch}${nextHash}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (currentUrl !== nextUrl) {
+      try {
+        window.history.replaceState(null, '', nextUrl);
       } catch {}
     }
   }, [currentPage, currentView]);
@@ -1182,9 +1196,11 @@ export default function App() {
       const parsedUser: UserAccount = JSON.parse(saved);
       if (
         parsedUser &&
-        isAccountDeleted(parsedUser.id, parsedUser.email, parsedUser.biNumber)
+        (String(parsedUser.role || '').toLowerCase() === 'aluno' ||
+          isAccountDeleted(parsedUser.id, parsedUser.email, parsedUser.biNumber))
       ) {
         localStorage.removeItem('ucore_active_user');
+        localStorage.removeItem('ucore_active_role');
         sessionStorage.removeItem('ucore_session_active');
         sessionStorage.removeItem('ucore_session_view');
         return null;
@@ -1281,7 +1297,19 @@ export default function App() {
       const user = currentUserRef.current;
       if (!user) return;
       const emailLow = (user.email || '').trim().toLowerCase();
-      if (emailLow === 'dmedoquessua@gmail.com' || emailLow === 'beliziodos20@gmail.com') {
+      if (String(user.role || '').toLowerCase() === 'aluno') {
+        setCurrentUser(null);
+        setCurrentPage('home');
+        setCurrentView('home');
+        try {
+          sessionStorage.removeItem('ucore_session_active');
+          sessionStorage.removeItem('ucore_session_view');
+          localStorage.removeItem('ucore_active_user');
+          localStorage.removeItem('ucore_active_role');
+        } catch {}
+        return;
+      }
+      if (emailLow === 'dmedoquessua@gmail.com') {
         return;
       }
       const lookup = emailLow ? findRegisteredAccountByEmail(emailLow) : { exists: true };
@@ -1488,7 +1516,7 @@ export default function App() {
   useEffect(() => {
     if (!currentUser || currentUser.status !== 'ativo') return;
     const emailLow = String(currentUser.email || '').trim().toLowerCase();
-    if (emailLow === 'dmedoquessua@gmail.com' || emailLow === 'beliziodos20@gmail.com') return;
+    if (emailLow === 'dmedoquessua@gmail.com') return;
 
     const handleFirestoreUserDoc = (remoteUser: UserAccount) => {
       const curr = currentUserRef.current;
@@ -1996,8 +2024,7 @@ export default function App() {
     const isScopedRole =
       (currentUser && currentUser.role !== 'admin') ||
       activeRole === 'diretor' ||
-      activeRole === 'professor' ||
-      activeRole === 'aluno';
+      activeRole === 'professor';
 
     const resolvedSchool = isScopedRole
       ? getActiveDirectorSchool(
@@ -3191,6 +3218,17 @@ export default function App() {
   const handleLoginSuccess = (user: UserAccount) => {
     setIsAuthLoading(false);
     setAuthLoadingAction(null);
+    if (String(user?.role || '').toLowerCase() === 'aluno') {
+      try {
+        sessionStorage.removeItem('ucore_session_active');
+        sessionStorage.removeItem('ucore_session_view');
+        localStorage.removeItem('ucore_active_user');
+        localStorage.removeItem('ucore_active_role');
+      } catch {}
+      setCurrentUser(null);
+      showToast('Os alunos não possuem contas de sessão no sistema. O acesso é exclusivo para gestores e professores.');
+      return;
+    }
     const approvalCheck = checkUserApprovalStatus(user.id, user.email, user.biNumber);
     const wasPromotedOnLogin = user.status === 'pendente' && approvalCheck.status === 'ativo';
     const isLeadershipSchoolRole =
@@ -3274,7 +3312,11 @@ export default function App() {
       localStorage.removeItem('ucore_active_user');
       localStorage.removeItem('ucore_active_director_school_id');
       if (typeof window !== 'undefined') {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        const cleanedParams = new URLSearchParams(window.location.search || '');
+        cleanedParams.delete('view');
+        cleanedParams.delete('page');
+        const serialized = cleanedParams.toString();
+        window.history.replaceState(null, '', `${window.location.pathname}${serialized ? `?${serialized}` : ''}`);
       }
     } catch {
       // ignore
@@ -3300,6 +3342,7 @@ export default function App() {
         municipalityOrDepartment: 'Quêssua',
         titlePrefix: 'Dr.',
         greeting: 'Olá Dr. Director Municipal',
+        status: 'ativo',
         rememberMe: true,
       };
     } else if (role === 'professor') {
@@ -3312,6 +3355,7 @@ export default function App() {
         scope: 'escola',
         cargoTitle: 'Professor(a) Titular',
         greeting: 'Olá Professor(a)',
+        status: 'ativo',
         rememberMe: true,
       };
     } else {
@@ -3324,6 +3368,7 @@ export default function App() {
         scope: 'escola',
         cargoTitle: 'Director(a) Geral da Escola',
         greeting: 'Olá Director(a)',
+        status: 'ativo',
         rememberMe: true,
       };
     }
@@ -3865,8 +3910,7 @@ export default function App() {
 
     const normalizedUserStatus = String(currentUser?.status || '').toLowerCase();
     const isSuperAdminAccount =
-      currentUser?.email?.toLowerCase() === 'dmedoquessua@gmail.com' ||
-      currentUser?.role === 'superadmin';
+      currentUser?.email?.toLowerCase() === 'dmedoquessua@gmail.com';
     if (
       currentUser &&
       !isSuperAdminAccount &&
@@ -5599,16 +5643,15 @@ export default function App() {
               accessCheck.reason ||
               'A Ficha de Avaliação de Desempenho Docente é acessível apenas à Direção Escolar e à Direcção Municipal da Educação.'
             }
-            onReturnToAllowedArea={() => {
+            onNavigateToOwnProfile={() => {
               const own = getOwnProfileViewForUser(currentUser);
-              setCurrentView(own);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant(own);
             }}
-            onReturnHome={() => {
-              setCurrentView('home');
-              setCurrentPage('home');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+            onBackToHome={() => {
+              navigateInstant('home', 'home');
             }}
+            onLogout={handleLogout}
+            onNavigateToLogin={() => handleOpenAuth('login')}
           />
         );
       }
@@ -5653,16 +5696,15 @@ export default function App() {
               hrAccessCheck.reason ||
               'Os Serviços SIGRE de Recursos Humanos (Declaração de Efectividade, Declaração de Serviço, Guia de Férias e Guia de Colocação) são restritos aos cargos competentes da Direcção Municipal da Educação.'
             }
-            onReturnToAllowedArea={() => {
+            onNavigateToOwnProfile={() => {
               const own = getOwnProfileViewForUser(currentUser);
-              setCurrentView(own);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateInstant(own);
             }}
-            onReturnHome={() => {
-              setCurrentView('home');
-              setCurrentPage('home');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+            onBackToHome={() => {
+              navigateInstant('home', 'home');
             }}
+            onLogout={handleLogout}
+            onNavigateToLogin={() => handleOpenAuth('login')}
           />
         );
       }
@@ -5986,8 +6028,6 @@ export default function App() {
           ? 'Administração'
           : activeRole === 'diretor'
           ? currentUser.cargo || 'Direcção'
-          : activeRole === 'aluno'
-          ? 'Aluno'
           : 'Docente'
         : undefined;
     const activeUnitPillLabel =
@@ -6680,10 +6720,14 @@ export default function App() {
     );
   }
 
+  const needsWebBottomSpacer = showBottomNav && !showSiteFooter;
+
   return (
     <div
       data-web-site-shell="true"
-      className="min-h-screen flex flex-col font-sans selection:bg-[#f75142] selection:text-white relative bg-[#F2F2F7] text-[#232529] max-md:pb-[calc(92px+env(safe-area-inset-bottom,0px))]"
+      className={`min-h-screen flex flex-col font-sans selection:bg-[#f75142] selection:text-white relative bg-[#F2F2F7] text-[#232529] ${
+        needsWebBottomSpacer ? 'max-md:pb-[calc(92px+env(safe-area-inset-bottom,0px))]' : ''
+      }`}
     >
       {appShellChildren}
     </div>

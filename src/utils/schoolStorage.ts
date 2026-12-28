@@ -157,7 +157,7 @@ export function createNewSchoolRegistrationData(partial?: Partial<SchoolRegistra
       longitude: partial?.coordenadas?.longitude || '16.48391',
     },
     contactoTelefonico: partial?.contactoTelefonico || '+244 923 456 789',
-    emailDireccao: partial?.emailDireccao || 'escola.quessua@ucore.edu.ao',
+    emailDireccao: partial?.emailDireccao || 'escola.quessua@sigre.edu.ao',
     director: {
       nome: partial?.director?.nome || '',
       contacto: partial?.director?.contacto || '',
@@ -285,7 +285,7 @@ export function getSchoolRegistrationData(school?: AdminSchool): SchoolRegistrat
       longitude: '16.4839',
     },
     contactoTelefonico: safeSchool.phone || '+244 923 456 789',
-    emailDireccao: safeSchool.email || 'direccao@ucore.edu.ao',
+    emailDireccao: safeSchool.email || 'direccao@sigre.edu.ao',
     director: {
       nome: safeSchool.directorName || 'Diretor a Designar',
       contacto: safeSchool.phone || '',
@@ -405,7 +405,7 @@ export function convertRegistrationDataToAdminSchool(data: SchoolRegistrationDat
     natureza: data.natureza,
     codigoSIGE: data.codigoSIGE,
     phone: data.contactoTelefonico || '',
-    email: data.emailDireccao || `${data.nomeOficial.toLowerCase().replace(/\s+/g, '')}@ucore.edu.ao`,
+    email: data.emailDireccao || `${data.nomeOficial.toLowerCase().replace(/\s+/g, '')}@sigre.edu.ao`,
     logoSvg: existing?.logoSvg,
     registrationData: data,
     updatedAt: new Date().toISOString(),

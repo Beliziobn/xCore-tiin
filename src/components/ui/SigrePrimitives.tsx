@@ -688,7 +688,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
   return (
     <div className={`flex flex-wrap items-center gap-3 ${className}`.trim()}>
       {onSearchChange !== undefined && (
-        <div className="relative flex-1 min-w-[220px]">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[220px] min-w-0">
           <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E6E73] flex items-center">
             <SigreIcon name="search" size={18} />
           </span>
@@ -713,12 +713,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
       )}
 
       {selects.map((sel) => (
-        <div key={sel.id} className={`relative shrink-0 ${sel.className || ''}`.trim()}>
+        <div key={sel.id} className={`relative shrink-0 max-w-full min-w-0 ${sel.className || ''}`.trim()}>
           <select
             value={sel.value}
             onChange={(e) => sel.onChange(e.target.value)}
             aria-label={sel.ariaLabel || sel.id}
-            className="appearance-none h-10 pl-4 pr-9 rounded-full bg-[#F3F5F8] border-0 text-[13px] font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition cursor-pointer"
+            className="no-soft-select appearance-none max-w-full h-10 pl-4 pr-9 rounded-full bg-[#F3F5F8] border-0 text-[13px] font-medium text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#E05A4F]/25 transition cursor-pointer"
           >
             {sel.options.map((opt) => (
               <option key={opt.value} value={opt.value}>

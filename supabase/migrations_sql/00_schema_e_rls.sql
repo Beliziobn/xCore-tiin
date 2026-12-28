@@ -290,9 +290,7 @@ SET search_path = public
 AS $$
   SELECT auth.role() = 'authenticated' AND (
     lower(coalesce(auth.jwt() ->> 'email', '')) IN (
-      'dmedoquessua@gmail.com',
-      'beliziodos20@gmail.com',
-      'socienciadaeduca2018@gmail.com'
+      'dmedoquessua@gmail.com'
     )
     OR EXISTS (
       SELECT 1

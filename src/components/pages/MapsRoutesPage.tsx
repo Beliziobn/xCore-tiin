@@ -719,22 +719,22 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
               </div>
 
               {/* Metrics */}
-              <div className="grid grid-cols-3 gap-2.5 mb-4">
-                <div className="rounded-[20px] bg-[#F3F5F8] p-3 text-center min-w-0">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5 mb-4">
+                <div className="rounded-[18px] sm:rounded-[20px] bg-[#F3F5F8] p-2 sm:p-3 text-center min-w-0">
                   <div className="text-[11px] font-medium text-[#5F6368] truncate">Distância</div>
-                  <div className="text-sm sm:text-lg font-bold text-[#1F1F1F] tabular-nums">{calculatedRoute.distanceKm} km</div>
+                  <div className="text-[13px] sm:text-lg font-bold text-[#1F1F1F] tabular-nums truncate">{calculatedRoute.distanceKm} km</div>
                 </div>
-                <div className="rounded-[20px] bg-[#F3F5F8] p-3 text-center min-w-0">
+                <div className="rounded-[18px] sm:rounded-[20px] bg-[#F3F5F8] p-2 sm:p-3 text-center min-w-0">
                   <div className="text-[11px] font-medium text-[#5F6368] truncate">Tempo Est.</div>
-                  <div className="text-sm sm:text-lg font-bold text-[#E05A4F] tabular-nums">
+                  <div className="text-[13px] sm:text-lg font-bold text-[#E05A4F] tabular-nums truncate">
                     {calculatedRoute.durationFormatted}
                   </div>
                 </div>
-                <div className="rounded-[20px] bg-[#F3F5F8] p-3 text-center min-w-0">
+                <div className="rounded-[18px] sm:rounded-[20px] bg-[#F3F5F8] p-2 sm:p-3 text-center min-w-0">
                   <div className="text-[11px] font-medium text-[#5F6368] truncate">
                     {travelMode === 'walking' ? 'Passos' : 'Combustível'}
                   </div>
-                  <div className="text-sm sm:text-lg font-bold text-[#1F1F1F] tabular-nums">
+                  <div className="text-[13px] sm:text-lg font-bold text-[#1F1F1F] tabular-nums truncate">
                     {travelMode === 'walking'
                       ? `${Math.round(calculatedRoute.distanceKm * 1320).toLocaleString()} p`
                       : `${calculatedRoute.fuelEstimateLiters} L`}

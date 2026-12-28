@@ -51,9 +51,7 @@ AS $$
     OR (
       auth.role() = 'authenticated'
       AND lower(coalesce(auth.jwt() ->> 'email', '')) IN (
-        'dmedoquessua@gmail.com',
-        'beliziodos20@gmail.com',
-        'socienciadaeduca2018@gmail.com'
+        'dmedoquessua@gmail.com'
       )
       AND coalesce((auth.jwt() ->> 'email_verified')::boolean, false) = true
     );

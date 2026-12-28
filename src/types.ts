@@ -1,4 +1,4 @@
-export type RoleType = 'admin' | 'diretor' | 'professor' | 'aluno' | 'custom';
+export type RoleType = 'admin' | 'diretor' | 'professor' | 'custom';
 
 // Flexão de Funções no Âmbito Escolar (School Scope)
 export type SchoolStaffRole = 
@@ -168,7 +168,7 @@ export interface PendingApprovalComplementaryData {
 export interface PendingApplication {
   id: string;
   userId: string;
-  type: 'diretor' | 'professor' | 'aluno' | 'funcionario' | 'membro_dme' | string;
+  type: 'diretor' | 'professor' | 'funcionario' | 'membro_dme' | string;
   scope?: 'escola' | 'administracao';
   schoolRole?: SchoolStaffRole;
   adminRole?: AdminStaffRole;

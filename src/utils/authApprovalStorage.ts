@@ -264,7 +264,7 @@ export function addDeletedApplicationId(id: string) {
   try {
     const clean = id.trim().toLowerCase();
     const compact = clean.replace(/\s+/g, '');
-    if (!clean || clean === OFFICIAL_DME_ADMIN_EMAIL || clean === 'beliziodos20@gmail.com') return;
+    if (!clean || clean === OFFICIAL_DME_ADMIN_EMAIL) return;
     const set = new Set(getDeletedApplicationIds());
     if (!set.has(clean) || (compact && !set.has(compact))) {
       set.add(clean);
@@ -283,7 +283,7 @@ export function isAccountDeleted(...identifiers: (string | undefined | null)[]):
     if (!id) continue;
     const clean = String(id).trim().toLowerCase();
     const compact = clean.replace(/\s+/g, '');
-    if (!clean || clean === OFFICIAL_DME_ADMIN_EMAIL || clean === 'beliziodos20@gmail.com') continue;
+    if (!clean || clean === OFFICIAL_DME_ADMIN_EMAIL) continue;
     if (deletedSet.has(clean) || (compact && deletedSet.has(compact))) return true;
   }
   return false;
@@ -304,7 +304,7 @@ export function purgeDeletedAccountCredentials(params: {
   const normUserId = (params.userId || '').trim();
   const normBi = normalizeBi(params.biNumber);
 
-  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL || normEmail === 'beliziodos20@gmail.com') {
+  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL) {
     return;
   }
 
@@ -522,7 +522,7 @@ export function reconcileUsersIntoApplications(): PendingApplication[] {
     users.forEach((u: any) => {
       if (!u || u.id === 'usr_dme_quessua') return;
       const uEmail = String(u.email || '').trim().toLowerCase();
-      if (uEmail === OFFICIAL_DME_ADMIN_EMAIL || uEmail === 'beliziodos20@gmail.com') return;
+      if (uEmail === OFFICIAL_DME_ADMIN_EMAIL) return;
       if (isBannedSchoolOrEntity(u)) return;
       const uBi = normalizeBi(u.biNumber);
       if (
@@ -649,8 +649,7 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
           (aBi.length >= 5 && uBi === aBi)
         ) {
           matchedIdx = i;
-          const isMasterEmail =
-            uEmail === OFFICIAL_DME_ADMIN_EMAIL || uEmail === 'beliziodos20@gmail.com';
+          const isMasterEmail = uEmail === OFFICIAL_DME_ADMIN_EMAIL;
           const appUpdatedTs = Number((appItem as any)._updatedAt || 0);
           const userCargoTs = Number(u._cargoUpdatedAt || 0);
           const appIsDme =
@@ -775,7 +774,7 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
         const uBase = stripAppIdPrefix(u.id);
         const uEmail = String(u.email || '').trim().toLowerCase();
         const uBi = normalizeBi(u.biNumber);
-        if (uEmail === OFFICIAL_DME_ADMIN_EMAIL || uEmail === 'beliziodos20@gmail.com') continue;
+        if (uEmail === OFFICIAL_DME_ADMIN_EMAIL) continue;
         if (
           (rUid && uId === rUid) ||
           (rId && uId === rId) ||
@@ -814,7 +813,7 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
         const acId = String(active.id || '').trim().toLowerCase();
         const acEm = String(active.email || '').trim().toLowerCase();
         const acBi = normalizeBi(active.biNumber);
-        const isMaster = acEm === OFFICIAL_DME_ADMIN_EMAIL || acEm === 'beliziodos20@gmail.com';
+        const isMaster = acEm === OFFICIAL_DME_ADMIN_EMAIL;
 
         if (!isMaster) {
           const matchedRejected = rejectedApps.find((a) => {
@@ -2823,7 +2822,7 @@ export function rejectApplication(
         const u = nextUsers[i];
         if (!u) continue;
         const uEmail = String(u.email || '').trim().toLowerCase();
-        if (uEmail === OFFICIAL_DME_ADMIN_EMAIL || uEmail === 'beliziodos20@gmail.com') continue;
+        if (uEmail === OFFICIAL_DME_ADMIN_EMAIL) continue;
         const uBi = normalizeBi(u.biNumber);
         const uBase = stripAppIdPrefix(u.id);
         if (
@@ -2950,7 +2949,7 @@ export function rejectApplication(
         const activeUser: UserAccount = JSON.parse(activeUserRaw);
         const activeEmail = String(activeUser?.email || '').trim().toLowerCase();
         const activeBi = normalizeBi(activeUser?.biNumber);
-        const isMaster = activeEmail === OFFICIAL_DME_ADMIN_EMAIL || activeEmail === 'beliziodos20@gmail.com';
+        const isMaster = activeEmail === OFFICIAL_DME_ADMIN_EMAIL;
         if (
           !isMaster &&
           (activeUser.id === target.userId ||
@@ -3083,7 +3082,7 @@ export function checkUserApprovalStatus(
   const normEmail = (userEmail || '').trim().toLowerCase();
   const normBi = normalizeBi(biNumber);
 
-  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL || normEmail === 'beliziodos20@gmail.com') {
+  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL) {
     return { status: 'ativo' };
   }
 
@@ -3290,7 +3289,7 @@ export function checkDuplicateRegistration(
   const normBi = normalizeBiKey(biNumber);
   const normAgent = normalizeAgentNumberKey(numeroAgente);
 
-  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL || normEmail === 'beliziodos20@gmail.com') {
+  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL) {
     return {
       duplicate: true,
       reason:
@@ -3467,11 +3466,11 @@ export function findRegisteredAccountByEmail(email: string): {
   const normEmail = (email || '').trim().toLowerCase();
   if (!normEmail) return { exists: false };
 
-  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL || normEmail === 'beliziodos20@gmail.com') {
+  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL) {
     return {
       exists: true,
       isMasterAdmin: true,
-      fullName: 'Dr. Belízio Miguel dos Santos António',
+      fullName: 'Director Municipal da Educação',
     };
   }
 
@@ -5097,7 +5096,7 @@ export async function assignUserCargoAsync(
   }
 
   const normEmail = String(params.email || '').trim().toLowerCase();
-  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL || normEmail === 'beliziodos20@gmail.com') {
+  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL) {
     return { success: false, error: 'O cargo do Titular/Administrador Mestre da DME não pode ser alterado.' };
   }
 
@@ -5669,7 +5668,7 @@ export async function deleteDmeStaffMemberAsync(member: {
     return { success: false };
   }
   const normEmail = String(member.email || '').trim().toLowerCase();
-  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL || normEmail === 'beliziodos20@gmail.com') {
+  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL) {
     return { success: false };
   }
 

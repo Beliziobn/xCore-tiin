@@ -6,7 +6,7 @@ import {
   isMasterMunicipalAdmin,
 } from './roleCargoService';
 
-export type UserRole = 'admin' | 'diretor' | 'professor' | 'aluno';
+export type UserRole = 'admin' | 'diretor' | 'professor';
 
 export interface ViewAccessCheck {
   allowed: boolean;
@@ -17,16 +17,16 @@ export interface ViewAccessCheck {
 }
 
 /**
- * Views that represent personal user profiles.
+ * Views that represent personal user profiles or individual student pedagogical dossiers.
  * Strict rule: A user can NEVER view or edit a profile belonging to another role/user.
  */
-export const PROFILE_VIEWS: Record<string, { role: UserRole; title: string }> = {
+export const PROFILE_VIEWS: Record<string, { role: UserRole | 'aluno_ficha'; title: string }> = {
   'admin-perfil': { role: 'admin', title: 'Perfil da Administração Central' },
   'diretor-perfil': { role: 'diretor', title: 'Perfil da Direção Escolar' },
   'professor-perfil': { role: 'professor', title: 'Perfil do Professor Titular' },
   'perfil-professor': { role: 'professor', title: 'Perfil do Professor Titular' },
-  'aluno-perfil': { role: 'aluno', title: 'Ficha Académica do Aluno' },
-  'perfil-aluno': { role: 'aluno', title: 'Ficha Académica do Aluno' },
+  'aluno-perfil': { role: 'aluno_ficha', title: 'Ficha Académica do Aluno' },
+  'perfil-aluno': { role: 'aluno_ficha', title: 'Ficha Académica do Aluno' },
 };
 
 /**
@@ -139,26 +139,6 @@ export const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, string[]> = {
     'cadastro-docente',
     'pedido-vaga',
     'pedidos-vaga',
-    'reunioes',
-    'reunioes-salas',
-    'sobre',
-    'termos',
-    'privacidade',
-    'seguranca',
-    'cases',
-    'casos',
-    'casos-de-sucesso',
-    'obrigado',
-    'thank-you',
-    '404',
-    'not-found',
-  ],
-  aluno: [
-    'home',
-    'aluno-perfil',
-    'perfil-aluno',
-    'servicos-rapidos',
-    'pedidos-rapidos',
     'reunioes',
     'reunioes-salas',
     'sobre',
@@ -476,7 +456,16 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
     };
   }
 
-  const role = (user.role || '').toLowerCase() as UserRole;
+  const roleRaw = String(user.role || '').toLowerCase();
+  if (roleRaw !== 'admin' && roleRaw !== 'diretor' && roleRaw !== 'professor') {
+    return {
+      allowed: false,
+      reason: 'Acesso não autorizado: apenas contas institucionais da DME, Direcção Escolar ou Professores possuem sessão no sistema.',
+      targetViewTitle: getViewTitle(view),
+      userOwnProfileView: 'home',
+    };
+  }
+  const role = roleRaw as UserRole;
   const userOwnProfile = getOwnProfileViewForUser(user);
 
   // Strict exclusivity: Aplicativos page is ONLY for dmedoquessua@gmail.com (admin)
@@ -495,7 +484,7 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
     };
   }
 
-  // Master Admin (Director Municipal / Admin Sistema / dmedoquessua@gmail.com) has full municipal access
+  // Master Admin (Director Municipal / dmedoquessua@gmail.com) has full municipal access
   if (isMasterAdminUser && role === 'admin') {
     if (
       view === 'admin-servicos-rapidos' ||
@@ -514,13 +503,20 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
   // Check if target is a personal profile view
   const profileInfo = PROFILE_VIEWS[view];
   if (profileInfo) {
-    // If the profile belongs to another role/user
-    if (profileInfo.role !== role) {
-      // Special allowance: Teacher or Director reviewing student pedagogical file
-      if (profileInfo.role === 'aluno' && (role === 'professor' || role === 'diretor')) {
+    if (profileInfo.role === 'aluno_ficha') {
+      if (role === 'professor' || role === 'diretor') {
         return { allowed: true, userOwnProfileView: userOwnProfile };
       }
+      return {
+        allowed: false,
+        reason: `Acesso Restrito: A Ficha Académica do Aluno apenas pode ser consultada pelo Professor Titular ou pela Direcção da Escola.`,
+        targetViewTitle: profileInfo.title,
+        userOwnProfileView: userOwnProfile,
+      };
+    }
 
+    // If the profile belongs to another role/user
+    if (profileInfo.role !== role) {
       return {
         allowed: false,
         reason: `Política de Privacidade Sigre: Um utilizador nunca pode entrar nem alterar o perfil de outros utilizadores. Está autenticado como ${user.firstName} (${role.toUpperCase()}) e tentou aceder ao ${profileInfo.title}.`,

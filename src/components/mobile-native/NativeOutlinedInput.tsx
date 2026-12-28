@@ -1,5 +1,6 @@
 import React, { forwardRef, useId, useState } from 'react';
 import { SigreIcon } from '../ui/SigreIcon';
+import { useAppEnvironment } from '../../utils/appEnvironment';
 
 export interface NativeOutlinedFieldCommonProps {
   label: string;
@@ -65,27 +66,39 @@ export const NativeOutlinedInput = forwardRef<HTMLInputElement, NativeOutlinedIn
     const isFloating = focused || hasValue || Boolean(placeholder) || isDateOrTimeInput;
     const hasError = Boolean(error);
 
+    const { isNativeAppShell } = useAppEnvironment();
     const borderClasses = hasError
       ? 'border-[#DC2626] ring-1 ring-[#DC2626]'
       : focused
-      ? 'border-[var(--md-accent-primary,#E05A4F)] ring-1 ring-[var(--md-accent-primary,#E05A4F)]'
-      : 'border-[var(--md-outline,#C4C7C5)] hover:border-[var(--md-ink-secondary,#5F6368)]';
+      ? isNativeAppShell
+        ? 'border-[#E05A4F] ring-1 ring-[#E05A4F]'
+        : 'border-[#f75142] ring-2 ring-[#f75142]/20'
+      : isNativeAppShell
+      ? 'border-[#C4C7C5] hover:border-[#5F6368]'
+      : 'border-[#D1D1D6] hover:border-[#8E8E93]';
 
     const labelColorClasses = hasError
       ? 'text-[#DC2626]'
       : focused
-      ? 'text-[var(--md-accent-primary,#E05A4F)]'
-      : 'text-[var(--md-ink-secondary,#5F6368)]';
+      ? isNativeAppShell
+        ? 'text-[#E05A4F]'
+        : 'text-[#f75142]'
+      : isNativeAppShell
+      ? 'text-[#5F6368]'
+      : 'text-[#6E6E73]';
+
+    const surfaceBg = isNativeAppShell ? 'bg-[#FFFFFF]' : 'bg-white';
+    const radiusClass = isNativeAppShell ? 'rounded-[8px]' : 'rounded-[12px]';
 
     return (
       <div className={`w-full ${containerClassName}`.trim()}>
         <div
-          className={`relative flex items-center min-h-[54px] rounded-[8px] border bg-[var(--md-bg-base,#FFFFFF)] transition-colors ${borderClasses} ${
-            disabled ? 'opacity-60 cursor-not-allowed bg-[var(--md-surface-2,#F8F9FA)]' : ''
+          className={`relative flex items-center min-h-[54px] ${radiusClass} border ${surfaceBg} transition-colors ${borderClasses} ${
+            disabled ? 'opacity-60 cursor-not-allowed bg-[#F8F9FA]' : ''
           }`}
         >
           {leftIcon && (
-            <span className="pl-3.5 pr-1 text-[var(--md-ink-secondary,#5F6368)] flex items-center shrink-0 pointer-events-none">
+            <span className="pl-3.5 pr-1 text-[#5F6368] flex items-center shrink-0 pointer-events-none">
               {leftIcon}
             </span>
           )}
@@ -95,7 +108,7 @@ export const NativeOutlinedInput = forwardRef<HTMLInputElement, NativeOutlinedIn
               htmlFor={inputId}
               className={`pointer-events-none absolute transition-all duration-150 ease-out origin-left max-w-[calc(100%-16px)] truncate ${
                 isFloating
-                  ? `-top-2.5 px-1.5 text-[12px] font-medium leading-none bg-[var(--md-bg-base,#FFFFFF)] ${
+                  ? `-top-2.5 px-1.5 text-[12px] font-medium leading-none ${surfaceBg} ${
                       leftIcon ? '-left-6' : 'left-2.5'
                     }`
                   : `top-1/2 -translate-y-1/2 text-[16px] leading-none ${
@@ -105,7 +118,7 @@ export const NativeOutlinedInput = forwardRef<HTMLInputElement, NativeOutlinedIn
             >
               {label}
               {required && (
-                <span aria-hidden="true" className="text-[var(--md-accent-primary,#E05A4F)] ml-0.5">
+                <span aria-hidden="true" className={`${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'} ml-0.5`}>
                   *
                 </span>
               )}
@@ -116,6 +129,7 @@ export const NativeOutlinedInput = forwardRef<HTMLInputElement, NativeOutlinedIn
               id={inputId}
               name={name}
               data-field={dataField || name}
+              data-native-outlined="true"
               type={type}
               value={value}
               defaultValue={defaultValue}
@@ -139,7 +153,7 @@ export const NativeOutlinedInput = forwardRef<HTMLInputElement, NativeOutlinedIn
                 }
                 onChange?.(e);
               }}
-              className={`w-full h-[52px] bg-transparent text-[16px] text-[var(--md-ink-primary,#1F1F1F)] placeholder:text-[var(--md-ink-secondary,#5F6368)]/70 border-0 outline-none focus:outline-none focus:ring-0 ${
+              className={`w-full h-[52px] bg-transparent text-[16px] md:text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368]/70 border-0 outline-none focus:outline-none focus:ring-0 ${
                 leftIcon ? 'pl-2' : 'pl-3.5'
               } ${rightIcon ? 'pr-2' : 'pr-3.5'} ${className}`.trim()}
               {...rest}
@@ -147,7 +161,7 @@ export const NativeOutlinedInput = forwardRef<HTMLInputElement, NativeOutlinedIn
           </div>
 
           {rightIcon && (
-            <span className="pr-3.5 pl-1 text-[var(--md-ink-secondary,#5F6368)] flex items-center shrink-0">
+            <span className="pr-3.5 pl-1 text-[#5F6368] flex items-center shrink-0">
               {rightIcon}
             </span>
           )}
@@ -231,27 +245,39 @@ export const NativeOutlinedSelect = forwardRef<HTMLSelectElement, NativeOutlined
 
     const safeOptions = Array.isArray(options) ? options : [];
 
+    const { isNativeAppShell } = useAppEnvironment();
     const borderClasses = hasError
       ? 'border-[#DC2626] ring-1 ring-[#DC2626]'
       : focused
-      ? 'border-[var(--md-accent-primary,#E05A4F)] ring-1 ring-[var(--md-accent-primary,#E05A4F)]'
-      : 'border-[var(--md-outline,#C4C7C5)] hover:border-[var(--md-ink-secondary,#5F6368)]';
+      ? isNativeAppShell
+        ? 'border-[#E05A4F] ring-1 ring-[#E05A4F]'
+        : 'border-[#f75142] ring-2 ring-[#f75142]/20'
+      : isNativeAppShell
+      ? 'border-[#C4C7C5] hover:border-[#5F6368]'
+      : 'border-[#D1D1D6] hover:border-[#8E8E93]';
 
     const labelColorClasses = hasError
       ? 'text-[#DC2626]'
       : focused
-      ? 'text-[var(--md-accent-primary,#E05A4F)]'
-      : 'text-[var(--md-ink-secondary,#5F6368)]';
+      ? isNativeAppShell
+        ? 'text-[#E05A4F]'
+        : 'text-[#f75142]'
+      : isNativeAppShell
+      ? 'text-[#5F6368]'
+      : 'text-[#6E6E73]';
+
+    const surfaceBg = isNativeAppShell ? 'bg-[#FFFFFF]' : 'bg-white';
+    const radiusClass = isNativeAppShell ? 'rounded-[8px]' : 'rounded-[12px]';
 
     return (
       <div className={`w-full ${containerClassName}`.trim()}>
         <div
-          className={`relative flex items-center min-h-[54px] rounded-[8px] border bg-[var(--md-bg-base,#FFFFFF)] transition-colors ${borderClasses} ${
-            disabled ? 'opacity-60 cursor-not-allowed bg-[var(--md-surface-2,#F8F9FA)]' : ''
+          className={`relative flex items-center min-h-[54px] ${radiusClass} border ${surfaceBg} transition-colors ${borderClasses} ${
+            disabled ? 'opacity-60 cursor-not-allowed bg-[#F8F9FA]' : ''
           }`}
         >
           {leftIcon && (
-            <span className="pl-3.5 pr-1 text-[var(--md-ink-secondary,#5F6368)] flex items-center shrink-0 pointer-events-none">
+            <span className="pl-3.5 pr-1 text-[#5F6368] flex items-center shrink-0 pointer-events-none">
               {leftIcon}
             </span>
           )}
@@ -259,13 +285,13 @@ export const NativeOutlinedSelect = forwardRef<HTMLSelectElement, NativeOutlined
           <div className="relative flex-1 min-w-0">
             <label
               htmlFor={selectId}
-              className={`pointer-events-none absolute -top-2.5 px-1.5 text-[12px] font-medium leading-none bg-[var(--md-bg-base,#FFFFFF)] max-w-[calc(100%-16px)] truncate ${
+              className={`pointer-events-none absolute -top-2.5 px-1.5 text-[12px] font-medium leading-none ${surfaceBg} max-w-[calc(100%-16px)] truncate ${
                 leftIcon ? '-left-6' : 'left-2.5'
               } ${labelColorClasses}`}
             >
               {label}
               {required && (
-                <span aria-hidden="true" className="text-[var(--md-accent-primary,#E05A4F)] ml-0.5">
+                <span aria-hidden="true" className={`${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'} ml-0.5`}>
                   *
                 </span>
               )}
@@ -276,6 +302,7 @@ export const NativeOutlinedSelect = forwardRef<HTMLSelectElement, NativeOutlined
               id={selectId}
               name={name}
               data-field={dataField || name}
+              data-native-outlined="true"
               value={value}
               defaultValue={defaultValue}
               disabled={disabled}
@@ -291,7 +318,7 @@ export const NativeOutlinedSelect = forwardRef<HTMLSelectElement, NativeOutlined
                 onBlur?.(e);
               }}
               onChange={onChange}
-              className={`no-soft-select appearance-none cursor-pointer w-full h-[52px] bg-transparent text-[16px] text-[var(--md-ink-primary,#1F1F1F)] border-0 outline-none focus:outline-none focus:ring-0 pr-10 ${
+              className={`no-soft-select appearance-none cursor-pointer w-full h-[52px] bg-transparent text-[16px] md:text-[15px] text-[#1F1F1F] border-0 outline-none focus:outline-none focus:ring-0 pr-10 ${
                 leftIcon ? 'pl-2' : 'pl-3.5'
               } ${className}`.trim()}
               {...rest}
@@ -310,7 +337,7 @@ export const NativeOutlinedSelect = forwardRef<HTMLSelectElement, NativeOutlined
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 flex items-center ${
-                hasError ? 'text-[#DC2626]' : 'text-[var(--md-ink-secondary,#5F6368)]'
+                hasError ? 'text-[#DC2626]' : 'text-[#5F6368]'
               }`}
             >
               {rightIcon || <SigreIcon name="expand_more" size={20} hoverEffect="none" />}
@@ -385,27 +412,39 @@ export const NativeOutlinedTextarea = forwardRef<HTMLTextAreaElement, NativeOutl
     const isFloating = focused || hasValue || Boolean(placeholder);
     const hasError = Boolean(error);
 
+    const { isNativeAppShell } = useAppEnvironment();
     const borderClasses = hasError
       ? 'border-[#DC2626] ring-1 ring-[#DC2626]'
       : focused
-      ? 'border-[var(--md-accent-primary,#E05A4F)] ring-1 ring-[var(--md-accent-primary,#E05A4F)]'
-      : 'border-[var(--md-outline,#C4C7C5)] hover:border-[var(--md-ink-secondary,#5F6368)]';
+      ? isNativeAppShell
+        ? 'border-[#E05A4F] ring-1 ring-[#E05A4F]'
+        : 'border-[#f75142] ring-2 ring-[#f75142]/20'
+      : isNativeAppShell
+      ? 'border-[#C4C7C5] hover:border-[#5F6368]'
+      : 'border-[#D1D1D6] hover:border-[#8E8E93]';
 
     const labelColorClasses = hasError
       ? 'text-[#DC2626]'
       : focused
-      ? 'text-[var(--md-accent-primary,#E05A4F)]'
-      : 'text-[var(--md-ink-secondary,#5F6368)]';
+      ? isNativeAppShell
+        ? 'text-[#E05A4F]'
+        : 'text-[#f75142]'
+      : isNativeAppShell
+      ? 'text-[#5F6368]'
+      : 'text-[#6E6E73]';
+
+    const surfaceBg = isNativeAppShell ? 'bg-[#FFFFFF]' : 'bg-white';
+    const radiusClass = isNativeAppShell ? 'rounded-[8px]' : 'rounded-[12px]';
 
     return (
       <div className={`w-full ${containerClassName}`.trim()}>
         <div
-          className={`relative flex items-start rounded-[8px] border bg-[var(--md-bg-base,#FFFFFF)] transition-colors ${borderClasses} ${
-            disabled ? 'opacity-60 cursor-not-allowed bg-[var(--md-surface-2,#F8F9FA)]' : ''
+          className={`relative flex items-start ${radiusClass} border ${surfaceBg} transition-colors ${borderClasses} ${
+            disabled ? 'opacity-60 cursor-not-allowed bg-[#F8F9FA]' : ''
           }`}
         >
           {leftIcon && (
-            <span className="pl-3.5 pr-1 pt-3.5 text-[var(--md-ink-secondary,#5F6368)] flex items-center shrink-0 pointer-events-none">
+            <span className="pl-3.5 pr-1 pt-3.5 text-[#5F6368] flex items-center shrink-0 pointer-events-none">
               {leftIcon}
             </span>
           )}
@@ -415,7 +454,7 @@ export const NativeOutlinedTextarea = forwardRef<HTMLTextAreaElement, NativeOutl
               htmlFor={textareaId}
               className={`pointer-events-none absolute transition-all duration-150 ease-out origin-left max-w-[calc(100%-16px)] truncate ${
                 isFloating
-                  ? `-top-2.5 px-1.5 text-[12px] font-medium leading-none bg-[var(--md-bg-base,#FFFFFF)] ${
+                  ? `-top-2.5 px-1.5 text-[12px] font-medium leading-none ${surfaceBg} ${
                       leftIcon ? '-left-6' : 'left-2.5'
                     }`
                   : `top-4 text-[16px] leading-none ${leftIcon ? 'left-2' : 'left-3.5'}`
@@ -423,7 +462,7 @@ export const NativeOutlinedTextarea = forwardRef<HTMLTextAreaElement, NativeOutl
             >
               {label}
               {required && (
-                <span aria-hidden="true" className="text-[var(--md-accent-primary,#E05A4F)] ml-0.5">
+                <span aria-hidden="true" className={`${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'} ml-0.5`}>
                   *
                 </span>
               )}
@@ -434,6 +473,7 @@ export const NativeOutlinedTextarea = forwardRef<HTMLTextAreaElement, NativeOutl
               id={textareaId}
               name={name}
               data-field={dataField || name}
+              data-native-outlined="true"
               value={value}
               defaultValue={defaultValue}
               disabled={disabled}
@@ -457,7 +497,7 @@ export const NativeOutlinedTextarea = forwardRef<HTMLTextAreaElement, NativeOutl
                 }
                 onChange?.(e);
               }}
-              className={`w-full min-h-[96px] py-3.5 bg-transparent text-[16px] leading-relaxed text-[var(--md-ink-primary,#1F1F1F)] placeholder:text-[var(--md-ink-secondary,#5F6368)]/70 border-0 outline-none focus:outline-none focus:ring-0 resize-y ${
+              className={`w-full min-h-[96px] py-3.5 bg-transparent text-[16px] md:text-[15px] leading-relaxed text-[#1F1F1F] placeholder:text-[#5F6368]/70 border-0 outline-none focus:outline-none focus:ring-0 resize-y overflow-y-auto ${
                 leftIcon ? 'pl-2' : 'pl-3.5'
               } pr-3.5 ${className}`.trim()}
               {...rest}

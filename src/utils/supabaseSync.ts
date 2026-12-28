@@ -906,7 +906,7 @@ export function buildSupabaseRow(
     row.updated_at = updatedAtIso;
   } else if (table === 'backups') {
     row.filename = cleanData.filename || `${id}.json`;
-    row.actor = String(cleanData.actor || 'beliziodos20@gmail.com').slice(0, 180);
+    row.actor = String(cleanData.actor || 'dmedoquessua@gmail.com').slice(0, 180);
     row.label = cleanData.label || 'manual';
     row.size_bytes = Number(cleanData.sizeBytes || 0);
     row.created_at_ms = toMsSafe(cleanData.createdAt);

@@ -277,7 +277,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   const [clearAllConfirmationCode, setClearAllConfirmationCode] = useState('');
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
 
-  const isSuperAdmin = currentUser?.email?.toLowerCase().trim() === 'beliziodos20@gmail.com';
+  const isSuperAdmin = currentUser?.email?.toLowerCase().trim() === 'dmedoquessua@gmail.com';
   const isAdminOrDirector = canManageHrDocs;
 
   const reloadRecords = () => {
@@ -828,7 +828,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     }
     if (!isSuperAdmin) {
       showToast(
-        'Apenas o Administrador Máximo (beliziodos20@gmail.com) tem autorização para esvaziar a base de dados.'
+        'Apenas o Administrador Principal (dmedoquessua@gmail.com) tem autorização para esvaziar a base de dados.'
       );
       return;
     }
@@ -839,7 +839,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   const executeClearDatabase = async () => {
     if (!isSuperAdmin) {
       showToast(
-        'Apenas o Administrador Máximo (beliziodos20@gmail.com) tem permissão para esta ação.'
+        'Apenas o Administrador Principal (dmedoquessua@gmail.com) tem permissão para esta ação.'
       );
       setShowClearAllModal(false);
       return;
@@ -851,7 +851,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     }
 
     const res = await clearAllEfectividadeRecords(
-      'beliziodos20@gmail.com',
+      'dmedoquessua@gmail.com',
       clearAllConfirmationCode.trim()
     );
     if (res.success) {

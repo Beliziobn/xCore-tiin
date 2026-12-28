@@ -130,7 +130,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                 </div>
                 <div>
                   <span className="text-[11px] text-[#6E6E73] block font-semibold">Central Telefónica / WhatsApp</span>
-                  <span className="text-[13px] font-bold text-[#232529] tabular-nums">0800 459 2026</span>
+                  <span className="text-[13px] font-bold text-[#232529] tabular-nums">942472983</span>
                 </div>
               </div>
 

@@ -11,31 +11,31 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   onOpenQuickServices,
 }) => {
   return (
-    <div className="w-full min-h-[calc(100dvh-56px)] sm:min-h-[calc(100dvh-72px)] flex flex-col items-center justify-center bg-[#F2F2F7] text-[#232529] selection:bg-[#f75142] selection:text-white">
+    <div className="w-full min-h-[calc(100dvh-140px)] flex flex-col items-center justify-center bg-[#F2F2F7] text-[#232529] selection:bg-[#f75142] selection:text-white">
       <section
         id="hero-public-landing"
-        className="w-full flex flex-col items-center justify-center px-4 sm:px-6 pt-12 sm:pt-20 pb-24 sm:pb-20"
+        className="w-full flex flex-col items-center justify-center px-4 sm:px-6 py-10 sm:py-16 md:py-20"
       >
-        <div className="max-w-4xl w-full mx-auto flex flex-col items-center text-center gap-8">
+        <div className="max-w-4xl w-full mx-auto flex flex-col items-center text-center gap-7 sm:gap-8">
           {/* Título e Subtítulo Centrados */}
           <div className="space-y-4 w-full flex flex-col items-center">
-            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-[#232529] tracking-[-0.03em] leading-[1.1] max-w-3xl break-words m-0 pb-2">
+            <h1 className="text-[clamp(1.9rem,6.5vw,3.75rem)] font-bold text-[#232529] tracking-[-0.03em] leading-[1.1] max-w-3xl break-words m-0 pb-1">
               Gestão escolar integrada no{' '}
               <span className="text-[#f75142]">Quêssua</span>
             </h1>
 
-            <p className="text-base sm:text-lg text-[#6E6E73] max-w-2xl leading-relaxed font-normal m-0">
+            <p className="text-[15px] sm:text-lg text-[#6E6E73] max-w-2xl leading-relaxed font-normal m-0 px-1">
               Plataforma oficial da Direcção Municipal da Educação de Quêssua para matrículas, pautas trimestrais, livro de ponto e serviços escolares.
             </p>
           </div>
 
           {/* Acções Principais */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 sm:gap-4 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 w-full max-w-md sm:max-w-none sm:w-auto">
             <button
               id="landing-btn-entrar-portal"
               type="button"
               onClick={onAcessarPlataforma}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm sm:text-base px-8 h-13 sm:h-14 rounded-full shadow-[0_10px_24px_-6px_rgba(247,81,66,0.38)] active:scale-[0.98] transition-all cursor-pointer border-0"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm sm:text-base px-8 min-h-[50px] sm:h-14 rounded-full shadow-[0_10px_24px_-6px_rgba(247,81,66,0.38)] active:scale-[0.98] transition-all cursor-pointer border-0"
             >
               <span>Entrar no Portal</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
@@ -45,7 +45,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               id="landing-btn-servicos-rapidos"
               type="button"
               onClick={onOpenQuickServices || onAcessarPlataforma}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-white hover:bg-[#F8F9FA] text-[#232529] font-semibold text-sm sm:text-base px-8 h-13 sm:h-14 rounded-full border border-[#E5E5EA] shadow-[0_4px_14px_rgba(35,37,41,0.06)] active:scale-[0.98] transition-all cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-white hover:bg-[#F8F9FA] text-[#232529] font-semibold text-sm sm:text-base px-8 min-h-[50px] sm:h-14 rounded-full border border-[#E5E5EA] shadow-[0_4px_14px_rgba(35,37,41,0.06)] active:scale-[0.98] transition-all cursor-pointer"
             >
               <Zap className="w-4 h-4 text-[#f75142] shrink-0" />
               <span>Serviços Rápidos</span>

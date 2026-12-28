@@ -754,7 +754,7 @@ async function startServer() {
     networkStore.users.forEach((u) => {
       if (!u || u.id === "usr_dme_quessua") return;
       const uEmail = String(u.email || "").trim().toLowerCase();
-      if (uEmail === "dmedoquessua@gmail.com" || uEmail === "beliziodos20@gmail.com") return;
+      if (uEmail === "dmedoquessua@gmail.com") return;
       if (isEliminatedSchoolOrRecord(u) || isItemTombstoned("users", u, tombstonesSet)) return;
       const fullName = `${u.firstName || ""} ${u.lastName || ""}`.trim();
       if (!fullName) return;
@@ -2951,8 +2951,6 @@ async function startServer() {
   ).trim();
   const VERIFIED_ADMIN_EMAILS = new Set([
     "dmedoquessua@gmail.com",
-    "beliziodos20@gmail.com",
-    "socienciadaeduca2018@gmail.com",
   ]);
   const FIREBASE_JWKS_URL =
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -4775,8 +4773,8 @@ async function startServer() {
     applyStoreSanitization();
     let records = networkStore.efectividade || [];
 
-    // Isolation: If a school filter is provided and the caller is not the Super Admin Belízio, scope results
-    if (schoolQuery && schoolQuery !== "all" && userEmail !== "beliziodos20@gmail.com") {
+    // Isolation: If a school filter is provided and the caller is not the sole Master Admin (dmedoquessua@gmail.com), scope results
+    if (schoolQuery && schoolQuery !== "all" && userEmail !== "dmedoquessua@gmail.com") {
       records = records.filter((r) => {
         const sc = String(r.escola || r.schoolId || "").toLowerCase();
         return sc.includes(schoolQuery) || schoolQuery.includes(sc);
@@ -4869,7 +4867,7 @@ async function startServer() {
         error: "Operação desactivada: configure a variável de ambiente SIGRE_ADMIN_RESTORE_CODE no servidor antes de executar limpezas em massa.",
       });
     }
-    if (adminEmail !== "beliziodos20@gmail.com" || !codeCheck.ok) {
+    if (adminEmail !== "dmedoquessua@gmail.com" || !codeCheck.ok) {
       return res.status(403).json({
         success: false,
         error: "Acesso Negado: apenas o Administrador Máximo com código de autorização válido pode esvaziar a base de dados.",
@@ -5332,7 +5330,7 @@ async function startServer() {
         error: "Restauração desactivada: configure a variável de ambiente SIGRE_ADMIN_RESTORE_CODE no servidor.",
       });
     }
-    if (cleanEmail !== "beliziodos20@gmail.com" || !codeCheck.ok) {
+    if (cleanEmail !== "dmedoquessua@gmail.com" || !codeCheck.ok) {
       return res.status(403).json({
         success: false,
         error: "Acesso Negado: a restauração da base de dados requer uma conta de Administrador autorizada e um código de autorização válido.",
@@ -5459,9 +5457,7 @@ async function startServer() {
   });
 
   const SQL_EXPORT_ADMIN_EMAILS = new Set([
-    "beliziodos20@gmail.com",
     "dmedoquessua@gmail.com",
-    "socienciadaeduca2018@gmail.com",
   ]);
 
   app.post("/api/backup/export-real-sql", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
@@ -5866,7 +5862,7 @@ async function startServer() {
 
   app.post("/api/meetings/rooms", sensitiveApiLimiter, (req, res) => {
     const { id, title, hostName, schoolName } = req.body;
-    const roomId = id || `ucore-meet-${Math.random().toString(36).substring(2, 8)}`;
+    const roomId = id || `sigre-meet-${Math.random().toString(36).substring(2, 8)}`;
     const room = createOrGetRoom(roomId, title, hostName, schoolName);
     res.json({
       success: true,

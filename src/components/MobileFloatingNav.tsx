@@ -512,9 +512,9 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
       <nav
         id="mobile-floating-bottom-bar"
         aria-label="Navegação principal móvel"
-        className="fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] inset-x-3 rounded-[28px] bg-white/95 backdrop-blur-md border border-[#E5E5EA] shadow-[0_12px_32px_rgba(35,37,41,0.14)] z-40 select-none"
+        className="fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] inset-x-3 max-[359px]:inset-x-2 rounded-[28px] bg-white/95 backdrop-blur-md border border-[#E5E5EA] shadow-[0_12px_32px_rgba(35,37,41,0.14)] z-40 select-none"
       >
-        <div className="h-[64px] px-2 flex items-center justify-around gap-1">
+        <div className="h-[64px] px-1.5 sm:px-2 flex items-center justify-around gap-0.5 sm:gap-1">
           {tabs.map((tab) => {
             const TabIcon = tab.icon;
             const prefetchProps = tab.viewKey && tab.viewKey !== 'login' ? getPrefetchHandlers(tab.viewKey) : {};
@@ -529,7 +529,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
                 className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 cursor-pointer focus:outline-none active:opacity-80"
               >
                 <span
-                  className={`inline-flex items-center justify-center rounded-full px-3.5 py-1 transition-colors ${
+                  className={`inline-flex items-center justify-center rounded-full px-2.5 sm:px-3.5 py-1 transition-colors ${
                     tab.isActive ? 'bg-[#f75142]/12 text-[#f75142]' : 'bg-transparent text-[#6E6E73]'
                   }`}
                 >

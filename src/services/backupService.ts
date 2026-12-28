@@ -49,7 +49,7 @@ export interface BackupListResponse {
   };
 }
 
-export const SUPER_ADMIN_EMAIL = 'beliziodos20@gmail.com';
+export const SUPER_ADMIN_EMAIL = 'dmedoquessua@gmail.com';
 
 function safeParseLocalArray(key: string, fallback: any[] = []): any[] {
   try {

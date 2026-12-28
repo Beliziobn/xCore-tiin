@@ -111,9 +111,7 @@ SET search_path = public
 AS $$
   SELECT auth.role() = 'authenticated' AND (
     lower(coalesce(auth.jwt() ->> 'email', '')) IN (
-      'dmedoquessua@gmail.com',
-      'beliziodos20@gmail.com',
-      'socienciadaeduca2018@gmail.com'
+      'dmedoquessua@gmail.com'
     )
     OR EXISTS (
       SELECT 1
@@ -381,6 +379,58 @@ CREATE TABLE IF NOT EXISTS public.attendance (
 CREATE INDEX IF NOT EXISTS idx_attendance_updated_at ON public.attendance (updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_attendance_school_id ON public.attendance (school_id);
 
+CREATE TABLE IF NOT EXISTS public.student_attendance (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  student_id text,
+  turma_id text,
+  classe text,
+  turma text,
+  date text,
+  status text NOT NULL DEFAULT 'Ativo',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_student_attendance_updated_at ON public.student_attendance (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_student_attendance_school_id ON public.student_attendance (school_id);
+CREATE INDEX IF NOT EXISTS idx_student_attendance_turma_id ON public.student_attendance (turma_id);
+
+CREATE TABLE IF NOT EXISTS public.teacher_attendance (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  teacher_id text,
+  date text,
+  status text NOT NULL DEFAULT 'Ativo',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_teacher_attendance_updated_at ON public.teacher_attendance (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_teacher_attendance_school_id ON public.teacher_attendance (school_id);
+
+CREATE TABLE IF NOT EXISTS public.attendance_notes (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  author_id text,
+  date text,
+  status text NOT NULL DEFAULT 'Ativo',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_attendance_notes_updated_at ON public.attendance_notes (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_attendance_notes_school_id ON public.attendance_notes (school_id);
+
 CREATE TABLE IF NOT EXISTS public.announcements (
   id text PRIMARY KEY,
   school_id text,
@@ -422,6 +472,22 @@ CREATE TABLE IF NOT EXISTS public.classes (
 );
 CREATE INDEX IF NOT EXISTS idx_classes_updated_at ON public.classes (updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_classes_school_id ON public.classes (school_id);
+
+CREATE TABLE IF NOT EXISTS public.chat_channels (
+  id text PRIMARY KEY,
+  school_id text,
+  school_name text,
+  name text,
+  type text,
+  status text NOT NULL DEFAULT 'Ativo',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint),
+  sync_source text NOT NULL DEFAULT 'supabase',
+  pending_firestore_sync boolean NOT NULL DEFAULT false,
+  data jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_chat_channels_updated_at ON public.chat_channels (updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_channels_school_id ON public.chat_channels (school_id);
 
 CREATE TABLE IF NOT EXISTS public.chat_messages (
   id text PRIMARY KEY,
@@ -661,8 +727,9 @@ DECLARE
   all_tables text[] := ARRAY[
     'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
     'users', 'admins', 'applications', 'quick_requests', 'efectividade',
-    'declaracao_servico', 'grades', 'attendance', 'announcements', 'rooms',
-    'classes', 'chat_messages', 'guias_ferias', 'guias_colocacao',
+    'declaracao_servico', 'grades', 'attendance', 'student_attendance',
+    'teacher_attendance', 'attendance_notes', 'announcements', 'rooms',
+    'classes', 'chat_channels', 'chat_messages', 'guias_ferias', 'guias_colocacao',
     'fichas_avaliacao', 'cadastro_docente', 'tombstones', 'audit_logs',
     'stats', 'meetings', 'meeting_participants', 'meeting_signals',
     'meeting_chat', 'backups', 'rag_documents', 'system_health'
@@ -742,8 +809,9 @@ DECLARE
   standard_tables text[] := ARRAY[
     'directors', 'dme_staff', 'staff', 'teachers', 'students',
     'users', 'quick_requests', 'efectividade', 'declaracao_servico',
-    'grades', 'attendance', 'announcements', 'rooms', 'classes',
-    'chat_messages', 'guias_ferias', 'guias_colocacao', 'fichas_avaliacao',
+    'grades', 'attendance', 'student_attendance', 'teacher_attendance',
+    'attendance_notes', 'announcements', 'rooms', 'classes',
+    'chat_channels', 'chat_messages', 'guias_ferias', 'guias_colocacao', 'fichas_avaliacao',
     'cadastro_docente', 'tombstones', 'meetings', 'meeting_participants',
     'meeting_signals', 'meeting_chat'
   ];

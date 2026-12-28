@@ -373,7 +373,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                 <select
                   value={advancedFilters.institutionType}
                   onChange={(e) => setAdvancedFilters((prev) => ({ ...prev, institutionType: e.target.value as any }))}
-                  className="w-full appearance-none bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium h-10 pl-4 pr-9 rounded-full border-0 focus:outline-none focus:ring-2 focus:ring-[#232529]/10 cursor-pointer"
+                  className="no-soft-select w-full appearance-none bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium h-10 pl-4 pr-9 rounded-full border-0 focus:outline-none focus:ring-2 focus:ring-[#232529]/10 cursor-pointer"
                 >
                   <option value="all">Todos os Tipos</option>
                   <option value="regular">Escola Regular</option>

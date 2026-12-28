@@ -153,8 +153,6 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
       ? 'Administração'
       : session.role === 'diretor'
       ? 'Direcção'
-      : session.role === 'aluno'
-      ? 'Aluno'
       : 'Professor';
 
   const syncAndDisplayItems: GroupedActionItem[] = [

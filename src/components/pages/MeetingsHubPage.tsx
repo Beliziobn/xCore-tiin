@@ -14,6 +14,7 @@ import { listActiveFirestoreMeetingRooms } from '../../utils/firestoreMeetingsSe
 import { MeetingsRoomsListSkeleton } from '../common/ViewSkeletons';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { ModalShell } from '../ui/SigrePrimitives';
+import { useAppEnvironment } from '../../utils/appEnvironment';
 import {
   NativeActionButton,
   NativeActionButtons,
@@ -37,6 +38,7 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
   currentUser,
   onJoinMeeting,
 }) => {
+  const { isNativeAppShell } = useAppEnvironment();
   const [meetingCodeInput, setMeetingCodeInput] = useState('');
   const [rooms, setRooms] = useState<MeetingRoomSummary[]>(INITIAL_OFFICIAL_ROOMS);
   const [isLoadingRooms, setIsLoadingRooms] = useState(false);
@@ -140,8 +142,11 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
   }, [rooms, searchQuery]);
 
   return (
-    <div id="meetings-hub-page" className="min-h-screen bg-[#FFFFFF] text-[#1F1F1F] pb-24 md:pb-12">
-      {/* Cabeçalho Nativo MD3 sobre fundo branco */}
+    <div
+      id="meetings-hub-page"
+      className={`min-h-screen ${isNativeAppShell ? 'bg-[#FFFFFF]' : 'bg-[#F2F2F7]'} text-[#1F1F1F] pb-24 md:pb-12`}
+    >
+      {/* Cabeçalho da página de reuniões */}
       <section className="bg-[#FFFFFF] border-b border-[#E1E3E8] px-4 sm:px-6 lg:px-8 pt-6 pb-5">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-left">
           <div className="min-w-0">

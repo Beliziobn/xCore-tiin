@@ -275,12 +275,45 @@ html.sigre-web-site {
     #maps-routes-page,
     #faq-page,
     [role="dialog"]
-  ) :is(input, select, textarea)[class*="border-[#C4C7C5]"] {
+  ) :is(input, select, textarea, button.sigre-date-trigger)[class*="border-[#C4C7C5]"] {
     background-color: #F2F2F7 !important;
     border-color: transparent !important;
     border-radius: 14px !important;
-    font-size: 14px !important;
     color: #232529 !important;
+  }
+
+  @media screen and (min-width: 768px) {
+    html.sigre-web-site :is(
+      #admin-announcements-page,
+      #admin-teachers-page,
+      #admin-approvals-page,
+      #admin-statistics-page,
+      #admin-profile-page,
+      #admin-directors-page,
+      #admin-schools-page,
+      #admin-students-page,
+      #director-approvals-page,
+      #director-profile-page,
+      #director-attendance-page,
+      #director-statistics-page,
+      #director-teachers-page,
+      #director-rooms-page,
+      #director-pautas-page,
+      #director-students-page,
+      #director-classes-page,
+      #teacher-attendance-page,
+      #teacher-profile-page,
+      #meetings-hub-page,
+      #sigre-cases-page,
+      #declaracao-efectividade-page,
+      #student-profile-page,
+      #quick-services-page,
+      #maps-routes-page,
+      #faq-page,
+      [role="dialog"]
+    ) :is(input, select, textarea, button.sigre-date-trigger)[class*="border-[#C4C7C5]"] {
+      font-size: 14px !important;
+    }
   }
 
   html.sigre-web-site :is(
@@ -311,7 +344,7 @@ html.sigre-web-site {
     #maps-routes-page,
     #faq-page,
     [role="dialog"]
-  ) :is(input, select, textarea)[class*="border-[#C4C7C5]"]:focus {
+  ) :is(input, select, textarea, button.sigre-date-trigger)[class*="border-[#C4C7C5]"]:focus {
     background-color: #FFFFFF !important;
     box-shadow: 0 0 0 4px rgba(35, 37, 41, 0.06) !important;
   }
@@ -3018,7 +3051,7 @@ article,
     #root input[type='date'],
     #root textarea,
     #root select
-  ):not(#boletim-a4-document *):not(#sige-official-print-root *):not(.print-raw):hover:not(:focus):not(:disabled) {
+  ):not(#boletim-a4-document *):not(#sige-official-print-root *):not(.print-raw):not([data-native-outlined="true"]):hover:not(:focus):not(:disabled) {
     background-color: rgba(232, 232, 237, 0.78);
   }
 
@@ -3032,7 +3065,7 @@ article,
     #root input[type='date'],
     #root textarea,
     #root select
-  ):not(#boletim-a4-document *):not(#sige-official-print-root *):not(.print-raw):focus-visible {
+  ):not(#boletim-a4-document *):not(#sige-official-print-root *):not(.print-raw):not([data-native-outlined="true"]):focus-visible {
     outline: none;
     background-color: #FFFFFF;
     border-color: #E05A4F;
@@ -3042,8 +3075,8 @@ article,
   :where(#root textarea):not(#boletim-a4-document *):not(#sige-official-print-root *) {
     line-height: 1.55;
     border-radius: 14px;
-    resize: none;
-    overflow: hidden;
+    resize: vertical;
+    overflow-y: auto;
   }
 
   /* SigreCheckbox fluid select & deselect micro-animations */

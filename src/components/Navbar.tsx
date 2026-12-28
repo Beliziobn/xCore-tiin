@@ -891,13 +891,13 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         {/* Mobile Top App Bar (< 768px, or always on Android APK). Coral institutional on Web Site, pure white MD3 on Native App. */}
         <div
           id="mobile-top-app-bar"
-          className={`${forceMobileBar ? 'flex' : 'md:hidden flex'} h-[56px] w-full px-4 items-center justify-between gap-3 ${
+          className={`${forceMobileBar ? 'flex' : 'md:hidden flex'} h-[56px] w-full px-3 sm:px-4 items-center justify-between gap-2 sm:gap-3 ${
             isNativeMobileBar
               ? 'bg-[var(--md-bg-base,#FFFFFF)]'
               : 'bg-[#f75142] text-white'
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             {mobileHeaderMeta.isSubScreen ? (
               <button
                 type="button"
@@ -906,7 +906,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   else onSelectPage('home');
                 }}
                 aria-label="Voltar ao início"
-                className={`w-10 h-10 -ml-2 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                className={`w-10 h-10 -ml-1.5 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                   isNativeMobileBar
                     ? 'text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-surface-1,#F3F5F8)]'
                     : 'text-white hover:bg-white/15'
@@ -922,12 +922,12 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   else onSelectPage('home');
                 }}
                 aria-label="Ir para o início"
-                className="flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer hover:bg-white/10 transition-colors"
               >
-                <BrandFlameIcon size={28} flameColor={isNativeMobileBar ? '#E05A4F' : '#FFFFFF'} />
+                <BrandFlameIcon size={26} flameColor={isNativeMobileBar ? '#E05A4F' : '#FFFFFF'} />
               </button>
             )}
-            <h1 className={`text-[18px] font-semibold leading-tight tracking-tight truncate ${
+            <h1 className={`text-[17px] sm:text-[18px] font-semibold leading-tight tracking-tight truncate ${
               isNativeMobileBar ? 'text-[var(--md-ink-primary,#1F1F1F)]' : 'text-white'
             }`}>
               {mobileHeaderMeta.title}
@@ -978,7 +978,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                     window.dispatchEvent(new CustomEvent('sigre-close-overlays'));
                     setMobileMenuOpen((prev) => !prev);
                   }}
-                  className={`relative w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-[13px] font-semibold uppercase cursor-pointer shrink-0 ${
+                  className={`relative w-10 h-10 rounded-full overflow-hidden flex items-center justify-center text-[13px] font-semibold uppercase cursor-pointer shrink-0 ${
                     isNativeMobileBar
                       ? 'bg-[var(--md-pill-active,#FDECEB)] text-[var(--md-pill-ink,#C94237)] ring-1 ring-[var(--md-outline-variant,#E1E3E8)]'
                       : 'bg-white text-[#f75142] ring-2 ring-white/40'
@@ -1001,7 +1001,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   type="button"
                   onClick={handleLoginClick}
                   disabled={isLoginLoading || isRegisterLoading}
-                  className={`h-9 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`min-h-[40px] h-10 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                     isNativeMobileBar
                       ? 'bg-[var(--md-pill-active,#FDECEB)] text-[var(--md-pill-ink,#C94237)]'
                       : 'bg-white text-[#f75142] hover:bg-white/90'
@@ -1047,45 +1047,61 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           style={{ transform: 'scaleX(0)' }}
         />
 
-        {/* Zona Esquerda: Botão Único "Páginas" (todas as páginas agrupadas sem duplicação) */}
+        {/* Zona Esquerda: Marca Institucional + Botão "Páginas" (ou links públicos quando sem sessão) */}
         {currentUser ? (
-          <div ref={pagesDropdownRef} className="hidden md:flex items-center relative shrink-0">
+          <div className="hidden md:flex items-center gap-3 shrink-0">
             <button
-              id="nav-paginas-dropdown"
               type="button"
-              aria-expanded={showPagesDropdown}
-              aria-haspopup="menu"
-              aria-controls="nav-paginas-menu"
               onClick={() => {
-                setShowNotifications(false);
-                setShowPagesDropdown((prev) => !prev);
+                if (onNavigateToHome) onNavigateToHome();
+                else onSelectPage('home');
               }}
-              className={`inline-flex items-center gap-2 h-9 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                showPagesDropdown
-                  ? 'bg-white text-[#E05A4F] shadow-[0_2px_10px_rgba(35,37,41,0.12)]'
-                  : 'bg-white/16 hover:bg-white/24 text-white border border-white/20'
-              }`}
+              className="inline-flex items-center gap-2 text-white hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+              aria-label="Ir para o painel inicial SIGRE"
             >
-              <LayoutDashboard className="w-4 h-4 shrink-0" strokeWidth={2} />
-              <span>Páginas</span>
-              {pagesTotalBadgeCount > 0 && (
-                <span
-                  className={`min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-bold leading-none inline-flex items-center justify-center tabular-nums ${
-                    showPagesDropdown
-                      ? 'bg-[#E05A4F] text-white'
-                      : 'bg-white text-[#E05A4F]'
-                  }`}
-                >
-                  {pagesTotalBadgeCount > 99 ? '99+' : pagesTotalBadgeCount}
-                </span>
-              )}
-              <ChevronDown
-                aria-hidden="true"
-                className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                  showPagesDropdown ? 'rotate-180 text-[#E05A4F]' : 'text-white/85'
-                }`}
-              />
+              <BrandFlameIcon size={28} flameColor="#FFFFFF" />
+              <span className="text-[16px] font-bold tracking-[-0.02em] leading-none whitespace-nowrap">
+                SIGRE
+              </span>
             </button>
+
+            <div ref={pagesDropdownRef} className="flex items-center relative shrink-0">
+              <button
+                id="nav-paginas-dropdown"
+                type="button"
+                aria-expanded={showPagesDropdown}
+                aria-haspopup="menu"
+                aria-controls="nav-paginas-menu"
+                onClick={() => {
+                  setShowNotifications(false);
+                  setShowPagesDropdown((prev) => !prev);
+                }}
+                className={`inline-flex items-center gap-2 h-9 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  showPagesDropdown
+                    ? 'bg-white text-[#f75142] shadow-[0_2px_10px_rgba(35,37,41,0.12)]'
+                    : 'bg-white/16 hover:bg-white/24 text-white border border-white/20'
+                }`}
+              >
+                <LayoutDashboard className="w-4 h-4 shrink-0" strokeWidth={2} />
+                <span>Páginas</span>
+                {pagesTotalBadgeCount > 0 && (
+                  <span
+                    className={`min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-bold leading-none inline-flex items-center justify-center tabular-nums ${
+                      showPagesDropdown
+                        ? 'bg-[#f75142] text-white'
+                        : 'bg-white text-[#f75142]'
+                    }`}
+                  >
+                    {pagesTotalBadgeCount > 99 ? '99+' : pagesTotalBadgeCount}
+                  </span>
+                )}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                    showPagesDropdown ? 'rotate-180 text-[#f75142]' : 'text-white/85'
+                  }`}
+                />
+              </button>
 
             {showPagesDropdown && (
               <div
@@ -1737,9 +1753,87 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 )}
               </div>
             )}
+            </div>
           </div>
         ) : (
-          <div aria-hidden="true" />
+          <div className="hidden md:flex items-center gap-2 lg:gap-4 min-w-0">
+            <button
+              id="navbar-brand-home-btn"
+              type="button"
+              onClick={() => {
+                if (onNavigateToHome) onNavigateToHome();
+                else onSelectPage('home');
+              }}
+              className="inline-flex items-center gap-2 text-white hover:opacity-90 transition-opacity cursor-pointer shrink-0 mr-1"
+              aria-label="SIGRE Quêssua — Início"
+            >
+              <BrandFlameIcon size={28} flameColor="#FFFFFF" />
+              <span className="text-[16px] font-bold tracking-[-0.02em] leading-none whitespace-nowrap">
+                SIGRE
+              </span>
+            </button>
+
+            <div className="flex items-center gap-1 min-w-0">
+              <button
+                type="button"
+                onClick={() => onSelectPage('home')}
+                className={`px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  isDesktopPageActive('home')
+                    ? 'bg-white/22 text-white font-semibold'
+                    : 'text-white/90 hover:text-white hover:bg-white/15'
+                }`}
+              >
+                Início
+              </button>
+              <button
+                type="button"
+                {...getPrefetchHandlers('servicos-rapidos')}
+                onClick={() => (onOpenQuickServices ? onOpenQuickServices() : onSelectPage('servicos-rapidos'))}
+                className={`px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  isDesktopPageActive('servicos-rapidos', 'servicos-sem-login', 'servicos-cidadao')
+                    ? 'bg-white/22 text-white font-semibold'
+                    : 'text-white/90 hover:text-white hover:bg-white/15'
+                }`}
+              >
+                Serviços Rápidos
+              </button>
+              <button
+                type="button"
+                {...getPrefetchHandlers('mapas')}
+                onClick={() => onSelectPage('mapas')}
+                className={`px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  isDesktopPageActive('mapas', 'rotas', 'mapa')
+                    ? 'bg-white/22 text-white font-semibold'
+                    : 'text-white/90 hover:text-white hover:bg-white/15'
+                }`}
+              >
+                Escolas
+              </button>
+              <button
+                type="button"
+                {...getPrefetchHandlers('faq')}
+                onClick={() => onSelectPage('faq')}
+                className={`hidden lg:inline-flex items-center px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  isDesktopPageActive('faq', 'perguntas')
+                    ? 'bg-white/22 text-white font-semibold'
+                    : 'text-white/90 hover:text-white hover:bg-white/15'
+                }`}
+              >
+                FAQ
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAbout}
+                className={`hidden lg:inline-flex items-center px-3 py-1.5 min-h-[38px] rounded-full text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  isDesktopPageActive('sobre')
+                    ? 'bg-white/22 text-white font-semibold'
+                    : 'text-white/90 hover:text-white hover:bg-white/15'
+                }`}
+              >
+                Sobre
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Zona Direita: Utilitários essenciais e Perfil (sem botões duplicados) */}
@@ -1894,7 +1988,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 onClick={handleRegisterClick}
                 disabled={isLoginLoading || isRegisterLoading}
                 aria-busy={isRegisterLoading}
-                className={`inline-flex items-center justify-center gap-1.5 text-[#E05A4F] font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2 min-h-[38px] rounded-full transition-colors cursor-pointer whitespace-nowrap bg-white hover:bg-white/90 ${
+                className={`inline-flex items-center justify-center gap-1.5 ${
+                  isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'
+                } font-semibold text-xs sm:text-sm px-4 sm:px-5 py-2 min-h-[38px] rounded-full transition-colors cursor-pointer whitespace-nowrap bg-white hover:bg-white/90 ${
                   isLoginLoading || isRegisterLoading ? 'opacity-75 cursor-wait' : ''
                 } ${
                   currentPage === 'register'
@@ -1904,7 +2000,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               >
                 {isRegisterLoading ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E05A4F] shrink-0" />
+                    <Loader2 className={`w-3.5 h-3.5 animate-spin ${isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]'} shrink-0`} />
                     <span>A carregar...</span>
                   </>
                 ) : (
@@ -2332,10 +2428,20 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Menu de navegação móvel"
-                className="fixed top-[62px] left-3 right-3 max-h-[calc(100dvh-6.25rem-env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain bg-[var(--md-bg-base,#FFFFFF)] rounded-[24px] shadow-[0_18px_44px_rgba(31,31,31,0.18)] border border-[var(--md-outline-variant,#E1E3E8)] px-4 pb-5 pt-2 flex flex-col gap-4 animate-in fade-in slide-in-from-top-3 duration-200 text-[var(--md-ink-primary,#1F1F1F)]"
+                className={`fixed top-[62px] left-3 right-3 max-h-[calc(100dvh-6.25rem-env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain rounded-[24px] shadow-[0_18px_44px_rgba(31,31,31,0.18)] border px-4 pb-5 pt-2 flex flex-col gap-4 animate-in fade-in slide-in-from-top-3 duration-200 ${
+                  isNativeMobileBar
+                    ? 'bg-[var(--md-bg-base,#FFFFFF)] border-[var(--md-outline-variant,#E1E3E8)] text-[var(--md-ink-primary,#1F1F1F)]'
+                    : 'bg-white border-[#E5E5EA] text-[#232529]'
+                }`}
               >
                 {/* Sticky Drawer Header */}
-                <div className="flex items-center justify-between py-2.5 border-b border-[var(--md-outline-variant,#E1E3E8)] sticky top-0 bg-[var(--md-bg-base,#FFFFFF)] z-10">
+                <div
+                  className={`flex items-center justify-between py-2.5 border-b sticky top-0 z-10 ${
+                    isNativeMobileBar
+                      ? 'border-[var(--md-outline-variant,#E1E3E8)] bg-[var(--md-bg-base,#FFFFFF)]'
+                      : 'border-[#E5E5EA] bg-white'
+                  }`}
+                >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {currentUser ? (
                       <>
@@ -2362,8 +2468,8 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       </>
                     ) : (
                       <div className="flex items-center gap-2">
-                        <BrandFlameIcon size={24} />
-                        <span className="text-[15px] font-semibold text-[var(--md-ink-primary,#1F1F1F)]">
+                        <BrandFlameIcon size={24} flameColor={isNativeMobileBar ? '#E05A4F' : '#f75142'} />
+                        <span className="text-[15px] font-semibold text-[#232529]">
                           SIGRE Quêssua
                         </span>
                       </div>
@@ -2373,7 +2479,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
                     aria-label="Fechar menu"
-                    className="w-10 h-10 rounded-full bg-[var(--md-surface-1,#F3F5F8)] text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-outline-variant,#E1E3E8)] inline-flex items-center justify-center cursor-pointer shrink-0"
+                    className={`w-10 h-10 rounded-full inline-flex items-center justify-center cursor-pointer shrink-0 ${
+                      isNativeMobileBar
+                        ? 'bg-[var(--md-surface-1,#F3F5F8)] text-[var(--md-ink-primary,#1F1F1F)] hover:bg-[var(--md-outline-variant,#E1E3E8)]'
+                        : 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E5E5EA]'
+                    }`}
                   >
                     <X className="w-4.5 h-4.5" />
                   </button>

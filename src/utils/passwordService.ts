@@ -4,10 +4,9 @@ import { isExpressApiAvailable } from './apiAvailability';
 const PASSWORDS_STORAGE_KEY = 'ucore_user_passwords';
 const SECURITY_LOGS_KEY = 'ucore_security_logs';
 
-// Official Master Admin credential verifiers (no plaintext passwords in client bundle)
+// Official Master Admin credential verifier (no plaintext passwords in client bundle)
 const DEFAULT_PASSWORD_VERIFIERS: Record<string, string> = {
   'dmedoquessua@gmail.com': 'v2_deb382943b35d247_44',
-  'beliziodos20@gmail.com': 'v2_eaae70b5fe249046_44',
 };
 
 export interface SecurityAuditLog {
@@ -224,8 +223,8 @@ export function verifyPassword(
     return true;
   }
 
-  // 3. Official Master Admin (dmedoquessua@gmail.com / beliziodos20@gmail.com)
-  if (normalizedEmail === 'dmedoquessua@gmail.com' || normalizedEmail === 'beliziodos20@gmail.com') {
+  // 3. Official Master Admin (dmedoquessua@gmail.com)
+  if (normalizedEmail === 'dmedoquessua@gmail.com') {
     return matchesVerifierHash(normalizedEmail, candidatePassword, DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]);
   }
 
@@ -251,7 +250,7 @@ export function verifyPassword(
 export function deleteUserCredentials(email?: string): void {
   if (!email) return;
   const normalizedEmail = email.trim().toLowerCase();
-  if (!normalizedEmail || normalizedEmail === 'dmedoquessua@gmail.com' || normalizedEmail === 'beliziodos20@gmail.com') {
+  if (!normalizedEmail || normalizedEmail === 'dmedoquessua@gmail.com') {
     return;
   }
   try {

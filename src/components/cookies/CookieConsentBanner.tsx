@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Cookie, ShieldCheck, Check, X, SlidersHorizontal, Lock, Eye, BarChart3 } from 'lucide-react';
 import { ModalShell } from '../ui/SigrePrimitives';
+import { useAppEnvironment } from '../../utils/appEnvironment';
 
 export interface CookiePreferences {
   necessary: boolean; // always true
@@ -22,6 +23,10 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
   onNavigateToTerms,
   onNavigateToSecurity,
 }) => {
+  const { isNativeAppShell } = useAppEnvironment();
+  const coralBgClass = isNativeAppShell ? 'bg-[#E05A4F]' : 'bg-[#f75142]';
+  const coralTextClass = isNativeAppShell ? 'text-[#E05A4F]' : 'text-[#f75142]';
+  const coralSoftClass = isNativeAppShell ? 'bg-[#E05A4F]/10 text-[#E05A4F]' : 'bg-[#f75142]/10 text-[#f75142]';
   const [isVisible, setIsVisible] = useState(false);
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const [preferences, setPreferences] = useState<CookiePreferences>({
@@ -119,10 +124,10 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
         <aside
           id="sigre-cookie-banner"
           aria-label="Consentimento de Cookies"
-          className="fixed bottom-[88px] sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 sm:max-w-xl z-50 bg-white text-[#232529] rounded-[24px] p-5 sm:p-6 shadow-[0_10px_28px_rgba(35,37,41,0.12)] border border-[#E8E8ED]"
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] md:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-xl z-50 bg-white text-[#232529] rounded-[24px] p-4 sm:p-6 shadow-[0_10px_28px_rgba(35,37,41,0.12)] border border-[#E8E8ED]"
         >
           <div className="flex items-start gap-3.5 sm:gap-4">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#E05A4F]/10 text-[#E05A4F] flex items-center justify-center shrink-0">
+            <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full ${coralSoftClass} flex items-center justify-center shrink-0`}>
               <Cookie className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
 
@@ -141,7 +146,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 {onNavigateToPrivacy && (
                   <button
                     onClick={onNavigateToPrivacy}
-                    className="text-[#E05A4F] hover:opacity-75 underline font-semibold transition-colors cursor-pointer"
+                    className={`${coralTextClass} hover:opacity-75 underline font-semibold transition-colors cursor-pointer`}
                   >
                     Política de Privacidade
                   </button>
@@ -169,7 +174,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 <button
                   id="btn-cookie-accept-all"
                   onClick={handleAcceptAll}
-                  className="px-4 py-2.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className={`min-h-[44px] sm:min-h-0 px-4 py-2.5 rounded-full ${coralBgClass} hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer`}
                 >
                   <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                   <span>Aceitar Todos</span>
@@ -178,7 +183,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 <button
                   id="btn-cookie-reject"
                   onClick={handleRejectNonEssential}
-                  className="px-4 py-2.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium transition-all border border-[#E8E8ED] active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium transition-all border border-[#E8E8ED] active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>Apenas Essenciais</span>
@@ -187,7 +192,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 <button
                   id="btn-cookie-preferences"
                   onClick={() => setIsPreferencesOpen(true)}
-                  className="px-3.5 py-2.5 rounded-full text-[#383B42] hover:text-[#232529] hover:bg-[#F3F5F8] text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-0 px-3.5 py-2.5 rounded-full text-[#383B42] hover:text-[#232529] hover:bg-[#F3F5F8] text-xs font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span>Configurar</span>
@@ -223,14 +228,14 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
               <button
                 type="button"
                 onClick={handleRejectNonEssential}
-                className="flex-1 sm:flex-none px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white text-[#383B42] hover:bg-[#F3F5F8] text-xs font-medium transition-colors cursor-pointer"
+                className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white text-[#383B42] hover:bg-[#F3F5F8] text-xs font-medium transition-colors cursor-pointer"
               >
                 Recusar Opcionais
               </button>
               <button
                 type="button"
                 onClick={handleSaveCustomPreferences}
-                className="flex-1 sm:flex-none px-5 py-2.5 rounded-full bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
+                className={`flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-5 py-2.5 rounded-full ${coralBgClass} hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer`}
               >
                 Guardar Preferências
               </button>

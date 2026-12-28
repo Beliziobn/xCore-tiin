@@ -70,7 +70,7 @@ for (const dr of defaultRooms) {
       {
         id: `sys-${dr.id}`,
         senderId: 'system',
-        senderName: 'uCore Meet Bot',
+        senderName: 'SIGRE Meet Bot',
         senderRole: 'sistema',
         text: `Bem-vindo à sala "${dr.title}". Microfones e câmaras funcionais com partilha de ecrã em tempo real.`,
         timestamp: '08:00',
@@ -97,7 +97,7 @@ export function getRoomsList() {
 }
 
 export function createOrGetRoom(rawId: string, title?: string, hostName?: string, schoolName?: string): MeetingRoom {
-  const id = normalizeRoomId(rawId) || `ucore-${Math.random().toString(36).substring(2, 8)}`;
+  const id = normalizeRoomId(rawId) || `sigre-${Math.random().toString(36).substring(2, 8)}`;
   let room = rooms.get(id);
   if (!room) {
     room = {
@@ -105,7 +105,7 @@ export function createOrGetRoom(rawId: string, title?: string, hostName?: string
       title: title || `Reunião ${id.toUpperCase()}`,
       hostId: 'host-user',
       hostName: hostName || 'Organizador',
-      schoolName: schoolName || 'Rede Escolar uCore',
+      schoolName: schoolName || 'Rede Escolar SIGRE Quêssua',
       createdAt: new Date().toISOString(),
       participants: new Map(),
       chatHistory: [],
@@ -196,7 +196,7 @@ export function setupSignalingServer(httpServer: HttpServer) {
     socket.on('join-room', (data: { roomId: string; title?: string; user?: any }) => {
       try {
         const rawRoomId = data?.roomId;
-        const normalizedId = normalizeRoomId(rawRoomId) || `ucore-${Math.random().toString(36).substring(2, 8)}`;
+        const normalizedId = normalizeRoomId(rawRoomId) || `sigre-${Math.random().toString(36).substring(2, 8)}`;
         currentRoomId = normalizedId;
 
         const room = createOrGetRoom(normalizedId, data?.title, data?.user?.name, data?.user?.schoolName);
@@ -559,7 +559,7 @@ export function setupSignalingServer(httpServer: HttpServer) {
 
           case 'join-room': {
             const rawRoomId = data.roomId;
-            const normalizedId = normalizeRoomId(rawRoomId) || `ucore-${Math.random().toString(36).substring(2, 8)}`;
+            const normalizedId = normalizeRoomId(rawRoomId) || `sigre-${Math.random().toString(36).substring(2, 8)}`;
             currentRoomId = normalizedId;
 
             const room = createOrGetRoom(normalizedId, data.title, data.user?.name, data.user?.schoolName);

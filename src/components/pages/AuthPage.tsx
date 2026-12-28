@@ -503,9 +503,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     const isDirectorMunicipal =
       cleanEmail === 'dmedoquessua@gmail.com' ||
       cleanEmail.includes('dmedoquessua');
-    const isSuperAdmin =
-      cleanEmail === 'beliziodos20@gmail.com' ||
-      cleanEmail.includes('belizio');
+    const isSuperAdmin = false;
 
     // 1. Check local registered accounts first (0ms), while triggering background cloud sync
     let existingAccountLookup = findRegisteredAccountByEmail(cleanEmail);
@@ -654,25 +652,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     let resolvedScope: 'escola' | 'administracao' = 'escola';
     let resolvedSchoolRole: SchoolStaffRole | undefined = undefined;
     let resolvedAdminRole: AdminStaffRole | undefined = undefined;
-    let resolvedCargo = isSuperAdmin
-      ? 'Administrador de Sistema Sigre (Super Admin)'
-      : isDirectorMunicipal
+    let resolvedCargo = isDirectorMunicipal
       ? 'Director Municipal da Educação de Quêssua'
       : 'Quadro Institucional';
-    let resolvedPrefix = isSuperAdmin ? 'Admin.' : isDirectorMunicipal ? 'Dr.' : 'Sr(a).';
+    let resolvedPrefix = isDirectorMunicipal ? 'Dr.' : 'Sr(a).';
     let resolvedSchoolName: string | undefined = undefined;
     let resolvedSchoolId: string | undefined = undefined;
 
-    if (isSuperAdmin) {
-      resolvedRole = 'admin';
-      resolvedScope = 'administracao';
-      resolvedAdminRole = 'admin_sistema';
-      resolvedCargo = 'Administrador de Sistema Sigre (Super Admin)';
-      resolvedPrefix = 'Admin.';
-      resolvedSchoolName = 'Direcção Municipal da Educação de Quêssua';
-      gFirst = 'Belízio';
-      gLast = gLast && gLast !== 'Utilizador' && gLast !== 'Google' ? gLast : 'Administrador';
-    } else if (isDirectorMunicipal) {
+    if (isDirectorMunicipal) {
       resolvedRole = 'admin';
       resolvedScope = 'administracao';
       resolvedAdminRole = 'diretor_municipal';
@@ -1190,8 +1177,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       onAuthLoadingChange?.(true, 'login');
 
       try {
-        const isMasterAdmin =
-          cleanEmail === 'dmedoquessua@gmail.com' || cleanEmail === 'beliziodos20@gmail.com';
+        const isMasterAdmin = cleanEmail === 'dmedoquessua@gmail.com';
 
         // 1. Check local account AND perform targeted multi-collection Cloud Firestore lookup
         //    (runs independently from bulk syncApplicationsFromServer with a realistic 8s timeout)
@@ -1313,17 +1299,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
         if (isMasterAdmin) {
           matchedScope = 'administracao';
-          matchedAdminRole = cleanEmail === 'beliziodos20@gmail.com' ? 'admin_sistema' : 'diretor_municipal';
+          matchedAdminRole = 'diretor_municipal';
           resolvedRole = 'admin';
-          resolvedCargoTitle =
-            cleanEmail === 'beliziodos20@gmail.com'
-              ? 'Administrador de Sistema Sigre (Super Admin)'
-              : 'Director Municipal da Educação de Quêssua';
-          resolvedPrefix = cleanEmail === 'beliziodos20@gmail.com' ? 'Admin.' : 'Dr.';
-          resolvedFirst = cleanEmail === 'beliziodos20@gmail.com' ? 'Belízio' : 'Director Municipal';
-          resolvedLast = cleanEmail === 'beliziodos20@gmail.com' ? 'Administrador' : 'da Educação';
+          resolvedCargoTitle = 'Director Municipal da Educação de Quêssua';
+          resolvedPrefix = 'Dr.';
+          resolvedFirst = 'Director Municipal';
+          resolvedLast = 'da Educação';
           resolvedSchoolName = 'Direcção Municipal da Educação de Quêssua';
-          resolvedUserId = cleanEmail === 'beliziodos20@gmail.com' ? 'usr_belizio_admin' : 'usr_dme_quessua';
+          resolvedUserId = 'usr_dme_quessua';
         } else if (accountLookup.app) {
           const app = accountLookup.app;
           resolvedUserId = app.userId || app.id || resolvedUserId;
@@ -1677,10 +1660,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           ? (registeredSchools.find((s) => s.id === selectedSchoolId) || registeredSchools[0])
           : null;
         const resolvedSchoolName = institutionalScope === 'escola'
-          ? (approvedLinkTarget?.schoolName || matchedSchool?.name || schoolOrUnitName || 'Escola Primária n.º 12 do Quêssua')
+          ? (approvedLinkTarget?.schoolName || matchedSchool?.name || schoolOrUnitName || 'Unidade Escolar Municipal')
           : 'Direcção Municipal da Educação de Quêssua';
         const resolvedSchoolId = institutionalScope === 'escola'
-          ? (approvedLinkTarget?.schoolId || matchedSchool?.id || selectedSchoolId || 'SIGE-102012')
+          ? (approvedLinkTarget?.schoolId || matchedSchool?.id || selectedSchoolId || undefined)
           : undefined;
 
         const isPending = true;
@@ -1816,7 +1799,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setForgotError('Informe um endereço de e-mail válido.');
       return;
     }
-    if (cleanEmail === OFFICIAL_DME_ADMIN_EMAIL || cleanEmail === 'beliziodos20@gmail.com') {
+    if (cleanEmail === OFFICIAL_DME_ADMIN_EMAIL) {
       setForgotError(
         'Por segurança, a palavra-passe da conta titular da Direcção Municipal só pode ser alterada dentro do painel autenticado.'
       );
@@ -1983,7 +1966,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   return (
     <div 
       id="auth-full-page" 
-      className="min-h-screen w-full bg-[#FFFFFF] text-[#1F1F1F] flex flex-col selection:bg-[#E05A4F] selection:text-white font-sans"
+      className="min-h-screen w-full overflow-x-hidden bg-[#FFFFFF] text-[#1F1F1F] flex flex-col selection:bg-[#E05A4F] selection:text-white font-sans"
     >
       <style>{`
         .sigre-register-scope {
@@ -2621,8 +2604,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           font-weight: 700;
           background: none;
           border: 0;
-          padding: 0;
+          padding: 0 4px;
           margin-left: 4px;
+          min-height: 44px;
+          display: inline-flex;
+          align-items: center;
           cursor: pointer;
         }
         .sigre-register-scope .success-state {
@@ -2729,6 +2715,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           }
           .sigre-register-scope .progress-copy strong {
             font-size: 11px;
+            white-space: normal;
+            line-height: 1.2;
+            text-align: left;
           }
           .sigre-register-scope .choice-grid,
           .sigre-register-scope .choice-grid--roles,
@@ -3220,7 +3209,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                                       ...(filteredRegisteredSchools.length > 0
                                         ? filteredRegisteredSchools.map((s) => {
                                             const reg = getSchoolRegistrationData(s);
-                                            const code = reg.codigoSIGE || s.codigoSIGE || 'SIGE-102012';
+                                            const code = reg.codigoSIGE || s.codigoSIGE || 'SIGE-ND';
                                             return {
                                               value: s.id,
                                               label: `${s.name} (${code})`,
@@ -3266,9 +3255,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       {institutionalScope === 'escola' && regMunicipalityValue && selectedSchoolId && (() => {
                         const currentSc = registeredSchools.find((s) => s.id === selectedSchoolId);
                         const regData = currentSc ? getSchoolRegistrationData(currentSc) : null;
-                        const code = regData?.codigoSIGE || currentSc?.codigoSIGE || 'SIGE-102012';
+                        const code = regData?.codigoSIGE || currentSc?.codigoSIGE || 'SIGE-ND';
                         const typeLabel = (regData?.natureza || currentSc?.natureza || 'PÚBLICA').toUpperCase();
-                        const nameLabel = currentSc?.name || 'Escola Primária n.º 12 do Quêssua';
+                        const nameLabel = currentSc?.name || 'Unidade Escolar Municipal';
                         const locationLabel = `${regData?.endereco?.municipio || 'Quêssua'}, ${regData?.endereco?.provincia || 'Malanje'}`;
                         const stageLabel = currentSc?.category || 'Ensino primário';
                         const totalRooms = currentSc?.roomsCount || regData?.infraestrutura?.totalSalas || 10;
@@ -3593,11 +3582,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
                         <span>
                           Li e aceito os{' '}
-                          <a href="#termos" onClick={(e) => e.preventDefault()}>
+                          <a
+                            href="#/termos"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              window.dispatchEvent(new CustomEvent('sigre-navigate-view', { detail: { view: 'termos' } }));
+                            }}
+                          >
                             Termos de Uso
                           </a>{' '}
                           e a{' '}
-                          <a href="#privacidade" onClick={(e) => e.preventDefault()}>
+                          <a
+                            href="#/privacidade"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              window.dispatchEvent(new CustomEvent('sigre-navigate-view', { detail: { view: 'privacidade' } }));
+                            }}
+                          >
                             Política de Privacidade
                           </a>
                           .
@@ -3758,7 +3759,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             value={forgotEmail}
                             onChange={(e) => setForgotEmail(e.target.value)}
                             placeholder="seu.email@gmail.com"
-                            className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
+                            className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
                           />
                         </div>
                       </div>
@@ -3876,7 +3877,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="seu.email@gmail.com"
-                          className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
+                          className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
                         />
                       </div>
                     </div>
@@ -3906,7 +3907,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder=""
-                          className="w-full h-[52px] pl-10 pr-12 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
+                          className="w-full h-[52px] pl-10 pr-12 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
                         />
                         <button
                           type="button"

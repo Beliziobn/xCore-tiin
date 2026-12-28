@@ -123,10 +123,10 @@ export function getStoredEfectividadeRecords(): CadastramentoEfectividadeRecord[
 
 /**
  * Empty all registered personnel records in the database
- * Strictly restricted to Super Admin Belízio with the master confirmation code
+ * Strictly restricted to the sole system administrator (dmedoquessua@gmail.com) with the master confirmation code
  */
 export async function clearAllEfectividadeRecords(
-  adminEmail: string = 'beliziodos20@gmail.com',
+  adminEmail: string = 'dmedoquessua@gmail.com',
   confirmationCode: string = ''
 ): Promise<{ success: boolean; error?: string }> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
@@ -134,10 +134,10 @@ export async function clearAllEfectividadeRecords(
   }
 
   const cleanCode = String(confirmationCode || '').trim();
-  if (adminEmail.trim().toLowerCase() !== 'beliziodos20@gmail.com' || cleanCode.length < 4) {
+  if (adminEmail.trim().toLowerCase() !== 'dmedoquessua@gmail.com' || cleanCode.length < 4) {
     return {
       success: false,
-      error: 'Operação não autorizada. Apenas o Administrador Máximo com código de autorização válido tem permissão de esvaziamento.',
+      error: 'Operação não autorizada. Apenas o Administrador Principal (dmedoquessua@gmail.com) com código de autorização válido tem permissão de esvaziamento.',
     };
   }
 

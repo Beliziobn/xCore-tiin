@@ -483,7 +483,7 @@ export function buildInitialDirectorDossier(
     faixaEtaria: calculateFaixaEtaria(birthDate),
     telefone: safeSchool.phone || `+244 923 ${String(100000 + index * 3333).slice(0, 6)}`,
     emailPessoal: `${dirName.toLowerCase().replace(/\s+/g, '.')}@gmail.com`,
-    emailInstitucional: safeSchool.email || `${schName.toLowerCase().replace(/[^a-z0-9]/g, '')}@ucore.edu.ao`,
+    emailInstitucional: safeSchool.email || `${schName.toLowerCase().replace(/[^a-z0-9]/g, '')}@sigre.edu.ao`,
     morada: `Bairro Central de Quêssua, Zona ${String.fromCharCode(65 + (index % 6))}`,
     provinciaResidencia: 'Malanje',
     municipioResidencia: 'Quêssua',

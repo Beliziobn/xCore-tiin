@@ -489,7 +489,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   // Open Edit Cargo modal for already-approved user
   const handleOpenEditCargo = (app: PendingApplication) => {
     const emailLow = String(app.email || '').trim().toLowerCase();
-    if (emailLow === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase() || emailLow === 'beliziodos20@gmail.com') {
+    if (emailLow === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase()) {
       showToast?.('O cargo do Titular/Administrador Mestre da DME é protegido e não pode ser alterado.');
       return;
     }

@@ -285,10 +285,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
       newStaffEmail.trim().toLowerCase() ||
       `${newStaffName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@sigre.edu.ao`;
 
-    if (
-      emailCandidate === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase() ||
-      emailCandidate === 'beliziodos20@gmail.com'
-    ) {
+    if (emailCandidate === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase()) {
       setStaffModalError('Este e-mail pertence ao Titular/Administrador Mestre da DME.');
       return;
     }
@@ -373,15 +370,13 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
   const buildDefaultAdminProfile = (user?: UserAccount | null): UserProfileData => {
     const fullName = user
       ? `${user.firstName} ${user.lastName}`.trim()
-      : 'Dr. Belízio Miguel dos Santos António';
+      : 'Director Municipal da Educação';
     const isGenericName =
-      fullName === 'Director Municipal da Educação' ||
       fullName === 'Dr. Fred Silva' ||
       fullName === 'Admin. Fred';
-    const resolvedName =
-      isGenericName && isMasterAdminUser
-        ? 'Dr. Belízio Miguel dos Santos António'
-        : fullName;
+    const resolvedName = isGenericName
+      ? 'Director Municipal da Educação'
+      : fullName;
 
     const resolvedCargoTitle = user?.cargoTitle
       ? user.cargoTitle
@@ -392,7 +387,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
     return {
       name: resolvedName,
       email: user?.email || 'dmedoquessua@gmail.com',
-      phone: user?.phone || '+244 923 450 110',
+      phone: user?.phone || '942472983',
       roleTitle: resolvedCargoTitle,
       schoolName:
         user?.schoolName ||

@@ -133,15 +133,15 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
     const btn = triggerRef.current;
     if (!btn) return;
     const rect = btn.getBoundingClientRect();
-    const popWidth = 304;
-    const popHeight = 356;
     const margin = 12;
+    const popWidth = Math.min(304, Math.max(260, window.innerWidth - margin * 2));
+    const popHeight = Math.min(356, window.innerHeight - margin * 2);
 
     const spaceBelow = window.innerHeight - rect.bottom;
     const openUp = spaceBelow < popHeight && rect.top > popHeight;
     const top = openUp
       ? Math.max(margin, rect.top - popHeight - 8)
-      : Math.min(window.innerHeight - popHeight - margin, rect.bottom + 8);
+      : Math.max(margin, Math.min(window.innerHeight - popHeight - margin, rect.bottom + 8));
 
     const maxLeft = Math.max(margin, window.innerWidth - popWidth - margin);
     const left = Math.min(Math.max(margin, rect.left), maxLeft);
@@ -250,7 +250,9 @@ export const SigreDatePicker: React.FC<SigreDatePickerProps> = ({
             position: 'fixed',
             top: `${coords.top}px`,
             left: `${coords.left}px`,
-            width: '304px',
+            width: 'min(304px, calc(100vw - 24px))',
+            maxHeight: 'calc(100dvh - 24px)',
+            overflowY: 'auto',
             zIndex: 9999,
           }}
           className={`rounded-[22px] bg-[#FFFFFF] p-3.5 shadow-[0_18px_48px_-12px_rgba(35,37,41,0.22),0_4px_12px_-4px_rgba(35,37,41,0.08)] ring-1 ring-[#232529]/[0.06] sigre-popover-in ${
