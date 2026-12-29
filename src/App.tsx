@@ -123,6 +123,7 @@ import {
   loadStudentProfilePage,
   loadDeclaracaoEfectividadePage,
   loadQuickServicesPage,
+  loadInideMaterialsPage,
   loadStatDetailModal,
   loadInfoModal,
   loadSessionSettingsModal,
@@ -241,7 +242,10 @@ const StudentProfilePage = lazyWithChunkRetry(loadStudentProfilePage);
 
 const DeclaracaoEfectividadePage = lazyWithChunkRetry(loadDeclaracaoEfectividadePage);
 const QuickServicesPage = lazyWithChunkRetry(loadQuickServicesPage);
-const InideMaterialsPage = lazyWithChunkRetry(() => import('./components/pages/InideMaterialsPage'));
+const InideMaterialsPage = lazyWithChunkRetry(loadInideMaterialsPage);
+const SchoolAnnouncementsPage = lazyWithChunkRetry(
+  () => import('./components/pages/SchoolAnnouncementsPage').then((m) => ({ default: m.SchoolAnnouncementsPage }))
+);
 
 // Secondary Institutional & Legal Pages (wrapped with lazyWithChunkRetry + shared routePrefetch loaders)
 const AboutPlatformPage = lazyWithChunkRetry(loadAboutPlatformPage);
@@ -2763,6 +2767,14 @@ export default function App() {
         pageParam === 'pedidos-rapidos'
       ) {
         setCurrentView('servicos-rapidos');
+      } else if (
+        pageParam === 'materiais-programas' ||
+        pageParam === 'acervo-inide' ||
+        pageParam === 'inide' ||
+        pageParam === 'materiais' ||
+        pageParam === 'programas'
+      ) {
+        setCurrentView('materiais-programas');
       } else if (!pageParam.includes('.')) {
         // Any unknown SPA route renders the styled 404 recovery page
         setCurrentView('404');
@@ -3026,6 +3038,9 @@ export default function App() {
       'aluno-perfil': 'Ficha Individual do Aluno',
       'declaracao-efectividade': 'Declaração de Efectividade Oficial',
       'ficha-avaliacao': 'Ficha de Avaliação de Desempenho Docente',
+      'materiais-programas': 'Materiais e Programas — Acervo Curricular INIDE',
+      'acervo-inide': 'Acervo Curricular INIDE',
+      inide: 'Acervo Curricular INIDE',
       efectividade: 'Declaração de Efectividade Oficial',
       sobre: 'Sobre a Plataforma Sigre',
       termos: 'Termos de Utilização',
@@ -3857,6 +3872,15 @@ export default function App() {
       ) {
         targetView = 'cadastro-docente';
       }
+      if (
+        pageId === 'materiais-programas' ||
+        pageId === 'acervo-inide' ||
+        pageId === 'inide' ||
+        pageId === 'materiais' ||
+        pageId === 'programas'
+      ) {
+        targetView = 'materiais-programas';
+      }
 
       const accessCheck = canUserAccessView(currentUser, targetView);
       if (!accessCheck.allowed) {
@@ -3874,6 +3898,17 @@ export default function App() {
       pageId === 'pedidos-vaga'
     ) {
       navigateInstant('cadastro-docente');
+      return;
+    }
+
+    if (
+      pageId === 'materiais-programas' ||
+      pageId === 'acervo-inide' ||
+      pageId === 'inide' ||
+      pageId === 'materiais' ||
+      pageId === 'programas'
+    ) {
+      navigateInstant('materiais-programas');
       return;
     }
 
@@ -4635,6 +4670,10 @@ export default function App() {
         <AdminAnnouncementsPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
+          availableSchools={adminSchools}
+          currentUserEmail={currentUser?.email}
+          currentUserName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim() : undefined}
+          currentUserRole={currentUser?.role || 'admin'}
           onNavigateToGrades={() => {
             navigateInstant('admin-estatisticas');
           }}
@@ -5413,6 +5452,23 @@ export default function App() {
             }}
           />
         </div>
+      );
+    }
+
+    if (
+      currentView === 'diretor-comunicados' ||
+      currentView === 'professor-comunicados' ||
+      currentView === 'comunicados'
+    ) {
+      const isTeacherViewer = currentUser?.role === 'professor' || currentView === 'professor-comunicados';
+      return (
+        <SchoolAnnouncementsPage
+          viewerRole={isTeacherViewer ? 'professor' : 'diretor'}
+          schoolId={currentUser?.schoolId}
+          schoolName={currentUser?.schoolName}
+          userEmail={currentUser?.email}
+          teacherId={currentUser?.id || currentUser?.email}
+        />
       );
     }
 

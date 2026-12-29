@@ -19,6 +19,12 @@ import {
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { resolveSchoolLeadership } from '../../utils/authApprovalStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
+import {
+  isFifthOrSixthClass,
+  normalizeRegimePedagogico,
+  type RegimePedagogico,
+} from '../../data/educationStructure';
+import { resolveTurmaRegimePedagogico } from '../../services/schoolStructureService';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 
 export interface PautaPdfExportModalProps {
@@ -44,6 +50,24 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   const hasTeacherScope = Boolean(teacherAssignedTurmas && teacherAssignedTurmas.length > 0);
   const [selectedClasse, setSelectedClasse] = useState<string>(safeMetadata.classe || '4ª Classe');
   const [selectedTurma, setSelectedTurma] = useState<string>(safeMetadata.turma || 'Turma A');
+  const [selectedRegime56, setSelectedRegime56] = useState<RegimePedagogico>(() => {
+    const initClasse = safeMetadata.classe || '4ª Classe';
+    if (safeMetadata.regimePedagogico) {
+      return normalizeRegimePedagogico(safeMetadata.regimePedagogico, 'REGIME_REGULAR');
+    }
+    if (isFifthOrSixthClass(initClasse)) {
+      return (
+        resolveTurmaRegimePedagogico({
+          schoolId: safeMetadata.schoolId,
+          schoolName: safeMetadata.escola,
+          classe: initClasse,
+          turma: safeMetadata.turma || 'Turma A',
+          fallback: 'REGIME_REGULAR',
+        }) || 'REGIME_REGULAR'
+      );
+    }
+    return 'REGIME_REGULAR';
+  });
   const [selectedPeriodo, setSelectedPeriodo] = useState<'I' | 'II' | 'III' | 'FINAL'>('I');
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>(
     selectedDisciplineInitial || 'Matemática'
@@ -53,10 +77,15 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [exportSuccess, setExportSuccess] = useState(false);
 
+  const isSelected56 = isFifthOrSixthClass(selectedClasse);
+  const activeRegimePedagogico = isSelected56 ? selectedRegime56 : undefined;
   const isAllDisciplines = selectedDisciplineFilter === 'TODAS';
   const isFinal = selectedPeriodo === 'FINAL';
   const classScale = useMemo(() => getGradingScaleForClass(selectedClasse), [selectedClasse]);
-  const fullClassDisciplinas = useMemo(() => getDisciplinasForClass(selectedClasse), [selectedClasse]);
+  const fullClassDisciplinas = useMemo(
+    () => getDisciplinasForClass(selectedClasse, activeRegimePedagogico),
+    [selectedClasse, activeRegimePedagogico]
+  );
 
   const scopedClasses = useMemo(() => {
     if (!hasTeacherScope || !teacherAssignedTurmas) return null;
@@ -84,10 +113,23 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     );
     if (matches.length === 0) return fullClassDisciplinas;
     const merged = matches.flatMap((m) =>
-      getAssignedDisciplinasForTeacherTurma(m.subject, teacherFallbackDisciplinas, selectedClasse)
+      getAssignedDisciplinasForTeacherTurma(
+        m.subject,
+        teacherFallbackDisciplinas,
+        selectedClasse,
+        activeRegimePedagogico
+      )
     );
     return merged.length > 0 ? Array.from(new Set(merged)) : fullClassDisciplinas;
-  }, [hasTeacherScope, teacherAssignedTurmas, teacherFallbackDisciplinas, selectedClasse, selectedTurma, fullClassDisciplinas]);
+  }, [
+    hasTeacherScope,
+    teacherAssignedTurmas,
+    teacherFallbackDisciplinas,
+    selectedClasse,
+    selectedTurma,
+    fullClassDisciplinas,
+    activeRegimePedagogico,
+  ]);
 
   const allowAllDisciplinesOption = !hasTeacherScope || classDisciplinas.length >= fullClassDisciplinas.length;
 
@@ -102,7 +144,26 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     if (selectedDisciplineInitial) {
       setSelectedDisciplineFilter(selectedDisciplineInitial);
     }
-  }, [isOpen, safeMetadata.classe, safeMetadata.turma, selectedDisciplineInitial]);
+    const targetClasse = safeMetadata.classe || selectedClasse;
+    const targetTurma = safeMetadata.turma || selectedTurma;
+    if (isFifthOrSixthClass(targetClasse)) {
+      if (safeMetadata.regimePedagogico) {
+        setSelectedRegime56(
+          normalizeRegimePedagogico(safeMetadata.regimePedagogico, 'REGIME_REGULAR')
+        );
+      } else {
+        setSelectedRegime56(
+          resolveTurmaRegimePedagogico({
+            schoolId: safeMetadata.schoolId,
+            schoolName: safeMetadata.escola,
+            classe: targetClasse,
+            turma: targetTurma,
+            fallback: 'REGIME_REGULAR',
+          }) || 'REGIME_REGULAR'
+        );
+      }
+    }
+  }, [isOpen, safeMetadata.classe, safeMetadata.turma, safeMetadata.regimePedagogico, safeMetadata.schoolId, safeMetadata.escola, selectedDisciplineInitial]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -170,8 +231,15 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       safeMetadata.schoolId ||
       (students[0] as any)?.schoolId ||
       undefined;
-    return consolidateTurmaPauta(selectedClasse, turma, escola, safeMetadata.sala, resolvedSchoolId);
-  }, [selectedClasse, selectedTurma, safeMetadata.turma, safeMetadata.escola, safeMetadata.schoolId, safeMetadata.sala, students, isOpen, miniPautasTick]);
+    return consolidateTurmaPauta(
+      selectedClasse,
+      turma,
+      escola,
+      safeMetadata.sala,
+      resolvedSchoolId,
+      activeRegimePedagogico
+    );
+  }, [selectedClasse, selectedTurma, safeMetadata.turma, safeMetadata.escola, safeMetadata.schoolId, safeMetadata.sala, students, isOpen, miniPautasTick, activeRegimePedagogico]);
 
   const modalScopedStudents = useMemo(() => {
     const targetC = normalizeClasseName(selectedClasse);
@@ -410,6 +478,8 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
           trimestre: periodoFullTitle,
           periodo: selectedPeriodo,
           professorTitular: resolvedProfessorName,
+          schoolId: safeMetadata.schoolId,
+          regimePedagogico: activeRegimePedagogico,
         },
         mode: isAllDisciplines ? 'geral' : 'disciplina',
         periodo: selectedPeriodo,
@@ -525,7 +595,17 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                       setSelectedTurma(turmasForNext[0]);
                     }
                   } else {
-                    const nextDiscs = getDisciplinasForClass(nextC);
+                    const nextRegime = isFifthOrSixthClass(nextC)
+                      ? resolveTurmaRegimePedagogico({
+                          schoolId: safeMetadata.schoolId,
+                          schoolName: safeMetadata.escola,
+                          classe: nextC,
+                          turma: selectedTurma,
+                          fallback: selectedRegime56,
+                        }) || selectedRegime56
+                      : undefined;
+                    if (nextRegime) setSelectedRegime56(nextRegime);
+                    const nextDiscs = getDisciplinasForClass(nextC, nextRegime);
                     if (selectedDisciplineFilter !== 'TODAS' && !nextDiscs.includes(selectedDisciplineFilter)) {
                       setSelectedDisciplineFilter(nextDiscs[0] || 'Língua Portuguesa');
                     }
@@ -550,7 +630,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                       <option value="PRAEER - Etapa 1">PRAEER - Etapa 1</option>
                       <option value="PRAEER - Etapa 2">PRAEER - Etapa 2</option>
                     </optgroup>
-                    <optgroup label="Monodocência Coadjuvada / Assistida (5ª e 6ª Classe) · Mista 1–10 (Anexo I)">
+                    <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (0–10 · Anexo I)">
                       <option value="5ª Classe">5ª Classe</option>
                       <option value="6ª Classe">6ª Classe</option>
                     </optgroup>
@@ -578,7 +658,21 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 <span className="text-xs font-semibold text-[#6E6E73]">Turma:</span>
                 <select
                   value={selectedTurma}
-                  onChange={(e) => setSelectedTurma(e.target.value)}
+                  onChange={(e) => {
+                    const nextT = e.target.value;
+                    setSelectedTurma(nextT);
+                    if (isFifthOrSixthClass(selectedClasse)) {
+                      setSelectedRegime56(
+                        resolveTurmaRegimePedagogico({
+                          schoolId: safeMetadata.schoolId,
+                          schoolName: safeMetadata.escola,
+                          classe: selectedClasse,
+                          turma: nextT,
+                          fallback: selectedRegime56,
+                        }) || selectedRegime56
+                      );
+                    }
+                  }}
                   className="text-xs font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
                 >
                   {scopedTurmasForClass.map((t) => (
@@ -587,6 +681,33 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                     </option>
                   ))}
                 </select>
+              </div>
+            )}
+
+            {isSelected56 && (
+              <div className="inline-flex items-center p-0.5 rounded-full bg-[#F3F5F8] ring-1 ring-[#232529]/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedRegime56('REGIME_REGULAR')}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                    selectedRegime56 === 'REGIME_REGULAR'
+                      ? 'bg-white text-[#232529] shadow-xs'
+                      : 'text-[#6E6E73] hover:text-[#232529]'
+                  }`}
+                >
+                  Regime Regular · 9 disc.
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedRegime56('MONODOCENCIA_ASSISTIDA')}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                    selectedRegime56 === 'MONODOCENCIA_ASSISTIDA'
+                      ? 'bg-[#FDECEB] text-[#C94237] shadow-xs'
+                      : 'text-[#6E6E73] hover:text-[#232529]'
+                  }`}
+                >
+                  Monodocência Assistida · 7 disc.
+                </button>
               </div>
             )}
           </div>

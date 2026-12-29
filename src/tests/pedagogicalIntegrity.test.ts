@@ -167,9 +167,13 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
         'Língua de Angola',
       ];
       for (const classe of ['5ª Classe', '6ª Classe']) {
-        assert.deepEqual(getDisciplinasForClass(classe), expectedCoadjuvada56, `Disciplinas incorretas para ${classe}`);
         assert.deepEqual(
-          getCurricularSubjects(classe).map((s) => s.nome),
+          getDisciplinasForClass(classe, 'MONODOCENCIA_ASSISTIDA'),
+          expectedCoadjuvada56,
+          `Disciplinas incorretas para ${classe}`
+        );
+        assert.deepEqual(
+          getCurricularSubjects(classe, 'MONODOCENCIA_ASSISTIDA').map((s) => s.nome),
           expectedCoadjuvada56,
           `Boletim/Certificado incorreto para ${classe}`
         );
@@ -178,7 +182,8 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       const resolvedAliases = getAssignedDisciplinasForTeacherTurma(
         'Língua Portuguesa, Ciência Integrada, Matemática, Ciência e Desenvolvimento, Ed. Física e Artística, Francês, Língua Nacional',
         undefined,
-        '5ª Classe'
+        '5ª Classe',
+        'MONODOCENCIA_ASSISTIDA'
       );
       assert.deepEqual(resolvedAliases, expectedCoadjuvada56);
     });

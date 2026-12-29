@@ -51,6 +51,7 @@
     "attendanceNotes": [],
     "chatChannels": [],
     "chatMessages": [],
+    "inideMaterials": [],
     "kvStore": {},
     "tombstones": [
       "sch-1790810466749",

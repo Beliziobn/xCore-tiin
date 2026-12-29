@@ -16,6 +16,7 @@ import {
   verifyExternalPackageBinary,
 } from "./server/nativePackages";
 import { registerInideMaterialsRoutes } from "./server/inideMaterialsRoutes";
+import { registerDemandsAndPortalRoutes } from "./server/demandsAndPortalRoutes";
 import {
   validateAngolaBI,
   validateAngolaPhone,
@@ -190,6 +191,8 @@ async function startServer() {
     chatChannels?: any[];
     chatMessages?: any[];
     inideMaterials?: any[];
+    demands?: any[];
+    declarations?: any[];
     kvStore?: Record<string, any>;
     tombstones?: string[];
     updatedAt: string;
@@ -407,6 +410,8 @@ async function startServer() {
       chatChannels: sanitizeCollectionList("chat_channels", parsed?.chatChannels, tombstonesSet),
       chatMessages: sanitizeCollectionList("chat_messages", parsed?.chatMessages, tombstonesSet),
       inideMaterials: Array.isArray(parsed?.inideMaterials) ? parsed.inideMaterials.filter(Boolean) : [],
+      demands: Array.isArray(parsed?.demands) ? parsed.demands.filter(Boolean) : [],
+      declarations: Array.isArray(parsed?.declarations) ? parsed.declarations.filter(Boolean) : [],
       kvStore: parsed?.kvStore && typeof parsed.kvStore === "object" ? parsed.kvStore : {},
       tombstones,
       updatedAt: parsed?.updatedAt || new Date().toISOString(),
@@ -3656,6 +3661,154 @@ async function startServer() {
     });
   });
 
+  app.delete("/api/structure/turmas/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
+    const rawId = String(req.params.id || "").trim();
+    if (!rawId || rawId.length > 180 || rawId.includes("..")) {
+      return res.status(400).json({ success: false, error: "ID de turma inválido." });
+    }
+    const targetId = rawId.toLowerCase();
+    const qClasse = String(req.query.classe || "").trim();
+    const qTurmaName = String(req.query.turmaName || "").trim();
+    const qSchoolId = String(req.query.schoolId || "").trim().toLowerCase();
+    const qSchoolName = normalizeAscii(String(req.query.schoolName || "").trim());
+    const unlinkStudents = String(req.query.unlinkStudents || "") === "1";
+
+    const normCls = (v: any) =>
+      normalizeAscii(String(v || "")).replace(/[.\sºª°_-]+/g, "");
+    const normTurma = (v: any) =>
+      normalizeAscii(String(v || "").replace(/^turma\s+/i, "")).replace(/[.\s_-]+/g, "");
+
+    if (!Array.isArray(networkStore.turmas)) {
+      networkStore.turmas = [];
+    }
+
+    const existing = networkStore.turmas.find(
+      (t: any) => String(t?.id || "").trim().toLowerCase() === targetId
+    );
+
+    const effClasse = qClasse || String(existing?.classe || "");
+    const effTurmaName = qTurmaName || String(existing?.nome || existing?.designacao || "");
+    const effSchoolId = qSchoolId || String(existing?.schoolId || existing?.school_id || "").trim().toLowerCase();
+    const effSchoolName = qSchoolName || normalizeAscii(String(existing?.schoolName || existing?.school_name || ""));
+    const targetClsKey = normCls(effClasse);
+    const targetTurmaKey = normTurma(effTurmaName);
+
+    const matchesTurmaSchool = (rec: any) => {
+      if (!effSchoolId && !effSchoolName) return true;
+      const rId = String(rec?.schoolId || rec?.school_id || "").trim().toLowerCase();
+      const rName = normalizeAscii(String(rec?.schoolName || rec?.school_name || rec?.escola || ""));
+      if (effSchoolId && rId && effSchoolId === rId) return true;
+      if (effSchoolName && rName && effSchoolName === rName) return true;
+      return !rId && !rName;
+    };
+
+    const beforeCount = networkStore.turmas.length;
+    networkStore.turmas = networkStore.turmas.filter(
+      (t: any) => String(t?.id || "").trim().toLowerCase() !== targetId
+    );
+    const deletedFromTurmas = beforeCount - networkStore.turmas.length;
+
+    // Register tombstone so the deleted turma never resurrects from sync
+    addServerTombstone(`turmas:${targetId}`, `turmas::${targetId}`, targetId);
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    // Clean up reference in networkStore.classes (turmas & turmasDetails)
+    if (Array.isArray(networkStore.classes) && targetClsKey && targetTurmaKey) {
+      networkStore.classes = networkStore.classes.map((cls: any) => {
+        if (!cls || typeof cls !== "object") return cls;
+        if (!matchesTurmaSchool(cls)) return cls;
+        if (normCls(cls.name || cls.classe) !== targetClsKey) return cls;
+        const nextTurmas = Array.isArray(cls.turmas)
+          ? cls.turmas.filter((tn: any) => normTurma(tn) !== targetTurmaKey)
+          : cls.turmas;
+        const nextDetails = Array.isArray(cls.turmasDetails)
+          ? cls.turmasDetails.filter((td: any) => normTurma(td?.name || td?.turma) !== targetTurmaKey)
+          : cls.turmasDetails;
+        const changed =
+          (Array.isArray(cls.turmas) && nextTurmas.length !== cls.turmas.length) ||
+          (Array.isArray(cls.turmasDetails) && nextDetails.length !== cls.turmasDetails.length);
+        if (!changed) return cls;
+        return {
+          ...cls,
+          turmas: nextTurmas,
+          turmasDetails: nextDetails,
+          updatedAt: nowIso,
+          _updatedAt: nowMs,
+        };
+      });
+    }
+
+    // Unassign deleted turma from teachers (never delete teachers)
+    let affectedTeachers = 0;
+    if (Array.isArray(networkStore.teachers) && targetClsKey && targetTurmaKey) {
+      networkStore.teachers = networkStore.teachers.map((t: any) => {
+        if (!t || typeof t !== "object") return t;
+        if (!matchesTurmaSchool(t)) return t;
+        const rawList = Array.isArray(t.assignedTurmas) ? t.assignedTurmas : null;
+        if (!rawList || rawList.length === 0) return t;
+        const filtered = rawList.filter((a: any) => {
+          const sameCls = normCls(a?.gradeClass || a?.classe) === targetClsKey;
+          const sameTm = normTurma(a?.turma) === targetTurmaKey;
+          return !(sameCls && sameTm);
+        });
+        if (filtered.length === rawList.length) return t;
+        affectedTeachers += 1;
+        return {
+          ...t,
+          assignedTurmas: filtered,
+          updatedAt: nowIso,
+          _updatedAt: Math.max(nowMs, Number(t._updatedAt || 0) + 1),
+        };
+      });
+    }
+
+    // Unlink students safely when confirmed (never delete students)
+    let affectedStudents = 0;
+    if (unlinkStudents && Array.isArray(networkStore.students)) {
+      networkStore.students = networkStore.students.map((st: any) => {
+        if (!st || typeof st !== "object") return st;
+        const stTurmaId = String(st.turmaId || st.turma_id || st.registrationData?.turmaId || "")
+          .trim()
+          .toLowerCase();
+        const byId = Boolean(stTurmaId && stTurmaId === targetId);
+        const byName = Boolean(
+          targetClsKey &&
+            targetTurmaKey &&
+            matchesTurmaSchool(st) &&
+            normCls(st.classe || st.classeEtapaModulo) === targetClsKey &&
+            normTurma(st.turma) === targetTurmaKey
+        );
+        if (!byId && !byName) return st;
+        affectedStudents += 1;
+        return {
+          ...st,
+          turmaId: "",
+          turma: "Sem turma",
+          registrationData: st.registrationData
+            ? { ...st.registrationData, turmaId: "", turma: "Sem turma" }
+            : st.registrationData,
+          updatedAt: nowIso,
+          _updatedAt: Math.max(nowMs, Number(st._updatedAt || 0) + 1),
+        };
+      });
+    }
+
+    networkStore.updatedAt = nowIso;
+    persistNetworkStore(true);
+
+    res.json({
+      success: true,
+      deletedId: rawId,
+      removedRecords: deletedFromTurmas,
+      affectedTeachers,
+      affectedStudents,
+      turmasCount: networkStore.turmas.length,
+      updatedAt: networkStore.updatedAt,
+    });
+  });
+
   app.post("/api/network/schools", (req, res) => {
     const { school, schools } = req.body || {};
     const incoming: any[] = [];
@@ -6817,6 +6970,128 @@ async function startServer() {
       if (dir?.schoolName) return String(dir.schoolName);
       const usr = (networkStore.users || []).find((u: any) => String(u?.email || "").trim().toLowerCase() === e);
       return String(usr?.schoolName || usr?.school || "");
+    },
+  });
+
+  // Mount Public Quick Services (NO Selo Digital/QR) & Demands/Announcements RBAC API
+  const resolveSchoolMetaForActor = (email: string): { schoolId?: string; schoolName?: string } => {
+    const e = String(email || "").trim().toLowerCase();
+    if (!e) return {};
+    const dir = (networkStore.directors || []).find(
+      (d: any) => String(d?.email || d?.registrationData?.emailPessoal || "").trim().toLowerCase() === e
+    );
+    if (dir?.schoolName || dir?.schoolId) {
+      return {
+        schoolId: dir.schoolId || dir.registrationData?.escolaId || undefined,
+        schoolName: String(dir.schoolName || dir.registrationData?.nomeEscola || "").trim() || undefined,
+      };
+    }
+    const tch = (networkStore.teachers || []).find(
+      (t: any) => String(t?.email || t?.registrationData?.email || "").trim().toLowerCase() === e
+    );
+    if (tch?.schoolName || tch?.schoolId) {
+      return {
+        schoolId: tch.schoolId || tch.registrationData?.escolaId || undefined,
+        schoolName: String(tch.schoolName || tch.registrationData?.nomeEscola || "").trim() || undefined,
+      };
+    }
+    const usr = (networkStore.users || []).find(
+      (u: any) => String(u?.email || "").trim().toLowerCase() === e
+    );
+    if (usr?.schoolName || usr?.schoolId) {
+      return {
+        schoolId: usr.schoolId || undefined,
+        schoolName: String(usr.schoolName || usr.school || "").trim() || undefined,
+      };
+    }
+    return {};
+  };
+
+  registerDemandsAndPortalRoutes(app, {
+    getDemands: () => (Array.isArray(networkStore.demands) ? networkStore.demands : []),
+    setDemands: (next) => {
+      networkStore.demands = next;
+    },
+    getDeclarations: () => (Array.isArray(networkStore.declarations) ? networkStore.declarations : []),
+    setDeclarations: (next) => {
+      networkStore.declarations = next;
+    },
+    getSchools: () => (Array.isArray(networkStore.schools) ? networkStore.schools : []),
+    persistStore: (syncImmediate = true) => {
+      persistNetworkStore(syncImmediate);
+    },
+    writeAuditLog: (entry) => {
+      auditLogsStore.push({
+        id: `dmd-aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        action: entry.action,
+        severity: entry.severity,
+        actorId: entry.actorId,
+        actorRole: entry.actorRole,
+        details: entry.details,
+        timestamp: new Date().toISOString(),
+        ipAddress: entry.ipAddress,
+      });
+      if (auditLogsStore.length > 500) auditLogsStore.shift();
+    },
+    getClientIp: (req) => getClientIp(req),
+    resolveActor: async (req, res, opts) => {
+      const authHeader = String(req.headers["authorization"] || "").trim();
+      const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+      const label = opts?.label || "esta operação";
+
+      if (bearerMatch && bearerMatch[1]) {
+        try {
+          const identity = await verifyFirebaseIdToken(bearerMatch[1].trim());
+          const schoolMeta = resolveSchoolMetaForActor(identity.email);
+          return {
+            ok: true,
+            actorEmail: identity.email || identity.uid,
+            actorRole: identity.role,
+            actorSchoolId: schoolMeta.schoolId,
+            actorSchoolName: schoolMeta.schoolName,
+            verified: true,
+          };
+        } catch (err: any) {
+          res.status(401).json({
+            success: false,
+            error: `Sessão inválida ou expirada (${err?.message || "token rejeitado"}). Inicie sessão novamente.`,
+          });
+          return null;
+        }
+      }
+
+      if (isStrictAuthRequired()) {
+        res.status(401).json({
+          success: false,
+          error: `Autenticação obrigatória para ${label}.`,
+        });
+        return null;
+      }
+
+      const clientToken = String(req.headers["x-sigre-client-request"] || "");
+      const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+      if (clientToken !== "sigre-quessua-2026" && secFetchSite !== "same-origin") {
+        res.status(403).json({
+          success: false,
+          error: `Acesso negado: ${label} requer sessão institucional ou origem verificada.`,
+        });
+        return null;
+      }
+
+      const actorEmail = String(req.headers["x-admin-email"] || req.headers["x-sigre-actor-email"] || "dev-local").trim();
+      const actorRole = String(req.headers["x-sigre-actor-role"] || (opts?.allowReadOnlyRoles ? "admin" : "")).trim().toLowerCase() || "admin";
+      const headerSchoolId = String(req.headers["x-sigre-actor-school-id"] || "").trim() || undefined;
+      const headerSchoolName = String(req.headers["x-sigre-actor-school-name"] || "").trim() || undefined;
+      const lookedUp = resolveSchoolMetaForActor(actorEmail);
+
+      return {
+        ok: true,
+        actorEmail,
+        actorRole,
+        actorSchoolId: headerSchoolId || lookedUp.schoolId,
+        actorSchoolName: headerSchoolName || lookedUp.schoolName,
+        verified: false,
+      };
     },
   });
 

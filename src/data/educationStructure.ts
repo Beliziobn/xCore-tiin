@@ -147,7 +147,7 @@ export function getRegimePedagogicoShortLabel(regime: RegimePedagogico): string 
 export function getDisciplinasFor5And6ByRegime(
   regime?: RegimePedagogico | string | null
 ): string[] {
-  const norm = normalizeRegimePedagogico(regime, 'MONODOCENCIA_ASSISTIDA');
+  const norm = normalizeRegimePedagogico(regime, 'REGIME_REGULAR');
   return norm === 'REGIME_REGULAR'
     ? [...PRIMARIO_5_6_REGULAR_DISCIPLINAS]
     : [...MONODOCENCIA_ASSISTIDA_DISCIPLINAS];

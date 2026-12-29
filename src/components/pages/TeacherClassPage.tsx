@@ -487,7 +487,16 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       const nextT = normalizeTurmaName(safePropStudents[0]?.turma || 'Turma A');
       setSelectedMiniPautaClasse(nextC);
       setSelectedMiniPautaTurma(nextT);
-      const nextDiscs = safeArray<string>(getDisciplinasForClass(nextC));
+      const nextRegime = isFifthOrSixthClass(nextC)
+        ? resolveTurmaRegimePedagogico({
+            schoolId: effectiveSchoolId,
+            schoolName: effectiveSchoolName,
+            classe: nextC,
+            turma: nextT,
+            fallback: 'REGIME_REGULAR',
+          })
+        : undefined;
+      const nextDiscs = safeArray<string>(getDisciplinasForClass(nextC, nextRegime));
       if (!nextDiscs.includes(selectedDiscipline)) {
         setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
       }

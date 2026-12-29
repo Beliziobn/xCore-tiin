@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { SigreIcon } from '../../ui/SigreIcon';
 import {
@@ -36,6 +37,10 @@ import {
 import type { AdminSchool, UserAccount } from '../../../types';
 import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
+import {
+  DeleteTurmaConfirmModal,
+  type DeleteTurmaTarget,
+} from '../../modals/DeleteTurmaConfirmModal';
 
 interface DirectorRoomsPageProps {
   onOpenGetStarted: () => void;
@@ -64,6 +69,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
   const [turmas, setTurmas] = useState<RealSchoolTurma[]>(() =>
     getCachedRealTurmas(schoolId, schoolName, DEFAULT_ANO_LECTIVO)
   );
+  const [deleteTurmaTarget, setDeleteTurmaTarget] = useState<DeleteTurmaTarget | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [shiftFilter, setShiftFilter] = useState<'all' | RealTurno>('all');
   const [pendingOnly, setPendingOnly] = useState(false);
@@ -714,7 +720,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
                                     </div>
 
                                     {canManage && (
-                                      <div className="flex items-center gap-2 shrink-0">
+                                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                                         <button
                                           type="button"
                                           onClick={() => openCapacityModal(occ)}
@@ -728,6 +734,25 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
                                           className="max-md:flex-1 max-md:min-h-[44px] h-8 px-3 rounded-full bg-white hover:bg-[#F3F5F8] text-[#232529] ring-1 ring-[#E8E8ED] text-[11px] font-semibold cursor-pointer"
                                         >
                                           Editar
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setDeleteTurmaTarget({
+                                              turmaId: t.id,
+                                              classe: t.classe,
+                                              turmaName: t.nome,
+                                              shift: t.turno,
+                                              room: t.salaNome,
+                                              schoolId: t.schoolId || schoolId,
+                                              schoolName: t.schoolName || schoolName,
+                                            })
+                                          }
+                                          className="max-md:min-h-[44px] h-8 px-3 rounded-full bg-[#FDECEB]/75 hover:bg-[#FDECEB] text-[#C94237] text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                                          title="Apagar esta turma com segurança"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                          <span>Apagar</span>
                                         </button>
                                       </div>
                                     )}
@@ -768,6 +793,16 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
           />
         )}
       </Suspense>
+
+      <DeleteTurmaConfirmModal
+        target={deleteTurmaTarget}
+        user={currentUser}
+        onClose={() => setDeleteTurmaTarget(null)}
+        onDeleted={(info) => {
+          refreshFromCache();
+          showGlobalSaveToast('success', `${info.classe} (${info.turmaName}) apagada com sucesso.`);
+        }}
+      />
 
       {/* Audited Capacity Adjustment Modal (45+ for Director / Subdirector / Admin) */}
       <ModalShell

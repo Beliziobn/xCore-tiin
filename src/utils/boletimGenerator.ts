@@ -8,6 +8,7 @@ import {
   getAngolaEmblemPngDataUrl,
   getCachedAngolaEmblemSrc,
 } from './angolaEmblem';
+import { normalizeRegimePedagogico } from '../data/educationStructure';
 
 export interface CurricularSubject {
   nome: string;
@@ -125,12 +126,8 @@ export function getCurricularSubjects(
 
   // 5ª e 6ª Classe: separa REGIME_REGULAR (9 disciplinas) vs MONODOCENCIA_ASSISTIDA (7 disciplinas)
   if (/(^|\s)(5|6)(ª|a|\b)/.test(norm)) {
-    const regNorm = String(regimePedagogico || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim();
-    if (regNorm === 'regime_regular' || regNorm === 'primario_regular' || regNorm.includes('regular')) {
+    const resolvedRegime = normalizeRegimePedagogico(regimePedagogico, 'REGIME_REGULAR');
+    if (resolvedRegime === 'REGIME_REGULAR') {
       return [
         { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
         { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
@@ -199,7 +196,15 @@ export function generateBoletimHTML(
   emblemSrcOverride?: string
 ): string {
   const emblemSrc = emblemSrcOverride || getCachedAngolaEmblemSrc();
-  const subjects = getCurricularSubjects(student.classeEtapaModulo || student.classe || '');
+  const studentRegime =
+    (student as any)?.regimePedagogico ||
+    (student as any)?.regime_pedagogico ||
+    (student as any)?.nivelEnsino ||
+    undefined;
+  const subjects = getCurricularSubjects(
+    student.classeEtapaModulo || student.classe || '',
+    studentRegime
+  );
   const dataExtensoEmissao = formatDataExtenso(new Date().toISOString().substring(0, 10));
   const schoolDirectorName = resolveSchoolDirectorName(null, student.escola);
   const rawGuardian = (student.encarregado || '').trim();

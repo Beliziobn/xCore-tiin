@@ -8,6 +8,7 @@ import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
 import { EducationLevelPicker } from '../ui/EducationLevelPicker';
 import {
+  isFifthOrSixthClass,
   MONODOCENCIA_ASSISTIDA_DISCIPLINAS,
   multiSelectionToTeacherLevels,
   teacherLevelsToMultiSelection,
@@ -463,7 +464,11 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
           return;
         }
         opts.forEach((opt) => {
-          getAssignableDisciplinasForClass(opt).forEach((d) => discSet.add(d));
+          const explicitRegime =
+            levelId === 'primario_regular' && isFifthOrSixthClass(opt)
+              ? 'REGIME_REGULAR'
+              : undefined;
+          getAssignableDisciplinasForClass(opt, explicitRegime).forEach((d) => discSet.add(d));
         });
       }
     );

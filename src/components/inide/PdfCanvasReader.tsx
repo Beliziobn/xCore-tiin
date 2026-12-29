@@ -26,6 +26,7 @@ export interface PdfCanvasReaderProps {
   fileName?: string;
   title?: string;
   emptyNote?: string;
+  officialSourceUrl?: string;
   fitModeDefault?: 'page' | 'width';
   showToolbar?: boolean;
   onRequestUpload?: () => void;
@@ -36,24 +37,13 @@ export interface PdfCanvasReaderProps {
 }
 
 export async function downloadPdfFileSafely(
-  src: string,
+  src?: string,
   fileName = 'documento-inide.pdf'
 ): Promise<boolean> {
   const safeName = fileName.toLowerCase().endsWith('.pdf') ? fileName : `${fileName}.pdf`;
-  try {
-    if (src.startsWith('/api/')) {
-      const sep = src.includes('?') ? '&' : '?';
-      const downloadUrl = `${src}${sep}download=1`;
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = safeName;
-      link.rel = 'noopener noreferrer';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      return true;
-    }
+  if (!src) return false;
 
+  try {
     if (src.startsWith('data:application/pdf') || src.startsWith('blob:')) {
       const link = document.createElement('a');
       link.href = src;
@@ -64,9 +54,13 @@ export async function downloadPdfFileSafely(
       return true;
     }
 
-    const resp = await fetch(src);
+    const fetchUrl = src.startsWith('/api/')
+      ? `${src}${src.includes('?') ? '&' : '?'}download=1`
+      : src;
+    const resp = await fetch(fetchUrl);
     if (!resp.ok) return false;
     const blob = await resp.blob();
+    if (blob.size === 0) return false;
     const objUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = objUrl;
@@ -86,6 +80,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   fileName = 'documento-inide.pdf',
   title = 'Documento PDF',
   emptyNote,
+  officialSourceUrl,
   fitModeDefault = 'width',
   showToolbar = true,
   onRequestUpload,
@@ -161,11 +156,11 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           if (cancelled) return;
           setPdfDoc(null);
           setNumPages(0);
-          setErrorMsg('Não foi possível carregar este PDF. Verifique se o ficheiro existe ou tente novamente.');
+          setErrorMsg('Não foi possível carregar este documento oficial neste momento. Verifique a ligação e tente novamente.');
           setLoading(false);
         });
     } catch {
-      setErrorMsg('O leitor de PDF encontrou um erro ao abrir o documento.');
+      setErrorMsg('Não foi possível abrir o documento PDF.');
       setLoading(false);
     }
 
@@ -431,15 +426,28 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         {errorMsg && !loading && (
           <div className="my-auto max-w-md rounded-2xl bg-white p-6 text-center shadow-sm border border-black/[0.06] text-[#232529]">
             <FileWarning className="w-8 h-8 text-[#f75142] mx-auto mb-2.5" />
-            <p className="text-sm font-medium mb-3">{errorMsg}</p>
-            <button
-              type="button"
-              onClick={() => setReloadNonce((n) => n + 1)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#232529] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              Tentar novamente
-            </button>
+            <p className="text-sm font-medium mb-4">{errorMsg}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#232529] text-white text-xs font-semibold hover:opacity-90 cursor-pointer"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                Tentar novamente
+              </button>
+              {officialSourceUrl && (
+                <a
+                  href={officialSourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F2F2F7] text-[#232529] text-xs font-semibold hover:bg-[#E5E5EA]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Abrir fonte oficial
+                </a>
+              )}
+            </div>
           </div>
         )}
 

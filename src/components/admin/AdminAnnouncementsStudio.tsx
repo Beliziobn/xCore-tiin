@@ -1,0 +1,648 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Calendar, Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
+import type { DemandAudience, DemandEditalItem, DemandKind, DemandPriority } from '../../types/admin';
+import { ANGOLA_EMBLEM_ASSET_URL } from '../../utils/angolaEmblem';
+import {
+  AUDIENCE_LABELS,
+  buildCommuniqueParagraphs,
+  formatAudienceLabel,
+  formatDatePt,
+  formatTargetSchoolsLabel,
+  resolveOfficialSignatory,
+} from './adminUi';
+
+export interface SchoolOption {
+  id: string;
+  name: string;
+}
+
+export interface OfficialAnnouncementA4SheetProps {
+  kind: DemandKind;
+  referenceCode?: string;
+  title: string;
+  description: string;
+  priority: DemandPriority;
+  targetSchoolNames: string[];
+  targetAudiences: DemandAudience[];
+  dueDate?: string;
+  createdAt?: string;
+  issuedBy?: string;
+  activeField?: 'title' | 'description' | 'audiences' | 'schools' | 'dueDate' | null;
+  fontScale?: number; // 0.9 | 1 | 1.12
+  showDigitalOriginNote?: boolean;
+  showSignatoryName?: boolean;
+  className?: string;
+}
+
+export const OfficialAnnouncementA4Sheet: React.FC<OfficialAnnouncementA4SheetProps> = ({
+  kind,
+  referenceCode,
+  title,
+  description,
+  priority,
+  targetSchoolNames,
+  targetAudiences,
+  dueDate,
+  createdAt,
+  issuedBy,
+  activeField = null,
+  fontScale = 1,
+  showDigitalOriginNote = false,
+  showSignatoryName = false,
+  className = '',
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.72);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const width = el.clientWidth;
+      if (width > 0) {
+        setScale(Math.min(1, width / 794));
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const codeDisplay = referenceCode || (kind === 'edital' ? 'EDT-2026-PRÉVIA' : 'DEM-2026-PRÉVIA');
+  const { opening, bodyParagraphs, closing } = buildCommuniqueParagraphs({
+    kind,
+    title,
+    description,
+    dueDate,
+    priority,
+    targetSchoolNames,
+    targetAudiences,
+  });
+  const signatory = resolveOfficialSignatory({ issuedBy });
+  const dateDisplay = formatDatePt(createdAt || new Date().toISOString());
+  const scaledHeight = Math.round(1123 * scale);
+
+  const highlight = (field: NonNullable<OfficialAnnouncementA4SheetProps['activeField']>) =>
+    activeField === field ? 'bg-[#fff3f1] ring-1 ring-[#f75142]/35 rounded-md px-1 -mx-1 transition-colors' : '';
+
+  return (
+    <div ref={containerRef} className={`w-full relative overflow-hidden ${className}`} style={{ height: `${scaledHeight}px` }}>
+      <div
+        className="bg-white border border-black/[0.08] shadow-[0_8px_32px_rgba(35,37,41,0.08)] origin-top-left"
+        style={{
+          width: '794px',
+          height: '1123px',
+          transform: `scale(${scale})`,
+          padding: '64px 78px 64px 78px',
+          fontFamily: '"Times New Roman", Georgia, serif',
+          color: '#1C1C1E',
+        }}
+      >
+        <div className="h-full flex flex-col justify-between">
+          <div>
+            {/* Insígnia + Cabeçalho Oficial */}
+            <div className="flex flex-col items-center text-center mb-10">
+              <img
+                src={ANGOLA_EMBLEM_ASSET_URL}
+                alt="República de Angola"
+                className="w-[68px] h-[68px] object-contain mb-3"
+              />
+              <p className="text-[14px] font-bold tracking-[0.04em] leading-tight">
+                REPÚBLICA DE ANGOLA
+              </p>
+              <p className="text-[12.5px] leading-snug mt-0.5">
+                GOVERNO PROVINCIAL DE MALANJE
+              </p>
+              <p className="text-[12.5px] leading-snug">
+                ADMINISTRAÇÃO MUNICIPAL DO QUÊSSUA
+              </p>
+              <p className="text-[12.5px] font-bold leading-snug mt-0.5">
+                DIRECÇÃO MUNICIPAL DE EDUCAÇÃO DO QUÊSSUA (DMEQ)
+              </p>
+            </div>
+
+            {/* Bloco do destinatário alinhado à direita */}
+            <div className="flex justify-end mb-10">
+              <div className="w-[270px] text-[12px] leading-relaxed text-left">
+                <p className="font-bold">A</p>
+                <p className={highlight('schools')}>
+                  {formatTargetSchoolsLabel(targetSchoolNames)}
+                </p>
+                <p className={highlight('audiences')}>
+                  Destinatários: {formatAudienceLabel(targetAudiences)}
+                </p>
+                <p className="font-bold mt-0.5 tracking-[0.03em]">QUÊSSUA</p>
+              </div>
+            </div>
+
+            {/* Número e metadados */}
+            <div className="mb-7 space-y-1.5">
+              <h2 className="text-[15px] font-bold tracking-[0.01em]">
+                COMUNICADO OFICIAL N.º {codeDisplay}
+              </h2>
+              <p className={`text-[13px] ${highlight('title')}`}>
+                <span className="font-bold">ASSUNTO:</span>{' '}
+                {title.trim() ? (
+                  <span className={referenceCode ? 'font-bold' : ''}>{title.trim()}</span>
+                ) : (
+                  <span className="italic text-[#6E6E73]">Título oficial do comunicado...</span>
+                )}
+              </p>
+              <p className={`text-[12.5px] flex items-center gap-3 flex-wrap ${highlight('dueDate')}`}>
+                <span>
+                  <span className="font-bold">PRAZO:</span>{' '}
+                  {dueDate ? formatDatePt(dueDate) : <span className="italic text-[#6E6E73]">Por definir</span>}
+                </span>
+                {priority === 'urgente' && (
+                  <span className="font-bold text-[#c83a2d]">Carácter Urgente</span>
+                )}
+                {priority === 'alta' && (
+                  <span className="font-bold text-[#232529]">Prioridade Alta</span>
+                )}
+              </p>
+            </div>
+
+            {/* Corpo do comunicado */}
+            <div
+              className="space-y-4 text-justify leading-[1.72]"
+              style={{ fontSize: `${Math.round(13.5 * fontScale)}px` }}
+            >
+              <p className="indent-8">{opening}</p>
+
+              <div className={highlight('description')}>
+                {bodyParagraphs.length > 0 ? (
+                  <div className="space-y-3">
+                    {bodyParagraphs.map((para, idx) => (
+                      <p key={idx} className="indent-8">
+                        {para}
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="indent-8 italic text-[#6E6E73]">
+                    Descreva de forma directa o motivo da orientação e o que as escolas devem executar.
+                  </p>
+                )}
+              </div>
+
+              <p className="indent-8">{closing}</p>
+            </div>
+          </div>
+
+          {/* Rodapé: Data e Assinatura */}
+          <div className="pt-10 pb-2 text-center">
+            <p className="text-[12.5px] mb-10">Quêssua, Malanje, aos {dateDisplay}.</p>
+
+            {showDigitalOriginNote ? (
+              <div>
+                <p className="text-[12.5px] font-bold mb-8">{signatory.roleLine}</p>
+                <p className="text-[10px] italic text-[#6E6E73] mb-1">{signatory.originNote}</p>
+                <div className="w-[260px] mx-auto border-t border-[#232529] pt-1.5">
+                  <p className="text-[12px] font-bold">{signatory.nameLine}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="w-[260px] mx-auto border-t border-[#232529] pt-2">
+                <p className="text-[12.5px] font-bold">{signatory.roleLine}</p>
+                {showSignatoryName && (
+                  <p className="text-[11.5px] text-[#6E6E73] mt-0.5">{signatory.nameLine}</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface AdminAnnouncementsStudioProps {
+  schools: SchoolOption[];
+  issuedBy?: string;
+  onPublish: (payload: {
+    kind: DemandKind;
+    title: string;
+    description: string;
+    priority: DemandPriority;
+    targetSchoolIds: string[];
+    targetSchoolNames: string[];
+    targetAudiences: DemandAudience[];
+    dueDate?: string;
+    issuedBy?: string;
+  }) => Promise<{ ok: boolean; error?: string; item?: DemandEditalItem }>;
+  onPublishedSuccess?: (item: DemandEditalItem) => void;
+}
+
+export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> = ({
+  schools,
+  issuedBy,
+  onPublish,
+  onPublishedSuccess,
+}) => {
+  const [kind, setKind] = useState<DemandKind>('edital');
+  const [priority, setPriority] = useState<DemandPriority>('normal');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [audiences, setAudiences] = useState<DemandAudience[]>(['directores', 'professores']);
+  const [selectedSchoolIds, setSelectedSchoolIds] = useState<string[]>([]);
+  const [dueDate, setDueDate] = useState('');
+  const [activeField, setActiveField] = useState<OfficialAnnouncementA4SheetProps['activeField']>(null);
+
+  const [schoolPopoverOpen, setSchoolPopoverOpen] = useState(false);
+  const [schoolSearch, setSchoolSearch] = useState('');
+  const [datePopoverOpen, setDatePopoverOpen] = useState(false);
+  const [mobilePane, setMobilePane] = useState<'write' | 'preview'>('write');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const schoolRef = useRef<HTMLDivElement | null>(null);
+  const dateRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (schoolRef.current && !schoolRef.current.contains(e.target as Node)) {
+        setSchoolPopoverOpen(false);
+      }
+      if (dateRef.current && !dateRef.current.contains(e.target as Node)) {
+        setDatePopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filteredSchools = useMemo(() => {
+    const q = schoolSearch.trim().toLowerCase();
+    if (!q) return schools;
+    return schools.filter((s) => s.name.toLowerCase().includes(q));
+  }, [schools, schoolSearch]);
+
+  const selectedSchoolNames = useMemo(() => {
+    if (selectedSchoolIds.length === 0) return [];
+    const map = new Map(schools.map((s) => [s.id, s.name]));
+    return selectedSchoolIds.map((id) => map.get(id) || '').filter(Boolean);
+  }, [schools, selectedSchoolIds]);
+
+  const toggleAudience = (aud: DemandAudience) => {
+    setActiveField('audiences');
+    setAudiences((prev) => {
+      if (prev.includes(aud)) {
+        if (prev.length === 1) return prev; // manter pelo menos 1 destinatário
+        return prev.filter((item) => item !== aud);
+      }
+      return [...prev, aud];
+    });
+  };
+
+  const toggleSchool = (schoolId: string) => {
+    setSelectedSchoolIds((prev) =>
+      prev.includes(schoolId) ? prev.filter((id) => id !== schoolId) : [...prev, schoolId]
+    );
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (title.trim().length < 3) {
+      setErrorMsg('Informe o título oficial do comunicado (mínimo 3 caracteres).');
+      return;
+    }
+    if (description.trim().length < 5) {
+      setErrorMsg('Descreva o objectivo e as acções solicitadas às escolas.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await onPublish({
+        kind,
+        title: title.trim(),
+        description: description.trim(),
+        priority,
+        targetSchoolIds: selectedSchoolIds,
+        targetSchoolNames: selectedSchoolNames,
+        targetAudiences: audiences,
+        dueDate: dueDate || undefined,
+        issuedBy,
+      });
+      if (!res.ok) {
+        setErrorMsg(res.error || 'Não foi possível publicar o anúncio.');
+        return;
+      }
+      setTitle('');
+      setDescription('');
+      setDueDate('');
+      setSelectedSchoolIds([]);
+      setPriority('normal');
+      setAudiences(['directores', 'professores']);
+      setActiveField(null);
+      if (res.item && onPublishedSuccess) {
+        onPublishedSuccess(res.item);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const schoolButtonLabel =
+    selectedSchoolIds.length === 0
+      ? 'Todas as Escolas do...'
+      : selectedSchoolIds.length === 1
+      ? selectedSchoolNames[0] || '1 escola'
+      : `${selectedSchoolIds.length} escolas`;
+
+  return (
+    <div className="space-y-4">
+      {/* Alternador mobile Escrever / Ver A4 */}
+      <div className="flex lg:hidden items-center justify-center">
+        <div className="inline-flex items-center p-1 rounded-full bg-[#F5F5F7] border border-black/[0.04]">
+          <button
+            type="button"
+            onClick={() => setMobilePane('write')}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+              mobilePane === 'write' ? 'bg-white text-[#232529] shadow-sm' : 'text-[#6E6E73]'
+            }`}
+          >
+            Escrever
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane('preview')}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+              mobilePane === 'preview' ? 'bg-white text-[#232529] shadow-sm' : 'text-[#6E6E73]'
+            }`}
+          >
+            Ver A4
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Coluna Esquerda: Formulário Studio */}
+        <form
+          onSubmit={handleSubmit}
+          className={`lg:col-span-5 rounded-[24px] bg-white border border-black/[0.08] p-5 sm:p-6 space-y-5 shadow-[0_2px_12px_rgba(35,37,41,0.03)] ${
+            mobilePane === 'preview' ? 'hidden lg:block' : 'block'
+          }`}
+        >
+          {/* Segmented Controls: Tipo & Prioridade */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center p-1 rounded-full bg-[#F2F2F7]">
+              {([
+                { id: 'edital', label: 'Edital Oficial' },
+                { id: 'demanda', label: 'Demanda' },
+              ] as Array<{ id: DemandKind; label: string }>).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setKind(opt.id)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                    kind === opt.id ? 'bg-white text-[#232529] shadow-xs' : 'text-[#6E6E73] hover:text-[#232529]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="inline-flex items-center p-1 rounded-full bg-[#F2F2F7]">
+              {([
+                { id: 'normal', label: 'Normal' },
+                { id: 'alta', label: 'Alta' },
+                { id: 'urgente', label: 'Urgente', dot: true },
+              ] as Array<{ id: DemandPriority; label: string; dot?: boolean }>).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setPriority(opt.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                    priority === opt.id
+                      ? opt.id === 'urgente'
+                        ? 'bg-white text-[#c83a2d] shadow-xs'
+                        : 'bg-white text-[#232529] shadow-xs'
+                      : 'text-[#6E6E73] hover:text-[#232529]'
+                  }`}
+                >
+                  {opt.dot && (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        priority === 'urgente' ? 'bg-[#f75142]' : 'bg-[#6E6E73]/50'
+                      }`}
+                    />
+                  )}
+                  <span>{opt.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Título */}
+          <div className="space-y-1.5">
+            <label htmlFor="studio-demand-title" className="block text-xs font-semibold text-[#232529]">
+              {kind === 'edital' ? 'Título do Edital' : 'Título da Demanda'}
+            </label>
+            <input
+              id="studio-demand-title"
+              type="text"
+              value={title}
+              maxLength={180}
+              onChange={(e) => setTitle(e.target.value)}
+              onFocus={() => setActiveField('title')}
+              onBlur={() => setActiveField(null)}
+              placeholder="Ex.: Entrega das Pautas do 2.º Trimestre"
+              className="w-full h-11 px-4 rounded-xl bg-[#F5F5F7] border border-transparent text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:border-[#f75142]/45 transition-colors"
+            />
+          </div>
+
+          {/* Descrição */}
+          <div className="space-y-1.5">
+            <label htmlFor="studio-demand-desc" className="block text-xs font-semibold text-[#232529]">
+              Descrição
+            </label>
+            <textarea
+              id="studio-demand-desc"
+              rows={4}
+              value={description}
+              maxLength={4000}
+              onChange={(e) => setDescription(e.target.value)}
+              onFocus={() => setActiveField('description')}
+              onBlur={() => setActiveField(null)}
+              placeholder="Indique o objectivo e as acções solicitadas às escolas"
+              className="w-full p-4 rounded-xl bg-[#F5F5F7] border border-transparent text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:border-[#f75142]/45 transition-colors resize-y min-h-[116px]"
+            />
+          </div>
+
+          {/* Público-Alvo */}
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-[#232529]">Público-Alvo</span>
+            <div className="grid grid-cols-3 gap-2">
+              {(['directores', 'professores', 'encarregados'] as DemandAudience[]).map((aud) => {
+                const active = audiences.includes(aud);
+                return (
+                  <button
+                    key={aud}
+                    type="button"
+                    onClick={() => toggleAudience(aud)}
+                    className={`h-9 px-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer truncate ${
+                      active
+                        ? 'bg-[#F5F5F7] border-black/[0.16] text-[#232529]'
+                        : 'bg-white border-black/[0.08] text-[#6E6E73] hover:text-[#232529] hover:border-black/[0.16]'
+                    }`}
+                  >
+                    {AUDIENCE_LABELS[aud]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Escolas Alvo + Data/Prazo */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Multi-select popover de escolas */}
+            <div className="space-y-1.5 relative" ref={schoolRef}>
+              <span className="block text-xs font-semibold text-[#232529]">Escolas Alvo</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSchoolPopoverOpen((v) => !v);
+                  setDatePopoverOpen(false);
+                  setActiveField('schools');
+                }}
+                className="w-full h-10 px-3.5 rounded-xl bg-[#F5F5F7] hover:bg-[#ECECF0] text-xs font-medium text-[#232529] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              >
+                <span className="truncate">{schoolButtonLabel}</span>
+                <ChevronDown className="w-4 h-4 text-[#6E6E73] shrink-0" />
+              </button>
+
+              {schoolPopoverOpen && (
+                <div className="absolute left-0 right-0 sm:w-[300px] mt-1.5 z-40 rounded-2xl bg-white border border-black/[0.08] shadow-xl p-2.5 space-y-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#6E6E73] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={schoolSearch}
+                      onChange={(e) => setSchoolSearch(e.target.value)}
+                      placeholder="Filtrar escolas..."
+                      className="w-full h-8 pl-8 pr-2 rounded-lg bg-[#F5F5F7] text-xs text-[#232529] focus:outline-none"
+                    />
+                  </div>
+                  <div className="max-h-52 overflow-y-auto space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSchoolIds([])}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs text-left cursor-pointer ${
+                        selectedSchoolIds.length === 0 ? 'bg-[#fff3f1] text-[#f75142] font-semibold' : 'text-[#232529] hover:bg-[#F5F5F7]'
+                      }`}
+                    >
+                      <span>Todas as Escolas do Município</span>
+                      {selectedSchoolIds.length === 0 && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                    {filteredSchools.map((sc) => {
+                      const checked = selectedSchoolIds.includes(sc.id);
+                      return (
+                        <button
+                          key={sc.id}
+                          type="button"
+                          onClick={() => toggleSchool(sc.id)}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs text-left cursor-pointer ${
+                            checked ? 'bg-[#fff3f1] text-[#c83a2d] font-semibold' : 'text-[#232529] hover:bg-[#F5F5F7]'
+                          }`}
+                        >
+                          <span className="truncate">{sc.name}</span>
+                          {checked && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Popover de Data / Prazo */}
+            <div className="space-y-1.5 relative" ref={dateRef}>
+              <span className="block text-xs font-semibold text-[#232529]">Data / Prazo</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setDatePopoverOpen((v) => !v);
+                  setSchoolPopoverOpen(false);
+                  setActiveField('dueDate');
+                }}
+                className="w-full h-10 px-3.5 rounded-xl bg-[#F5F5F7] hover:bg-[#ECECF0] text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              >
+                <span className={`truncate ${dueDate ? 'text-[#232529]' : 'text-[#8E8E93]'}`}>
+                  {dueDate ? formatDatePt(dueDate) : 'Definir data limite'}
+                </span>
+                <ChevronDown className="w-4 h-4 text-[#6E6E73] shrink-0" />
+              </button>
+
+              {datePopoverOpen && (
+                <div className="absolute right-0 mt-1.5 w-64 z-40 rounded-2xl bg-white border border-black/[0.08] shadow-xl p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#232529] inline-flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-[#f75142]" />
+                      Prazo oficial
+                    </span>
+                    {dueDate && (
+                      <button
+                        type="button"
+                        onClick={() => setDueDate('')}
+                        className="text-[11px] font-semibold text-[#6E6E73] hover:text-[#f75142] cursor-pointer"
+                      >
+                        Limpar
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => {
+                      setDueDate(e.target.value);
+                      setDatePopoverOpen(false);
+                    }}
+                    className="w-full h-9 px-3 rounded-lg bg-[#F5F5F7] text-xs text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142]"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {errorMsg && (
+            <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-[#fff3f1] border border-[#f75142]/25 text-xs text-[#c83a2d]">
+              <X className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full bg-[#f75142] hover:bg-[#e14334] text-white text-sm font-semibold transition-all shadow-sm active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+            >
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{submitting ? 'A publicar...' : 'Publicar Anúncio'}</span>
+            </button>
+          </div>
+        </form>
+
+        {/* Coluna Direita: Pré-visualização A4 oficial ao vivo */}
+        <div className={`lg:col-span-7 min-w-0 ${mobilePane === 'write' ? 'hidden lg:block' : 'block'}`}>
+          <OfficialAnnouncementA4Sheet
+            kind={kind}
+            title={title}
+            description={description}
+            priority={priority}
+            targetSchoolNames={selectedSchoolNames}
+            targetAudiences={audiences}
+            dueDate={dueDate}
+            issuedBy={issuedBy}
+            activeField={activeField}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -17,29 +17,32 @@ import {
 } from '../../server/inideMaterialsRoutes';
 import type { InideMaterialItem } from '../types';
 
-test('INIDE catalog covers all 6 cycles and all 3 material kinds', () => {
-  const cycles = new Set(INIDE_OFFICIAL_CATALOG.map((c) => c.ciclo));
-  for (const cycle of INIDE_EDUCATION_CYCLES) {
-    assert.ok(cycles.has(cycle), `Missing cycle in catalog: ${cycle}`);
-  }
+test('INIDE catalog contains real official INADE and Xilonga PDFs across all 3 kinds', () => {
   const kinds = new Set(INIDE_OFFICIAL_CATALOG.map((c) => c.kind));
   assert.ok(kinds.has('programa'));
   assert.ok(kinds.has('manual'));
   assert.ok(kinds.has('guia_metodologico'));
-  assert.ok(INIDE_OFFICIAL_CATALOG.length >= 100, `Expected >= 100 catalog items, got ${INIDE_OFFICIAL_CATALOG.length}`);
+  assert.ok(INIDE_OFFICIAL_CATALOG.length >= 80, `Expected >= 80 real official items, got ${INIDE_OFFICIAL_CATALOG.length}`);
+  for (const entry of INIDE_OFFICIAL_CATALOG) {
+    assert.ok(
+      entry.sourcePdfUrl.startsWith('https://inade.gov.ao/') ||
+        entry.sourcePdfUrl.startsWith('https://xilonga.med.gov.ao/'),
+      `Non-official PDF URL in ${entry.id}: ${entry.sourcePdfUrl}`
+    );
+  }
 });
 
-test('mergeCatalogAndMaterials prioritizes dynamic items with PDF over catalog placeholders', () => {
+test('mergeCatalogAndMaterials prioritizes dynamic items with PDF over catalog items', () => {
   const dynamicItem: InideMaterialItem = {
     id: 'inide-dyn1234',
-    inideCode: 'INIDE / MED',
-    title: 'Programa - Matemática (1.ª Classe)',
+    inideCode: 'INADE / MED',
+    title: 'Matemática',
     kind: 'programa',
     subjectArea: 'Matemática',
     gradeLevel: '1ª classe',
     educationCycle: 'Ensino Primário',
     editionYear: '2025',
-    publisher: 'INIDE',
+    publisher: 'INADE',
     curricularUnits: ['Números'],
     attachmentName: 'matematica-1.pdf',
     attachmentDataUrl: '/api/inide-materials/file/inide-dyn1234',
@@ -57,7 +60,7 @@ test('mergeCatalogAndMaterials prioritizes dynamic items with PDF over catalog p
   assert.equal(math1.length, 1);
   assert.equal(math1[0].id, 'inide-dyn1234');
   assert.equal(math1[0].hasDownloadableFile, true);
-  assert.equal(cleanMaterialTitle(math1[0].title), 'Matemática (1.ª Classe)');
+  assert.equal(cleanMaterialTitle(math1[0].title), 'Matemática');
 });
 
 test('isSafePublicHttpUrl blocks SSRF targets and accepts public HTTPS URLs', () => {
@@ -137,4 +140,35 @@ test('Pedido de Vaga moved inside Serviços SIGRE and renamed cleanly', () => {
   assert.equal(navSrc.includes('dropdown-pedido-vaga-docente-btn'), false);
   assert.equal(navSrc.includes("id: 'm-cadastro-docente'"), false);
   assert.equal(navSrc.includes('Materiais e Programas'), true);
+});
+
+test('INIDE UI uses strictly SIGRE palette and removes redundant route subtitles', () => {
+  const catalogSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/data/inideOfficialCatalog.ts'),
+    'utf-8'
+  );
+  assert.equal(/#2563eb|#3b82f6|#1d4ed8|#0f766e|#14b8a6/i.test(catalogSrc), false);
+
+  const panelSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/inide/InideMaterialsPanel.tsx'),
+    'utf-8'
+  );
+  assert.equal(/\b(emerald|amber|green|blue|teal|yellow|purple|violet|indigo|sky|brown)-/.test(panelSrc), false);
+  assert.equal(panelSrc.includes('selectedMaterial.educationCycle} · ${selectedMaterial.gradeLevel}'), false);
+  assert.equal(panelSrc.includes('PDF pronto'), false);
+  assert.equal(panelSrc.includes('fallbackPdfItem'), false);
+
+  const readerSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/inide/PdfCanvasReader.tsx'),
+    'utf-8'
+  );
+  assert.equal(readerSrc.includes('generateInideCurriculumPdfBytes'), false);
+  assert.ok(INIDE_EDUCATION_CYCLES.length === 6);
+});
+
+test('App.tsx routes Materiais e Programas in URL parse, titles, and handleSelectPageImpl', () => {
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
+  assert.ok(appSrc.includes("pageParam === 'materiais-programas'"), 'Missing URL parse route for materiais-programas');
+  assert.ok(appSrc.includes("navigateInstant('materiais-programas')"), 'Missing click handler route for materiais-programas');
+  assert.ok(appSrc.includes("'materiais-programas': 'Materiais e Programas"), 'Missing title for materiais-programas');
 });

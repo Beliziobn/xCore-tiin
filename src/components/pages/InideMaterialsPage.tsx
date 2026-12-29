@@ -77,7 +77,7 @@ export const InideMaterialsPage: React.FC<InideMaterialsPageProps> = ({ currentU
   );
 
   return (
-    <div id="inide-materials-page" className="min-h-[calc(100dvh-64px)] bg-[#F2F2F7] w-full overflow-x-clip">
+    <div id="inide-materials-page" className="min-h-[calc(100dvh-64px)] bg-white w-full overflow-x-clip">
       <InideMaterialsPanel
         materials={materials}
         canSupply={canSupply}

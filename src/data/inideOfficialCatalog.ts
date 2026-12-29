@@ -31,31 +31,31 @@ export const INIDE_KIND_META: Record<
     id: 'programa',
     label: 'Programas de Ensino',
     shortLabel: 'Programas',
-    description: 'Planos curriculares oficiais, objectivos gerais e conteúdos programáticos por classe e disciplina.',
+    description: 'Planos curriculares oficiais do INADE / INIDE por classe e disciplina.',
     accentColor: '#f75142',
-    folderFront: '#f75142',
-    folderBack: '#c83a2d',
+    folderFront: '#FFFFFF',
+    folderBack: '#f75142',
     sheetTint: '#fff5f4',
   },
   manual: {
     id: 'manual',
     label: 'Manuais Escolares',
     shortLabel: 'Manuais',
-    description: 'Livros do aluno, cadernos de actividades e compêndios aprovados pelo INIDE / MED.',
-    accentColor: '#2563eb',
-    folderFront: '#3b82f6',
-    folderBack: '#1d4ed8',
-    sheetTint: '#f0f6ff',
+    description: 'Livros escolares oficiais disponibilizados pela plataforma Xilonga / MED.',
+    accentColor: '#f75142',
+    folderFront: '#FFFFFF',
+    folderBack: '#f75142',
+    sheetTint: '#fff5f4',
   },
   guia_metodologico: {
     id: 'guia_metodologico',
     label: 'Guias Metodológicos',
     shortLabel: 'Guias',
-    description: 'Orientações didácticas, planos de aula e cadernos de apoio pedagógico ao professor.',
-    accentColor: '#0f766e',
-    folderFront: '#14b8a6',
-    folderBack: '#0f766e',
-    sheetTint: '#f0fdfa',
+    description: 'Guias e normativos oficiais do Ministério da Educação de Angola.',
+    accentColor: '#f75142',
+    folderFront: '#FFFFFF',
+    folderBack: '#f75142',
+    sheetTint: '#fff5f4',
   },
 };
 
@@ -81,6 +81,7 @@ export function cleanMaterialTitle(rawTitle: string): string {
 export function normalizeGradeLevel(raw: string): string {
   const txt = normalizeInideText(raw);
   if (!txt) return 'Geral';
+  if (txt.includes('normativo')) return 'Normativos MED';
   if (txt.includes('pre') || txt.includes('iniciacao') || txt.includes('jardim') || txt.includes('creche')) {
     if (txt.includes('iniciacao')) return 'Iniciação';
     return 'Pré-Escolar';
@@ -106,7 +107,10 @@ export function inferCycleFromGrade(grade: string, titleHint = ''): InideEducati
     combined.includes('pedagogia') ||
     combined.includes('didactica') ||
     combined.includes('didatica') ||
-    combined.includes('imne')
+    combined.includes('imne') ||
+    combined.includes('normativo') ||
+    combined.includes('decreto') ||
+    combined.includes('lei de bases')
   ) {
     return 'Formação de Professores';
   }
@@ -147,7 +151,7 @@ export function inferSubjectFromTitle(title: string): string {
     ['Língua Portuguesa', ['portugues', 'lingua portuguesa', 'leitura e escrita', 'gramatica']],
     ['Matemática', ['matematica', 'algebra', 'geometria', 'calculo']],
     ['Estudo do Meio', ['estudo do meio']],
-    ['Ciências da Natureza', ['ciencias da natureza', 'ciencias naturais']],
+    ['Ciências da Natureza', ['ciencias da natureza', 'ciencias naturais', 'ciencia da natureza']],
     ['Biologia', ['biologia']],
     ['Física', ['fisica']],
     ['Química', ['quimica']],
@@ -158,7 +162,7 @@ export function inferSubjectFromTitle(title: string): string {
     ['Educação Moral e Cívica', ['moral e civica', 'emc', 'educacao civica']],
     ['Educação Manual e Plástica', ['manual e plastica', 'emp', 'expressao plastica']],
     ['Educação Musical', ['musical', 'musica']],
-    ['Educação Física', ['educacao fisica']],
+    ['Educação Física', ['educacao fisica', 'expressao motora']],
     ['Educação Visual e Plástica', ['visual e plastica', 'evp']],
     ['Educação Laboral', ['laboral']],
     ['Informática', ['informatica', 'tic', 'tecnologias de informacao']],
@@ -179,7 +183,7 @@ export function inferSubjectFromTitle(title: string): string {
 
 export function inferKindFromTitle(title: string): InideMaterialKind {
   const norm = normalizeInideText(title);
-  if (norm.includes('guia') || norm.includes('orientacao') || norm.includes('metodologic') || norm.includes('professor')) {
+  if (norm.includes('guia') || norm.includes('orientacao') || norm.includes('metodologic') || norm.includes('decreto') || norm.includes('lei ') || norm.includes('regulamento')) {
     return 'guia_metodologico';
   }
   if (norm.includes('manual') || norm.includes('livro do aluno') || norm.includes('caderno') || norm.includes('compendio')) {
@@ -197,178 +201,107 @@ export function getInideGradeOrder(grade: string): number {
   const norm = normalizeInideText(grade);
   if (norm.includes('pre')) return -2;
   if (norm.includes('iniciacao')) return -1;
+  if (norm.includes('normativo')) return 90;
   const m = norm.match(/(\d{1,2})/);
   if (m) return Number(m[1]);
   return 99;
 }
 
-function makeEntry(
-  id: string,
-  kind: InideMaterialKind,
-  ciclo: InideEducationCycle,
-  classe: string,
-  disciplina: string,
-  title: string,
-  editionYear = '2024',
-  curricularUnits: string[] = []
-): InideOfficialCatalogEntry {
-  const slug = normalizeInideText(`${kind}-${classe}-${disciplina}`).replace(/[^a-z0-9]+/g, '-');
-  return {
-    id,
-    inideCode: 'INIDE / MED',
-    title,
-    kind,
-    disciplina,
-    classe,
-    ciclo,
-    editionYear,
-    publisher: 'INIDE — Ministério da Educação de Angola',
-    fileName: `${slug}.pdf`,
-    // Mantemos vazio quando ainda não foi carregado/importado um ficheiro PDF oficial local
-    // para evitar links quebrados; ao importar por URL ou carregar PDF, fica imediatamente disponível.
-    sourcePdfUrl: '',
-    curricularUnits,
-  };
-}
-
 /**
- * Catálogo oficial estruturado do Acervo Curricular INIDE / MED Angola.
- * Abrange os 6 ciclos do sistema educativo angolano (Pré-Escolar à 13.ª Classe),
- * com Programas de Ensino, Manuais Escolares e Guias Metodológicos prontos
- * para associação a ficheiros PDF reais (por upload local ou importação de URL pública).
+ * Catálogo oficial real obtido directamente dos portais institucionais do
+ * Ministério da Educação de Angola:
+ * - INADE (antigo INIDE): https://inade.gov.ao (48 Programas oficiais com capas reais)
+ * - Plataforma Xilonga: https://xilonga.med.gov.ao (34 Manuais Escolares + 3 Normativos oficiais)
  */
 export const INIDE_OFFICIAL_CATALOG: InideOfficialCatalogEntry[] = [
-  // Educação Pré-Escolar
-  makeEntry('cat-pre-prog-global', 'programa', 'Educação Pré-Escolar', 'Pré-Escolar', 'Multidisciplinar', 'Programa da Educação Pré-Escolar (Iniciação)', '2023', ['Linguagem e Comunicação', 'Raciocínio Lógico', 'Expressão Motora e Plástica', 'Conhecimento do Meio']),
-  makeEntry('cat-pre-man-atividades', 'manual', 'Educação Pré-Escolar', 'Pré-Escolar', 'Multidisciplinar', 'Caderno de Actividades — Pré-Escolar', '2023', ['Grafomotricidade', 'Cores e Formas', 'Números Iniciais']),
-  makeEntry('cat-pre-guia-educador', 'guia_metodologico', 'Educação Pré-Escolar', 'Pré-Escolar', 'Multidisciplinar', 'Guia Metodológico do Educador de Infância', '2023', ['Organização da Sala', 'Rotinas Pedagógicas', 'Avaliação Qualitativa']),
-  makeEntry('cat-ini-prog-global', 'programa', 'Educação Pré-Escolar', 'Iniciação', 'Multidisciplinar', 'Programa da Classe de Iniciação', '2023', ['Oralidade', 'Pré-Matemática', 'Educação Plástica e Musical']),
-  makeEntry('cat-ini-man-ativ', 'manual', 'Educação Pré-Escolar', 'Iniciação', 'Multidisciplinar', 'Manual da Classe de Iniciação', '2023'),
-  makeEntry('cat-ini-guia-prof', 'guia_metodologico', 'Educação Pré-Escolar', 'Iniciação', 'Multidisciplinar', 'Guia Metodológico — Classe de Iniciação', '2023'),
-
-  // Ensino Primário (1.ª à 6.ª Classe)
-  ...(['1.ª Classe', '2.ª Classe', '3.ª Classe', '4.ª Classe', '5.ª Classe', '6.ª Classe'] as const).flatMap((classe) => {
-    const n = classe.slice(0, 1);
-    const baseSubjects = Number(n) <= 4
-      ? ['Língua Portuguesa', 'Matemática', 'Estudo do Meio', 'Educação Manual e Plástica', 'Educação Musical', 'Educação Física']
-      : ['Língua Portuguesa', 'Matemática', 'Ciências da Natureza', 'História', 'Geografia', 'Educação Moral e Cívica', 'Educação Manual e Plástica', 'Educação Musical', 'Educação Física'];
-    const entries: InideOfficialCatalogEntry[] = [];
-    for (const subj of baseSubjects) {
-      const code = normalizeInideText(subj).replace(/[^a-z0-9]/g, '').slice(0, 6);
-      entries.push(
-        makeEntry(`cat-p${n}-prog-${code}`, 'programa', 'Ensino Primário', classe, subj, `Programa - ${subj} (${classe})`, '2024', ['Objectivos Gerais', 'Conteúdos Trimestrais', 'Avaliação'])
-      );
-      if (['Língua Portuguesa', 'Matemática', 'Estudo do Meio', 'Ciências da Natureza', 'História', 'Geografia'].includes(subj)) {
-        entries.push(
-          makeEntry(`cat-p${n}-man-${code}`, 'manual', 'Ensino Primário', classe, subj, `Manual - ${subj} (${classe})`, '2024')
-        );
-        entries.push(
-          makeEntry(`cat-p${n}-guia-${code}`, 'guia_metodologico', 'Ensino Primário', classe, subj, `Guia Metodológico - ${subj} (${classe})`, '2024')
-        );
-      }
-    }
-    return entries;
-  }),
-
-  // I Ciclo do Secundário (7.ª, 8.ª e 9.ª Classe)
-  ...(['7.ª Classe', '8.ª Classe', '9.ª Classe'] as const).flatMap((classe) => {
-    const n = classe.slice(0, 1);
-    const subjects = [
-      'Língua Portuguesa',
-      'Matemática',
-      'Biologia',
-      'Física',
-      'Química',
-      'História',
-      'Geografia',
-      'Língua Inglesa',
-      'Língua Francesa',
-      'Educação Moral e Cívica',
-      'Educação Visual e Plástica',
-      'Educação Laboral',
-      'Educação Física',
-    ];
-    const entries: InideOfficialCatalogEntry[] = [];
-    for (const subj of subjects) {
-      const code = normalizeInideText(subj).replace(/[^a-z0-9]/g, '').slice(0, 6);
-      entries.push(
-        makeEntry(`cat-c1-${n}-prog-${code}`, 'programa', 'I Ciclo do Secundário', classe, subj, `Programa - ${subj} (${classe})`, '2024')
-      );
-      if (['Língua Portuguesa', 'Matemática', 'Biologia', 'Física', 'Química', 'História', 'Geografia', 'Língua Inglesa'].includes(subj)) {
-        entries.push(
-          makeEntry(`cat-c1-${n}-man-${code}`, 'manual', 'I Ciclo do Secundário', classe, subj, `Manual - ${subj} (${classe})`, '2024')
-        );
-        entries.push(
-          makeEntry(`cat-c1-${n}-guia-${code}`, 'guia_metodologico', 'I Ciclo do Secundário', classe, subj, `Guia Metodológico - ${subj} (${classe})`, '2024')
-        );
-      }
-    }
-    return entries;
-  }),
-
-  // II Ciclo do Secundário (10.ª, 11.ª e 12.ª Classe)
-  ...(['10.ª Classe', '11.ª Classe', '12.ª Classe'] as const).flatMap((classe) => {
-    const n = classe.slice(0, 2);
-    const subjects = [
-      'Língua Portuguesa',
-      'Matemática',
-      'Física',
-      'Química',
-      'Biologia',
-      'Filosofia',
-      'História',
-      'Geografia',
-      'Língua Inglesa',
-      'Informática',
-      'Desenho Técnico',
-      'Educação Física',
-    ];
-    const entries: InideOfficialCatalogEntry[] = [];
-    for (const subj of subjects) {
-      const code = normalizeInideText(subj).replace(/[^a-z0-9]/g, '').slice(0, 6);
-      entries.push(
-        makeEntry(`cat-c2-${n}-prog-${code}`, 'programa', 'II Ciclo do Secundário', classe, subj, `Programa - ${subj} (${classe})`, '2024')
-      );
-      if (['Língua Portuguesa', 'Matemática', 'Física', 'Química', 'Biologia', 'Filosofia'].includes(subj)) {
-        entries.push(
-          makeEntry(`cat-c2-${n}-man-${code}`, 'manual', 'II Ciclo do Secundário', classe, subj, `Manual - ${subj} (${classe})`, '2024')
-        );
-      }
-    }
-    return entries;
-  }),
-
-  // Ensino Técnico-Profissional (10.ª à 13.ª Classe)
-  ...(['10.ª Classe', '11.ª Classe', '12.ª Classe', '13.ª Classe'] as const).flatMap((classe) => {
-    const n = classe.slice(0, 2);
-    const subjects = ['Agro-Pecuária', 'Informática', 'Desenho Técnico', 'Empreendedorismo', 'Matemática'];
-    return subjects.map((subj) => {
-      const code = normalizeInideText(subj).replace(/[^a-z0-9]/g, '').slice(0, 6);
-      return makeEntry(
-        `cat-tp-${n}-prog-${code}`,
-        'programa',
-        'Ensino Técnico-Profissional',
-        classe,
-        subj,
-        `Programa Técnico - ${subj} (${classe})`,
-        '2024'
-      );
-    });
-  }),
-
-  // Formação de Professores (10.ª à 13.ª Classe)
-  ...(['10.ª Classe', '11.ª Classe', '12.ª Classe', '13.ª Classe'] as const).flatMap((classe) => {
-    const n = classe.slice(0, 2);
-    return [
-      makeEntry(`cat-fp-${n}-prog-ped`, 'programa', 'Formação de Professores', classe, 'Pedagogia e Didáctica', `Programa - Pedagogia e Didáctica (${classe})`, '2024'),
-      makeEntry(`cat-fp-${n}-prog-psi`, 'programa', 'Formação de Professores', classe, 'Psicologia', `Programa - Psicologia da Educação (${classe})`, '2024'),
-      makeEntry(`cat-fp-${n}-guia-pra`, 'guia_metodologico', 'Formação de Professores', classe, 'Pedagogia e Didáctica', `Guia Metodológico - Prática Pedagógica (${classe})`, '2024'),
-    ];
-  }),
+  {"id":"inade-pre-1742566700","inideCode":"INADE / MED","title":"Expressão Motora","kind":"programa","disciplina":"Expressão Motora","classe":"Pré-Escolar","ciclo":"Educação Pré-Escolar","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-pre-escolar-expressao-motora.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742566700.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742566700.jpg"},
+  {"id":"inade-pre-1742566731","inideCode":"INADE / MED","title":"Manual e Plástica","kind":"programa","disciplina":"Manual e Plástica","classe":"Pré-Escolar","ciclo":"Educação Pré-Escolar","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-pre-escolar-manual-e-plastica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742566731.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742566731.jpg"},
+  {"id":"inade-pre-1742566749","inideCode":"INADE / MED","title":"Meio Físico e Social","kind":"programa","disciplina":"Meio Físico e Social","classe":"Pré-Escolar","ciclo":"Educação Pré-Escolar","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-pre-escolar-meio-fisico-e-social.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742566749.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742566749.jpg"},
+  {"id":"inade-pre-1742566798","inideCode":"INADE / MED","title":"Comunicação Linguística e Literatura Infantil","kind":"programa","disciplina":"Comunicação Linguística e Literatura Infantil","classe":"Pré-Escolar","ciclo":"Educação Pré-Escolar","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-pre-escolar-comunicacao-linguistica-e-literatura-infantil.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742566798.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742566798.jpg"},
+  {"id":"inade-pre-1742566821","inideCode":"INADE / MED","title":"Expressão Musical","kind":"programa","disciplina":"Expressão Musical","classe":"Pré-Escolar","ciclo":"Educação Pré-Escolar","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-pre-escolar-expressao-musical.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742566821.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742566821.jpg"},
+  {"id":"inade-pre-1742566839","inideCode":"INADE / MED","title":"Representação Matemática","kind":"programa","disciplina":"Representação Matemática","classe":"Pré-Escolar","ciclo":"Educação Pré-Escolar","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-pre-escolar-representacao-matematica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742566839.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742566839.jpg"},
+  {"id":"inade-p1-1742563556","inideCode":"INADE / MED","title":"Matemática","kind":"programa","disciplina":"Matemática","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-1-classe-matematica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742563556.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742563556.jpg"},
+  {"id":"inade-p1-1742563657","inideCode":"INADE / MED","title":"Língua Portuguesa","kind":"programa","disciplina":"Língua Portuguesa","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-1-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742563657.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742563657.jpg"},
+  {"id":"inade-p1-1742563677","inideCode":"INADE / MED","title":"Estudo do Meio","kind":"programa","disciplina":"Estudo do Meio","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-1-classe-estudo-do-meio.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742563677.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742563677.jpg"},
+  {"id":"inade-p1-1742563715","inideCode":"INADE / MED","title":"Educação Manual e Plástica","kind":"programa","disciplina":"Educação Manual e Plástica","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-1-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742563715.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742563715.jpg"},
+  {"id":"inade-p1-1742563790","inideCode":"INADE / MED","title":"Educação Física","kind":"programa","disciplina":"Educação Física","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-1-classe-educacao-fisica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742563790.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742563790.jpg"},
+  {"id":"inade-p1-1742564298","inideCode":"INADE / MED","title":"Educação Musical","kind":"programa","disciplina":"Educação Musical","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-1-classe-educacao-musical.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564298.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564298.jpg"},
+  {"id":"inade-p2-1742564357","inideCode":"INADE / MED","title":"Matemática","kind":"programa","disciplina":"Matemática","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-2-classe-matematica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564357.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564357.jpg"},
+  {"id":"inade-p2-1742564380","inideCode":"INADE / MED","title":"Língua Portuguesa","kind":"programa","disciplina":"Língua Portuguesa","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-2-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564380.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564380.jpg"},
+  {"id":"inade-p2-1742564408","inideCode":"INADE / MED","title":"Estudo do Meio","kind":"programa","disciplina":"Estudo do Meio","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-2-classe-estudo-do-meio.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564408.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564408.jpg"},
+  {"id":"inade-p2-1742564427","inideCode":"INADE / MED","title":"Educação Manual e Plástica","kind":"programa","disciplina":"Educação Manual e Plástica","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-2-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564427.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564427.jpg"},
+  {"id":"inade-p2-1742564505","inideCode":"INADE / MED","title":"Educação Física","kind":"programa","disciplina":"Educação Física","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-2-classe-educacao-fisica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564505.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564505.jpg"},
+  {"id":"inade-p2-1742564524","inideCode":"INADE / MED","title":"Educação Musical","kind":"programa","disciplina":"Educação Musical","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-2-classe-educacao-musical.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564524.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564524.jpg"},
+  {"id":"inade-p3-1742564629","inideCode":"INADE / MED","title":"Matemática","kind":"programa","disciplina":"Matemática","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-3-classe-matematica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564629.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564629.jpg"},
+  {"id":"inade-p3-1742564682","inideCode":"INADE / MED","title":"Língua Portuguesa","kind":"programa","disciplina":"Língua Portuguesa","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-3-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564682.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564682.jpg"},
+  {"id":"inade-p3-1742564701","inideCode":"INADE / MED","title":"Estudo do Meio","kind":"programa","disciplina":"Estudo do Meio","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-3-classe-estudo-do-meio.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564701.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564701.jpg"},
+  {"id":"inade-p3-1742564746","inideCode":"INADE / MED","title":"Educação Manual e Plástica","kind":"programa","disciplina":"Educação Manual e Plástica","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-3-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564746.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564746.jpg"},
+  {"id":"inade-p3-1742564774","inideCode":"INADE / MED","title":"Educação Física","kind":"programa","disciplina":"Educação Física","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-3-classe-educacao-fisica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564774.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564774.jpg"},
+  {"id":"inade-p3-1742564791","inideCode":"INADE / MED","title":"Educação Musical","kind":"programa","disciplina":"Educação Musical","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-3-classe-educacao-musical.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564791.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564791.jpg"},
+  {"id":"inade-p4-1742564836","inideCode":"INADE / MED","title":"Matemática","kind":"programa","disciplina":"Matemática","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-4-classe-matematica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564836.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564836.jpg"},
+  {"id":"inade-p4-1742564854","inideCode":"INADE / MED","title":"Língua Portuguesa","kind":"programa","disciplina":"Língua Portuguesa","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-4-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564854.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564854.jpg"},
+  {"id":"inade-p4-1742564874","inideCode":"INADE / MED","title":"Estudo do Meio","kind":"programa","disciplina":"Estudo do Meio","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-4-classe-estudo-do-meio.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564874.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564874.jpg"},
+  {"id":"inade-p4-1742564899","inideCode":"INADE / MED","title":"Educação Manual e Plástica","kind":"programa","disciplina":"Educação Manual e Plástica","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-4-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564899.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564899.jpg"},
+  {"id":"inade-p4-1742564922","inideCode":"INADE / MED","title":"Educação Física","kind":"programa","disciplina":"Educação Física","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-4-classe-educacao-fisica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564922.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564922.jpg"},
+  {"id":"inade-p4-1742564941","inideCode":"INADE / MED","title":"Educação Musical","kind":"programa","disciplina":"Educação Musical","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-4-classe-educacao-musical.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742564941.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742564941.jpg"},
+  {"id":"inade-p5-1742565008","inideCode":"INADE / MED","title":"Matemática","kind":"programa","disciplina":"Matemática","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-5-classe-matematica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565008.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565008.jpg"},
+  {"id":"inade-p5-1742565026","inideCode":"INADE / MED","title":"Língua Portuguesa","kind":"programa","disciplina":"Língua Portuguesa","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-5-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565026.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565026.jpg"},
+  {"id":"inade-p5-1742565059","inideCode":"INADE / MED","title":"Educação Manual e Plástica","kind":"programa","disciplina":"Educação Manual e Plástica","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-5-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565059.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565059.jpg"},
+  {"id":"inade-p5-1742565078","inideCode":"INADE / MED","title":"Ciências da Natureza","kind":"programa","disciplina":"Ciências da Natureza","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-5-classe-ciencias-da-natureza.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565078.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565078.jpg"},
+  {"id":"inade-p5-1742565116","inideCode":"INADE / MED","title":"Geografia","kind":"programa","disciplina":"Geografia","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-5-classe-geografia.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565116.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565116.jpg"},
+  {"id":"inade-p5-1742565132","inideCode":"INADE / MED","title":"História","kind":"programa","disciplina":"História","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-5-classe-historia.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565132.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565132.jpg"},
+  {"id":"inade-p5-1742565177","inideCode":"INADE / MED","title":"Educação Física","kind":"programa","disciplina":"Educação Física","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-5-classe-educacao-fisica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565177.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565177.jpg"},
+  {"id":"inade-p5-1742565205","inideCode":"INADE / MED","title":"Educação Musical","kind":"programa","disciplina":"Educação Musical","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-5-classe-educacao-musical.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565205.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565205.jpg"},
+  {"id":"inade-p5-1742565505","inideCode":"INADE / MED","title":"Educação Moral e Cívica","kind":"programa","disciplina":"Educação Moral e Cívica","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-5-classe-educacao-moral-e-civica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565505.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565505.jpg"},
+  {"id":"inade-p6-1742565570","inideCode":"INADE / MED","title":"Matemática","kind":"programa","disciplina":"Matemática","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-6-classe-matematica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565570.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565570.jpg"},
+  {"id":"inade-p6-1742565591","inideCode":"INADE / MED","title":"Língua Portuguesa","kind":"programa","disciplina":"Língua Portuguesa","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-6-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565591.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565591.jpg"},
+  {"id":"inade-p6-1742565611","inideCode":"INADE / MED","title":"Educação Manual e Plástica","kind":"programa","disciplina":"Educação Manual e Plástica","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-6-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565611.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565611.jpg"},
+  {"id":"inade-p6-1742565630","inideCode":"INADE / MED","title":"Ciências da Natureza","kind":"programa","disciplina":"Ciências da Natureza","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-6-classe-ciencias-da-natureza.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565630.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565630.jpg"},
+  {"id":"inade-p6-1742565658","inideCode":"INADE / MED","title":"Educação Moral e Cívica","kind":"programa","disciplina":"Educação Moral e Cívica","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-6-classe-educacao-moral-e-civica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565658.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565658.jpg"},
+  {"id":"inade-p6-1742565675","inideCode":"INADE / MED","title":"Geografia","kind":"programa","disciplina":"Geografia","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-6-classe-geografia.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565675.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565675.jpg"},
+  {"id":"inade-p6-1742565692","inideCode":"INADE / MED","title":"História","kind":"programa","disciplina":"História","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-6-classe-historia.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565692.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565692.jpg"},
+  {"id":"inade-p6-1742565728","inideCode":"INADE / MED","title":"Educação Musical","kind":"programa","disciplina":"Educação Musical","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-6-classe-educacao-musical.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742565728.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742565728.jpg"},
+  {"id":"inade-p6-1742566016","inideCode":"INADE / MED","title":"Educação Física","kind":"programa","disciplina":"Educação Física","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2025","publisher":"INADE — Ministério da Educação de Angola","fileName":"programa-6-classe-educacao-fisica.pdf","sourcePdfUrl":"https://inade.gov.ao/storage/programa/programa-1742566016.pdf","sourceCoverUrl":"https://inade.gov.ao/storage/capa/capa-1742566016.png"},
+  {"id":"xilonga-p1-emp01-lr","inideCode":"XILONGA / MED","title":"Educação Manual e Plástica","kind":"manual","disciplina":"Educação Manual e Plástica","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-1-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/1classe/EMP01-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/1classe/EMP01.webp"},
+  {"id":"xilonga-p1-mat01-lr","inideCode":"XILONGA / MED","title":"Matemática","kind":"manual","disciplina":"Matemática","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-1-classe-matematica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/1classe/MAT01-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/1classe/MAT01.webp"},
+  {"id":"xilonga-p1-em-lr","inideCode":"XILONGA / MED","title":"Educação Musical","kind":"manual","disciplina":"Educação Musical","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-1-classe-educacao-musical.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/1classe/EM-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/1classe/EM.webp"},
+  {"id":"xilonga-p1-edm01-lr","inideCode":"XILONGA / MED","title":"Estudo do Meio","kind":"manual","disciplina":"Estudo do Meio","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-1-classe-estudo-do-meio.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/1classe/EDM01-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/1classe/EDM01.webp"},
+  {"id":"xilonga-p1-prt01-lr","inideCode":"XILONGA / MED","title":"Língua Portuguesa","kind":"manual","disciplina":"Língua Portuguesa","classe":"1.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-1-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/1classe/PRT01-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/1classe/PRT01.webp"},
+  {"id":"xilonga-p2-prt02-lr","inideCode":"XILONGA / MED","title":"Língua Portuguesa","kind":"manual","disciplina":"Língua Portuguesa","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-2-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/2classe/PRT02-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/2classe/PRT02.webp"},
+  {"id":"xilonga-p2-edm02-lr","inideCode":"XILONGA / MED","title":"Estudo do Meio","kind":"manual","disciplina":"Estudo do Meio","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-2-classe-estudo-do-meio.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/2classe/EDM02-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/2classe/EDM02.webp"},
+  {"id":"xilonga-p2-emp02-lr","inideCode":"XILONGA / MED","title":"Educação Manual e Plástica","kind":"manual","disciplina":"Educação Manual e Plástica","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-2-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/2classe/EMP02-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/2classe/EMP02.webp"},
+  {"id":"xilonga-p2-em-lr","inideCode":"XILONGA / MED","title":"Educação Musical","kind":"manual","disciplina":"Educação Musical","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-2-classe-educacao-musical.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/2classe/EM-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/2classe/EM.webp"},
+  {"id":"xilonga-p3-em03-04","inideCode":"XILONGA / MED","title":"Educação Musical","kind":"manual","disciplina":"Educação Musical","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-3-classe-educacao-musical.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/3classe/EM03-04.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/3classe/EM03.webp"},
+  {"id":"xilonga-p3-edm03-lr","inideCode":"XILONGA / MED","title":"Estudo do Meio","kind":"manual","disciplina":"Estudo do Meio","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-3-classe-estudo-do-meio.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/3classe/EDM03-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/3classe/EDM03.webp"},
+  {"id":"xilonga-p3-mat03-lr","inideCode":"XILONGA / MED","title":"Matemática","kind":"manual","disciplina":"Matemática","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-3-classe-matematica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/3classe/MAT03-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/3classe/MAT03.webp"},
+  {"id":"xilonga-p3-prt03-lr","inideCode":"XILONGA / MED","title":"Língua Portuguesa","kind":"manual","disciplina":"Língua Portuguesa","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-3-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/3classe/PRT03-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/3classe/PRT03.webp"},
+  {"id":"xilonga-p4-edm04-lr","inideCode":"XILONGA / MED","title":"Estudo do Meio","kind":"manual","disciplina":"Estudo do Meio","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-4-classe-estudo-do-meio.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/4classe/EDM04-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/4classe/EDM04.webp"},
+  {"id":"xilonga-p4-emp04-lr","inideCode":"XILONGA / MED","title":"Educação Manual e Plástica","kind":"manual","disciplina":"Educação Manual e Plástica","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-4-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/4classe/EMP04-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/4classe/EMP04.webp"},
+  {"id":"xilonga-p4-mat04-lr","inideCode":"XILONGA / MED","title":"Matemática","kind":"manual","disciplina":"Matemática","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-4-classe-matematica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/4classe/MAT04-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/4classe/MAT04.webp"},
+  {"id":"xilonga-p4-prt04-lr","inideCode":"XILONGA / MED","title":"Língua Portuguesa","kind":"manual","disciplina":"Língua Portuguesa","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-4-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/4classe/PRT04-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/4classe/PRT04.webp"},
+  {"id":"xilonga-p4-em03-04","inideCode":"XILONGA / MED","title":"Educação Musical","kind":"manual","disciplina":"Educação Musical","classe":"4.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-4-classe-educacao-musical.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/4classe/EM03-04.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/4classe/EM04.webp"},
+  {"id":"xilonga-p5-cdn05-lr","inideCode":"XILONGA / MED","title":"Ciências da Natureza","kind":"manual","disciplina":"Ciências da Natureza","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-5-classe-ciencias-da-natureza.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/5classe/CDN05-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/5classe/CDN05.webp"},
+  {"id":"xilonga-p5-emc05-lr","inideCode":"XILONGA / MED","title":"Educação Moral e Cívica","kind":"manual","disciplina":"Educação Moral e Cívica","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-5-classe-educacao-moral-e-civica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/5classe/EMC05-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/5classe/EMC05.webp"},
+  {"id":"xilonga-p5-grf05-lr","inideCode":"XILONGA / MED","title":"Geografia","kind":"manual","disciplina":"Geografia","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-5-classe-geografia.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/5classe/GRF05-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/5classe/GRF05.webp"},
+  {"id":"xilonga-p5-emp05-lr","inideCode":"XILONGA / MED","title":"Educação Manual e Plástica","kind":"manual","disciplina":"Educação Manual e Plástica","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-5-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/5classe/EMP05-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/5classe/EMP05.webp"},
+  {"id":"xilonga-p5-his05-lr","inideCode":"XILONGA / MED","title":"História","kind":"manual","disciplina":"História","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-5-classe-historia.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/5classe/HIS05-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/5classe/HIS05.webp"},
+  {"id":"xilonga-p5-mat05-lr","inideCode":"XILONGA / MED","title":"Matemática","kind":"manual","disciplina":"Matemática","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-5-classe-matematica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/5classe/MAT05-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/5classe/MAT05.webp"},
+  {"id":"xilonga-p5-prt05-lr","inideCode":"XILONGA / MED","title":"Língua Portuguesa","kind":"manual","disciplina":"Língua Portuguesa","classe":"5.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-5-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/5classe/PRT05-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/5classe/PRT05.webp"},
+  {"id":"xilonga-p6-cdn06-lr","inideCode":"XILONGA / MED","title":"Ciências da Natureza","kind":"manual","disciplina":"Ciências da Natureza","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-6-classe-ciencias-da-natureza.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/6classe/CDN06-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/6classe/CDN06.webp"},
+  {"id":"xilonga-p6-emc06-lr","inideCode":"XILONGA / MED","title":"Educação Moral e Cívica","kind":"manual","disciplina":"Educação Moral e Cívica","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-6-classe-educacao-moral-e-civica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/6classe/EMC06-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/6classe/EMC06.webp"},
+  {"id":"xilonga-p6-emp06-lr","inideCode":"XILONGA / MED","title":"Educação Manual e Plástica","kind":"manual","disciplina":"Educação Manual e Plástica","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-6-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/6classe/EMP06-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/6classe/EMP06.webp"},
+  {"id":"xilonga-p6-grf06-lr","inideCode":"XILONGA / MED","title":"Geografia","kind":"manual","disciplina":"Geografia","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-6-classe-geografia.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/6classe/GRF06-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/6classe/GRF06.webp"},
+  {"id":"xilonga-p6-his06-lr","inideCode":"XILONGA / MED","title":"História","kind":"manual","disciplina":"História","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-6-classe-historia.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/6classe/HIS06-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/6classe/HIS06.webp"},
+  {"id":"xilonga-p6-mat06-lr","inideCode":"XILONGA / MED","title":"Matemática","kind":"manual","disciplina":"Matemática","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-6-classe-matematica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/6classe/MAT06-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/6classe/MAT06.webp"},
+  {"id":"xilonga-p6-prt06-lr","inideCode":"XILONGA / MED","title":"Língua Portuguesa","kind":"manual","disciplina":"Língua Portuguesa","classe":"6.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-6-classe-lingua-portuguesa.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/6classe/PRT06-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/6classe/PRT06.webp"},
+  {"id":"xilonga-p2-mat02-lr","inideCode":"XILONGA / MED","title":"Matemática","kind":"manual","disciplina":"Matemática","classe":"2.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-2-classe-matematica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/2classe/MAT02-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/2classe/MAT02.webp"},
+  {"id":"xilonga-p3-emp03-lr","inideCode":"XILONGA / MED","title":"Educação Manual e Plástica","kind":"manual","disciplina":"Educação Manual e Plástica","classe":"3.ª Classe","ciclo":"Ensino Primário","editionYear":"2024","publisher":"Ministério da Educação de Angola (Xilonga)","fileName":"manual-3-classe-educacao-manual-e-plastica.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/pdfs/livros/3classe/EMP03-LR.pdf","sourceCoverUrl":"https://xilonga.med.gov.ao/images/Livros/Capas/3classe/EMP03.webp"},
+  {"id":"med-lei-32-20","inideCode":"MED Angola","title":"Lei de Bases do Sistema de Educação e Ensino (Lei n.º 32/20)","kind":"guia_metodologico","disciplina":"Legislação Educativa","classe":"Normativos MED","ciclo":"Formação de Professores","editionYear":"2020","publisher":"República de Angola / MED","fileName":"lei-32-20-bases-sistema-educacao-ensino.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/site/assets/pdf/lei.pdf"},
+  {"id":"med-dp-321-20","inideCode":"MED Angola","title":"Regulamento de Ensino a Distância e Semi-Presencial (DP n.º 321/20)","kind":"guia_metodologico","disciplina":"Ensino a Distância","classe":"Normativos MED","ciclo":"Formação de Professores","editionYear":"2020","publisher":"República de Angola / MED","fileName":"dp-321-20-regulamento-ensino-distancia.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/site/assets/pdf/regulamento_ead.pdf"},
+  {"id":"med-dp-222-20","inideCode":"MED Angola","title":"Estatuto Orgânico do Ministério da Educação (DP n.º 222/20)","kind":"guia_metodologico","disciplina":"Organização Escolar","classe":"Normativos MED","ciclo":"Formação de Professores","editionYear":"2020","publisher":"República de Angola / MED","fileName":"dp-222-20-estatuto-organico-med.pdf","sourcePdfUrl":"https://xilonga.med.gov.ao/site/assets/pdf/decreto.pdf"},
 ];
 
 export function officialEntryToMaterialItem(entry: InideOfficialCatalogEntry): InideMaterialItem {
-  const hasRemote = Boolean(entry.sourcePdfUrl && entry.sourcePdfUrl.trim().length > 0);
   return {
     id: entry.id,
     inideCode: entry.inideCode,
@@ -381,16 +314,17 @@ export function officialEntryToMaterialItem(entry: InideOfficialCatalogEntry): I
     publisher: entry.publisher,
     curricularUnits: entry.curricularUnits || [],
     attachmentName: entry.fileName,
-    attachmentDataUrl: hasRemote ? `/api/inide-official/${encodeURIComponent(entry.id)}/pdf` : undefined,
-    externalSourceUrl: hasRemote ? entry.sourcePdfUrl : undefined,
-    coverUrl: entry.sourceCoverUrl ? `/api/inide-official/${encodeURIComponent(entry.id)}/cover` : undefined,
-    suppliedBy: 'Catálogo Oficial INIDE / MED',
+    attachmentDataUrl: entry.sourcePdfUrl
+      ? `/api/inide-official/${encodeURIComponent(entry.id)}/pdf`
+      : undefined,
+    externalSourceUrl: entry.sourcePdfUrl || undefined,
+    coverUrl: entry.sourceCoverUrl
+      ? `/api/inide-official/${encodeURIComponent(entry.id)}/cover`
+      : undefined,
+    suppliedBy: entry.publisher,
     updatedAt: `${entry.editionYear}-01-01T00:00:00.000Z`,
     isOfficialCatalog: true,
-    hasDownloadableFile: hasRemote,
-    sourceUnavailableNote: hasRemote
-      ? undefined
-      : 'Documento catalogado. Carregue o ficheiro PDF oficial ou importe por URL para activar a leitura integrada.',
+    hasDownloadableFile: Boolean(entry.sourcePdfUrl),
   };
 }
 
@@ -429,7 +363,6 @@ export function deduplicateInideMaterials(items: InideMaterialItem[]): InideMate
       continue;
     }
 
-    // Prioriza sempre registos dinâmicos (com PDF carregado/importado) sobre placeholders do catálogo
     const itemHasFile = Boolean(item.attachmentDataUrl || item.externalSourceUrl);
     const existingHasFile = Boolean(existing.attachmentDataUrl || existing.externalSourceUrl);
     const preferIncoming =

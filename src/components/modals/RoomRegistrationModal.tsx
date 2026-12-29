@@ -1056,6 +1056,12 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                   </button>
                 </div>
 
+                {Boolean(editingTurma) && (
+                  <p className="text-[11px] text-[#6E6E73]">
+                    Ao mudar o regime desta turma, as notas já lançadas são preservadas na base de dados.
+                  </p>
+                )}
+
                 <div className="pt-1">
                   <span className="block text-[11px] font-semibold text-[#6E6E73] mb-1.5">
                     Disciplinas que serão carregadas automaticamente:

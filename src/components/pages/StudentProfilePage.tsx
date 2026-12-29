@@ -42,6 +42,11 @@ import {
   type TeacherMiniPautaRecord,
 } from '../../utils/miniPautaStorage';
 import { getMiniPautaWorkflow } from '../../services/miniPautaWorkflowService';
+import { resolveTurmaRegimePedagogico } from '../../services/schoolStructureService';
+import {
+  isFifthOrSixthClass,
+  normalizeRegimePedagogico,
+} from '../../data/educationStructure';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
 import { exportStudentBoletimNotasToPDF } from '../../utils/boletimPdfExporter';
@@ -403,13 +408,40 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     );
   }, [teacherAssignmentScope.assignedTurmas, currentStudent.classe, currentStudent.turma]);
 
+  const activeStudentRegime = useMemo(() => {
+    if (!isFifthOrSixthClass(currentStudent.classe || '')) return undefined;
+    const explicit =
+      (currentStudent as any)?.regimePedagogico ||
+      (currentStudent as any)?.regime_pedagogico ||
+      (currentStudent as any)?.registrationData?.regimePedagogico ||
+      (currentStudent as any)?.nivelEnsino;
+    if (explicit) {
+      return normalizeRegimePedagogico(explicit, 'REGIME_REGULAR');
+    }
+    const stuSchool = (
+      (currentStudent as any)?.escola ||
+      (currentStudent as any)?.schoolName ||
+      currentUser?.schoolName ||
+      ''
+    ).trim();
+    const stuSchoolId = (currentStudent as any)?.schoolId || currentUser?.schoolId;
+    return resolveTurmaRegimePedagogico({
+      schoolId: stuSchoolId,
+      schoolName: stuSchool,
+      classe: currentStudent.classe || '',
+      turma: currentStudent.turma || '',
+      fallback: 'REGIME_REGULAR',
+    });
+  }, [currentStudent, currentUser?.schoolId, currentUser?.schoolName]);
+
   const allowedSubjectsForStudent = useMemo(() => {
     if (!isProfessorUser || matchingAssignmentsForStudent.length === 0) return [] as string[];
     const merged = matchingAssignmentsForStudent.flatMap((asg) =>
       getAssignedDisciplinasForTeacherTurma(
         asg.subject,
         teacherAssignmentScope.fallbackDisciplinas,
-        currentStudent.classe
+        currentStudent.classe,
+        activeStudentRegime
       )
     );
     return Array.from(new Set(merged));
@@ -418,6 +450,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     matchingAssignmentsForStudent,
     teacherAssignmentScope.fallbackDisciplinas,
     currentStudent.classe,
+    activeStudentRegime,
   ]);
 
   const canEditAnyGrade =
@@ -511,7 +544,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
     const trimKey = selectedTrimestre === 'II' ? 't2' : selectedTrimestre === 'III' ? 't3' : 't1';
 
-    const officialDiscs = getDisciplinasForClass(currentStudent.classe || '');
+    const officialDiscs = getDisciplinasForClass(currentStudent.classe || '', activeStudentRegime);
     const existingGradesMap = new Map<string, StudentGrade>();
     (currentStudent.grades || []).forEach((g) => {
       if (g?.subject) existingGradesMap.set(g.subject.trim().toLowerCase(), g);
@@ -707,11 +740,20 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           'Professor(a) Titular';
         const teacherId = currentUser?.id || 'prof-titular';
         const scaleCfg = getGradingScaleForClass(normClasse);
-        const normClasseLower = normClasse.toLowerCase();
-        const isCoadjuvada = /(^|\s)(5|6)(ª|a|\b)/.test(normClasseLower) && !normClasseLower.includes('praeer');
+        const resolvedRegime56 = isFifthOrSixthClass(normClasse)
+          ? resolveTurmaRegimePedagogico({
+              schoolId: (currentStudent as any)?.schoolId || currentUser?.schoolId,
+              schoolName: resolvedSchool,
+              classe: normClasse,
+              turma: normTurma,
+              fallback: activeStudentRegime || 'REGIME_REGULAR',
+            })
+          : undefined;
         const regimeClasse: 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente' =
-          isCoadjuvada
+          resolvedRegime56 === 'MONODOCENCIA_ASSISTIDA'
             ? 'monodocencia_coadjuvada'
+            : resolvedRegime56 === 'REGIME_REGULAR'
+            ? 'pluridocente'
             : scaleCfg.type === 'escala_0_20'
             ? 'pluridocente'
             : 'monodocente';
@@ -755,6 +797,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               turno: turnoVal,
               anoLectivo: '2026/2027',
               regimeClasse,
+              ...(resolvedRegime56 ? { regimePedagogico: resolvedRegime56 } : {}),
               disciplina: g.subject,
               trimestresSubmetidos: Array.from(
                 new Set<'I' | 'II' | 'III'>([
@@ -2069,9 +2112,21 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             onSuccess={async (savedReg) => {
               const hasDocs = savedReg.tipoDocumento !== 'sem Documento';
               const nextClasse = savedReg.classeEtapaModulo || savedReg.classe || currentStudent.classe;
+              const nextRegime = isFifthOrSixthClass(nextClasse)
+                ? resolveTurmaRegimePedagogico({
+                    schoolId: savedReg.schoolId || currentUser?.schoolId,
+                    schoolName: savedReg.escola || currentUser?.schoolName || '',
+                    classe: nextClasse,
+                    turma: savedReg.turma || currentStudent.turma,
+                    fallback: normalizeRegimePedagogico(
+                      (savedReg as any)?.regimePedagogico || (savedReg as any)?.nivelEnsino,
+                      activeStudentRegime || 'REGIME_REGULAR'
+                    ),
+                  })
+                : undefined;
               const nextDisciplinas =
-                nextClasse && nextClasse !== currentStudent.classe
-                  ? getDisciplinasForClass(nextClasse)
+                nextClasse && (nextClasse !== currentStudent.classe || nextRegime !== activeStudentRegime)
+                  ? getDisciplinasForClass(nextClasse, nextRegime)
                   : currentStudent.disciplinas;
               const updatedProfile: StudentProfile & {
                 escola?: string;

@@ -117,6 +117,8 @@ export const loadBackupManagerModal = () =>
   import('../components/modals/BackupManagerModal').then((m) => ({ default: m.BackupManagerModal }));
 export const loadAdminAuditLogsModal = () =>
   import('../components/pages/admin/AdminAuditLogsModal').then((m) => ({ default: m.AdminAuditLogsModal }));
+export const loadInideMaterialsPage = () =>
+  import('../components/pages/InideMaterialsPage').then((m) => ({ default: m.InideMaterialsPage }));
 export const loadAdminRegistrationModal = () =>
   import('../components/pages/admin/AdminRegistrationModal').then((m) => ({ default: m.AdminRegistrationModal }));
 export const loadDirectorRegistrationModalWrapper = () =>
@@ -233,6 +235,9 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   'guia-colocacao': loadDeclaracaoEfectividadePage,
   'ficha-avaliacao': loadDeclaracaoEfectividadePage,
   'cadastro-docente': loadDeclaracaoEfectividadePage,
+  'materiais-programas': loadInideMaterialsPage,
+  'acervo-inide': loadInideMaterialsPage,
+  inide: loadInideMaterialsPage,
   'servicos-rapidos': loadQuickServicesPage,
   'servicos-sem-login': loadQuickServicesPage,
   'servicos-cidadao': loadQuickServicesPage,

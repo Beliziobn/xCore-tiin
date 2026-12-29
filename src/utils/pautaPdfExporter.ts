@@ -39,6 +39,7 @@ export interface PautaMetadata {
   periodo?: 'I' | 'II' | 'III' | 'FINAL';
   professorTitular?: string;
   dataEmissao?: string;
+  regimePedagogico?: 'REGIME_REGULAR' | 'MONODOCENCIA_ASSISTIDA' | string;
 }
 
 export interface ExportPautaOptions {
@@ -174,12 +175,17 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
   const rawSala = metadata.sala;
 
   const classScale = getGradingScaleForClass(rawClasse);
-  const classDisciplinas = getDisciplinasForClass(rawClasse);
   const consolidatedPauta = consolidateTurmaPauta(
     rawClasse,
     rawTurma,
     canonicalSchoolName,
-    rawSala
+    rawSala,
+    metadata.schoolId,
+    metadata.regimePedagogico
+  );
+  const classDisciplinas = getDisciplinasForClass(
+    rawClasse,
+    metadata.regimePedagogico || consolidatedPauta.regimePedagogico
   );
 
   const resolvedEscola =

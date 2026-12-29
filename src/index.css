@@ -3365,78 +3365,167 @@ article,
 }
 
 /* ==========================================================================
-   Acervo Curricular INIDE — Interactive SVG Folder Cards (.sigre-folder-card)
+   Acervo Curricular INIDE — Compact Subtle Coral & White Folders
    ========================================================================== */
 .sigre-folder-card {
   position: relative;
-  display: flex;
-  flex-direction: column;
+  display: block;
   width: 100%;
-  background: #FFFFFF;
-  border-radius: 24px;
-  border: 1px solid rgba(35, 37, 41, 0.06);
-  box-shadow: 0 2px 10px rgba(35, 37, 41, 0.04);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-              box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 200ms ease;
+  max-width: 196px;
+  aspect-ratio: 1.32 / 1;
+  margin-left: auto;
+  margin-right: auto;
+  background: transparent;
+  border: 0;
+  padding: 0;
   cursor: pointer;
-  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  perspective: 800px;
+  transform: translateZ(0);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.sigre-folder-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 14px 32px -12px rgba(35, 37, 41, 0.14);
-  border-color: rgba(247, 81, 66, 0.24);
+.sigre-folder-card--sm {
+  max-width: 174px;
+}
+
+.sigre-folder-card:focus-visible {
+  outline: 2px solid #f75142;
+  outline-offset: 6px;
+  border-radius: 18px;
 }
 
 .sigre-folder-card:active {
-  transform: translateY(-1px) scale(0.99);
+  transform: translateY(-1px) scale(0.985);
 }
 
-.sigre-folder-card .sigre-folder-svg {
-  overflow: visible;
+.sigre-folder-shadow {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -4px;
+  height: 14px;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse at center, rgba(35, 37, 41, 0.11) 0%, rgba(35, 37, 41, 0) 74%);
+  pointer-events: none;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.sigre-folder-card .sigre-folder-sheet-1,
-.sigre-folder-card .sigre-folder-sheet-2,
-.sigre-folder-card .sigre-folder-flap {
-  transform-box: fill-box;
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+.sigre-folder-back {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
-.sigre-folder-card .sigre-folder-sheet-1 {
+.sigre-folder-back-tab {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 22%;
+  border-radius: 11px 11px 0 0;
+  background: linear-gradient(180deg, #ff7164 0%, #f75142 100%);
+}
+
+.sigre-folder-back-body {
+  position: absolute;
+  top: 11%;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0 14px 16px 16px;
+  background: linear-gradient(165deg, #f96153 0%, #f75142 58%, #df3e30 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.sigre-folder-sheet {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 18%;
+  bottom: 14%;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1px solid rgba(35, 37, 41, 0.08);
+  pointer-events: none;
   transform-origin: center bottom;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.sigre-folder-card .sigre-folder-sheet-2 {
-  transform-origin: center bottom;
+.sigre-folder-sheet-1 {
+  transform: translateY(0);
 }
 
-.sigre-folder-card .sigre-folder-flap {
+.sigre-folder-sheet-2 {
+  left: 11%;
+  right: 11%;
+  top: 20%;
+  background: #FAFAFC;
+  transform: translateY(1px);
+}
+
+.sigre-folder-flap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 24%;
+  bottom: 0;
+  border-radius: 12px 12px 16px 16px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FBFBFD 100%);
+  border: 1px solid rgba(35, 37, 41, 0.08);
+  box-shadow:
+    0 6px 18px -10px rgba(35, 37, 41, 0.16),
+    inset 0 1px 0 #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  text-align: left;
+  padding: 12px 14px;
   transform-origin: center bottom;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 200ms ease;
+  backface-visibility: hidden;
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .sigre-folder-card:hover {
+    transform: translateY(-4px);
+  }
+  .sigre-folder-card:hover .sigre-folder-shadow {
+    transform: scale(1.04) translateY(3px);
+    opacity: 0.78;
+  }
   .sigre-folder-card:hover .sigre-folder-sheet-1 {
-    transform: translateY(-9px) rotate(-3deg);
+    transform: translateY(-9px) rotate(-1.6deg);
   }
   .sigre-folder-card:hover .sigre-folder-sheet-2 {
-    transform: translateY(-14px) rotate(2.5deg);
+    transform: translateY(-13px) rotate(1.4deg);
   }
   .sigre-folder-card:hover .sigre-folder-flap {
-    transform: perspective(420px) rotateX(-16deg);
+    transform: rotateX(-11deg);
+    border-color: rgba(247, 81, 66, 0.24);
+    box-shadow:
+      0 10px 22px -12px rgba(35, 37, 41, 0.2),
+      inset 0 1px 0 #FFFFFF;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sigre-folder-card,
-  .sigre-folder-card .sigre-folder-sheet-1,
-  .sigre-folder-card .sigre-folder-sheet-2,
-  .sigre-folder-card .sigre-folder-flap {
+  .sigre-folder-shadow,
+  .sigre-folder-sheet,
+  .sigre-folder-flap {
     transition: none !important;
+  }
+  .sigre-folder-card:hover,
+  .sigre-folder-card:hover .sigre-folder-shadow,
+  .sigre-folder-card:hover .sigre-folder-sheet-1,
+  .sigre-folder-card:hover .sigre-folder-sheet-2,
+  .sigre-folder-card:hover .sigre-folder-flap {
     transform: none !important;
   }
 }
-
-
 

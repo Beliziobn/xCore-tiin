@@ -26,8 +26,8 @@ import {
 const MAX_OFFICIAL_CACHE_BYTES = 35 * 1024 * 1024; // 35 MB
 const MAX_IMPORT_DISK_BYTES = 45 * 1024 * 1024; // 45 MB
 const MAX_UPLOAD_BYTES = 60 * 1024 * 1024; // 60 MB
-const COVER_ERROR_COOLDOWN_MS = 5 * 60 * 1000; // 5 min
-const UPSTREAM_TIMEOUT_MS = 20_000;
+const COVER_ERROR_COOLDOWN_MS = 45 * 1000; // 45 s
+const UPSTREAM_TIMEOUT_MS = 40_000;
 const SEARCH_TIMEOUT_MS = 6_000;
 
 export interface InideAuthContext {
@@ -233,12 +233,21 @@ async function fetchSafeWithRedirects(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
+      const parsedOrigin = (() => {
+        try {
+          return new URL(currentUrl).origin;
+        } catch {
+          return '';
+        }
+      })();
       const response = await fetch(currentUrl, {
         ...init,
         redirect: 'manual',
         signal: controller.signal,
         headers: {
-          'User-Agent': 'SIGRE-Quessua-INIDE/1.0 (+https://sigredmedoquessua.com)',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+          ...(parsedOrigin ? { Referer: `${parsedOrigin}/` } : {}),
           ...(init.headers || {}),
         },
       });
@@ -549,25 +558,43 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
     }
 
     try {
-      const resp = await fetchSafeWithRedirects(coverUrl, { method: 'GET' }, 8_000);
+      const resp = await fetchSafeWithRedirects(coverUrl, { method: 'GET' }, 25_000);
       if (!resp.ok) {
         coverErrorCooldown.set(cacheKey, Date.now());
         return res.status(404).end();
       }
-      const ctype = String(resp.headers.get('content-type') || '').toLowerCase();
-      if (!ctype.startsWith('image/')) {
+      const rawCtype = String(resp.headers.get('content-type') || '').toLowerCase().split(';')[0].trim();
+      const buf = Buffer.from(await resp.arrayBuffer());
+      if (buf.length < 16 || buf.length > 6 * 1024 * 1024) {
         coverErrorCooldown.set(cacheKey, Date.now());
         return res.status(404).end();
       }
-      const ext = ctype.includes('png') ? 'png' : ctype.includes('webp') ? 'webp' : 'jpg';
-      const buf = Buffer.from(await resp.arrayBuffer());
-      if (buf.length === 0 || buf.length > 5 * 1024 * 1024) {
+      // Detecção por assinatura mágica (Xilonga devolve content-type null para ficheiros .webp)
+      let ext: 'jpg' | 'png' | 'webp' | null = null;
+      let mime = rawCtype;
+      if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+        ext = 'png';
+        mime = 'image/png';
+      } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+        ext = 'jpg';
+        mime = 'image/jpeg';
+      } else if (
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      ) {
+        ext = 'webp';
+        mime = 'image/webp';
+      } else if (rawCtype.startsWith('image/')) {
+        ext = rawCtype.includes('png') ? 'png' : rawCtype.includes('webp') ? 'webp' : 'jpg';
+        mime = rawCtype;
+      }
+      if (!ext) {
         coverErrorCooldown.set(cacheKey, Date.now());
         return res.status(404).end();
       }
       const outPath = resolveConfinedPath(cacheDir, `cover-${safeKey}.${ext}`);
       fs.writeFileSync(outPath, buf);
-      res.setHeader('Content-Type', ctype.split(';')[0]);
+      res.setHeader('Content-Type', mime);
       res.setHeader('Cache-Control', 'public, max-age=86400');
       return res.send(buf);
     } catch {
@@ -592,19 +619,43 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
   });
 
   // ------------------------------------------------------------------
-  // 2. Streaming / Cache de PDFs e Capas Oficiais e Carregados
+  // 2. Streaming / Cache de PDFs e Capas Oficiais (INADE / Xilonga / Uploads)
   // ------------------------------------------------------------------
   const handleOfficialPdf = async (req: express.Request, res: express.Response) => {
     const id = sanitizeInideId(req.params.id);
     const entry = INIDE_OFFICIAL_CATALOG.find((c) => c.id === id);
-    if (!entry || !entry.sourcePdfUrl) {
+    if (!entry) {
       return res.status(404).json({
         success: false,
-        error: 'Este item do catálogo oficial ainda não possui ficheiro PDF associado.',
+        error: 'Documento oficial não encontrado no catálogo.',
       });
     }
     const forceDownload = req.query.download === '1' || req.query.download === 'true';
-    await streamRemotePdfOrCache(req, res, `official-${id}`, entry.sourcePdfUrl, entry.fileName, forceDownload);
+
+    // 1. Prioriza PDF real carregado manualmente com o mesmo ID
+    try {
+      const uploadedPath = resolveConfinedPath(uploadsDir, `${id}.pdf`);
+      if (fs.existsSync(uploadedPath)) {
+        return sendFileWithRangeSupport(req, res, uploadedPath, entry.fileName, 'application/pdf', forceDownload);
+      }
+    } catch {}
+
+    // 2. Proxy e cache do PDF oficial real do INADE / Xilonga (com suporte a HTTP Range)
+    if (entry.sourcePdfUrl && entry.sourcePdfUrl.trim().length > 0) {
+      return streamRemotePdfOrCache(
+        req,
+        res,
+        `official-${id}`,
+        entry.sourcePdfUrl,
+        entry.fileName,
+        forceDownload
+      );
+    }
+
+    return res.status(404).json({
+      success: false,
+      error: 'Este documento ainda não possui ficheiro PDF oficial associado.',
+    });
   };
   app.get('/api/inide-official/:id/pdf', handleOfficialPdf);
   app.head('/api/inide-official/:id/pdf', handleOfficialPdf);
@@ -632,7 +683,14 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
     } catch {}
 
     if (item.externalSourceUrl) {
-      return streamRemotePdfOrCache(req, res, `mat-${id}`, item.externalSourceUrl, fileName, forceDownload);
+      return streamRemotePdfOrCache(
+        req,
+        res,
+        `mat-${id}`,
+        item.externalSourceUrl,
+        fileName,
+        forceDownload
+      );
     }
 
     return res.status(404).json({

@@ -17,11 +17,13 @@ import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
 import {
   fetchAllRows,
   markEntityCloudSynced,
+  supabaseDeleteConfirmed,
   supabaseSetDocDetailed,
 } from '../utils/supabaseSync';
-import { markScopeWriteConfirmed, idbUpsertRecord } from './idbCache';
-import { upsertSwrRecord } from '../utils/swrCache';
+import { markScopeWriteConfirmed, idbDeleteRecord, idbUpsertRecord } from './idbCache';
+import { deleteSwrRecord, upsertSwrRecord } from '../utils/swrCache';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../utils/apiAvailability';
+import { buildSigreAuthHeaders } from '../utils/authHeaders';
 import { canManageSchoolStructureAndPautas } from '../utils/roleCargoService';
 import {
   areSameCanonicalSchool,
@@ -1299,6 +1301,360 @@ export async function updateTurmaCapacityConfirmed(params: {
   };
 
   return saveRealTurmaConfirmed(updated, { allowOverwriteExistingId: true });
+}
+
+export interface TurmaDeletionDependencies {
+  studentCount: number;
+  teacherCount: number;
+  teacherNames: string[];
+  miniPautaCount: number;
+}
+
+/**
+ * Calcula as dependências activas de uma turma antes da eliminação:
+ * alunos matriculados, docentes atribuídos e mini-pautas existentes.
+ */
+export function getTurmaDeletionDependencies(params: {
+  turmaId?: string;
+  schoolId?: string;
+  schoolName?: string;
+  classe: string;
+  turmaName: string;
+}): TurmaDeletionDependencies {
+  const targetId = String(params.turmaId || '').trim().toLowerCase();
+  const targetCls = normCompare(normalizeClasseName(params.classe));
+  const targetTm = normCompare(normalizeDesignacao(params.turmaName));
+
+  // Alunos matriculados activos
+  let studentCount = 0;
+  try {
+    const students = getStoredStudents();
+    const seen = new Set<string>();
+    for (const st of students) {
+      if (!st || !isStudentEnrollmentActive(st)) continue;
+      const stKey = String(st.id || (st as any).bi || st.numeroDocumento || st.nomeCompleto || '')
+        .trim()
+        .toLowerCase();
+      if (!stKey || seen.has(stKey)) continue;
+      const stTurmaId = String((st as any).turmaId || (st as any).turma_id || (st as any).registrationData?.turmaId || '')
+        .trim()
+        .toLowerCase();
+      const byId = Boolean(targetId && stTurmaId && stTurmaId === targetId);
+      const byMatch = Boolean(
+        doesStudentBelongToSchool(st, { id: params.schoolId, name: params.schoolName }) &&
+          normCompare(normalizeClasseName(st.classeEtapaModulo || st.classe || '')) === targetCls &&
+          normCompare(normalizeDesignacao(st.turma || '')) === targetTm
+      );
+      if (byId || byMatch) {
+        seen.add(stKey);
+        studentCount += 1;
+      }
+    }
+  } catch {}
+
+  // Professores atribuídos
+  const teacherNames: string[] = [];
+  try {
+    const teachers = getStoredTeachers();
+    for (const t of teachers) {
+      if (!t || isSubdirectorOrNonTeachingRole(t)) continue;
+      const tSchoolId = (t as any).schoolId || (t as any).school_id;
+      const tSchoolName = (t as any).schoolName || (t as any).escola;
+      if (!matchesSchoolScope(tSchoolId, tSchoolName, params.schoolId, params.schoolName)) continue;
+      const hasAssignment = getEffectiveTeacherAssignments(t).some(
+        (a) =>
+          normCompare(normalizeClasseName(a.gradeClass || '')) === targetCls &&
+          normCompare(normalizeDesignacao(a.turma || '')) === targetTm
+      );
+      const tName = String((t as any).name || t.nomeCompleto || '').trim();
+      if (hasAssignment && tName) {
+        teacherNames.push(tName);
+      }
+    }
+  } catch {}
+
+  // Mini-pautas gravadas localmente
+  let miniPautaCount = 0;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const rawMp = localStorage.getItem('sigre_teacher_mini_pautas_v1') || localStorage.getItem('ucore_mini_pautas_v1');
+      if (rawMp) {
+        const arr = JSON.parse(rawMp);
+        if (Array.isArray(arr)) {
+          miniPautaCount = arr.filter((mp: any) => {
+            if (!mp) return false;
+            const sameCls = normCompare(normalizeClasseName(mp.classe || '')) === targetCls;
+            const sameTm = normCompare(normalizeDesignacao(mp.turma || '')) === targetTm;
+            if (!sameCls || !sameTm) return false;
+            if (!params.schoolName || isPlaceholderSchoolName(params.schoolName)) return true;
+            return areSameCanonicalSchool(
+              { id: mp.schoolId, name: mp.schoolName },
+              { id: params.schoolId, name: params.schoolName }
+            );
+          }).length;
+        }
+      }
+    } catch {}
+  }
+
+  return {
+    studentCount,
+    teacherCount: teacherNames.length,
+    teacherNames: Array.from(new Set(teacherNames)),
+    miniPautaCount,
+  };
+}
+
+/**
+ * Elimina uma turma de forma segura e persistida (servidor Express + Supabase + cache local),
+ * desvinculando professores e (quando confirmado) alunos sem nunca apagar alunos nem notas.
+ */
+export async function deleteRealTurmaConfirmed(params: {
+  turmaId: string;
+  schoolId?: string;
+  schoolName?: string;
+  classe: string;
+  turmaName: string;
+  unlinkStudents?: boolean;
+  user: UserAccount | null | undefined;
+}): Promise<
+  StructureWriteResult<{
+    deletedId: string;
+    affectedTeachers: number;
+    affectedStudents: number;
+  }>
+> {
+  if (!canManageSchoolStructureAndPautas(params.user)) {
+    return {
+      ok: false,
+      error: 'Apenas o Director, Subdirector ou Administração podem apagar turmas.',
+      code: 'FORBIDDEN',
+    };
+  }
+
+  const targetId = String(params.turmaId || '').trim();
+  if (!targetId) {
+    return { ok: false, error: 'Identificador da turma inválido.' };
+  }
+
+  const normClsTarget = normCompare(normalizeClasseName(params.classe));
+  const normTmTarget = normCompare(normalizeDesignacao(params.turmaName));
+  const targetIdLow = targetId.toLowerCase();
+
+  if (isSupabaseConfigured()) {
+    const res = await supabaseDeleteConfirmed('turmas', targetId, { recordTombstone: true });
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: res.error || 'Erro ao apagar turma na base de dados.',
+      };
+    }
+    deleteSwrRecord('turmas', targetId);
+    idbDeleteRecord('turmas', targetId);
+  }
+
+  let serverAffectedTeachers = 0;
+  let serverAffectedStudents = 0;
+  if (isExpressApiAvailable() && typeof fetch === 'function') {
+    try {
+      const qs = new URLSearchParams();
+      if (params.classe) qs.set('classe', params.classe);
+      if (params.turmaName) qs.set('turmaName', params.turmaName);
+      if (params.schoolId) qs.set('schoolId', params.schoolId);
+      if (params.schoolName) qs.set('schoolName', params.schoolName);
+      if (params.unlinkStudents) qs.set('unlinkStudents', '1');
+      const headers = await buildSigreAuthHeaders({ Accept: 'application/json' });
+      const serverRes = await fetch(
+        `/api/structure/turmas/${encodeURIComponent(targetId)}?${qs.toString()}`,
+        {
+          method: 'DELETE',
+          headers,
+        }
+      );
+      const ok = checkExpressApiResponse(serverRes);
+      if (!ok && !isSupabaseConfigured()) {
+        let errText = `Erro HTTP ${serverRes.status} ao apagar turma no servidor.`;
+        try {
+          const data = await serverRes.json();
+          if (data?.error) errText = String(data.error);
+        } catch {}
+        return { ok: false, error: errText };
+      }
+      if (ok) {
+        try {
+          const data = await serverRes.json();
+          serverAffectedTeachers = Number(data?.affectedTeachers || 0);
+          serverAffectedStudents = Number(data?.affectedStudents || 0);
+        } catch {}
+      }
+    } catch (err: any) {
+      if (!isSupabaseConfigured()) {
+        return {
+          ok: false,
+          error: err?.message || 'Erro de rede ao apagar turma no servidor.',
+        };
+      }
+      console.warn('[SchoolStructure] Aviso ao eliminar turma no servidor:', err);
+    }
+  }
+
+  // 1) Remover do cache local sigre_real_turmas_v1
+  const allTurmas = getCachedRealTurmas(undefined, undefined, '');
+  const nextTurmas = allTurmas.filter((t) => String(t.id || '').trim().toLowerCase() !== targetIdLow);
+  writeTurmasLocal(nextTurmas);
+
+  // 2) Remover referência em ucore_director_classes
+  if (typeof window !== 'undefined') {
+    try {
+      const rawClasses = localStorage.getItem('ucore_director_classes');
+      if (rawClasses) {
+        const parsed = JSON.parse(rawClasses);
+        if (Array.isArray(parsed)) {
+          let changed = false;
+          const cleaned = parsed.map((cls: any) => {
+            if (!cls || typeof cls !== 'object') return cls;
+            if (!matchesSchoolScope(cls.schoolId, cls.schoolName, params.schoolId, params.schoolName)) {
+              return cls;
+            }
+            if (normCompare(normalizeClasseName(cls.name || cls.classe || '')) !== normClsTarget) {
+              return cls;
+            }
+            const nextList = Array.isArray(cls.turmas)
+              ? cls.turmas.filter((tn: any) => normCompare(normalizeDesignacao(String(tn || ''))) !== normTmTarget)
+              : cls.turmas;
+            const nextDetails = Array.isArray(cls.turmasDetails)
+              ? cls.turmasDetails.filter(
+                  (td: any) => normCompare(normalizeDesignacao(String(td?.name || td?.turma || ''))) !== normTmTarget
+                )
+              : cls.turmasDetails;
+            const diff =
+              (Array.isArray(cls.turmas) && nextList.length !== cls.turmas.length) ||
+              (Array.isArray(cls.turmasDetails) && nextDetails.length !== cls.turmasDetails.length);
+            if (!diff) return cls;
+            changed = true;
+            return {
+              ...cls,
+              turmas: nextList,
+              turmasDetails: nextDetails,
+            };
+          });
+          if (changed) {
+            localStorage.setItem('ucore_director_classes', JSON.stringify(cleaned));
+          }
+        }
+      }
+    } catch {}
+
+    // 3) Desvincular professores atribuídos localmente (nunca apaga docentes)
+    let localAffectedTeachers = 0;
+    try {
+      const teacherKeys = ['ucore_director_teachers_v1', 'ucore_admin_teachers'];
+      for (const key of teacherKeys) {
+        const rawT = localStorage.getItem(key);
+        if (!rawT) continue;
+        const arr = JSON.parse(rawT);
+        if (!Array.isArray(arr)) continue;
+        let changed = false;
+        const nextArr = arr.map((t: any) => {
+          if (!t || !matchesSchoolScope(t.schoolId || t.school_id, t.schoolName || t.escola, params.schoolId, params.schoolName)) {
+            return t;
+          }
+          const asg = Array.isArray(t.assignedTurmas) ? t.assignedTurmas : null;
+          if (!asg || asg.length === 0) return t;
+          const filtered = asg.filter(
+            (a: any) =>
+              !(
+                normCompare(normalizeClasseName(a?.gradeClass || a?.classe || '')) === normClsTarget &&
+                normCompare(normalizeDesignacao(a?.turma || '')) === normTmTarget
+              )
+          );
+          if (filtered.length === asg.length) return t;
+          changed = true;
+          localAffectedTeachers += 1;
+          return {
+            ...t,
+            assignedTurmas: filtered,
+            _updatedAt: Date.now(),
+          };
+        });
+        if (changed) {
+          localStorage.setItem(key, JSON.stringify(nextArr));
+        }
+      }
+      if (localAffectedTeachers > 0) {
+        window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+      }
+    } catch {}
+
+    // 4) Desvincular alunos localmente quando confirmado (nunca apaga alunos)
+    let localAffectedStudents = 0;
+    if (params.unlinkStudents) {
+      ['ucore_registered_students_v2', 'ucore_admin_students', 'ucore_director_students'].forEach((key) => {
+        try {
+          const rawS = localStorage.getItem(key);
+          if (!rawS) return;
+          const arr = JSON.parse(rawS);
+          if (!Array.isArray(arr)) return;
+          let changed = false;
+          const nextArr = arr.map((st: any) => {
+            if (!st) return st;
+            const stTurmaId = String(st.turmaId || st.turma_id || st.registrationData?.turmaId || '')
+              .trim()
+              .toLowerCase();
+            const byId = Boolean(targetIdLow && stTurmaId && stTurmaId === targetIdLow);
+            const byName = Boolean(
+              doesStudentBelongToSchool(st, { id: params.schoolId, name: params.schoolName }) &&
+                normCompare(normalizeClasseName(st.classeEtapaModulo || st.classe || '')) === normClsTarget &&
+                normCompare(normalizeDesignacao(st.turma || '')) === normTmTarget
+            );
+            if (!byId && !byName) return st;
+            changed = true;
+            localAffectedStudents += 1;
+            return {
+              ...st,
+              turmaId: '',
+              turma: 'Sem turma',
+              registrationData: st.registrationData
+                ? { ...st.registrationData, turmaId: '', turma: 'Sem turma' }
+                : st.registrationData,
+              _updatedAt: Date.now(),
+            };
+          });
+          if (changed) {
+            localStorage.setItem(key, JSON.stringify(nextArr));
+          }
+        } catch {}
+      });
+      if (localAffectedStudents > 0) {
+        window.dispatchEvent(new CustomEvent('ucore-students-updated'));
+      }
+    }
+
+    emitStructureUpdated({
+      type: 'TURMA_DELETED',
+      turmaId: targetId,
+      classe: params.classe,
+      turmaName: params.turmaName,
+    });
+
+    return {
+      ok: true,
+      data: {
+        deletedId: targetId,
+        affectedTeachers: Math.max(serverAffectedTeachers, localAffectedTeachers),
+        affectedStudents: Math.max(serverAffectedStudents, localAffectedStudents),
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      deletedId: targetId,
+      affectedTeachers: serverAffectedTeachers,
+      affectedStudents: serverAffectedStudents,
+    },
+  };
 }
 
 /**

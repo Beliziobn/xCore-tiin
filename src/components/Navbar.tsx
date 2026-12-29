@@ -1195,7 +1195,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
                           <Megaphone className={pagesMenuIconClass('admin-anuncios')} strokeWidth={2} />
-                          <span className="truncate">Demandas e Editais</span>
+                          <span className="truncate">Anúncios e Comunicados</span>
                         </span>
                       </button>
                     )}
@@ -1551,6 +1551,24 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       </button>
                     )}
 
+                    {canUserAccessView(currentUser, 'diretor-comunicados').allowed && (
+                      <button
+                        id="dropdown-comunicados-dir-btn"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onSelectPage('diretor-comunicados');
+                          setShowPagesDropdown(false);
+                        }}
+                        className={pagesMenuItemClass('diretor-comunicados', 'comunicados')}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Megaphone className={pagesMenuIconClass('diretor-comunicados', 'comunicados')} strokeWidth={2} />
+                          <span className="truncate">Comunicados e Circulares</span>
+                        </span>
+                      </button>
+                    )}
+
                     {canUserAccessView(currentUser, 'materiais-programas').allowed && (
                       <button
                         id="dropdown-materiais-programas-dir-btn"
@@ -1697,6 +1715,24 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                     <div className="px-3 pt-0.5 pb-1 text-[11px] font-semibold text-[#6E6E73]">
                       Processos e Serviços
                     </div>
+
+                    {canUserAccessView(currentUser, 'professor-comunicados').allowed && (
+                      <button
+                        id="dropdown-comunicados-prof-btn"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onSelectPage('professor-comunicados');
+                          setShowPagesDropdown(false);
+                        }}
+                        className={pagesMenuItemClass('professor-comunicados', 'comunicados')}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Megaphone className={pagesMenuIconClass('professor-comunicados', 'comunicados')} strokeWidth={2} />
+                          <span className="truncate">Comunicados e Circulares</span>
+                        </span>
+                      </button>
+                    )}
 
                     {canUserAccessView(currentUser, 'materiais-programas').allowed && (
                       <button

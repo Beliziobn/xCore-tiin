@@ -35,6 +35,11 @@ import {
   normalizeGradeLevel,
   normalizeInideText,
 } from '../../data/inideOfficialCatalog';
+import {
+  isFifthOrSixthClass,
+  MONODOCENCIA_ASSISTIDA_DISCIPLINAS,
+  PRIMARIO_5_6_REGULAR_DISCIPLINAS,
+} from '../../data/educationStructure';
 import { PdfCanvasReader, downloadPdfFileSafely } from './PdfCanvasReader';
 
 export interface InideMaterialsPanelProps {
@@ -51,75 +56,30 @@ export interface InideMaterialsPanelProps {
 const MaterialFolderCard: React.FC<{
   title: string;
   subtitle: string;
-  meta: string;
-  frontColor: string;
-  backColor: string;
-  sheetTint: string;
-  badgeCount?: number;
+  compact?: boolean;
   onClick: () => void;
-}> = ({ title, subtitle, meta, frontColor, backColor, sheetTint, badgeCount, onClick }) => (
-  <button type="button" onClick={onClick} className="sigre-folder-card p-5 sm:p-6 text-left">
-    <div className="flex items-start justify-between gap-3 mb-4">
-      <div className="w-[82px] h-[66px] shrink-0">
-        <svg viewBox="0 0 96 76" className="w-full h-full sigre-folder-svg" aria-hidden="true">
-          {/* Pasta traseira */}
-          <path
-            d="M4 18C4 13.58 7.58 10 12 10H34L42 19H84C88.42 19 92 22.58 92 27V62C92 66.42 88.42 70 84 70H12C7.58 70 4 66.42 4 62V18Z"
-            fill={backColor}
-          />
-          {/* Folhas internas que sobem no hover */}
-          <rect
-            className="sigre-folder-sheet-2"
-            x="16"
-            y="14"
-            width="62"
-            height="42"
-            rx="5"
-            fill="#FFFFFF"
-            stroke="rgba(35,37,41,0.08)"
-            strokeWidth="1.2"
-          />
-          <rect
-            className="sigre-folder-sheet-1"
-            x="12"
-            y="19"
-            width="68"
-            height="42"
-            rx="5"
-            fill={sheetTint}
-            stroke="rgba(35,37,41,0.08)"
-            strokeWidth="1.2"
-          />
-          {/* Linhas sutis simulando texto */}
-          <g className="sigre-folder-sheet-1" opacity="0.55">
-            <line x1="20" y1="29" x2="54" y2="29" stroke={backColor} strokeWidth="2.5" strokeLinecap="round" />
-            <line x1="20" y1="36" x2="68" y2="36" stroke="#6E6E73" strokeWidth="1.8" strokeLinecap="round" />
-          </g>
-          {/* Aba frontal */}
-          <path
-            className="sigre-folder-flap"
-            d="M4 29C4 25.13 7.13 22 11 22H85C88.87 22 92 25.13 92 29V62C92 66.42 88.42 70 84 70H12C7.58 70 4 66.42 4 62V29Z"
-            fill={frontColor}
-          />
-          <path
-            className="sigre-folder-flap"
-            d="M11 22H85C88.87 22 92 25.13 92 29V32H4V29C4 25.13 7.13 22 11 22Z"
-            fill="rgba(255,255,255,0.16)"
-          />
-        </svg>
-      </div>
-      {typeof badgeCount === 'number' && (
-        <span className="px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#232529] text-xs font-semibold tabular-nums shrink-0">
-          {badgeCount}
-        </span>
-      )}
-    </div>
-
-    <h3 className="text-base sm:text-lg font-bold text-[#232529] leading-snug mb-1">{title}</h3>
-    <p className="text-xs sm:text-sm text-[#6E6E73] leading-relaxed line-clamp-2 mb-3">{subtitle}</p>
-    <div className="mt-auto pt-3 border-t border-black/[0.05] text-xs font-medium text-[#6E6E73]">
-      {meta}
-    </div>
+}> = ({ title, subtitle, compact = false, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`sigre-folder-card ${compact ? 'sigre-folder-card--sm' : ''}`}
+    aria-label={`${title} — ${subtitle}`}
+  >
+    <span className="sigre-folder-shadow" aria-hidden="true" />
+    <span className="sigre-folder-back" aria-hidden="true">
+      <span className="sigre-folder-back-tab" />
+      <span className="sigre-folder-back-body" />
+    </span>
+    <span className="sigre-folder-sheet sigre-folder-sheet-2" aria-hidden="true" />
+    <span className="sigre-folder-sheet sigre-folder-sheet-1" aria-hidden="true" />
+    <span className="sigre-folder-flap">
+      <span className={`block w-full font-semibold text-[#232529] leading-snug truncate ${compact ? 'text-[13px]' : 'text-[14px]'}`}>
+        {title}
+      </span>
+      <span className="block w-full text-[11px] font-medium text-[#6E6E73] leading-snug truncate mt-0.5 tabular-nums">
+        {subtitle}
+      </span>
+    </span>
   </button>
 );
 
@@ -127,13 +87,13 @@ const CoverThumb: React.FC<{
   item: InideMaterialItem;
 }> = ({ item }) => {
   const [failed, setFailed] = useState(false);
-  const meta = INIDE_KIND_META[item.kind];
 
   if (item.coverUrl && !failed) {
     return (
       <img
         src={item.coverUrl}
         alt={cleanMaterialTitle(item.title)}
+        referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className="w-14 h-20 rounded-xl object-cover shrink-0 bg-[#F2F2F7] border border-black/[0.06]"
         loading="lazy"
@@ -142,10 +102,7 @@ const CoverThumb: React.FC<{
   }
 
   return (
-    <div
-      className="w-14 h-20 rounded-xl shrink-0 flex flex-col items-center justify-center border border-black/[0.05]"
-      style={{ backgroundColor: meta.sheetTint, color: meta.accentColor }}
-    >
+    <div className="w-14 h-20 rounded-xl shrink-0 flex flex-col items-center justify-center bg-[#fff5f4] text-[#f75142] border border-[#f75142]/15">
       <BookOpen className="w-6 h-6 mb-1" />
       <span className="text-[9px] font-bold uppercase tracking-wide">PDF</span>
     </div>
@@ -233,6 +190,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
   const [selectedCycle, setSelectedCycle] = useState<InideEducationCycle | null>(null);
   const [selectedGrade, setSelectedGrade] = useState<string | null>(null);
   const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
+  const [regimeFilter56, setRegimeFilter56] = useState<'all' | 'REGIME_REGULAR' | 'MONODOCENCIA_ASSISTIDA'>('all');
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -303,16 +261,18 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
   const kindSummaries = useMemo(() => {
     return (['programa', 'manual', 'guia_metodologico'] as InideMaterialKind[]).map((kind) => {
       const items = mergedMaterials.filter((m) => m.kind === kind);
-      const cycles = new Set(items.map((m) => m.educationCycle));
+      const cycles = Array.from(new Set(items.map((m) => m.educationCycle)));
       const classes = new Set(items.map((m) => `${m.educationCycle}:${m.gradeLevel}`));
-      const withPdf = items.filter((m) => Boolean(m.attachmentDataUrl || m.externalSourceUrl)).length;
+      const cycleLabel =
+        cycles.length === 1
+          ? cycles[0]
+          : `${cycles.length} ${cycles.length === 1 ? 'nível' : 'níveis'}`;
+      const classLabel = `${classes.size} ${classes.size === 1 ? 'classe' : 'classes'}`;
       return {
         kind,
         meta: INIDE_KIND_META[kind],
         total: items.length,
-        withPdf,
-        cyclesCount: cycles.size,
-        classesCount: classes.size,
+        summaryLine: `${cycleLabel}, ${classLabel}`,
       };
     });
   }, [mergedMaterials]);
@@ -347,10 +307,12 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
     });
   }, [mergedMaterials, selectedKind]);
 
-  // Nível 3: disciplinas da classe seleccionada
+  const isSelectedGrade56 = Boolean(selectedGrade && isFifthOrSixthClass(selectedGrade));
+
+  // Nível 3: disciplinas da classe seleccionada (com filtro opcional por regime em 5.ª/6.ª Classe)
   const classItems = useMemo(() => {
     if (!selectedKind || !selectedGrade) return [];
-    return mergedMaterials
+    const baseItems = mergedMaterials
       .filter(
         (m) =>
           m.kind === selectedKind &&
@@ -358,7 +320,36 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
           (!selectedCycle || m.educationCycle === selectedCycle)
       )
       .sort((a, b) => cleanMaterialTitle(a.title).localeCompare(cleanMaterialTitle(b.title), 'pt'));
-  }, [mergedMaterials, selectedKind, selectedGrade, selectedCycle]);
+
+    if (!isFifthOrSixthClass(selectedGrade) || regimeFilter56 === 'all') {
+      return baseItems;
+    }
+    const targetTokens = (
+      regimeFilter56 === 'REGIME_REGULAR'
+        ? PRIMARIO_5_6_REGULAR_DISCIPLINAS
+        : MONODOCENCIA_ASSISTIDA_DISCIPLINAS
+    ).map((d) => normalizeInideText(d));
+
+    const matchAliases = (hay: string) => {
+      if (targetTokens.some((t) => hay.includes(t) || t.includes(hay))) return true;
+      if (regimeFilter56 === 'REGIME_REGULAR') {
+        return hay.includes('ciencias da natureza') || hay.includes('historia') || hay.includes('geografia') || hay.includes('moral') || hay.includes('manual') || hay.includes('musical');
+      }
+      return hay.includes('ciencias integradas') || hay.includes('cidadania') || hay.includes('frances') || hay.includes('lingua de angola') || hay.includes('linguas nacionais') || hay.includes('artistica');
+    };
+
+    return baseItems.filter((item) => {
+      const hay = normalizeInideText(`${item.subjectArea || ''} ${cleanMaterialTitle(item.title || '')}`);
+      if (hay.includes('portugues') || hay.includes('matematica')) return true;
+      if (hay.includes('educacao fisica e artistica') || hay.includes('ed fisica e artistica')) {
+        return regimeFilter56 === 'MONODOCENCIA_ASSISTIDA';
+      }
+      if (hay.includes('educacao fisica')) {
+        return regimeFilter56 === 'REGIME_REGULAR';
+      }
+      return matchAliases(hay);
+    });
+  }, [mergedMaterials, selectedKind, selectedGrade, selectedCycle, regimeFilter56]);
 
   // Nível 4: irmãos da mesma classe e contrapartidas da mesma disciplina
   const siblingItems = useMemo(() => {
@@ -577,26 +568,26 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
   const isTopLevel = !selectedKind && !selectedMaterial && !searchQuery.trim();
 
   return (
-    <div className="w-full max-w-[1380px] mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-7 min-w-0">
+    <div className="w-full max-w-[1160px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 min-w-0">
       {/* Notificação discreta */}
       {notice && (
         <div
           role="status"
           className={`fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 px-4 py-3 rounded-2xl shadow-lg border text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
             notice.type === 'success'
-              ? 'bg-white border-emerald-200 text-emerald-800'
-              : 'bg-white border-red-200 text-red-700'
+              ? 'bg-[#232529] border-[#232529] text-white'
+              : 'bg-white border-[#f75142]/30 text-[#c83a2d]'
           }`}
         >
-          {notice.type === 'success' ? <Check className="w-4 h-4 shrink-0" /> : <X className="w-4 h-4 shrink-0" />}
+          {notice.type === 'success' ? <Check className="w-4 h-4 shrink-0 text-[#f75142]" /> : <X className="w-4 h-4 shrink-0" />}
           <span className="min-w-0 break-words">{notice.text}</span>
         </div>
       )}
 
-      {/* Cabeçalho fixo */}
-      <header className="sticky top-16 z-20 -mx-3.5 sm:-mx-6 lg:-mx-8 px-3.5 sm:px-6 lg:px-8 py-3 bg-[#F2F2F7]/92 backdrop-blur-md border-b border-black/[0.05] mb-5 sm:mb-6">
+      {/* Cabeçalho limpo e minimalista (sem subtítulos/rotas redundantes) */}
+      <header className="sticky top-16 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3.5 bg-white/95 backdrop-blur-md border-b border-black/[0.06] mb-6 sm:mb-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             {!isTopLevel && (
               <button
                 type="button"
@@ -607,30 +598,21 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                     handleBack();
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white text-[#232529] text-xs sm:text-sm font-semibold border border-black/[0.06] hover:bg-[#F3F5F8] transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5F5F7] text-[#232529] text-xs sm:text-sm font-semibold hover:bg-[#EAEAEF] transition-colors cursor-pointer shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Voltar</span>
               </button>
             )}
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-2xl font-bold text-[#232529] truncate leading-tight">
-                {selectedMaterial
-                  ? cleanMaterialTitle(selectedMaterial.title)
-                  : selectedGrade
-                  ? `${selectedGrade}`
-                  : selectedKind
-                  ? INIDE_KIND_META[selectedKind].label
-                  : 'Acervo Curricular INIDE'}
-              </h1>
-              <p className="text-xs text-[#6E6E73] truncate">
-                {selectedMaterial
-                  ? `${INIDE_KIND_META[selectedMaterial.kind].shortLabel} · ${selectedMaterial.educationCycle} · ${selectedMaterial.gradeLevel}`
-                  : selectedGrade
-                  ? `${INIDE_KIND_META[selectedKind!].label} · ${selectedCycle || ''}`
-                  : 'Programas de Ensino, Manuais Escolares e Guias Metodológicos oficiais'}
-              </p>
-            </div>
+            <h1 className="text-xl sm:text-[26px] font-bold text-[#232529] tracking-[-0.02em] truncate leading-tight">
+              {selectedMaterial
+                ? cleanMaterialTitle(selectedMaterial.title)
+                : selectedGrade
+                ? selectedGrade
+                : selectedKind
+                ? INIDE_KIND_META[selectedKind].label
+                : 'Acervo Curricular INIDE'}
+            </h1>
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
@@ -661,7 +643,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="w-10 h-10 rounded-full bg-white border border-black/[0.06] text-[#232529] hover:bg-[#F3F5F8] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="w-10 h-10 rounded-full bg-[#F5F5F7] border border-black/[0.04] text-[#232529] hover:bg-[#EAEAEF] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 title="Pesquisar em todo o acervo"
                 aria-label="Pesquisar em todo o acervo"
               >
@@ -713,37 +695,31 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                   </span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                  {items.map((item) => {
-                    const ready = Boolean(item.attachmentDataUrl || item.externalSourceUrl);
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedKind(item.kind);
-                          setSelectedCycle(item.educationCycle);
-                          setSelectedGrade(item.gradeLevel);
-                          setSelectedMaterialId(item.id);
-                          setSearchQuery('');
-                          setSearchOpen(false);
-                        }}
-                        className="w-full flex items-start gap-3.5 p-4 rounded-[20px] bg-white border border-black/[0.06] hover:border-[#f75142]/40 hover:shadow-md transition-all text-left cursor-pointer"
-                      >
-                        <CoverThumb item={item} />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-[#f75142] mb-0.5">
-                            {INIDE_KIND_META[item.kind].shortLabel}
-                          </p>
-                          <h3 className="text-sm font-bold text-[#232529] leading-snug line-clamp-2">
-                            {cleanMaterialTitle(item.title)}
-                          </h3>
-                          <p className="text-xs text-[#6E6E73] mt-1 truncate">
-                            {item.subjectArea} · {ready ? 'PDF disponível' : 'Pronto p/ associar PDF'}
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
+                  {items.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedKind(item.kind);
+                        setSelectedCycle(item.educationCycle);
+                        setSelectedGrade(item.gradeLevel);
+                        setSelectedMaterialId(item.id);
+                        setSearchQuery('');
+                        setSearchOpen(false);
+                      }}
+                      className="w-full flex items-start gap-3.5 p-4 rounded-[20px] bg-white border border-black/[0.06] hover:border-[#f75142]/40 hover:shadow-md transition-all text-left cursor-pointer"
+                    >
+                      <CoverThumb item={item} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-[#f75142] mb-0.5">
+                          {INIDE_KIND_META[item.kind].shortLabel}
+                        </p>
+                        <h3 className="text-sm font-bold text-[#232529] leading-snug line-clamp-2">
+                          {cleanMaterialTitle(item.title)}
+                        </h3>
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </section>
             ))
@@ -752,13 +728,10 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
       ) : selectedMaterial ? (
         /* NÍVEL 4 — LEITOR PDF EM FOCO */
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 p-3.5 sm:p-4 rounded-[22px] bg-white border border-black/[0.06]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 py-2 border-b border-black/[0.06]">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <span className="px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#232529] text-xs font-semibold">
-                {selectedMaterial.inideCode}
-              </span>
               {selectedMaterial.targetSchoolName && (
-                <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-semibold truncate max-w-[220px]">
+                <span className="text-xs font-semibold text-[#c83a2d] truncate max-w-[240px]">
                   Exclusivo: {selectedMaterial.targetSchoolName}
                 </span>
               )}
@@ -772,7 +745,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         setSelectedKind(cp.kind);
                         setSelectedMaterialId(cp.id);
                       }}
-                      className="px-3 py-1 rounded-full bg-[#F2F2F7] hover:bg-[#f75142]/10 hover:text-[#f75142] text-xs font-semibold text-[#232529] transition-colors cursor-pointer"
+                      className="px-3 py-1.5 rounded-full bg-[#F5F5F7] hover:bg-[#f75142]/10 hover:text-[#f75142] text-xs font-semibold text-[#232529] transition-colors cursor-pointer"
                     >
                       Ver {INIDE_KIND_META[cp.kind].shortLabel}
                     </button>
@@ -782,45 +755,37 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {selectedMaterial.attachmentDataUrl && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadPdfFileSafely(
-                        selectedMaterial.attachmentDataUrl!,
-                        selectedMaterial.attachmentName || `${selectedMaterial.title}.pdf`
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E5E5EA] text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Descarregar PDF</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReaderFullscreen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#232529] text-white hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    <span>Ecrã inteiro</span>
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={() =>
+                  downloadPdfFileSafely(
+                    selectedMaterial.attachmentDataUrl,
+                    selectedMaterial.attachmentName || `${selectedMaterial.title}.pdf`
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F5F5F7] hover:bg-[#EAEAEF] text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Descarregar PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setReaderFullscreen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#232529] text-white hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Ecrã inteiro</span>
+              </button>
               {canDeleteSelected && <HoldToDeleteButton onConfirm={handleConfirmDelete} />}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[270px_minmax(0,1fr)] gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-5 items-start">
             {/* Índice lateral fixo de disciplinas irmãs */}
-            <aside className="rounded-[22px] bg-white border border-black/[0.06] p-3.5 lg:sticky lg:top-36 max-h-[65dvh] overflow-y-auto">
-              <p className="text-xs font-bold text-[#6E6E73] px-2.5 mb-2">
-                {selectedMaterial.gradeLevel} · {INIDE_KIND_META[selectedMaterial.kind].shortLabel}
-              </p>
+            <aside className="rounded-[22px] bg-[#FAFAFC] border border-black/[0.05] p-3 lg:sticky lg:top-36 max-h-[65dvh] overflow-y-auto">
               <div className="space-y-1">
                 {siblingItems.map((sib) => {
                   const active = sib.id === selectedMaterial.id;
-                  const ready = Boolean(sib.attachmentDataUrl || sib.externalSourceUrl);
                   return (
                     <button
                       key={sib.id}
@@ -829,11 +794,11 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                       className={`w-full text-left px-3 py-2 rounded-xl text-xs sm:text-sm flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#f75142]/10 text-[#f75142] font-bold'
-                          : 'text-[#232529] hover:bg-[#F2F2F7] font-medium'
+                          : 'text-[#232529] hover:bg-white font-medium'
                       }`}
                     >
                       <span className="truncate">{cleanMaterialTitle(sib.title)}</span>
-                      {ready && <FileText className="w-3.5 h-3.5 shrink-0 opacity-70" />}
+                      <FileText className="w-3.5 h-3.5 shrink-0 opacity-60" />
                     </button>
                   );
                 })}
@@ -846,6 +811,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                 fileName={selectedMaterial.attachmentName || `${selectedMaterial.title}.pdf`}
                 title={cleanMaterialTitle(selectedMaterial.title)}
                 emptyNote={selectedMaterial.sourceUnavailableNote}
+                officialSourceUrl={selectedMaterial.externalSourceUrl}
                 canSupply={canSupply}
                 onRequestUpload={() => openSupplyPrefilled(selectedMaterial)}
                 externalFullscreenOpen={readerFullscreen}
@@ -856,31 +822,62 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
         </div>
       ) : selectedGrade && selectedKind ? (
         /* NÍVEL 3 — LISTA DE DISCIPLINAS DA CLASSE */
-        <div className="space-y-5">
-          {/* Alternador rápido de Tipo na mesma classe */}
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-white border border-black/[0.06]">
-            {(['programa', 'manual', 'guia_metodologico'] as InideMaterialKind[]).map((k) => {
-              const active = k === selectedKind;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setSelectedKind(k)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                    active ? 'bg-[#232529] text-white' : 'text-[#6E6E73] hover:text-[#232529]'
-                  }`}
-                >
-                  {INIDE_KIND_META[k].shortLabel}
-                </button>
-              );
-            })}
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-[#F5F5F7]">
+              {(['programa', 'manual', 'guia_metodologico'] as InideMaterialKind[]).map((k) => {
+                const active = k === selectedKind;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setSelectedKind(k)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      active ? 'bg-[#232529] text-white' : 'text-[#6E6E73] hover:text-[#232529]'
+                    }`}
+                  >
+                    {INIDE_KIND_META[k].shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            {isSelectedGrade56 && (
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-[#F5F5F7]">
+                {(
+                  [
+                    { id: 'all', label: 'Todos' },
+                    { id: 'REGIME_REGULAR', label: 'Regular (9)' },
+                    { id: 'MONODOCENCIA_ASSISTIDA', label: 'Monodocência Assistida (7)' },
+                  ] as const
+                ).map((opt) => {
+                  const active = regimeFilter56 === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setRegimeFilter56(opt.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? opt.id === 'MONODOCENCIA_ASSISTIDA'
+                            ? 'bg-[#FDECEB] text-[#C94237]'
+                            : 'bg-white text-[#232529] shadow-xs'
+                          : 'text-[#6E6E73] hover:text-[#232529]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {classItems.length === 0 ? (
-            <div className="rounded-[24px] bg-white p-10 text-center border border-black/[0.06]">
+            <div className="rounded-[24px] bg-[#FAFAFC] p-10 text-center border border-black/[0.05]">
               <FolderOpen className="w-8 h-8 text-[#6E6E73] mx-auto mb-2.5" />
               <p className="text-sm font-semibold text-[#232529]">
-                Ainda não há {INIDE_KIND_META[selectedKind].label.toLowerCase()} para a {selectedGrade}.
+                Ainda não há {INIDE_KIND_META[selectedKind].label.toLowerCase()} disponíveis para esta classe.
               </p>
               {canSupply && (
                 <button
@@ -896,7 +893,12 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {classItems.map((item) => {
-                const ready = Boolean(item.attachmentDataUrl || item.externalSourceUrl);
+                const cleanTitle = cleanMaterialTitle(item.title);
+                const showSub =
+                  item.targetSchoolName ||
+                  (normalizeInideText(item.subjectArea) !== normalizeInideText(cleanTitle)
+                    ? item.subjectArea
+                    : '');
                 return (
                   <button
                     key={item.id}
@@ -905,29 +907,15 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                     className="w-full flex items-start gap-3.5 p-4 rounded-[22px] bg-white border border-black/[0.06] hover:border-[#f75142]/40 hover:shadow-md transition-all text-left cursor-pointer"
                   >
                     <CoverThumb item={item} />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 flex flex-col justify-center min-h-[80px]">
                       <h3 className="text-sm font-bold text-[#232529] leading-snug line-clamp-2">
-                        {cleanMaterialTitle(item.title)}
+                        {cleanTitle}
                       </h3>
-                      <p className="text-xs text-[#6E6E73] mt-1 truncate">
-                        {item.subjectArea} · {item.editionYear}
-                      </p>
-                      <div className="mt-2.5 flex items-center gap-2 text-[11px] font-semibold">
-                        {ready ? (
-                          <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                            PDF pronto
-                          </span>
-                        ) : (
-                          <span className="text-[#6E6E73] bg-[#F2F2F7] px-2 py-0.5 rounded-full">
-                            Catalogado
-                          </span>
-                        )}
-                        {item.targetSchoolName && (
-                          <span className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full truncate max-w-[130px]">
-                            Escola
-                          </span>
-                        )}
-                      </div>
+                      {showSub && (
+                        <p className="text-xs text-[#6E6E73] mt-1 truncate">
+                          {showSub}
+                        </p>
+                      )}
                     </div>
                   </button>
                 );
@@ -936,9 +924,9 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
           )}
         </div>
       ) : selectedKind ? (
-        /* NÍVEL 2 — PASTAS POR CLASSE AGRUPADAS POR CICLO */
-        <div className="space-y-6">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-white border border-black/[0.06]">
+        /* NÍVEL 2 — PASTAS 3D POR CLASSE AGRUPADAS POR CICLO */
+        <div className="space-y-9">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-[#F5F5F7]">
             {(['programa', 'manual', 'guia_metodologico'] as InideMaterialKind[]).map((k) => {
               const active = k === selectedKind;
               return (
@@ -956,75 +944,39 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
             })}
           </div>
 
-          {cycleGroupsForKind.map(({ cycle, grades }) => {
-            const meta = INIDE_KIND_META[selectedKind];
-            return (
-              <section key={cycle} className="space-y-3">
-                <h2 className="text-sm sm:text-base font-bold text-[#232529] px-1">{cycle}</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {grades.map((g) => (
-                    <MaterialFolderCard
-                      key={`${cycle}-${g.grade}`}
-                      title={g.grade}
-                      subtitle={cycle}
-                      meta={
-                        g.readyCount > 0
-                          ? `${g.count} disciplina(s) · ${g.readyCount} PDF(s) pronto(s)`
-                          : `${g.count} disciplina(s) catalogada(s)`
-                      }
-                      frontColor={meta.folderFront}
-                      backColor={meta.folderBack}
-                      sheetTint={meta.sheetTint}
-                      badgeCount={g.count}
-                      onClick={() => {
-                        setSelectedCycle(cycle);
-                        setSelectedGrade(g.grade);
-                      }}
-                    />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+          {cycleGroupsForKind.map(({ cycle, grades }) => (
+            <section key={cycle} className="space-y-6">
+              <h2 className="text-base font-bold text-[#232529] px-1">{cycle}</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6 sm:gap-7 pb-2">
+                {grades.map((g) => (
+                  <MaterialFolderCard
+                    key={`${cycle}-${g.grade}`}
+                    title={g.grade}
+                    subtitle={`${g.count} ${g.count === 1 ? 'documento' : 'documentos'}`}
+                    compact
+                    onClick={() => {
+                      setSelectedCycle(cycle);
+                      setSelectedGrade(g.grade);
+                      setRegimeFilter56('all');
+                    }}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
       ) : (
-        /* NÍVEL 1 — PASTAS POR TIPO */
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {kindSummaries.map(({ kind, meta, total, withPdf, cyclesCount, classesCount }) => (
+        /* NÍVEL 1 — 3 PASTAS COMPACTAS CENTRADAS */
+        <div className="pt-8 sm:pt-12 pb-12">
+          <div className="max-w-[700px] mx-auto grid grid-cols-1 sm:grid-cols-3 gap-7 sm:gap-8 items-center">
+            {kindSummaries.map(({ kind, meta, summaryLine }) => (
               <MaterialFolderCard
                 key={kind}
                 title={meta.label}
-                subtitle={meta.description}
-                meta={`${cyclesCount} níveis · ${classesCount} classes · ${withPdf} PDF(s) disponível(is)`}
-                frontColor={meta.folderFront}
-                backColor={meta.folderBack}
-                sheetTint={meta.sheetTint}
-                badgeCount={total}
+                subtitle={summaryLine}
                 onClick={() => setSelectedKind(kind)}
               />
             ))}
-          </div>
-
-          <div className="rounded-[24px] bg-white border border-black/[0.06] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold text-[#232529]">
-                Leitura integrada em qualquer dispositivo
-              </h2>
-              <p className="text-xs sm:text-sm text-[#6E6E73] mt-1">
-                Navegue por tipo, nível e classe ou use a pesquisa global para abrir rapidamente os documentos oficiais em PDF.
-              </p>
-            </div>
-            {canSupply && (
-              <button
-                type="button"
-                onClick={() => openSupplyPrefilled()}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#F2F2F7] hover:bg-[#E5E5EA] text-[#232529] text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0"
-              >
-                <Upload className="w-4 h-4 text-[#f75142]" />
-                <span>Fornecer material</span>
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -1260,7 +1212,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                             className="w-full text-xs sm:text-sm text-[#232529]"
                           />
                           {selectedFile && (
-                            <p className="text-xs text-emerald-700 font-semibold mt-2">
+                            <p className="text-xs text-[#232529] font-semibold mt-2">
                               Seleccionado: {selectedFile.name} ({(selectedFile.size / (1024 * 1024)).toFixed(2)} MB)
                             </p>
                           )}

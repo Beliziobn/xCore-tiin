@@ -9,6 +9,7 @@ import { normalizeProvinceName, normalizeMunicipioName } from '../../data/angola
 import { ArrowLeft, GraduationCap, ArrowRightLeft, Building2, Landmark, CheckCircle2, Search, Send, Printer, Copy, Check, AlertCircle, Loader2, FileCheck, MessageCircle, X, Edit3, Trash2, CalendarRange, MapPin, FileDown } from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import type { QuickServiceType, QuickServiceRequest } from '../../types';
+import { QuickServicesView } from '../QuickServicesView';
 import {
   submitQuickServiceRequest,
   updateSubmittedQuickServiceRequest,
@@ -1646,6 +1647,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       {/* =====================================================================
           IN-FLOW HEADER (Evita sobreposição com o Navbar fixo)
           ===================================================================== */}
+      {activeTab !== 'catalog' && (
       <div className="no-print bg-[#FFFFFF] border-b border-[#E1E3E8]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div className="flex flex-wrap items-center gap-3">
@@ -1714,15 +1716,30 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           </nav>
         </div>
       </div>
+      )}
 
       {/* =====================================================================
           MAIN CONTENT
           ===================================================================== */}
+      {activeTab === 'catalog' ? (
+        <QuickServicesView
+          onClose={onNavigateHome}
+          fallbackSchools={schools}
+          onOpenMyRequests={() => {
+            setActiveTab('requests');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenLegacyService={(serviceType) => {
+            const match = CATALOG_SERVICES.find((s) => s.type === serviceType);
+            if (match) openServiceModal(match);
+          }}
+        />
+      ) : (
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 text-left">
         {/* ===================================================================
-            VIEW 1: CATÁLOGO DE SERVIÇOS
+            VIEW 1: CATÁLOGO DE SERVIÇOS (LEGACY HIDDEN WHEN NEW VIEW ACTIVE)
             =================================================================== */}
-        {activeTab === 'catalog' && (
+        {false && (
           <section id="catalogSection" aria-labelledby="catalogTitle">
             <div className="mb-4">
               <h1
@@ -2868,6 +2885,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           );
         })()}
       </main>
+      )}
 
       {/* =====================================================================
           MODAL DIALOG: NOVO PEDIDO / EDITAR RASCUNHO (ModalShell)

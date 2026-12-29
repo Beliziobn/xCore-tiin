@@ -1755,6 +1755,58 @@ function getCachedSchoolsForPauta(): any[] {
   return _cachedSchoolsParsedForPauta;
 }
 
+function readSavedTurmaRegimeFromCache(
+  schoolId: string,
+  schoolName: string,
+  normClasse: string,
+  normTurma: string
+): RegimePedagogico | undefined {
+  if (typeof localStorage === 'undefined') return undefined;
+  try {
+    const raw = localStorage.getItem('sigre_real_turmas_v1');
+    if (!raw) return undefined;
+    const turmas = JSON.parse(raw);
+    if (!Array.isArray(turmas) || turmas.length === 0) return undefined;
+    const cleanSchoolId = String(schoolId || '').trim().toLowerCase();
+    const cleanSchoolName = String(schoolName || '').trim();
+    const candidates = turmas.filter((t: any) => {
+      if (!t || String(t.status || '').toLowerCase() === 'inativa') return false;
+      if (normalizeClasseName(String(t.classe || '')) !== normClasse) return false;
+      if (cleanSchoolId || (cleanSchoolName && !isPlaceholderSchoolName(cleanSchoolName))) {
+        const tId = String(t.schoolId || t.school_id || '').trim().toLowerCase();
+        const tName = String(t.schoolName || t.school_name || '').trim();
+        const byId = Boolean(cleanSchoolId && tId && cleanSchoolId === tId);
+        const byName = Boolean(
+          cleanSchoolName &&
+            tName &&
+            areSameCanonicalSchool(
+              { id: tId || undefined, name: tName },
+              { id: cleanSchoolId || undefined, name: cleanSchoolName }
+            )
+        );
+        if (!byId && !byName) return false;
+      }
+      return true;
+    });
+    const exact = candidates.find(
+      (t: any) => normalizeTurmaName(String(t.designacao || t.nome || '')) === normTurma
+    );
+    const chosen = exact || candidates[0];
+    if (!chosen) return undefined;
+    const rawReg = chosen.regimePedagogico || chosen.regime_pedagogico;
+    if (rawReg) return normalizeRegimePedagogico(rawReg, 'REGIME_REGULAR');
+    if (chosen.nivelEnsino === 'primario_monodocencia_assistida' || chosen.nivel_ensino === 'primario_monodocencia_assistida') {
+      return 'MONODOCENCIA_ASSISTIDA';
+    }
+    if (chosen.nivelEnsino === 'primario_regular' || chosen.nivel_ensino === 'primario_regular') {
+      return 'REGIME_REGULAR';
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function consolidateTurmaPauta(
   classe: string,
   turma: string,
@@ -1767,13 +1819,6 @@ export function consolidateTurmaPauta(
   const normTurma = normalizeTurmaName(turma || 'Turma A');
   const all = getStoredMiniPautas();
   const gradingScale = getGradingScaleForClass(normClasse);
-  const resolvedRegimePedagogico: RegimePedagogico | undefined = isFifthOrSixthClass(normClasse)
-    ? normalizeRegimePedagogico(regimePedagogicoOverride, 'MONODOCENCIA_ASSISTIDA')
-    : undefined;
-  const officialDisciplinas = getDisciplinasForClass(normClasse, resolvedRegimePedagogico);
-  const strictOfficialSet = resolvedRegimePedagogico
-    ? new Set(officialDisciplinas.map((d) => normalizeDisciplineToken(d)))
-    : null;
 
   let targetSchool = (schoolNameFallback || '').trim();
   let targetSchoolId = (schoolIdFallback || '').trim();
@@ -1810,6 +1855,34 @@ export function consolidateTurmaPauta(
   });
 
   const finalRecords: TeacherMiniPautaRecord[] = matching;
+
+  // Prioridade para 5.ª/6.ª: override explícito -> regime gravado na turma -> mini-pauta existente -> REGIME_REGULAR
+  const savedTurmaRegime = isFifthOrSixthClass(normClasse)
+    ? readSavedTurmaRegimeFromCache(targetSchoolId, targetSchool, normClasse, normTurma)
+    : undefined;
+  const savedRecordRegimeRaw = finalRecords.find(
+    (r) =>
+      (r as any)?.regimePedagogico ||
+      (r as any)?.regime_pedagogico ||
+      r.regimeClasse === 'monodocencia_coadjuvada'
+  );
+  const savedRecordRegime: RegimePedagogico | undefined = savedRecordRegimeRaw
+    ? normalizeRegimePedagogico(
+        (savedRecordRegimeRaw as any)?.regimePedagogico ||
+          (savedRecordRegimeRaw as any)?.regime_pedagogico ||
+          savedRecordRegimeRaw.regimeClasse,
+        'REGIME_REGULAR'
+      )
+    : undefined;
+  const resolvedRegimePedagogico: RegimePedagogico | undefined = isFifthOrSixthClass(normClasse)
+    ? regimePedagogicoOverride
+      ? normalizeRegimePedagogico(regimePedagogicoOverride, 'REGIME_REGULAR')
+      : savedTurmaRegime || savedRecordRegime || 'REGIME_REGULAR'
+    : undefined;
+  const officialDisciplinas = getDisciplinasForClass(normClasse, resolvedRegimePedagogico);
+  const strictOfficialSet = resolvedRegimePedagogico
+    ? new Set(officialDisciplinas.map((d) => normalizeDisciplineToken(d)))
+    : null;
 
   // Carregar os alunos efetivamente matriculados na Escola para esta Classe, Turma (e Sala)
   const rosterInfo = getTurmaRosterAndTeacherInfo(
@@ -3076,10 +3149,11 @@ function normalizeDisciplineToken(value: string = ''): string {
 export function getAssignedDisciplinasForTeacherTurma(
   assignmentSubject: string | undefined,
   teacherFallbackDisciplinas: string | undefined,
-  classe: string
+  classe: string,
+  regimePedagogico?: RegimePedagogico | string | null
 ): string[] {
-  const official = getDisciplinasForClass(classe);
-  const assignable = getAssignableDisciplinasForClass(classe);
+  const official = getDisciplinasForClass(classe, regimePedagogico);
+  const assignable = getAssignableDisciplinasForClass(classe, regimePedagogico);
 
   if (isZeroDisciplinesMarker(assignmentSubject)) {
     return [];
