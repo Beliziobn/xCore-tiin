@@ -1,7 +1,7 @@
 /* SIGRE Quêssua Service Worker — enables instant Android WebAPK & Windows standalone install
  * Network-first for navigation & zero interference with /api, /downloads, Supabase, or Firebase.
  */
-const CACHE_NAME = 'sigre-app-shell-v2-4-0';
+const CACHE_NAME = 'sigre-app-shell-v2-4-1';
 const CORE_SHELL_ASSETS = [
   '/manifest.json',
   '/pwa-192x192.png',
@@ -91,3 +91,35 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+self.addEventListener('notificationclick', (event) => {
+  const notif = event.notification;
+  const data = (notif && notif.data) || {};
+  const route = typeof data.route === 'string' ? data.route : '';
+  const id = typeof data.id === 'string' ? data.id : '';
+  notif.close();
+
+  const targetUrl = route
+    ? `/?notifRoute=${encodeURIComponent(route)}${id ? `&notifId=${encodeURIComponent(id)}` : ''}`
+    : '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.postMessage({
+            type: 'sigre-notification-click',
+            id,
+            route,
+          });
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
+});
+

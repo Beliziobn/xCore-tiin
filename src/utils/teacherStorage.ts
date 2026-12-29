@@ -18,6 +18,7 @@ import type {
   TeacherAuditLog,
 } from '../types';
 import { normalizeTeacherSchedule } from './teacherSchedule';
+import { postSigreBroadcast } from './realtimeBroadcast';
 import {
   saveTeacherToFirestore,
   deleteTeacherFromFirestore,
@@ -1766,17 +1767,11 @@ export function saveTeacher(
         }
       }, 0);
 
-      try {
-        if (typeof BroadcastChannel !== 'undefined') {
-          const bc = new BroadcastChannel('sigre_realtime_channel');
-          bc.postMessage({
-            type: 'TEACHER_ASSIGNMENTS_UPDATED',
-            teacherId: savedRecord.id,
-            timestamp: nowSyncTs,
-          });
-          bc.close();
-        }
-      } catch {}
+      postSigreBroadcast({
+        type: 'TEACHER_ASSIGNMENTS_UPDATED',
+        teacherId: savedRecord.id,
+        timestamp: nowSyncTs,
+      });
 
       window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));

@@ -8,7 +8,6 @@ import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { setupSignalingServer, getRoomsList, createOrGetRoom, getRoomPresence, dispatchHttpSignal, getSocketIOServer } from "./server/signaling";
 import {
-  buildNativeSourceKitZip,
   getBinaryMimeType,
   getVerifiedPackagesCatalog,
   resolveVerifiedLocalBinary,
@@ -90,7 +89,7 @@ async function startServer() {
     next();
   });
 
-  // Lightweight built-in gzip compression for large /api/* JSON responses (> 16KB)
+  // Lightweight built-in non-blocking gzip compression for large /api/* JSON responses (> 16KB)
   app.use("/api", (req, res, next) => {
     const acceptEncoding = String(req.headers["accept-encoding"] || "");
     if (!acceptEncoding.includes("gzip")) return next();
@@ -102,12 +101,19 @@ async function startServer() {
       try {
         const jsonStr = JSON.stringify(body);
         if (jsonStr && jsonStr.length > 16384) {
-          const gz = zlib.gzipSync(Buffer.from(jsonStr, "utf-8"), { level: 4 });
-          res.setHeader("Content-Type", "application/json; charset=utf-8");
-          res.setHeader("Content-Encoding", "gzip");
-          res.setHeader("Vary", "Accept-Encoding");
-          res.setHeader("Content-Length", gz.length);
-          return res.end(gz);
+          zlib.gzip(Buffer.from(jsonStr, "utf-8"), { level: 4 }, (gzErr, gz) => {
+            if (res.headersSent) return;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            if (gzErr || !gz) {
+              res.end(jsonStr);
+              return;
+            }
+            res.setHeader("Content-Encoding", "gzip");
+            res.setHeader("Vary", "Accept-Encoding");
+            res.setHeader("Content-Length", gz.length);
+            res.end(gz);
+          });
+          return res;
         }
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         return res.end(jsonStr);
@@ -2401,20 +2407,37 @@ async function startServer() {
       cachedSyncGzipBuf = null;
       cachedSyncPayloadKey = cacheKey;
     }
+    const jsonBuf = cachedSyncJsonBuf;
     const acceptEncoding = String(req.headers["accept-encoding"] || "");
-    if (acceptEncoding.includes("gzip") && cachedSyncJsonBuf.length > 4096) {
-      if (!cachedSyncGzipBuf) {
-        cachedSyncGzipBuf = zlib.gzipSync(cachedSyncJsonBuf, { level: 4 });
+    if (acceptEncoding.includes("gzip") && jsonBuf.length > 4096) {
+      if (cachedSyncGzipBuf) {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Content-Encoding", "gzip");
+        res.setHeader("Vary", "Accept-Encoding");
+        res.setHeader("Content-Length", cachedSyncGzipBuf.length);
+        return res.end(cachedSyncGzipBuf);
       }
-      res.setHeader("Content-Type", "application/json; charset=utf-8");
-      res.setHeader("Content-Encoding", "gzip");
-      res.setHeader("Vary", "Accept-Encoding");
-      res.setHeader("Content-Length", cachedSyncGzipBuf.length);
-      return res.end(cachedSyncGzipBuf);
+      zlib.gzip(jsonBuf, { level: 4 }, (gzErr, gz) => {
+        if (res.headersSent) return;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        if (gzErr || !gz) {
+          res.setHeader("Content-Length", jsonBuf.length);
+          res.end(jsonBuf);
+          return;
+        }
+        if (cachedSyncPayloadKey === cacheKey) {
+          cachedSyncGzipBuf = gz;
+        }
+        res.setHeader("Content-Encoding", "gzip");
+        res.setHeader("Vary", "Accept-Encoding");
+        res.setHeader("Content-Length", gz.length);
+        res.end(gz);
+      });
+      return;
     }
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("Content-Length", cachedSyncJsonBuf.length);
-    return res.end(cachedSyncJsonBuf);
+    res.setHeader("Content-Length", jsonBuf.length);
+    return res.end(jsonBuf);
   }
 
   function flushDiskWriteQueue() {
@@ -2525,25 +2548,31 @@ async function startServer() {
   }
 
   // Defer heavy disk persistence & backup snapshot sanitization until after port 3000 is listening
-  // so dev server startup is instant and never times out on cold boots.
+  // so dev server startup is instant and never blocks the Express event loop.
   setTimeout(() => {
     persistNetworkStore();
-    try {
-      if (fs.existsSync(backupsDir)) {
-        const bkpFiles = fs.readdirSync(backupsDir).filter((f) => f.endsWith(".json"));
+    void (async () => {
+      try {
+        const markerPath = path.join(backupsDir, ".sanitized_v1");
+        if (fs.existsSync(markerPath)) return;
+        const dirExists = await fs.promises.access(backupsDir).then(() => true).catch(() => false);
+        if (!dirExists) return;
+        const bkpFiles = (await fs.promises.readdir(backupsDir)).filter((f) => f.endsWith(".json"));
         for (const bf of bkpFiles) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
           try {
             const bfPath = path.join(backupsDir, bf);
-            const raw = fs.readFileSync(bfPath, "utf-8");
+            const raw = await fs.promises.readFile(bfPath, "utf-8");
             const parsed = JSON.parse(raw);
             if (parsed && parsed.store && typeof parsed.store === "object") {
               parsed.store = normalizeStoreObject(parsed.store);
-              fs.writeFileSync(bfPath, JSON.stringify(parsed, null, 2), "utf-8");
+              await fs.promises.writeFile(bfPath, JSON.stringify(parsed), "utf-8");
             }
           } catch {}
         }
-      }
-    } catch {}
+        await fs.promises.writeFile(markerPath, new Date().toISOString(), "utf-8").catch(() => {});
+      } catch {}
+    })();
   }, 4000);
 
   // ============================================================================
@@ -2638,8 +2667,12 @@ async function startServer() {
         },
       };
 
-      const content = JSON.stringify(payload, null, 2);
-      fs.writeFileSync(filePath, content, "utf-8");
+      const content = JSON.stringify(payload);
+      if (label === "diario-automatico") {
+        void fs.promises.writeFile(filePath, content, "utf-8").catch(() => {});
+      } else {
+        fs.writeFileSync(filePath, content, "utf-8");
+      }
 
       return {
         id: payload.meta.id,
@@ -2705,13 +2738,11 @@ async function startServer() {
     }
   }
 
-  function checkDailyBackup() {
+  async function checkDailyBackup() {
     try {
-      if (!fs.existsSync(backupsDir)) {
-        fs.mkdirSync(backupsDir, { recursive: true });
-      }
+      await fs.promises.mkdir(backupsDir, { recursive: true });
       const todayPrefix = `sigre-backup_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`;
-      const files = fs.readdirSync(backupsDir);
+      const files = await fs.promises.readdir(backupsDir);
       const existsToday = files.some((f) => f.startsWith(todayPrefix));
       if (!existsToday) {
         createBackupSnapshot("diario-automatico", "sistema");
@@ -2721,7 +2752,7 @@ async function startServer() {
     }
   }
   setTimeout(() => {
-    checkDailyBackup();
+    void checkDailyBackup();
   }, 6000);
 
   function isPlaceholderSchoolValue(value: unknown): boolean {
@@ -3382,10 +3413,55 @@ async function startServer() {
     };
   };
 
+  const resolveActorSubRoles = (
+    actorEmail: string,
+    actorRole: string,
+    req: express.Request
+  ): {
+    adminRole?: string;
+    schoolRole?: string;
+    isMasterAdmin: boolean;
+    hasKnownSubRole: boolean;
+  } => {
+    const emailLow = String(actorEmail || "").trim().toLowerCase();
+    if (emailLow === "dmedoquessua@gmail.com") {
+      return {
+        adminRole: "diretor_municipal",
+        schoolRole: undefined,
+        isMasterAdmin: true,
+        hasKnownSubRole: true,
+      };
+    }
+    const matchedUser =
+      emailLow && emailLow !== "dev-local"
+        ? (networkStore.users || []).find(
+            (u: any) => String(u?.email || "").trim().toLowerCase() === emailLow
+          )
+        : undefined;
+    const headerAdminRole = String(req.headers["x-sigre-actor-admin-role"] || "").trim().toLowerCase();
+    const headerSchoolRole = String(req.headers["x-sigre-actor-school-role"] || "").trim().toLowerCase();
+
+    const adminRole = String(
+      matchedUser?.adminRole || matchedUser?.adminStaffRole || headerAdminRole || ""
+    )
+      .trim()
+      .toLowerCase() || undefined;
+    const schoolRole = String(matchedUser?.schoolRole || headerSchoolRole || "")
+      .trim()
+      .toLowerCase() || undefined;
+    const roleNorm = String(matchedUser?.role || actorRole || "").trim().toLowerCase();
+    const isMasterAdmin =
+      roleNorm === "admin" &&
+      (adminRole === "diretor_municipal" || adminRole === "admin_sistema");
+    const hasKnownSubRole = Boolean(matchedUser || adminRole || schoolRole);
+    return { adminRole, schoolRole, isMasterAdmin, hasKnownSubRole };
+  };
+
   const requirePrivilegedAdminAction = (req: express.Request, res: express.Response, next: express.NextFunction) => {
     void authenticatePrivilegedRequest(req, res, "esta operação administrativa").then((authResult) => {
       if (!authResult.ok) return;
-      (req as any).sigreAuth = authResult;
+      const sub = resolveActorSubRoles(authResult.actorEmail, authResult.actorRole, req);
+      (req as any).sigreAuth = { ...authResult, ...sub };
       auditLogsStore.push({
         id: `priv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         action: `PRIVILEGED_${req.method.toUpperCase()}`,
@@ -3661,7 +3737,44 @@ async function startServer() {
     });
   });
 
+  const canDeleteMunicipalData = (auth: any): boolean => {
+    if (!auth) return true;
+    if (!auth.hasKnownSubRole) return auth.actorRole === "admin";
+    if (auth.actorRole === "admin") return Boolean(auth.isMasterAdmin);
+    return false;
+  };
+
+  const canDeleteTurmaByAuth = (auth: any): boolean => {
+    if (!auth) return true;
+    if (!auth.hasKnownSubRole) return auth.actorRole === "admin" || auth.actorRole === "diretor";
+    if (auth.actorRole === "admin") {
+      return Boolean(auth.isMasterAdmin);
+    }
+    if (auth.actorRole === "diretor") {
+      return auth.schoolRole === "diretor_geral";
+    }
+    return false;
+  };
+
+  const requireMasterAdminDelete = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const auth = (req as any).sigreAuth;
+    if (!canDeleteMunicipalData(auth)) {
+      return res.status(403).json({
+        success: false,
+        error: "Apenas o Director Municipal ou Administrador Geral do Sistema pode eliminar estes registos.",
+      });
+    }
+    next();
+  };
+
   app.delete("/api/structure/turmas/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
+    const auth = (req as any).sigreAuth;
+    if (!canDeleteTurmaByAuth(auth)) {
+      return res.status(403).json({
+        success: false,
+        error: "O seu cargo não tem permissão para apagar turmas.",
+      });
+    }
     const rawId = String(req.params.id || "").trim();
     if (!rawId || rawId.length > 180 || rawId.includes("..")) {
       return res.status(400).json({ success: false, error: "ID de turma inválido." });
@@ -3810,6 +3923,30 @@ async function startServer() {
   });
 
   app.post("/api/network/schools", (req, res) => {
+    const actorEmailHeader = String(req.headers["x-admin-email"] || req.headers["x-sigre-actor-email"] || "").trim();
+    const actorRoleHeader = String(req.headers["x-sigre-actor-role"] || "").trim().toLowerCase();
+    const actorAdminRoleHeader = String(req.headers["x-sigre-actor-admin-role"] || "").trim().toLowerCase();
+    if (actorEmailHeader || actorRoleHeader || actorAdminRoleHeader) {
+      const sub = resolveActorSubRoles(actorEmailHeader, actorRoleHeader || "admin", req);
+      const effectiveRole = actorRoleHeader || "admin";
+      const restrictedAdminRoles = new Set([
+        "inspetor_escolar",
+        "tecnico_estatistica",
+        "tecnico_recursos_humanos",
+      ]);
+      if (effectiveRole === "admin" && sub.adminRole && restrictedAdminRoles.has(sub.adminRole)) {
+        return res.status(403).json({
+          success: false,
+          error: "O seu cargo da DME não tem permissão para criar ou editar escolas.",
+        });
+      }
+      if (effectiveRole === "diretor" && sub.schoolRole && sub.schoolRole !== "diretor_geral") {
+        return res.status(403).json({
+          success: false,
+          error: "O seu cargo escolar não tem permissão para alterar dados da unidade escolar.",
+        });
+      }
+    }
     const { school, schools } = req.body || {};
     const incoming: any[] = [];
     if (school && typeof school === "object") incoming.push(school);
@@ -3887,7 +4024,7 @@ async function startServer() {
     });
   });
 
-  app.delete("/api/network/schools/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
+  app.delete("/api/network/schools/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, requireMasterAdminDelete, (req, res) => {
     const rawId = String(req.params.id || "").trim();
     if (!rawId || rawId.length > 160 || rawId.includes("..")) {
       return res.status(400).json({ success: false, error: "ID de escola inválido." });
@@ -4193,6 +4330,34 @@ async function startServer() {
 
   app.post("/api/network/applications", (req, res) => {
     const { application, applications, user } = req.body || {};
+    if (application && typeof application === "object") {
+      const nextStatus = String(application.status || "").trim().toLowerCase();
+      const isHomologationTransition =
+        nextStatus === "aprovado" ||
+        nextStatus === "aprovada" ||
+        nextStatus === "rejeitado" ||
+        nextStatus === "rejeitada";
+      if (isHomologationTransition) {
+        const actorEmailHeader = String(req.headers["x-admin-email"] || req.headers["x-sigre-actor-email"] || "").trim();
+        const actorRoleHeader = String(req.headers["x-sigre-actor-role"] || "").trim().toLowerCase();
+        const actorAdminRoleHeader = String(req.headers["x-sigre-actor-admin-role"] || "").trim().toLowerCase();
+        if (actorEmailHeader || actorRoleHeader || actorAdminRoleHeader) {
+          const sub = resolveActorSubRoles(actorEmailHeader, actorRoleHeader, req);
+          if (actorRoleHeader !== "admin" && !sub.isMasterAdmin) {
+            return res.status(403).json({
+              success: false,
+              error: "Apenas o Administrador Municipal pode homologar ou rejeitar candidaturas.",
+            });
+          }
+          if (sub.hasKnownSubRole && !sub.isMasterAdmin) {
+            return res.status(403).json({
+              success: false,
+              error: "Apenas o Director Municipal ou Administrador Geral do Sistema pode homologar ou rejeitar candidaturas.",
+            });
+          }
+        }
+      }
+    }
     const tombstonesSet = new Set(networkStore.tombstones || []);
     const validIncoming: any[] = [];
 
@@ -4326,7 +4491,7 @@ async function startServer() {
   });
 
   // Delete individual application
-  app.delete("/api/network/applications/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
+  app.delete("/api/network/applications/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, requireMasterAdminDelete, (req, res) => {
     const rawId = String(req.params.id || "").trim();
     if (!rawId || rawId.length > 160 || rawId.includes("..")) {
       return res.status(400).json({ success: false, error: "ID de candidatura inválido." });
@@ -4461,7 +4626,21 @@ async function startServer() {
 
   // Generic entity deletion endpoint across all collections with permanent tombstone registration
   app.delete("/api/network/entity/:collection/:id", sensitiveApiLimiter, requirePrivilegedAdminAction, (req, res) => {
+    const auth = (req as any).sigreAuth;
     const rawCol = String(req.params.collection || "").trim();
+    if (auth && auth.hasKnownSubRole) {
+      const directorAllowedCollections = new Set(["teachers", "students", "turmas"]);
+      const allowedByDirector =
+        auth.actorRole === "diretor" &&
+        auth.schoolRole === "diretor_geral" &&
+        directorAllowedCollections.has(rawCol.toLowerCase());
+      if (!auth.isMasterAdmin && !allowedByDirector) {
+        return res.status(403).json({
+          success: false,
+          error: "O seu cargo não tem permissão para eliminar registos desta secção.",
+        });
+      }
+    }
     const rawTargetId = String(req.params.id || "").trim();
     const targetId = rawTargetId.toLowerCase();
     const extraKey = String(req.query.key || req.query.name || req.query.bi || "").trim().toLowerCase();
@@ -4653,8 +4832,8 @@ async function startServer() {
     });
   };
 
-  app.delete("/api/network/homologados", sensitiveApiLimiter, requirePrivilegedAdminAction, clearHomologadosHandler);
-  app.post("/api/network/clear-homologated", sensitiveApiLimiter, requirePrivilegedAdminAction, clearHomologadosHandler);
+  app.delete("/api/network/homologados", sensitiveApiLimiter, requirePrivilegedAdminAction, requireMasterAdminDelete, clearHomologadosHandler);
+  app.post("/api/network/clear-homologated", sensitiveApiLimiter, requirePrivilegedAdminAction, requireMasterAdminDelete, clearHomologadosHandler);
 
   app.get("/api/network/sync", (req, res) => {
     const since = String(req.query.since || "").trim();
@@ -6830,43 +7009,8 @@ async function startServer() {
     }
   );
 
-  // Synchronized native source kit download (.zip) with embedded dist/ bundle — never returns HTML
-  app.get("/api/apps/kit/:platform", (req, res) => {
-    const raw = String(req.params.platform || "").trim().toLowerCase();
-    const target =
-      raw === "android" || raw === "apk"
-        ? "android"
-        : raw === "windows" || raw === "exe"
-        ? "windows"
-        : null;
-
-    if (!target) {
-      return res.status(400).json({
-        success: false,
-        error: "INVALID_KIT_PLATFORM",
-        message: "Plataforma inválida. Utilize 'android' ou 'windows'.",
-      });
-    }
-
-    const kit = buildNativeSourceKitZip(process.cwd(), target);
-    if (!kit) {
-      return res.status(404).json({
-        success: false,
-        error: "KIT_NOT_FOUND",
-        message: "Kit nativo indisponível neste servidor.",
-      });
-    }
-
-    res.setHeader("Content-Type", "application/zip");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Content-Disposition", `attachment; filename="${kit.filename}"`);
-    res.setHeader("Content-Length", kit.buffer.length);
-    return res.end(kit.buffer);
-  });
-
   // Strict binary download endpoint — validates allowlist + path confinement + MZ/APK magic bytes, never falling back to SPA HTML
-  app.get("/downloads/:filename", (req, res) => {
+  const handleNativeBinaryDownload = (req: express.Request, res: express.Response) => {
     const requested = String(req.params.filename || "").trim();
     const resolved = resolveVerifiedLocalBinary(process.cwd(), requested);
     if (!resolved) {
@@ -6878,13 +7022,25 @@ async function startServer() {
     }
 
     const mimeType = getBinaryMimeType(resolved.filename);
+    const isProbe = req.method === "HEAD" || req.query.probe === "1";
+    const rangeHeader = String(req.headers.range || "").trim();
+    const isPartialRangeRequest = Boolean(rangeHeader);
+
     res.setHeader("Content-Type", mimeType);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Accept-Ranges", "bytes");
-    res.setHeader("Content-Disposition", `attachment; filename="${resolved.filename}"`);
 
-    const rangeHeader = String(req.headers.range || "").trim();
+    // Só envia Content-Disposition: attachment no download real completo (evita que gestores de download capturem sondas HEAD/Range)
+    if (!isProbe && !isPartialRangeRequest) {
+      res.setHeader("Content-Disposition", `attachment; filename="${resolved.filename}"`);
+    }
+
+    if (req.method === "HEAD") {
+      res.setHeader("Content-Length", resolved.sizeBytes);
+      return res.status(200).end();
+    }
+
     if (rangeHeader) {
       const m = rangeHeader.match(/^bytes=(\d+)-(\d*)$/i);
       if (m) {
@@ -6895,6 +7051,13 @@ async function startServer() {
           res.setHeader("Content-Range", `bytes ${start}-${end}/${resolved.sizeBytes}`);
           res.setHeader("Content-Length", end - start + 1);
           const stream = fs.createReadStream(resolved.filePath, { start, end });
+          stream.on("error", () => {
+            if (!res.headersSent) res.status(500).end();
+            else res.end();
+          });
+          res.on("close", () => {
+            if (!stream.destroyed) stream.destroy();
+          });
           return stream.pipe(res);
         }
       }
@@ -6902,7 +7065,9 @@ async function startServer() {
 
     res.setHeader("Content-Length", resolved.sizeBytes);
     return res.sendFile(resolved.filePath);
-  });
+  };
+  app.head("/downloads/:filename", handleNativeBinaryDownload);
+  app.get("/downloads/:filename", handleNativeBinaryDownload);
 
   // Prevent any /downloads/* miss from falling through into SPA HTML
   app.use("/downloads", (_req, res) => {
@@ -7043,10 +7208,13 @@ async function startServer() {
         try {
           const identity = await verifyFirebaseIdToken(bearerMatch[1].trim());
           const schoolMeta = resolveSchoolMetaForActor(identity.email);
+          const sub = resolveActorSubRoles(identity.email || "", identity.role, req);
           return {
             ok: true,
             actorEmail: identity.email || identity.uid,
             actorRole: identity.role,
+            actorAdminRole: sub.adminRole,
+            actorSchoolRole: sub.schoolRole,
             actorSchoolId: schoolMeta.schoolId,
             actorSchoolName: schoolMeta.schoolName,
             verified: true,
@@ -7083,11 +7251,14 @@ async function startServer() {
       const headerSchoolId = String(req.headers["x-sigre-actor-school-id"] || "").trim() || undefined;
       const headerSchoolName = String(req.headers["x-sigre-actor-school-name"] || "").trim() || undefined;
       const lookedUp = resolveSchoolMetaForActor(actorEmail);
+      const sub = resolveActorSubRoles(actorEmail, actorRole, req);
 
       return {
         ok: true,
         actorEmail,
         actorRole,
+        actorAdminRole: sub.adminRole,
+        actorSchoolRole: sub.schoolRole,
         actorSchoolId: headerSchoolId || lookedUp.schoolId,
         actorSchoolName: headerSchoolName || lookedUp.schoolName,
         verified: false,

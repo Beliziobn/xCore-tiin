@@ -156,7 +156,7 @@ html.sigre-native-app {
      Visual Unificado nas Páginas Internas (Web, .apk e .exe)
      Aplica-se apenas em @media screen (nunca em folhas A4 / @media print).
      ======================================================================== */
-  :is(html.sigre-web-site, html.sigre-native-app, html) :is(
+  :is(
     #admin-announcements-page,
     #admin-teachers-page,
     #admin-approvals-page,
@@ -189,7 +189,7 @@ html.sigre-native-app {
   }
 
   /* Cartões internos: cartões brancos com sombra suave em Web, APK e EXE */
-  :is(html.sigre-web-site, html.sigre-native-app, html) :is(
+  :is(
     #admin-announcements-page,
     #admin-teachers-page,
     #admin-approvals-page,
@@ -216,14 +216,14 @@ html.sigre-native-app {
     #quick-services-page,
     #maps-routes-page,
     #faq-page
-  ) :is([class*="bg-[#FFFFFF]"], [class*="bg-white"]):is([class*="border-[#E1E3E8]"], [class*="border-[#E8E8ED]"]):not(#oficial-a4-sheet):not(#oficial-a4-sheet *):not(#declaracao-servico-a4-sheet):not(#declaracao-servico-a4-sheet *):not(#guia-ferias-a4-sheet):not(#guia-ferias-a4-sheet *):not(#guia-colocacao-a4-sheet):not(#guia-colocacao-a4-sheet *):not(#cadastro-docente-a4-sheet):not(#cadastro-docente-a4-sheet *):not(#ficha-avaliacao-a4-sheet):not(#ficha-avaliacao-a4-sheet *):not(#quick-service-official-receipt):not(#quick-service-official-receipt *) {
+  ) :is(.bg-\[\#FFFFFF\], .bg-white):is(.border-\[\#E1E3E8\], .border-\[\#E8E8ED\]):not(:is(#oficial-a4-sheet, #declaracao-servico-a4-sheet, #guia-ferias-a4-sheet, #guia-colocacao-a4-sheet, #cadastro-docente-a4-sheet, #ficha-avaliacao-a4-sheet, #quick-service-official-receipt, #oficial-a4-sheet *, #declaracao-servico-a4-sheet *, #guia-ferias-a4-sheet *, #guia-colocacao-a4-sheet *, #cadastro-docente-a4-sheet *, #ficha-avaliacao-a4-sheet *, #quick-service-official-receipt *)) {
     background-color: #FFFFFF;
     border-color: rgba(35, 37, 41, 0.05) !important;
     box-shadow: var(--shadow-soft-card);
   }
 
   /* Sub-superfícies neutras (#F8F9FA) -> tom unificado (#FBFBFD) */
-  :is(html.sigre-web-site, html.sigre-native-app, html) :is(
+  :is(
     #admin-announcements-page,
     #admin-teachers-page,
     #admin-approvals-page,
@@ -251,12 +251,12 @@ html.sigre-native-app {
     #maps-routes-page,
     #faq-page,
     [role="dialog"]
-  ) [class*="bg-[#F8F9FA]"]:not([class*="bg-[#F8F9FA]/"]):not(input):not(select):not(textarea) {
+  ) .bg-\[\#F8F9FA\]:not(input):not(select):not(textarea) {
     background-color: #FBFBFD;
   }
 
   /* Inputs / Selects com borda Outlined (#C4C7C5) -> campos #F2F2F7 unificados */
-  :is(html.sigre-web-site, html.sigre-native-app, html) :is(
+  :is(
     #admin-announcements-page,
     #admin-teachers-page,
     #admin-approvals-page,
@@ -284,7 +284,7 @@ html.sigre-native-app {
     #maps-routes-page,
     #faq-page,
     [role="dialog"]
-  ) :is(input, select, textarea, button.sigre-date-trigger)[class*="border-[#C4C7C5]"] {
+  ) :is(input, select, textarea, button.sigre-date-trigger).border-\[\#C4C7C5\] {
     background-color: #F2F2F7 !important;
     border-color: transparent !important;
     border-radius: 14px !important;
@@ -292,7 +292,7 @@ html.sigre-native-app {
   }
 
   @media screen and (min-width: 768px) {
-    :is(html.sigre-web-site, html.sigre-native-app, html) :is(
+    :is(
       #admin-announcements-page,
       #admin-teachers-page,
       #admin-approvals-page,
@@ -320,12 +320,12 @@ html.sigre-native-app {
       #maps-routes-page,
       #faq-page,
       [role="dialog"]
-    ) :is(input, select, textarea, button.sigre-date-trigger)[class*="border-[#C4C7C5]"] {
+    ) :is(input, select, textarea, button.sigre-date-trigger).border-\[\#C4C7C5\] {
       font-size: 14px !important;
     }
   }
 
-  :is(html.sigre-web-site, html.sigre-native-app, html) :is(
+  :is(
     #admin-announcements-page,
     #admin-teachers-page,
     #admin-approvals-page,
@@ -353,13 +353,13 @@ html.sigre-native-app {
     #maps-routes-page,
     #faq-page,
     [role="dialog"]
-  ) :is(input, select, textarea, button.sigre-date-trigger)[class*="border-[#C4C7C5]"]:focus {
+  ) :is(input, select, textarea, button.sigre-date-trigger).border-\[\#C4C7C5\]:focus {
     background-color: #FFFFFF !important;
     box-shadow: 0 0 0 4px rgba(35, 37, 41, 0.06) !important;
   }
 
   /* Coral oficial (#f75142) unificado nos acentos e estados ativos (Web, APK e EXE) */
-  :is(html.sigre-web-site, html.sigre-native-app, html) :is(
+  :is(
     #admin-announcements-page,
     #admin-teachers-page,
     #admin-approvals-page,
@@ -387,11 +387,11 @@ html.sigre-native-app {
     #maps-routes-page,
     #faq-page,
     [role="dialog"]
-  ) [class*="bg-[#E05A4F]"]:not([class*="bg-[#E05A4F]/"]) {
+  ) .bg-\[\#E05A4F\] {
     background-color: #f75142;
   }
 
-  :is(html.sigre-web-site, html.sigre-native-app, html) :is(
+  :is(
     #admin-announcements-page,
     #admin-teachers-page,
     #admin-approvals-page,
@@ -419,11 +419,11 @@ html.sigre-native-app {
     #maps-routes-page,
     #faq-page,
     [role="dialog"]
-  ) [class*="text-[#E05A4F]"]:not([class*="hover:text-"]) {
+  ) .text-\[\#E05A4F\] {
     color: #f75142;
   }
 
-  :is(html.sigre-web-site, html.sigre-native-app, html) :is(
+  :is(
     #admin-announcements-page,
     #admin-teachers-page,
     #admin-approvals-page,
@@ -451,7 +451,7 @@ html.sigre-native-app {
     #maps-routes-page,
     #faq-page,
     [role="dialog"]
-  ) [class*="bg-[#FDECEB]"]:not([class*="bg-[#FDECEB]/"]) {
+  ) .bg-\[\#FDECEB\] {
     background-color: rgba(247, 81, 66, 0.10);
   }
 }
@@ -1120,7 +1120,7 @@ html.lenis.lenis-stopped {
     padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   }
 
-  #main-content :is(section, article, .soft-table-wrap, [class*="rounded-["]):not(#oficial-a4-sheet):not(#oficial-a4-sheet *):not(#declaracao-servico-a4-sheet):not(#declaracao-servico-a4-sheet *):not(#guia-ferias-a4-sheet):not(#guia-ferias-a4-sheet *):not(#guia-colocacao-a4-sheet):not(#guia-colocacao-a4-sheet *):not(#cadastro-docente-a4-sheet):not(#cadastro-docente-a4-sheet *):not(#ficha-avaliacao-a4-sheet):not(#ficha-avaliacao-a4-sheet *):not(.overflow-x-auto):not(.overflow-x-auto *) {
+  #main-content :is(section, article, .soft-table-wrap):not(:is(#oficial-a4-sheet, #declaracao-servico-a4-sheet, #guia-ferias-a4-sheet, #guia-colocacao-a4-sheet, #cadastro-docente-a4-sheet, #ficha-avaliacao-a4-sheet, .overflow-x-auto, #oficial-a4-sheet *, #declaracao-servico-a4-sheet *, #guia-ferias-a4-sheet *, #guia-colocacao-a4-sheet *, #cadastro-docente-a4-sheet *, #ficha-avaliacao-a4-sheet *, .overflow-x-auto *)) {
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
@@ -3365,14 +3365,14 @@ article,
 }
 
 /* ==========================================================================
-   Acervo Curricular INIDE — Compact Subtle Coral & White Folders
+   Acervo Curricular INIDE — Minimal Neutral Folders with Subtle Coral Accent
    ========================================================================== */
 .sigre-folder-card {
   position: relative;
   display: block;
   width: 100%;
   max-width: 196px;
-  aspect-ratio: 1.32 / 1;
+  aspect-ratio: 1.3 / 1;
   margin-left: auto;
   margin-right: auto;
   background: transparent;
@@ -3380,9 +3380,8 @@ article,
   padding: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  perspective: 800px;
-  transform: translateZ(0);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  contain: layout style;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sigre-folder-card--sm {
@@ -3401,15 +3400,15 @@ article,
 
 .sigre-folder-shadow {
   position: absolute;
-  left: 12%;
-  right: 12%;
-  bottom: -4px;
-  height: 14px;
+  left: 10%;
+  right: 10%;
+  bottom: -5px;
+  height: 12px;
   border-radius: 9999px;
-  background: radial-gradient(ellipse at center, rgba(35, 37, 41, 0.11) 0%, rgba(35, 37, 41, 0) 74%);
+  background: radial-gradient(ellipse at center, rgba(35, 37, 41, 0.08) 0%, rgba(35, 37, 41, 0) 76%);
   pointer-events: none;
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sigre-folder-back {
@@ -3422,35 +3421,40 @@ article,
   position: absolute;
   top: 0;
   left: 0;
-  width: 40%;
-  height: 22%;
-  border-radius: 11px 11px 0 0;
-  background: linear-gradient(180deg, #ff7164 0%, #f75142 100%);
+  width: 38%;
+  height: 19%;
+  border-radius: 10px 10px 0 0;
+  background: #EAEAEF;
+  border: 1px solid rgba(35, 37, 41, 0.06);
+  border-bottom: 0;
 }
 
 .sigre-folder-back-body {
   position: absolute;
-  top: 11%;
+  top: 12%;
   left: 0;
   right: 0;
   bottom: 0;
   border-radius: 0 14px 16px 16px;
-  background: linear-gradient(165deg, #f96153 0%, #f75142 58%, #df3e30 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  background: linear-gradient(180deg, #F2F2F7 0%, #E8E8EE 100%);
+  border: 1px solid rgba(35, 37, 41, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 .sigre-folder-sheet {
   position: absolute;
-  left: 8%;
-  right: 8%;
+  left: 7%;
+  right: 7%;
   top: 18%;
-  bottom: 14%;
-  border-radius: 10px;
+  bottom: 16%;
+  border-radius: 9px;
   background: #FFFFFF;
-  border: 1px solid rgba(35, 37, 41, 0.08);
+  border: 1px solid rgba(35, 37, 41, 0.06);
+  box-shadow: 0 1px 2px rgba(35, 37, 41, 0.04);
   pointer-events: none;
   transform-origin: center bottom;
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 200ms ease;
 }
 
 .sigre-folder-sheet-1 {
@@ -3460,7 +3464,7 @@ article,
 .sigre-folder-sheet-2 {
   left: 11%;
   right: 11%;
-  top: 20%;
+  top: 19%;
   background: #FAFAFC;
   transform: translateY(1px);
 }
@@ -3469,47 +3473,67 @@ article,
   position: absolute;
   left: 0;
   right: 0;
-  top: 24%;
+  top: 23%;
   bottom: 0;
-  border-radius: 12px 12px 16px 16px;
-  background: linear-gradient(180deg, #FFFFFF 0%, #FBFBFD 100%);
+  border-radius: 13px 13px 16px 16px;
+  background: #FFFFFF;
   border: 1px solid rgba(35, 37, 41, 0.08);
   box-shadow:
-    0 6px 18px -10px rgba(35, 37, 41, 0.16),
-    inset 0 1px 0 #FFFFFF;
+    0 1px 2px rgba(35, 37, 41, 0.04),
+    0 8px 20px -14px rgba(35, 37, 41, 0.14);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   align-items: flex-start;
   text-align: left;
-  padding: 12px 14px;
+  padding: 14px 15px;
   transform-origin: center bottom;
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-              box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 200ms ease;
-  backface-visibility: hidden;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 180ms ease;
+}
+
+.sigre-folder-flap::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: 15px;
+  width: 24px;
+  height: 3px;
+  border-radius: 9999px;
+  background: #f75142;
+  opacity: 0.72;
+  transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 180ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .sigre-folder-card {
+    perspective: 900px;
+  }
   .sigre-folder-card:hover {
-    transform: translateY(-4px);
+    transform: translateY(-3px);
   }
   .sigre-folder-card:hover .sigre-folder-shadow {
-    transform: scale(1.04) translateY(3px);
-    opacity: 0.78;
+    transform: scale(1.03) translateY(2px);
+    opacity: 0.82;
   }
   .sigre-folder-card:hover .sigre-folder-sheet-1 {
-    transform: translateY(-9px) rotate(-1.6deg);
+    transform: translateY(-7px);
   }
   .sigre-folder-card:hover .sigre-folder-sheet-2 {
-    transform: translateY(-13px) rotate(1.4deg);
+    transform: translateY(-12px);
   }
   .sigre-folder-card:hover .sigre-folder-flap {
-    transform: rotateX(-11deg);
-    border-color: rgba(247, 81, 66, 0.24);
+    transform: rotateX(-7deg);
+    border-color: rgba(247, 81, 66, 0.22);
     box-shadow:
-      0 10px 22px -12px rgba(35, 37, 41, 0.2),
-      inset 0 1px 0 #FFFFFF;
+      0 2px 6px rgba(35, 37, 41, 0.05),
+      0 12px 24px -14px rgba(35, 37, 41, 0.16);
+  }
+  .sigre-folder-card:hover .sigre-folder-flap::before {
+    width: 34px;
+    opacity: 1;
   }
 }
 
@@ -3517,7 +3541,8 @@ article,
   .sigre-folder-card,
   .sigre-folder-shadow,
   .sigre-folder-sheet,
-  .sigre-folder-flap {
+  .sigre-folder-flap,
+  .sigre-folder-flap::before {
     transition: none !important;
   }
   .sigre-folder-card:hover,
@@ -3529,3 +3554,55 @@ article,
   }
 }
 
+/* ==========================================================================
+   Native Application Feel (.apk & .exe shells)
+   Makes installed apps behave like real native software instead of websites:
+   no tap highlight, no long-press browser callout, no accidental chrome text
+   selection, and contained overscroll — while preserving selection/copy inside
+   inputs, textareas, selects, tables, and editable content.
+   ========================================================================== */
+html.sigre-native-app,
+html.sigre-native-app body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+html.sigre-native-app :is(
+  header,
+  nav,
+  aside,
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  [role="tablist"],
+  #mobile-floating-bottom-bar,
+  .site-header,
+  .sigre-folder-card
+) {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html.sigre-native-app :is(
+  input,
+  textarea,
+  select,
+  table,
+  td,
+  th,
+  code,
+  pre,
+  [contenteditable="true"],
+  .selectable-text
+) {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+html.sigre-native-app a {
+  -webkit-user-drag: none;
+}

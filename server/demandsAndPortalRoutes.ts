@@ -21,6 +21,8 @@ export interface DemandsAuthResult {
   ok: boolean;
   actorEmail: string;
   actorRole: string;
+  actorAdminRole?: string;
+  actorSchoolRole?: string;
   actorSchoolId?: string;
   actorSchoolName?: string;
   verified: boolean;
@@ -77,7 +79,21 @@ function isMunicipalAdminRole(role: string): boolean {
 
 function isSchoolDirectorRole(role: string): boolean {
   const r = normalizeText(role);
-  return r === 'diretor' || r === 'director' || r === 'diretor_geral' || r === 'subdiretor_pedagogico';
+  return (
+    r === 'diretor' ||
+    r === 'director' ||
+    r === 'diretor_geral' ||
+    r === 'subdiretor_pedagogico' ||
+    r === 'subdiretor_administrativo' ||
+    r === 'secretario_escolar' ||
+    r === 'coordenador_pedagogico'
+  );
+}
+
+function canAdminSubRoleManageDemands(adminRole?: string): boolean {
+  const sub = normalizeText(adminRole);
+  if (!sub) return true;
+  return sub !== 'tecnico_estatistica';
 }
 
 function isTeacherRole(role: string): boolean {
@@ -333,10 +349,10 @@ export function registerDemandsAndPortalRoutes(
     });
     if (!actor || !actor.ok) return;
 
-    if (!isMunicipalAdminRole(actor.actorRole)) {
+    if (!isMunicipalAdminRole(actor.actorRole) || !canAdminSubRoleManageDemands(actor.actorAdminRole)) {
       return res.status(403).json({
         success: false,
-        error: 'Apenas a Direcção Municipal / Administrador pode publicar novos comunicados ou editais.',
+        error: 'O seu cargo não tem permissão para publicar novos comunicados ou editais.',
       });
     }
 
@@ -423,6 +439,20 @@ export function registerDemandsAndPortalRoutes(
     const body = req.body || {};
     const isAdmin = isMunicipalAdminRole(actor.actorRole);
     const isDirector = isSchoolDirectorRole(actor.actorRole);
+
+    if (isAdmin && !canAdminSubRoleManageDemands(actor.actorAdminRole)) {
+      return res.status(403).json({
+        success: false,
+        error: 'O seu cargo não tem permissão para alterar comunicados ou editais.',
+      });
+    }
+
+    if (isDirector && !isAdmin && normalizeText(actor.actorSchoolRole) === 'coordenador_pedagogico') {
+      return res.status(403).json({
+        success: false,
+        error: 'O cargo de Coordenador Pedagógico é apenas de consulta.',
+      });
+    }
 
     if (!isAdmin && !isDirector) {
       return res.status(403).json({
@@ -553,10 +583,10 @@ export function registerDemandsAndPortalRoutes(
     });
     if (!actor || !actor.ok) return;
 
-    if (!isMunicipalAdminRole(actor.actorRole)) {
+    if (!isMunicipalAdminRole(actor.actorRole) || !canAdminSubRoleManageDemands(actor.actorAdminRole)) {
       return res.status(403).json({
         success: false,
-        error: 'Apenas a Direcção Municipal / Administrador pode eliminar comunicados.',
+        error: 'O seu cargo não tem permissão para eliminar comunicados ou editais.',
       });
     }
 

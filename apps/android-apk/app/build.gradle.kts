@@ -11,7 +11,7 @@ android {
         applicationId = "com.sigre.quessua"
         minSdk = 26
         targetSdk = 35
-        versionCode = 240
+        versionCode = 243
         versionName = "2.4.0"
 
         buildConfigField(
@@ -86,5 +86,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.android.material:material:1.12.0")
 }

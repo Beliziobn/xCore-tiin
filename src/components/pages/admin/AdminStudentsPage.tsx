@@ -2,7 +2,9 @@ import React, { useState, useMemo, useEffect, useDeferredValue, Suspense } from 
 import { Search, Plus, Users as UsersIcon, CheckCircle, AlertCircle, FileCheck, FileDown, Trash2, Pencil } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
-import type { AdminStudent, AdminSchool, StudentRegistrationData } from '../../../types';
+import type { AdminStudent, AdminSchool, StudentRegistrationData, UserAccount } from '../../../types';
+import { getAdminCargoProfile, hasCargoCapability } from '../../../utils/roleCargoService';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import {
   loadStudentAnalyticalMatrixModal,
@@ -42,6 +44,7 @@ interface AdminStudentsPageProps {
   onOpenRegisterModal?: () => void;
   onAddStudentGlobal?: (student: AdminStudent) => void | { ok: boolean; error?: string } | Promise<void | { ok: boolean; error?: string }>;
   isLoggedIn?: boolean;
+  currentUser?: UserAccount | null;
 }
 
 export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
@@ -51,7 +54,11 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
   onOpenRegisterModal,
   onAddStudentGlobal,
   isLoggedIn,
+  currentUser = null,
 }) => {
+  const canManageStudents = !currentUser || hasCargoCapability(currentUser, 'canManageSchools');
+  const canDeleteStudents = !currentUser || hasCargoCapability(currentUser, 'canDeleteData');
+  const cargoLabel = currentUser ? (currentUser.cargoTitle || getAdminCargoProfile(currentUser).shortLabel) : undefined;
   const [activeViewTab, setActiveViewTab] = useState<'alunos' | 'quotas'>('alunos');
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
@@ -346,25 +353,35 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              id="admin-btn-matricular-aluno-topo"
-              onClick={() => {
-                if (onOpenRegisterModal) {
-                  onOpenRegisterModal();
-                } else {
-                  setEditingStudent(null);
-                  setIsRegisterModalOpen(true);
-                }
-              }}
-              className="bg-[#E05A4F] hover:brightness-95 text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Matricular Aluno</span>
-            </button>
-          </div>
+          {canManageStudents && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="admin-btn-matricular-aluno-topo"
+                onClick={() => {
+                  if (onOpenRegisterModal) {
+                    onOpenRegisterModal();
+                  } else {
+                    setEditingStudent(null);
+                    setIsRegisterModalOpen(true);
+                  }
+                }}
+                className="bg-[#E05A4F] hover:brightness-95 text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Matricular Aluno</span>
+              </button>
+            </div>
+          )}
         </div>
+        {!canManageStudents && (
+          <div className="mb-5">
+            <CargoReadOnlyBanner
+              cargoLabel={cargoLabel}
+              sectionLabel="o censo e as matrículas de alunos"
+            />
+          </div>
+        )}
 
         {/* Bento Row 1 (8/4): 2x3 KPI Grid | Distribuição por Género */}
         <section className="mb-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -649,7 +666,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
                 <h4 className="text-sm font-bold text-[#232529]">
                   Registos de Alunos da Rede Municipal ({filteredStudents.length})
                 </h4>
-                {students.length > 0 && (
+                {canDeleteStudents && students.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setIsConfirmClearAllOpen(true)}
@@ -723,26 +740,30 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
                           <FileCheck className="w-4 h-4" />
                           <span>Boletim</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedStudentId(st.id);
-                            setEditingStudent(getRegistrationDataFromAdminStudent(st));
-                            setIsRegisterModalOpen(true);
-                          }}
-                          className="min-h-[44px] min-w-[44px] px-3 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center cursor-pointer"
-                          aria-label={`Editar ${st?.name}`}
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setStudentToDelete({ id: st.id, name: st.name })}
-                          className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[#C94237] inline-flex items-center justify-center cursor-pointer"
-                          aria-label={`Apagar ${st?.name}`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {canManageStudents && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedStudentId(st.id);
+                              setEditingStudent(getRegistrationDataFromAdminStudent(st));
+                              setIsRegisterModalOpen(true);
+                            }}
+                            className="min-h-[44px] min-w-[44px] px-3 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center cursor-pointer"
+                            aria-label={`Editar ${st?.name}`}
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                        )}
+                        {canDeleteStudents && (
+                          <button
+                            type="button"
+                            onClick={() => setStudentToDelete({ id: st.id, name: st.name })}
+                            className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                            aria-label={`Apagar ${st?.name}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </article>
                   ))
@@ -863,32 +884,36 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
                                 >
                                   Ficha
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedStudentId(st.id);
-                                    setEditingStudent(getRegistrationDataFromAdminStudent(st));
-                                    setIsRegisterModalOpen(true);
-                                  }}
-                                  className="px-3 py-1.5 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] rounded-full font-semibold text-[11px] cursor-pointer transition-colors flex items-center gap-1"
-                                  title="Editar matrícula deste aluno"
-                                >
-                                  <Pencil className="w-3 h-3 text-[#6E6E73]" />
-                                  <span>Editar</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setStudentToDelete({ id: st.id, name: st.name });
-                                  }}
-                                  className="px-3 py-1.5 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] rounded-full font-semibold text-[11px] cursor-pointer transition-colors flex items-center gap-1"
-                                  title="Apagar registo deste aluno"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                  <span className="hidden sm:inline">Apagar</span>
-                                </button>
+                                {canManageStudents && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedStudentId(st.id);
+                                      setEditingStudent(getRegistrationDataFromAdminStudent(st));
+                                      setIsRegisterModalOpen(true);
+                                    }}
+                                    className="px-3 py-1.5 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] rounded-full font-semibold text-[11px] cursor-pointer transition-colors flex items-center gap-1"
+                                    title="Editar matrícula deste aluno"
+                                  >
+                                    <Pencil className="w-3 h-3 text-[#6E6E73]" />
+                                    <span>Editar</span>
+                                  </button>
+                                )}
+                                {canDeleteStudents && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setStudentToDelete({ id: st.id, name: st.name });
+                                    }}
+                                    className="px-3 py-1.5 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] rounded-full font-semibold text-[11px] cursor-pointer transition-colors flex items-center gap-1"
+                                    title="Apagar registo deste aluno"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    <span className="hidden sm:inline">Apagar</span>
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>

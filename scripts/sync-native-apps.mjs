@@ -5,6 +5,7 @@ const ROOT = process.cwd();
 const DIST_DIR = path.join(ROOT, 'dist');
 const ANDROID_WWW_DIR = path.join(ROOT, 'apps', 'android-apk', 'app', 'src', 'main', 'assets', 'www');
 const WINDOWS_APP_DIR = path.join(ROOT, 'apps', 'windows-exe', 'app');
+const WINDOWS_GO_APP_DIR = path.join(ROOT, 'apps', 'windows-go', 'app');
 const MATERIAL_FONT_SRC = path.join(
   ROOT,
   'node_modules',
@@ -238,12 +239,13 @@ patchStandaloneIndexHtml(ANDROID_WWW_DIR, 'apk', androidFont, appVersion);
 const aStats = getDirStats(ANDROID_WWW_DIR);
 console.log(`[native:sync] Android bundle pronto (v${appVersion}): ${aStats.files} ficheiros (${aStats.mb} MB) -> apps/android-apk/app/src/main/assets/www`);
 
-// 2. Windows EXE standalone bundle
+// 2. Windows EXE standalone bundle (Electron + Go native executable)
 copyDirectoryClean(DIST_DIR, WINDOWS_APP_DIR);
 const winFont = copyOfflineIconFont(WINDOWS_APP_DIR);
 patchStandaloneIndexHtml(WINDOWS_APP_DIR, 'exe', winFont, appVersion);
-const wStats = getDirStats(WINDOWS_APP_DIR);
-console.log(`[native:sync] Windows bundle pronto (v${appVersion}): ${wStats.files} ficheiros (${wStats.mb} MB) -> apps/windows-exe/app`);
+copyDirectoryClean(WINDOWS_APP_DIR, WINDOWS_GO_APP_DIR);
+const wStats = getDirStats(WINDOWS_GO_APP_DIR);
+console.log(`[native:sync] Windows bundle pronto (v${appVersion}): ${wStats.files} ficheiros (${wStats.mb} MB) -> apps/windows-exe/app & apps/windows-go/app`);
 
 const hasSupabaseEnv = Boolean(process.env.VITE_SUPABASE_URL && process.env.VITE_SUPABASE_ANON_KEY);
 const hasFirebaseCfg = fs.existsSync(path.join(ROOT, 'firebase-applet-config.json'));

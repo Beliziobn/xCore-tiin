@@ -2,7 +2,9 @@ import React, { useState, useEffect, useMemo, useDeferredValue, Suspense } from 
 import { Search, Plus, User as UserIcon, ShieldCheck, FileText, Edit3, CheckCircle2, Trash2, Clock } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
-import type { AdminSchool, AdminTeacher, DirectorTeacher, TeacherRegistrationData } from '../../../types';
+import type { AdminSchool, AdminTeacher, DirectorTeacher, TeacherRegistrationData, UserAccount } from '../../../types';
+import { getAdminCargoProfile, hasCargoCapability } from '../../../utils/roleCargoService';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 import {
   getStoredTeachers,
   deleteTeacher,
@@ -52,6 +54,7 @@ interface AdminTeachersPageProps {
   onAddTeacherGlobal?: (teacher: AdminTeacher) => void;
   onOpenRegisterModal: () => void;
   isLoggedIn?: boolean;
+  currentUser?: UserAccount | null;
 }
 
 export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
@@ -61,7 +64,11 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   onAddTeacherGlobal,
   onOpenRegisterModal,
   isLoggedIn,
+  currentUser = null,
 }) => {
+  const canManageTeachers = !currentUser || hasCargoCapability(currentUser, 'canManageSchools');
+  const canDeleteTeachers = !currentUser || hasCargoCapability(currentUser, 'canDeleteData');
+  const cargoLabel = currentUser ? (currentUser.cargoTitle || getAdminCargoProfile(currentUser).shortLabel) : undefined;
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
   const [schoolFilter, setSchoolFilter] = useState('all');
@@ -348,6 +355,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   };
 
   const handleSaveScheduleTeacher = (updatedTeacher: DirectorTeacher) => {
+    if (!canManageTeachers) return;
     const syncedTeacher = distributeTeacherTurmas(updatedTeacher, 'Administrador Geral');
     setDetailedTeachers(getStoredTeachers());
     setSelectedTeacherId(syncedTeacher.id);
@@ -383,11 +391,12 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   };
 
   const handleDeleteTeacher = (teacher: TeacherRegistrationData) => {
+    if (!canDeleteTeachers) return;
     setTeacherToDelete(teacher);
   };
 
   const confirmDeleteTeacher = () => {
-    if (!teacherToDelete) return;
+    if (!canDeleteTeachers || !teacherToDelete) return;
     const updated = deleteTeacher(
       teacherToDelete.id,
       teacherToDelete.nomeCompleto,
@@ -448,6 +457,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                 >
                   {showSchoolQuotas ? 'Ocultar escolas' : `Ver ${schoolQuotaList.length} escolas`}
                 </button>
+                {canManageTeachers && (
                 <button
                   onClick={() => {
                     setEditingTeacherData(null);
@@ -462,8 +472,17 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                   <Plus className="w-4 h-4" />
                   <span>Registar Docente</span>
                 </button>
+                )}
               </div>
             </div>
+            {!canManageTeachers && (
+              <div className="mt-3">
+                <CargoReadOnlyBanner
+                  cargoLabel={cargoLabel}
+                  sectionLabel="o corpo docente da rede municipal"
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-3 gap-2 sm:gap-3 tabular-nums">
               <div className="rounded-[20px] bg-[#F8F9FA] p-3 sm:p-4 ring-1 ring-[#E8E8ED] min-w-0">
@@ -689,41 +708,47 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleOpenScheduleModal(activeTeacher)}
-                className="px-4 py-2 min-h-[38px] rounded-full text-xs font-semibold border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <Clock className="w-3.5 h-3.5 text-[#E05A4F]" />
-                <span>Horário</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingTeacherData(activeTeacher);
-                  setIsRegisterModalOpen(true);
-                }}
-                className={`px-4 py-2 min-h-[36px] rounded-full text-xs font-semibold border-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                  !isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher)
-                    ? 'bg-[#E05A4F] hover:brightness-95 text-white'
-                    : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
-                }`}
-              >
-                <Edit3 className={`w-3.5 h-3.5 ${!isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher) ? 'text-white' : 'text-[#E05A4F]'}`} />
-                <span>
-                  {!isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher)
-                    ? 'Completar'
-                    : 'Editar'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDeleteTeacher(activeTeacher)}
-                className="px-4 py-2 min-h-[36px] bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] border-0 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Apagar</span>
-              </button>
+              {canManageTeachers && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenScheduleModal(activeTeacher)}
+                    className="px-4 py-2 min-h-[38px] rounded-full text-xs font-semibold border border-[#E1E3E8] bg-white hover:bg-[#F3F5F8] text-[#1F1F1F] transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Clock className="w-3.5 h-3.5 text-[#E05A4F]" />
+                    <span>Horário</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingTeacherData(activeTeacher);
+                      setIsRegisterModalOpen(true);
+                    }}
+                    className={`px-4 py-2 min-h-[36px] rounded-full text-xs font-semibold border-0 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                      !isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher)
+                        ? 'bg-[#E05A4F] hover:brightness-95 text-white'
+                        : 'bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529]'
+                    }`}
+                  >
+                    <Edit3 className={`w-3.5 h-3.5 ${!isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher) ? 'text-white' : 'text-[#E05A4F]'}`} />
+                    <span>
+                      {!isSubdirectorOrNonTeachingRole(activeTeacher) && !isTeacherRecordComplete(activeTeacher)
+                        ? 'Completar'
+                        : 'Editar'}
+                    </span>
+                  </button>
+                </>
+              )}
+              {canDeleteTeachers && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteTeacher(activeTeacher)}
+                  className="px-4 py-2 min-h-[36px] bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] border-0 rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Apagar</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -796,34 +821,40 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                       <FileText className="w-4 h-4" />
                       <span>Ver ficha</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenScheduleModal(t)}
-                      className="min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      aria-label={`Horário de ${t?.nomeCompleto}`}
-                    >
-                      <Clock className="w-4 h-4 text-[#E05A4F]" />
-                      <span>Horário</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingTeacherData(t);
-                        setIsRegisterModalOpen(true);
-                      }}
-                      className="min-h-[44px] px-3.5 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                      <span>Editar</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTeacher(t)}
-                      className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[#C94237] inline-flex items-center justify-center cursor-pointer"
-                      aria-label={`Apagar ${t?.nomeCompleto}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {canManageTeachers && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenScheduleModal(t)}
+                          className="min-h-[44px] px-3 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          aria-label={`Horário de ${t?.nomeCompleto}`}
+                        >
+                          <Clock className="w-4 h-4 text-[#E05A4F]" />
+                          <span>Horário</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTeacherData(t);
+                            setIsRegisterModalOpen(true);
+                          }}
+                          className="min-h-[44px] px-3.5 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                          <span>Editar</span>
+                        </button>
+                      </>
+                    )}
+                    {canDeleteTeachers && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTeacher(t)}
+                        className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                        aria-label={`Apagar ${t?.nomeCompleto}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </article>
               ))
@@ -949,41 +980,47 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                           >
                             <FileText className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleOpenScheduleModal(t);
-                            }}
-                            className="w-8 h-8 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
-                            title="Atribuir ou Editar Horário"
-                            aria-label={`Horário de ${t.nomeCompleto}`}
-                          >
-                            <Clock className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingTeacherData(t);
-                              setIsRegisterModalOpen(true);
-                            }}
-                            className="w-8 h-8 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
-                            title="Editar Registo"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteTeacher(t);
-                            }}
-                            className="w-8 h-8 rounded-full border-0 bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
-                            title="Apagar Registo do Docente"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {canManageTeachers && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenScheduleModal(t);
+                                }}
+                                className="w-8 h-8 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
+                                title="Atribuir ou Editar Horário"
+                                aria-label={`Horário de ${t.nomeCompleto}`}
+                              >
+                                <Clock className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingTeacherData(t);
+                                  setIsRegisterModalOpen(true);
+                                }}
+                                className="w-8 h-8 rounded-full border-0 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
+                                title="Editar Registo"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                          {canDeleteTeachers && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteTeacher(t);
+                              }}
+                              className="w-8 h-8 rounded-full border-0 bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] flex items-center justify-center transition-colors cursor-pointer"
+                              title="Apagar Registo do Docente"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

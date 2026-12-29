@@ -27,6 +27,7 @@ import {
   getGradingScaleForClass,
 } from '../../../utils/miniPautaStorage';
 import { saveClassToFirestore } from '../../../utils/firestoreSync';
+import { subscribeSigreBroadcast } from '../../../utils/realtimeBroadcast';
 import { isSupabaseConfigured } from '../../../supabase';
 import {
   DEFAULT_PERIODOS_BASE,
@@ -71,6 +72,8 @@ import {
   resolveCanonicalSchool,
 } from '../../../utils/schoolMatcher';
 import type { AdminSchool } from '../../../types';
+import { getSchoolCargoProfile, hasSchoolCargoCapability } from '../../../utils/roleCargoService';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 
 interface DirectorClassesPageProps {
   onOpenGetStarted: () => void;
@@ -89,6 +92,11 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
   schoolName = '',
   currentUser = null,
 }) => {
+  const canManageClasses = !currentUser || hasSchoolCargoCapability(currentUser, 'canManageClasses');
+  const canDeleteClasses = !currentUser || hasSchoolCargoCapability(currentUser, 'canDeleteSchoolRecords');
+  const classCargoLabel = currentUser
+    ? currentUser.cargoTitle || getSchoolCargoProfile(currentUser).shortLabel
+    : undefined;
   const [classesList, setClassesList] = useState<DirectorClass[]>(() =>
     safeArray<DirectorClass>(getOrInitializeSchoolClasses(schoolName))
   );
@@ -159,17 +167,11 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
     window.addEventListener('ucore-teachers-updated', handleSync);
     window.addEventListener('ucore-students-updated', handleSync);
     window.addEventListener('storage', handleSync);
-    let bc: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        bc = new BroadcastChannel('sigre_realtime_channel');
-        bc.onmessage = (ev) => {
-          if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
-            handleSync();
-          }
-        };
-      } catch {}
-    }
+    const unsubBroadcast = subscribeSigreBroadcast((ev) => {
+      if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
+        handleSync();
+      }
+    });
     return () => {
       active = false;
       if (syncTimer) clearTimeout(syncTimer);
@@ -178,11 +180,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
       window.removeEventListener('ucore-teachers-updated', handleSync);
       window.removeEventListener('ucore-students-updated', handleSync);
       window.removeEventListener('storage', handleSync);
-      if (bc) {
-        try {
-          bc.close();
-        } catch {}
-      }
+      unsubBroadcast();
     };
   }, [schoolName, currentUser?.schoolId]);
 
@@ -475,6 +473,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
     safeClassesList.find((c) => c?.id === selectedClassId) || filteredClasses[0] || safeClassesList[0] || null;
 
   const openEditTurmaModal = (classeName: string, turmaItem: { name: string; shift?: string; room?: string; maxCapacity?: number }) => {
+    if (!canManageClasses) return;
     const targetClsNorm = normalizeClasseName(classeName);
     const targetTurmaNorm = normalizeTurmaName(turmaItem?.name || 'Turma A');
     const cachedTurmas = safeArray<RealSchoolTurma>(
@@ -1001,16 +1000,27 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
               <span>Baixar Listas em PDF (A-Z)</span>
             </button>
 
-            <button
-              id="btn-cadastrar-classe"
-              onClick={() => setIsModalOpen(true)}
-              className="w-full sm:w-auto min-h-[46px] md:min-h-[40px] bg-[#E05A4F] max-md:bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-sm md:text-xs px-5 py-2 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
-            >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span>Registar</span>
-            </button>
+            {canManageClasses && (
+              <button
+                id="btn-cadastrar-classe"
+                onClick={() => setIsModalOpen(true)}
+                className="w-full sm:w-auto min-h-[46px] md:min-h-[40px] bg-[#E05A4F] max-md:bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-sm md:text-xs px-5 py-2 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Registar</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {!canManageClasses && (
+          <div className="mb-5">
+            <CargoReadOnlyBanner
+              cargoLabel={classCargoLabel}
+              sectionLabel="as classes, turmas e atribuições de professores"
+            />
+          </div>
+        )}
 
         {/* Classes Selector: MobileFilterChips on <768px + original horizontal pills on Desktop */}
         <div className="md:hidden mb-5">
@@ -1355,7 +1365,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                                 </label>
                                 <select
                                   value={responsibleTeacher?.id || ''}
+                                  disabled={!canManageClasses}
                                   onChange={(e) =>
+                                    canManageClasses &&
                                     handleAssignTeacherToTurma({
                                       gradeClass: currentClass.name,
                                       turma: turmaItem.name,
@@ -1364,7 +1376,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                                       newTeacherId: e.target.value,
                                     })
                                   }
-                                  className="w-full max-w-full min-h-[46px] md:min-h-[38px] px-3 py-2 md:py-1.5 rounded-[12px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 text-[16px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/25 outline-none cursor-pointer truncate"
+                                  className={`w-full max-w-full min-h-[46px] md:min-h-[38px] px-3 py-2 md:py-1.5 rounded-[12px] md:rounded-[14px] bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 text-[16px] md:text-xs font-semibold text-[#1F1F1F] md:text-[#232529] focus:border-2 focus:border-[#E05A4F] md:focus:border-0 md:focus:ring-2 md:focus:ring-[#E05A4F]/25 outline-none truncate ${
+                                    canManageClasses ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'
+                                  }`}
                                 >
                                   <option value="">Sem professor atribuído</option>
                                   {[...safeTeachers]
@@ -1391,24 +1405,28 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                               </div>
 
                               <div className="pt-2.5 border-t border-[#E8E8ED] flex flex-wrap items-center justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => openDeleteTurmaModal(currentClass.name, turmaItem)}
-                                  className="min-h-[44px] md:min-h-0 inline-flex items-center justify-center gap-1.5 bg-[#FFFFFF] md:bg-[#FDECEB]/70 border border-[#E05A4F]/30 md:border-0 hover:bg-[#FDECEB] text-[#C94237] text-xs font-semibold px-3 py-2 md:py-1.5 rounded-full transition-colors cursor-pointer"
-                                  title="Apagar esta turma com segurança"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  <span>Apagar</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openEditTurmaModal(currentClass.name, turmaItem)}
-                                  className="min-h-[44px] md:min-h-0 inline-flex items-center justify-center gap-1.5 bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F3F5F8] text-[#1F1F1F] md:text-[#232529] text-xs font-semibold px-3.5 py-2 md:py-1.5 rounded-full transition-colors cursor-pointer"
-                                  title="Editar sala, capacidade ou regime pedagógico desta turma"
-                                >
-                                  <Pencil className="w-3.5 h-3.5 text-[#5F6368]" />
-                                  <span>Editar turma</span>
-                                </button>
+                                {canDeleteClasses && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openDeleteTurmaModal(currentClass.name, turmaItem)}
+                                    className="min-h-[44px] md:min-h-0 inline-flex items-center justify-center gap-1.5 bg-[#FFFFFF] md:bg-[#FDECEB]/70 border border-[#E05A4F]/30 md:border-0 hover:bg-[#FDECEB] text-[#C94237] text-xs font-semibold px-3 py-2 md:py-1.5 rounded-full transition-colors cursor-pointer"
+                                    title="Apagar esta turma com segurança"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Apagar</span>
+                                  </button>
+                                )}
+                                {canManageClasses && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditTurmaModal(currentClass.name, turmaItem)}
+                                    className="min-h-[44px] md:min-h-0 inline-flex items-center justify-center gap-1.5 bg-[#FFFFFF] md:bg-[#F3F5F8] border border-[#C4C7C5] md:border-0 hover:bg-[#F3F5F8] text-[#1F1F1F] md:text-[#232529] text-xs font-semibold px-3.5 py-2 md:py-1.5 rounded-full transition-colors cursor-pointer"
+                                    title="Editar sala, capacidade ou regime pedagógico desta turma"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5 text-[#5F6368]" />
+                                    <span>Editar turma</span>
+                                  </button>
+                                )}
                                 {onNavigateToPautas && (
                                   <button
                                     type="button"

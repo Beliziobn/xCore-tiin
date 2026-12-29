@@ -35,6 +35,7 @@ import {
   isPlaceholderSchoolName,
   resolveCanonicalSchool,
 } from './schoolMatcher';
+import { postSigreBroadcast, subscribeSigreBroadcast } from './realtimeBroadcast';
 
 export const STORAGE_KEY_SCHOOLS = 'ucore_admin_schools';
 
@@ -750,13 +751,7 @@ export function deleteSchoolAndRelatedData(schoolId: string, schoolName?: string
     window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
     window.dispatchEvent(new CustomEvent('ucore-schools-updated'));
-    try {
-      if (typeof BroadcastChannel !== 'undefined') {
-        const bc = new BroadcastChannel('sigre_realtime_channel');
-        bc.postMessage({ type: 'SCHOOLS_UPDATED', timestamp: Date.now() });
-        bc.close();
-      }
-    } catch {}
+    postSigreBroadcast({ type: 'SCHOOLS_UPDATED', timestamp: Date.now() });
 
     // Also delete from Supabase PostgreSQL in real time
     deleteSchoolFromFirestore(targetId || matchedSchool?.id || '', schoolName || matchedSchool?.name).catch((err) =>
@@ -965,13 +960,7 @@ export function saveRegisteredSchool(
 
     window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     window.dispatchEvent(new CustomEvent('ucore-schools-updated'));
-    try {
-      if (typeof BroadcastChannel !== 'undefined') {
-        const bc = new BroadcastChannel('sigre_realtime_channel');
-        bc.postMessage({ type: 'SCHOOLS_UPDATED', timestamp: Date.now() });
-        bc.close();
-      }
-    } catch {}
+    postSigreBroadcast({ type: 'SCHOOLS_UPDATED', timestamp: Date.now() });
     return nextSchools;
   } catch (err) {
     console.error('Erro ao salvar escola cadastrada:', err);
@@ -1234,15 +1223,22 @@ const dirtyStorageKeys = new Map<string, string>(); // payloadKey -> last modifi
 const dirtyKvStore: Record<string, { value: string; updatedAt: number }> = {};
 const KV_TIMESTAMPS_KEY = 'ucore_kv_timestamps';
 
+let kvTimestampsCache: Record<string, number> | null = null;
+
 function readKvTimestamps(rawGetItem?: (key: string) => string | null): Record<string, number> {
+  if (kvTimestampsCache !== null) {
+    return kvTimestampsCache;
+  }
   try {
     const raw = rawGetItem
       ? rawGetItem.call(window.localStorage, KV_TIMESTAMPS_KEY)
       : localStorage.getItem(KV_TIMESTAMPS_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    kvTimestampsCache = parsed && typeof parsed === 'object' ? parsed : {};
+    return kvTimestampsCache;
   } catch {
-    return {};
+    kvTimestampsCache = {};
+    return kvTimestampsCache;
   }
 }
 
@@ -1354,7 +1350,8 @@ export function flushPendingSyncNow(options?: { keepalive?: boolean; force?: boo
     flushTimer = null;
   }
   if (!hasDirty && !options?.force) {
-    if (Date.now() - lastSyncCompletedAt < 8_000) {
+    const sinceLastSync = Date.now() - lastSyncCompletedAt;
+    if (Date.now() - lastSyncCompletedAt < 8_000 || (hasCompletedInitialServerPull && sinceLastSync < 45_000)) {
       try {
         const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
         return Promise.resolve(cachedRaw ? JSON.parse(cachedRaw) : []);
@@ -1371,22 +1368,19 @@ let realtimeBroadcastChannelInstalled = false;
 export function initUniversalRealtimeSyncEngine(): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
 
-  if (!realtimeBroadcastChannelInstalled && typeof BroadcastChannel !== 'undefined') {
+  if (!realtimeBroadcastChannelInstalled) {
     realtimeBroadcastChannelInstalled = true;
-    try {
-      const bc = new BroadcastChannel('sigre_realtime_channel');
-      bc.onmessage = (ev) => {
-        if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
-          window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
-          window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
-          window.dispatchEvent(new CustomEvent('sigre-data-synced'));
-        } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
-          window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
-          window.dispatchEvent(new CustomEvent('ucore-students-updated'));
-          window.dispatchEvent(new CustomEvent('sigre-data-synced'));
-        }
-      };
-    } catch {}
+    subscribeSigreBroadcast((ev) => {
+      if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
+        window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+        window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
+        window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+      } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
+        window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+        window.dispatchEvent(new CustomEvent('ucore-students-updated'));
+        window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+      }
+    });
   }
 
   if (!interceptorInstalled) {
@@ -1895,34 +1889,62 @@ export async function syncSchoolsFromServer(options?: { force?: boolean; keepali
           const c = String(em || '').trim().toLowerCase();
           return !c || c.endsWith('@ucore.edu.ao') || c === 'professor@sigre.edu.ao';
         };
+        const byTId = new Map<string, number>();
+        const byTBase = new Map<string, number>();
+        const byTBi = new Map<string, number>();
+        const byTEmail = new Map<string, number>();
+        const byTName = new Map<string, number[]>();
+
+        const indexMergedTeacher = (idx: number, ex: any) => {
+          const eId = String(ex.id || '').trim().toLowerCase();
+          if (eId && !byTId.has(eId)) byTId.set(eId, idx);
+          const eBase = stripTId(eId);
+          if (eBase.length >= 4 && !byTBase.has(eBase)) byTBase.set(eBase, idx);
+          const eBi = String(ex.biNif || ex.bi || ex.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
+          if (eBi.length >= 5 && eBi !== '004928172me041' && !byTBi.has(eBi)) byTBi.set(eBi, idx);
+          const eEmail = String(ex.email || ex.registrationData?.email || '').trim().toLowerCase();
+          if (!isGenericTPEmail(eEmail) && !byTEmail.has(eEmail)) byTEmail.set(eEmail, idx);
+          const eName = norm(ex.nomeCompleto || ex.name || ex.registrationData?.nomeCompleto || '');
+          if (eName.length >= 4) {
+            const bucket = byTName.get(eName);
+            if (bucket) {
+              if (!bucket.includes(idx)) bucket.push(idx);
+            } else {
+              byTName.set(eName, [idx]);
+            }
+          }
+        };
+
         const findMergedTIdx = (cand: any): number => {
           const cId = String(cand.id || '').trim().toLowerCase();
+          if (cId && byTId.has(cId)) return byTId.get(cId)!;
           const cBase = stripTId(cId);
+          if (cBase.length >= 4 && byTBase.has(cBase)) return byTBase.get(cBase)!;
           const cBi = String(cand.biNif || cand.bi || cand.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
+          if (cBi.length >= 5 && cBi !== '004928172me041' && byTBi.has(cBi)) return byTBi.get(cBi)!;
           const cEmail = String(cand.email || cand.registrationData?.email || '').trim().toLowerCase();
+          if (!isGenericTPEmail(cEmail) && byTEmail.has(cEmail)) return byTEmail.get(cEmail)!;
           const cName = norm(cand.nomeCompleto || cand.name || cand.registrationData?.nomeCompleto || '');
-          const cSchool = String(cand.nomeEscola || cand.schoolName || cand.registrationData?.nomeEscola || '').trim();
-          const cSchoolId = String(cand.escolaId || cand.schoolId || cand.registrationData?.escolaId || '').trim();
-          return mergedTeachersList.findIndex((ex) => {
-            const eId = String(ex.id || '').trim().toLowerCase();
-            if (cId && eId && cId === eId) return true;
-            const eBase = stripTId(eId);
-            if (cBase.length >= 4 && eBase.length >= 4 && cBase === eBase) return true;
-            const eBi = String(ex.biNif || ex.bi || ex.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
-            if (cBi.length >= 5 && eBi.length >= 5 && cBi !== '004928172me041' && eBi !== '004928172me041' && cBi === eBi) return true;
-            const eEmail = String(ex.email || ex.registrationData?.email || '').trim().toLowerCase();
-            if (!isGenericTPEmail(cEmail) && !isGenericTPEmail(eEmail) && cEmail === eEmail) return true;
-            const eName = norm(ex.nomeCompleto || ex.name || ex.registrationData?.nomeCompleto || '');
-            if (cName.length >= 4 && cName === eName) {
-              const eSchool = String(ex.nomeEscola || ex.schoolName || ex.registrationData?.nomeEscola || '').trim();
-              if (!cSchool || !eSchool || isPlaceholderSchoolName(cSchool) || isPlaceholderSchoolName(eSchool)) return true;
-              return areSameCanonicalSchool(
-                { id: cSchoolId, name: cSchool },
-                { id: ex.escolaId || ex.schoolId, name: eSchool }
-              );
+          if (cName.length >= 4) {
+            const bucket = byTName.get(cName);
+            if (bucket) {
+              const cSchool = String(cand.nomeEscola || cand.schoolName || cand.registrationData?.nomeEscola || '').trim();
+              const cSchoolId = String(cand.escolaId || cand.schoolId || cand.registrationData?.escolaId || '').trim();
+              for (const idx of bucket) {
+                const ex = mergedTeachersList[idx];
+                if (!ex) continue;
+                const eSchool = String(ex.nomeEscola || ex.schoolName || ex.registrationData?.nomeEscola || '').trim();
+                if (!cSchool || !eSchool || isPlaceholderSchoolName(cSchool) || isPlaceholderSchoolName(eSchool)) return idx;
+                if (areSameCanonicalSchool(
+                  { id: cSchoolId, name: cSchool },
+                  { id: ex.escolaId || ex.schoolId, name: eSchool }
+                )) {
+                  return idx;
+                }
+              }
             }
-            return false;
-          });
+          }
+          return -1;
         };
         const addAuthoritativeTeacher = (rawT: any) => {
           if (!rawT || typeof rawT !== 'object') return;
@@ -1940,7 +1962,8 @@ export async function syncSchoolsFromServer(options?: { force?: boolean; keepali
           const idx = findMergedTIdx({ ...t, schoolId: resolvedScId, schoolName: resolvedScName });
           const cleanStatus = String(t.status || '').trim().toLowerCase() === 'inativo' ? 'Inativo' : 'Ativo';
           if (idx === -1) {
-            mergedTeachersList.push({
+            const nextIdx = mergedTeachersList.length;
+            const nextEntry = {
               ...t,
               name: name || t.name,
               nomeCompleto: name || t.nomeCompleto,
@@ -1949,7 +1972,9 @@ export async function syncSchoolsFromServer(options?: { force?: boolean; keepali
               schoolName: resolvedScName || rawScName,
               nomeEscola: resolvedScName || rawScName,
               status: cleanStatus,
-            });
+            };
+            mergedTeachersList.push(nextEntry);
+            indexMergedTeacher(nextIdx, nextEntry);
           } else {
             const prev = mergedTeachersList[idx];
             const getAuthoritativeAsgTs = (rec: any): number => {
@@ -2090,6 +2115,7 @@ export async function syncSchoolsFromServer(options?: { force?: boolean; keepali
               ...(winnerGenTs > 0 ? { _updatedAt: winnerGenTs } : {}),
               ...(mergedReg ? { registrationData: mergedReg } : {}),
             };
+            indexMergedTeacher(idx, mergedTeachersList[idx]);
           }
         };
         const lastTKey = dirtyStorageKeys.get('teachers');

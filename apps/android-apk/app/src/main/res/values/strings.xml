@@ -12,4 +12,5 @@
     <string name="download_started">Transferência iniciada: %1$s</string>
     <string name="download_unsupported">Tipo de transferência não suportado.</string>
     <string name="external_app_error">Nenhuma aplicação disponível para abrir esta ligação.</string>
+    <string name="settings_open_error">Não foi possível abrir as definições do telefone.</string>
 </resources>

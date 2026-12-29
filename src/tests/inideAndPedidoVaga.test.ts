@@ -10,6 +10,7 @@ import {
   normalizeGradeLevel,
 } from '../data/inideOfficialCatalog';
 import {
+  buildContentDisposition,
   isPdfBuffer,
   isSafePublicHttpUrl,
   resolveConfinedPath,
@@ -172,3 +173,38 @@ test('App.tsx routes Materiais e Programas in URL parse, titles, and handleSelec
   assert.ok(appSrc.includes("navigateInstant('materiais-programas')"), 'Missing click handler route for materiais-programas');
   assert.ok(appSrc.includes("'materiais-programas': 'Materiais e Programas"), 'Missing title for materiais-programas');
 });
+
+test('buildContentDisposition generates safe ASCII fallback and UTF-8 filename*', () => {
+  const disp = buildContentDisposition('Programa de Língua Portuguesa — 6.ª Classe.pdf', true);
+  assert.ok(disp.startsWith('attachment; filename="'));
+  assert.ok(disp.includes('filename*=UTF-8\'\''));
+  assert.ok(disp.includes('Programa%20de%20L%C3%ADngua%20Portuguesa'));
+});
+
+test('PDF proxy and reader include HEAD fallback, retry, and magic-byte download validation', () => {
+  const routesSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/inideMaterialsRoutes.ts'), 'utf-8');
+  assert.ok(routesSrc.includes('fetchSafeWithRetry'));
+  assert.ok(routesSrc.includes("res.setHeader('Accept-Ranges', 'none')"));
+  assert.ok(routesSrc.includes("Range: 'bytes=0-0'"));
+
+  const readerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/inide/PdfCanvasReader.tsx'), 'utf-8');
+  assert.ok(readerSrc.includes('loadViaDirectFetch'));
+  assert.ok(readerSrc.includes('hasPdfMagicBytes'));
+  assert.ok(readerSrc.includes('setDownloadError'));
+});
+
+test('Acervo Curricular INIDE is strictly read-only (no add/import/delete)', () => {
+  const pageSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/pages/InideMaterialsPage.tsx'), 'utf-8');
+  assert.ok(pageSrc.includes('const canSupply = false;'));
+
+  const panelSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/inide/InideMaterialsPanel.tsx'), 'utf-8');
+  assert.equal(panelSrc.includes('Adicionar PDF'), false);
+  assert.equal(panelSrc.includes('Adicionar documento'), false);
+  assert.ok(panelSrc.includes('canSupply={false}'));
+
+  const routesSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/inideMaterialsRoutes.ts'), 'utf-8');
+  assert.ok(routesSrc.includes('readOnlyCatalogGuard'));
+  assert.ok(routesSrc.includes("app.post('/api/admin/inide-materials/upload', readOnlyCatalogGuard)"));
+  assert.ok(routesSrc.includes("app.delete('/api/admin/inide-materials/:id', readOnlyCatalogGuard)"));
+});
+

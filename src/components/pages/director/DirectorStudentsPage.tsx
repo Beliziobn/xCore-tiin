@@ -38,6 +38,8 @@ import {
 import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
 import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
+import { getSchoolCargoProfile, hasSchoolCargoCapability } from '../../../utils/roleCargoService';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 
 interface DirectorStudentsPageProps {
   onOpenGetStarted: () => void;
@@ -56,6 +58,11 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
   allStudents = [],
   currentUser,
 }) => {
+  const canManageStudents = !currentUser || hasSchoolCargoCapability(currentUser, 'canManageStudents');
+  const canDeleteStudents = !currentUser || hasSchoolCargoCapability(currentUser, 'canDeleteSchoolRecords');
+  const studentCargoLabel = currentUser
+    ? currentUser.cargoTitle || getSchoolCargoProfile(currentUser).shortLabel
+    : undefined;
   const [students, setStudents] = useState<DirectorStudent[]>(() => {
     try {
       const saved = localStorage.getItem('ucore_director_students');
@@ -111,7 +118,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
   }, []);
 
   const handleConfirmDeleteDirectorStudent = () => {
-    if (!studentToDelete) return;
+    if (!canDeleteStudents || !studentToDelete) return;
     deleteStudent(studentToDelete.id, studentToDelete.name);
     setStudents((prev) => {
       const next = prev.filter((s) => s.id !== studentToDelete.id);
@@ -617,6 +624,15 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
         {/* Google-style Demand Announcement Banner for Matriculas */}
         <SchoolAnnouncementsBanner filterType="matriculas" className="mb-6" />
 
+        {!canManageStudents && (
+          <div className="mb-6">
+            <CargoReadOnlyBanner
+              cargoLabel={studentCargoLabel}
+              sectionLabel="as matrículas e registos individuais dos alunos"
+            />
+          </div>
+        )}
+
         {/* Controlo de Quota e Identificação Automática da Escola do Director */}
         <div className="mb-6 bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 overflow-hidden min-w-0 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 min-w-0">
@@ -630,17 +646,19 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
             </div>
 
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full md:w-auto min-w-0">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
-                <button
-                  type="button"
-                  id="btn-matricular-aluno-topo"
-                  onClick={() => setIsModalOpen(true)}
-                  className="w-full sm:w-auto bg-[#E05A4F] hover:brightness-95 text-white font-bold text-xs px-5 py-2.5 min-h-[42px] rounded-full transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4 shrink-0" />
-                  <span>Matricular Aluno</span>
-                </button>
-              </div>
+              {canManageStudents && (
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    id="btn-matricular-aluno-topo"
+                    onClick={() => setIsModalOpen(true)}
+                    className="w-full sm:w-auto bg-[#E05A4F] hover:brightness-95 text-white font-bold text-xs px-5 py-2.5 min-h-[42px] rounded-full transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    <span>Matricular Aluno</span>
+                  </button>
+                </div>
+              )}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
                 <div className="px-3 py-2 rounded-[20px] bg-[#F8F9FA] ring-1 ring-[#232529]/[0.04] text-center min-w-0 overflow-hidden">
                   <span className="block text-[11px] font-semibold text-[#6E6E73] truncate">Declarados</span>
@@ -877,25 +895,29 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                         >
                           Ver Ficha
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedStudentId(st.id);
-                            setEditingStudent(getRegistrationDataFromDirectorStudent(st));
-                            setIsEditModalOpen(true);
-                          }}
-                          className="min-h-[44px] px-4 rounded-[12px] bg-[#F3F5F8] text-[13px] font-semibold text-[#1F1F1F] cursor-pointer"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setStudentToDelete({ id: st.id, name: st.name })}
-                          className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] text-[#C94237] inline-flex items-center justify-center cursor-pointer"
-                          aria-label={`Apagar ${st?.name}`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {canManageStudents && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedStudentId(st.id);
+                              setEditingStudent(getRegistrationDataFromDirectorStudent(st));
+                              setIsEditModalOpen(true);
+                            }}
+                            className="min-h-[44px] px-4 rounded-[12px] bg-[#F3F5F8] text-[13px] font-semibold text-[#1F1F1F] cursor-pointer"
+                          >
+                            Editar
+                          </button>
+                        )}
+                        {canDeleteStudents && (
+                          <button
+                            type="button"
+                            onClick={() => setStudentToDelete({ id: st.id, name: st.name })}
+                            className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                            aria-label={`Apagar ${st?.name}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </article>
                   );
@@ -1003,25 +1025,29 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                             >
                               Ficha
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedStudentId(st.id);
-                                setEditingStudent(getRegistrationDataFromDirectorStudent(st));
-                                setIsEditModalOpen(true);
-                              }}
-                              className="px-3 py-1 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold cursor-pointer transition-colors"
-                            >
-                              Editar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setStudentToDelete({ id: st.id, name: st.name })}
-                              className="p-1.5 rounded-full bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] cursor-pointer transition-colors"
-                              title="Apagar aluno"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canManageStudents && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStudentId(st.id);
+                                  setEditingStudent(getRegistrationDataFromDirectorStudent(st));
+                                  setIsEditModalOpen(true);
+                                }}
+                                className="px-3 py-1 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-semibold cursor-pointer transition-colors"
+                              >
+                                Editar
+                              </button>
+                            )}
+                            {canDeleteStudents && (
+                              <button
+                                type="button"
+                                onClick={() => setStudentToDelete({ id: st.id, name: st.name })}
+                                className="p-1.5 rounded-full bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] cursor-pointer transition-colors"
+                                title="Apagar aluno"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

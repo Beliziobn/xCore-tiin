@@ -14,6 +14,7 @@ import { saveApplicationToFirestore, fetchApplicationsFromFirestoreWithStatus, f
 import { encodePasswordVerifier, deleteUserCredentials } from './passwordService';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
+import { postSigreBroadcast } from './realtimeBroadcast';
 import {
   ADMIN_CARGO_PROFILES,
   SCHOOL_CARGO_PROFILES,
@@ -367,6 +368,10 @@ export function purgeDeletedAccountCredentials(params: {
           (normBi && normBi.length >= 5 && aBi === normBi);
         if (isCurrentDeleted) {
           localStorage.removeItem('ucore_active_user');
+          localStorage.removeItem('ucore_active_role');
+          localStorage.removeItem('ucore_session_view');
+          localStorage.removeItem('sigre_session_persistent_active');
+          localStorage.removeItem('sigre_session_last_active_at');
           sessionStorage.removeItem('ucore_session_active');
           sessionStorage.removeItem('ucore_session_view');
           if (typeof window !== 'undefined') {
@@ -3723,13 +3728,7 @@ export function broadcastSigreRealtimeUpdate(
   payload?: Record<string, any>
 ): void {
   const ts = Date.now();
-  try {
-    if (typeof BroadcastChannel !== 'undefined') {
-      const bc = new BroadcastChannel('sigre_realtime_channel');
-      bc.postMessage({ type, timestamp: ts, ...(payload || {}) });
-      bc.close();
-    }
-  } catch {}
+  postSigreBroadcast({ type, timestamp: ts, ...(payload || {}) });
   if (typeof window !== 'undefined') {
     try {
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));

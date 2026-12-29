@@ -1,0 +1,11 @@
+/downloads/*.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache
+
+/downloads/*.exe
+  Content-Type: application/vnd.microsoft.portable-executable
+  Content-Disposition: attachment
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache

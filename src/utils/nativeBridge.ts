@@ -10,6 +10,15 @@ interface SigreAndroidNativeBridge {
   showToast?: (message: string) => void;
   openExternalUrl?: (url: string) => void;
   reloadApp?: () => void;
+  getPermissionStatus?: () => string;
+  requestAllPermissions?: () => void;
+  requestPermission?: (permissionKey: string) => void;
+  openAppSettings?: () => void;
+  showSystemNotification?: (id: string, title: string, body: string, route: string) => void;
+  getBiometricCapabilities?: () => string;
+  enrollBiometric?: (email: string, preferredType: string) => void;
+  authenticateBiometric?: (email: string, preferredType: string) => void;
+  removeBiometric?: (email: string) => void;
 }
 
 interface SigreWindowsDesktopBridge {
@@ -27,6 +36,22 @@ interface SigreWindowsDesktopBridge {
   reload?: () => void;
   print?: () => void;
   openExternal?: (url: string) => void;
+  showSystemNotification?: (payload: {
+    id: string;
+    title: string;
+    body: string;
+    route?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  getPermissionStatus?: () => Promise<{
+    hasNativePermissionPrompt?: boolean;
+    canOpenAppSettings?: boolean;
+    notificationsSupported?: boolean;
+    platform?: string;
+  } | null>;
+  openAppSettings?: (target?: string) => void;
+  onNotificationClick?: (
+    callback: (detail: { id?: string; route?: string }) => void
+  ) => () => void;
 }
 
 interface SigreNativeWindow extends Window {

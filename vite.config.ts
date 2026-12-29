@@ -36,6 +36,7 @@ export default defineConfig(() => {
             if (!id.includes('node_modules')) return;
             if (id.includes('firebase')) return 'vendor-firebase';
             if (id.includes('@supabase/')) return 'vendor-supabase';
+            if (id.includes('pdfjs-dist')) return 'vendor-pdfjs';
             if (id.includes('jspdf') || id.includes('html-to-image') || id.includes('html2canvas')) return 'vendor-pdf';
             if (id.includes('exceljs') || id.includes('xlsx')) return 'vendor-excel';
             if (id.includes('googleIconsCompat')) return 'vendor-icons';

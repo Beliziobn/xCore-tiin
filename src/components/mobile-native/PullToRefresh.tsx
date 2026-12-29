@@ -5,35 +5,54 @@ export interface PullToRefreshProps {
   onRefresh: () => void | Promise<unknown>;
   isRefreshing?: boolean;
   disabled?: boolean;
+  allowDesktopDrag?: boolean;
   children: React.ReactNode;
 }
 
 const TRIGGER_THRESHOLD_PX = 68;
 const MAX_PULL_PX = 108;
 
+function isScrollableAncestorScrolled(target: EventTarget | null): boolean {
+  let node: Element | null = target instanceof Element ? target : null;
+  while (node && node !== document.body && node !== document.documentElement) {
+    if (node.scrollTop > 2 && node.scrollHeight > node.clientHeight + 2) {
+      const overflowY = window.getComputedStyle(node).overflowY;
+      if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
+        return true;
+      }
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
 /**
- * Isolated indicator component so touchmove state updates NEVER re-render
+ * Isolated indicator component so touch/mouse move state updates NEVER re-render
  * the entire active page subtree passed as PullToRefresh children.
  */
 const PullToRefreshIndicator: React.FC<{
   onRefresh: () => void | Promise<unknown>;
   isRefreshing: boolean;
   disabled: boolean;
-}> = ({ onRefresh, isRefreshing, disabled }) => {
+  allowDesktopDrag: boolean;
+}> = ({ onRefresh, isRefreshing, disabled, allowDesktopDrag }) => {
   const [pullDistance, setPullDistance] = useState(0);
   const [isTriggering, setIsTriggering] = useState(false);
 
   const startYRef = useRef<number | null>(null);
   const startXRef = useRef<number | null>(null);
   const eligibleRef = useRef(false);
+  const dragModeRef = useRef<'touch' | 'mouse' | null>(null);
   const pullRef = useRef(0);
   const onRefreshRef = useRef(onRefresh);
   const refreshingRef = useRef(isRefreshing);
   const disabledRef = useRef(disabled);
+  const allowDesktopDragRef = useRef(allowDesktopDrag);
 
   onRefreshRef.current = onRefresh;
   refreshingRef.current = isRefreshing;
   disabledRef.current = disabled;
+  allowDesktopDragRef.current = allowDesktopDrag;
 
   useEffect(() => {
     if (!isRefreshing && isTriggering) {
@@ -50,51 +69,52 @@ const PullToRefreshIndicator: React.FC<{
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const canStartPull = (target: EventTarget | null): boolean => {
+    const canStartPull = (target: EventTarget | null, isMouse: boolean): boolean => {
       if (disabledRef.current || refreshingRef.current) return false;
-      if (window.innerWidth >= 768) return false;
+      if (!allowDesktopDragRef.current && window.innerWidth >= 768) return false;
+      if (isMouse && !allowDesktopDragRef.current) return false;
       if (window.scrollY > 2) return false;
+      if (isScrollableAncestorScrolled(target)) return false;
       if (isAnyModalStackOpen()) return false;
       if (document.querySelector('[role="dialog"], [data-modal-loading="true"]')) return false;
       if (target instanceof Element) {
-        if (target.closest('[data-native-sheet="true"], [data-no-pull-refresh="true"], input, textarea, select')) {
+        const blockedSelector = isMouse
+          ? '[data-native-sheet="true"], [data-no-pull-refresh="true"], input, textarea, select, button, a, label, [contenteditable="true"], [role="button"], [role="link"]'
+          : '[data-native-sheet="true"], [data-no-pull-refresh="true"], input, textarea, select, [contenteditable="true"]';
+        if (target.closest(blockedSelector)) {
           return false;
         }
       }
       return true;
     };
 
-    const handleTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1 || !canStartPull(e.target)) {
-        eligibleRef.current = false;
-        startYRef.current = null;
-        startXRef.current = null;
-        return;
-      }
-      eligibleRef.current = true;
-      startYRef.current = e.touches[0].clientY;
-      startXRef.current = e.touches[0].clientX;
+    const resetDrag = () => {
+      eligibleRef.current = false;
+      dragModeRef.current = null;
+      startYRef.current = null;
+      startXRef.current = null;
     };
 
-    const handleTouchMove = (e: TouchEvent) => {
+    const updatePull = (clientX: number, clientY: number, preventDefault?: () => void) => {
       if (!eligibleRef.current || startYRef.current === null || startXRef.current === null) return;
       if (window.scrollY > 2 || refreshingRef.current) {
-        eligibleRef.current = false;
+        resetDrag();
         if (pullRef.current !== 0) {
           pullRef.current = 0;
           setPullDistance(0);
         }
         return;
       }
-      const dy = e.touches[0].clientY - startYRef.current;
-      const dx = Math.abs(e.touches[0].clientX - startXRef.current);
+      const dy = clientY - startYRef.current;
+      const dx = Math.abs(clientX - startXRef.current);
 
       if (dx > Math.abs(dy) && pullRef.current === 0) {
-        eligibleRef.current = false;
+        resetDrag();
         return;
       }
 
       if (dy > 8) {
+        if (preventDefault) preventDefault();
         const damped = Math.min(MAX_PULL_PX, Math.round((dy - 8) * 0.52));
         if (damped !== pullRef.current) {
           pullRef.current = damped;
@@ -106,15 +126,12 @@ const PullToRefreshIndicator: React.FC<{
       }
     };
 
-    const handleTouchEnd = () => {
+    const finishPull = () => {
       if (!eligibleRef.current) {
-        startYRef.current = null;
-        startXRef.current = null;
+        resetDrag();
         return;
       }
-      eligibleRef.current = false;
-      startYRef.current = null;
-      startXRef.current = null;
+      resetDrag();
 
       if (pullRef.current >= TRIGGER_THRESHOLD_PX && !refreshingRef.current) {
         setIsTriggering(true);
@@ -148,16 +165,75 @@ const PullToRefreshIndicator: React.FC<{
       }
     };
 
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1 || !canStartPull(e.target, false)) {
+        resetDrag();
+        return;
+      }
+      eligibleRef.current = true;
+      dragModeRef.current = 'touch';
+      startYRef.current = e.touches[0].clientY;
+      startXRef.current = e.touches[0].clientX;
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (dragModeRef.current !== 'touch' || e.touches.length !== 1) return;
+      updatePull(e.touches[0].clientX, e.touches[0].clientY);
+    };
+
+    const handleTouchEnd = () => {
+      if (dragModeRef.current !== 'touch') return;
+      finishPull();
+    };
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || !canStartPull(e.target, true)) {
+        if (dragModeRef.current === 'mouse') resetDrag();
+        return;
+      }
+      eligibleRef.current = true;
+      dragModeRef.current = 'mouse';
+      startYRef.current = e.clientY;
+      startXRef.current = e.clientX;
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (dragModeRef.current !== 'mouse') return;
+      if ((e.buttons & 1) === 0) {
+        finishPull();
+        return;
+      }
+      updatePull(e.clientX, e.clientY, () => {
+        e.preventDefault();
+        window.getSelection()?.removeAllRanges();
+      });
+    };
+
+    const handleMouseUp = () => {
+      if (dragModeRef.current !== 'mouse') return;
+      finishPull();
+    };
+
     window.addEventListener('touchstart', handleTouchStart, { passive: true });
     window.addEventListener('touchmove', handleTouchMove, { passive: true });
     window.addEventListener('touchend', handleTouchEnd, { passive: true });
     window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+    window.addEventListener('mousedown', handleMouseDown, { passive: true });
+    window.addEventListener('mousemove', handleMouseMove, { passive: false });
+    window.addEventListener('mouseup', handleMouseUp, { passive: true });
+    window.addEventListener('mouseleave', handleMouseUp, { passive: true });
+    window.addEventListener('blur', handleMouseUp);
 
     return () => {
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', handleTouchEnd);
       window.removeEventListener('touchcancel', handleTouchEnd);
+      window.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('mouseleave', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
     };
   }, []);
 
@@ -170,15 +246,15 @@ const PullToRefreshIndicator: React.FC<{
   return (
     <div
       aria-hidden="true"
-      className="md:hidden print:hidden fixed left-1/2 top-0 z-40 pointer-events-none flex items-center justify-center transition-transform duration-150 ease-out"
+      className={`${allowDesktopDrag ? '' : 'md:hidden '}print:hidden fixed left-1/2 top-0 z-40 pointer-events-none flex items-center justify-center transition-transform duration-150 ease-out`}
       style={{
         transform: `translate(-50%, calc(env(safe-area-inset-top, 0px) + ${Math.max(12, pullDistance)}px)) scale(${0.75 + progress * 0.25})`,
         opacity: spinning ? 1 : Math.min(1, progress * 1.15),
       }}
     >
-      <div className="w-10 h-10 rounded-full bg-white shadow-[0_6px_20px_rgba(31,31,31,0.16)] border border-[#E1E3E8] flex items-center justify-center">
+      <div className="w-10 h-10 rounded-full bg-white shadow-[0_6px_20px_rgba(31,31,31,0.16)] border border-[#E5E5EA] flex items-center justify-center">
         <svg
-          className={`w-5 h-5 text-[#E05A4F] ${spinning ? 'animate-spin' : ''}`}
+          className={`w-5 h-5 text-[#f75142] ${spinning ? 'animate-spin' : ''}`}
           viewBox="0 0 24 24"
           fill="none"
           style={
@@ -192,7 +268,7 @@ const PullToRefreshIndicator: React.FC<{
             cx="12"
             cy="12"
             r="8.5"
-            stroke="#E05A4F"
+            stroke="#f75142"
             strokeWidth="2.6"
             strokeLinecap="round"
             strokeDasharray="53.4"
@@ -207,13 +283,15 @@ const PullToRefreshIndicator: React.FC<{
 };
 
 /**
- * Mobile Material Design 3 Pull-to-Refresh wrapper.
+ * Native APK & EXE Pull-to-Refresh wrapper.
+ * Supports touch pulls on mobile and mouse drag pulls on desktop EXE shells.
  * Gesture state is isolated inside PullToRefreshIndicator so children never re-render during pulls.
  */
 export const PullToRefresh: React.FC<PullToRefreshProps> = ({
   onRefresh,
   isRefreshing = false,
   disabled = false,
+  allowDesktopDrag = false,
   children,
 }) => (
   <>
@@ -221,6 +299,7 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
       onRefresh={onRefresh}
       isRefreshing={isRefreshing}
       disabled={disabled}
+      allowDesktopDrag={allowDesktopDrag}
     />
     {children}
   </>

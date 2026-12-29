@@ -23,6 +23,7 @@ import {
   syncSchoolsFromServer,
   flushPendingSyncNow,
 } from './utils/schoolStorage';
+import { subscribeSigreBroadcast } from './utils/realtimeBroadcast';
 import {
   showGlobalSaveSpinner,
   hideGlobalSaveSpinner,
@@ -198,7 +199,9 @@ const TeacherCompleteProfileCard = lazyWithChunkRetry(() =>
   }))
 );
 import { MobileFloatingNav } from './components/MobileFloatingNav';
-import { MobileAppShell, PullToRefresh } from './components/mobile-native';
+import { ApkPermissionsModal, MobileAppShell, PullToRefresh, SecurityModesModal } from './components/mobile-native';
+import { SystemNotificationBridge } from './components/notifications/SystemNotificationBridge';
+import { incrementApkOpenCount } from './utils/biometricAuth';
 import { DesktopAppShell } from './components/layout/DesktopAppShell';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
 import { PreviewEnvironmentSwitcher } from './components/common/PreviewEnvironmentSwitcher';
@@ -206,6 +209,15 @@ import { BrandFlameIcon } from './components/ui/BrandFlameIcon';
 import { CLOSE_ALL_OVERLAYS_EVENT, closeAllOverlays } from './utils/modalStack';
 import { applyAppEnvironmentClasses, isAplicativosPageEnabled, useAppEnvironment } from './utils/appEnvironment';
 import { resolveTeacherContact, resolveTeacherPhoto } from './utils/teacherMedia';
+import {
+  clearPersistentSession,
+  isPersistentSessionValid,
+  isSessionExpiredByIdle,
+  persistLoginSession,
+  persistSessionView,
+  readRestoredSessionView,
+  touchPersistentSession,
+} from './utils/sessionMemory';
 import {
   ModalLoadingSkeleton,
   PageRouteSkeleton,
@@ -327,9 +339,17 @@ export default function App() {
     applyAppEnvironmentClasses(appEnv);
   }, [appEnv]);
 
+  const apkOpenRecordedRef = useRef(false);
+  useEffect(() => {
+    if (isNativeAppShell && appEnv.platformType === 'apk' && !apkOpenRecordedRef.current) {
+      apkOpenRecordedRef.current = true;
+      incrementApkOpenCount();
+    }
+  }, [isNativeAppShell, appEnv.platformType]);
+
   const [currentPage, setCurrentPage] = useState<'home' | 'login' | 'register'>(() => {
     try {
-      const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
+      const hasUser = isPersistentSessionValid();
       if (!hasUser && typeof window !== 'undefined') {
         const hasPendingOAuth = sessionStorage.getItem('sigre_supabase_oauth_pending') === '1';
         const hash = window.location.hash || '';
@@ -357,9 +377,7 @@ export default function App() {
   const [showBootSplash, setShowBootSplash] = useState<boolean>(() => {
     if (!appEnv.isNativeAppShell) return false;
     try {
-      const isSessionActive = sessionStorage.getItem('ucore_session_active') === 'true';
-      const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
-      return !(isSessionActive && hasUser);
+      return !isPersistentSessionValid();
     } catch {
       return true;
     }
@@ -374,10 +392,9 @@ export default function App() {
   }, [isNativeAppShell, showBootSplash]);
   const [currentView, setCurrentView] = useState<string>(() => {
     try {
-      const isSessionActive = sessionStorage.getItem('ucore_session_active') === 'true';
-      const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
+      const sessionValid = isPersistentSessionValid();
 
-      if (isSessionActive && hasUser) {
+      if (sessionValid) {
         const allowAppsPage = isAplicativosPageEnabled(appEnv);
         if (typeof window !== 'undefined') {
           const rawHash = (window.location.hash || '').trim();
@@ -391,7 +408,7 @@ export default function App() {
             }
           }
         }
-        const savedSessionView = sessionStorage.getItem('ucore_session_view');
+        const savedSessionView = readRestoredSessionView();
         if (savedSessionView && savedSessionView !== 'ucore-home' && savedSessionView !== 'ucore-parallax') {
           if (!allowAppsPage && (savedSessionView === 'admin-aplicativos' || savedSessionView === 'aplicativos')) {
             return 'admin-dashboard';
@@ -401,12 +418,16 @@ export default function App() {
         return 'home';
       }
 
-      // Unauthenticated boot / F5 refresh: clear any stale residual view keys
-      try {
-        sessionStorage.removeItem('ucore_session_view');
-        localStorage.removeItem('ucore_session_view');
-      } catch {
-        // ignore storage errors
+      // Expired or unauthenticated boot: clear stale session or residual view keys
+      if (isSessionExpiredByIdle()) {
+        clearPersistentSession();
+      } else {
+        try {
+          sessionStorage.removeItem('ucore_session_view');
+          localStorage.removeItem('ucore_session_view');
+        } catch {
+          // ignore storage errors
+        }
       }
 
       if (typeof window !== 'undefined') {
@@ -939,7 +960,7 @@ export default function App() {
       if (
         savedActiveUser &&
         savedActiveUser !== lastRawSyncRef.current.activeUser &&
-        sessionStorage.getItem('ucore_session_active') === 'true'
+        isPersistentSessionValid()
       ) {
         lastRawSyncRef.current.activeUser = savedActiveUser;
         try {
@@ -1095,7 +1116,7 @@ export default function App() {
     // Automatic non-destructive recovery from Express server store ONLY when authenticated,
     // once per session, and strictly for missing core collections (prevents downloading ~2MB on every mobile reload).
     let backupHydrationTimer: ReturnType<typeof setTimeout> | null = null;
-    if (isExpressApiAvailable() && sessionStorage.getItem('ucore_session_active') === 'true') {
+    if (isExpressApiAvailable() && isPersistentSessionValid()) {
       const alreadyHydratedThisSession = sessionStorage.getItem('sigre_express_hydrated_v1') === '1';
       if (!alreadyHydratedThisSession) {
         const missingCollections: string[] = [];
@@ -1148,24 +1169,18 @@ export default function App() {
     window.addEventListener('ucore-auth-changed', handleStudentsOrMiniPautas);
     window.addEventListener('ucore-students-updated', handleStudentsOrMiniPautas);
     window.addEventListener('storage', handleStorageSync);
-    let bc: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        bc = new BroadcastChannel('sigre_realtime_channel');
-        bc.onmessage = (ev) => {
-          const msgType = ev?.data?.type;
-          if (
-            msgType === 'TEACHER_ASSIGNMENTS_UPDATED' ||
-            msgType === 'CARGO_UPDATED' ||
-            msgType === 'SCHOOLS_UPDATED'
-          ) {
-            scheduleCoalescedSync(true);
-          } else if (msgType === 'MINI_PAUTAS_UPDATED') {
-            bumpMiniPautas();
-          }
-        };
-      } catch {}
-    }
+    const unsubBroadcast = subscribeSigreBroadcast((ev) => {
+      const msgType = ev?.data?.type;
+      if (
+        msgType === 'TEACHER_ASSIGNMENTS_UPDATED' ||
+        msgType === 'CARGO_UPDATED' ||
+        msgType === 'SCHOOLS_UPDATED'
+      ) {
+        scheduleCoalescedSync(true);
+      } else if (msgType === 'MINI_PAUTAS_UPDATED') {
+        bumpMiniPautas();
+      }
+    });
     return () => {
       if (backupHydrationTimer) clearTimeout(backupHydrationTimer);
       if (syncTimer) clearTimeout(syncTimer);
@@ -1177,11 +1192,7 @@ export default function App() {
       window.removeEventListener('ucore-auth-changed', handleStudentsOrMiniPautas);
       window.removeEventListener('ucore-students-updated', handleStudentsOrMiniPautas);
       window.removeEventListener('storage', handleStorageSync);
-      if (bc) {
-        try {
-          bc.close();
-        } catch {}
-      }
+      unsubBroadcast();
     };
   }, []);
 
@@ -1228,11 +1239,13 @@ export default function App() {
     );
   }, [teacherProfile]);
 
-  // Restore active user if session was already started; otherwise open on PublicLandingPage
+  // Restore active user if session is still within the 2-hour idle window; otherwise open on PublicLandingPage
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
     try {
-      const isSessionActive = sessionStorage.getItem('ucore_session_active') === 'true';
-      if (!isSessionActive) {
+      if (!isPersistentSessionValid()) {
+        if (isSessionExpiredByIdle()) {
+          clearPersistentSession();
+        }
         return null;
       }
       const saved = localStorage.getItem('ucore_active_user');
@@ -1243,10 +1256,7 @@ export default function App() {
         (String(parsedUser.role || '').toLowerCase() === 'aluno' ||
           isAccountDeleted(parsedUser.id, parsedUser.email, parsedUser.biNumber))
       ) {
-        localStorage.removeItem('ucore_active_user');
-        localStorage.removeItem('ucore_active_role');
-        sessionStorage.removeItem('ucore_session_active');
-        sessionStorage.removeItem('ucore_session_view');
+        clearPersistentSession();
         return null;
       }
       if (parsedUser) {
@@ -1263,6 +1273,7 @@ export default function App() {
             localStorage.setItem('ucore_active_role', normalizedParsed.role);
           } catch {}
         }
+        touchPersistentSession();
         return normalizedParsed;
       }
       return null;
@@ -1345,12 +1356,7 @@ export default function App() {
         setCurrentUser(null);
         setCurrentPage('home');
         setCurrentView('home');
-        try {
-          sessionStorage.removeItem('ucore_session_active');
-          sessionStorage.removeItem('ucore_session_view');
-          localStorage.removeItem('ucore_active_user');
-          localStorage.removeItem('ucore_active_role');
-        } catch {}
+        clearPersistentSession();
         return;
       }
       if (emailLow === 'dmedoquessua@gmail.com') {
@@ -1364,11 +1370,7 @@ export default function App() {
         setCurrentUser(null);
         setCurrentPage('login');
         setCurrentView('home');
-        try {
-          sessionStorage.removeItem('ucore_session_active');
-          sessionStorage.removeItem('ucore_session_view');
-          localStorage.removeItem('ucore_active_user');
-        } catch {}
+        clearPersistentSession();
         showToast(
           'A sua conta foi apagada pela Administração do Sistema. As suas credenciais foram revogadas e a sessão foi encerrada.'
         );
@@ -1391,11 +1393,7 @@ export default function App() {
         setCurrentUser(null);
         setCurrentPage('login');
         setCurrentView('home');
-        try {
-          sessionStorage.removeItem('ucore_session_active');
-          sessionStorage.removeItem('ucore_session_view');
-          localStorage.removeItem('ucore_active_user');
-        } catch {}
+        clearPersistentSession();
         showToast(
           `A sua homologação foi invalidada (${reason}). A sua conta encontra-se agora inativa até nova validação pela Administração.`
         );
@@ -2010,18 +2008,91 @@ export default function App() {
 
 
 
-  // Persist currentView in sessionStorage only while a session is active
+  // Persist currentView across tab/app restarts while the 2-hour session is active
   useEffect(() => {
     try {
       if (currentUser) {
-        sessionStorage.setItem('ucore_session_view', currentView);
+        persistSessionView(currentView);
       } else {
         sessionStorage.removeItem('ucore_session_view');
+        localStorage.removeItem('ucore_session_view');
       }
     } catch {
       // ignore
     }
   }, [currentView, currentUser]);
+
+  // 2-hour idle session memory tracker (Web, APK, EXE) — no passwords stored
+  const handleLogoutRef = useRef<(customToast?: unknown) => void>(() => {});
+  useEffect(() => {
+    if (!currentUser) return;
+
+    let lastTouchMs = 0;
+    const TOUCH_THROTTLE_MS = 15_000;
+
+    const recordActivity = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastTouchMs < TOUCH_THROTTLE_MS) return;
+      lastTouchMs = now;
+      touchPersistentSession(now);
+    };
+
+    const enforceExpiryIfNeeded = () => {
+      if (isSessionExpiredByIdle()) {
+        handleLogoutRef.current('A sua sessão expirou após 2 horas de inactividade. Inicie sessão novamente.');
+        return true;
+      }
+      return false;
+    };
+
+    const onActivity = () => {
+      recordActivity(false);
+    };
+
+    const onPageClose = () => {
+      recordActivity(true);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        recordActivity(true);
+      } else if (document.visibilityState === 'visible') {
+        if (!enforceExpiryIfNeeded()) {
+          recordActivity(true);
+        }
+      }
+    };
+
+    recordActivity(true);
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      'pointerdown',
+      'keydown',
+      'touchstart',
+      'scroll',
+      'click',
+    ];
+    for (const evt of activityEvents) {
+      window.addEventListener(evt, onActivity, { passive: true });
+    }
+    window.addEventListener('pagehide', onPageClose);
+    window.addEventListener('beforeunload', onPageClose);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    const idleCheckTimer = window.setInterval(() => {
+      enforceExpiryIfNeeded();
+    }, 60_000);
+
+    return () => {
+      for (const evt of activityEvents) {
+        window.removeEventListener(evt, onActivity);
+      }
+      window.removeEventListener('pagehide', onPageClose);
+      window.removeEventListener('beforeunload', onPageClose);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.clearInterval(idleCheckTimer);
+    };
+  }, [currentUser?.id]);
 
   useEffect(() => {
     try {
@@ -3520,12 +3591,7 @@ export default function App() {
     setIsAuthLoading(false);
     setAuthLoadingAction(null);
     if (String(user?.role || '').toLowerCase() === 'aluno') {
-      try {
-        sessionStorage.removeItem('ucore_session_active');
-        sessionStorage.removeItem('ucore_session_view');
-        localStorage.removeItem('ucore_active_user');
-        localStorage.removeItem('ucore_active_role');
-      } catch {}
+      clearPersistentSession();
       setCurrentUser(null);
       showToast('Os alunos não possuem contas de sessão no sistema. O acesso é exclusivo para gestores e professores.');
       return;
@@ -3554,13 +3620,7 @@ export default function App() {
             role: enforcedRole,
           }
     );
-    try {
-      sessionStorage.setItem('ucore_session_active', 'true');
-      localStorage.setItem('ucore_active_user', JSON.stringify(normalizedUser));
-      localStorage.setItem('ucore_active_role', normalizedUser.role);
-    } catch {
-      // ignore
-    }
+    persistLoginSession(JSON.stringify(normalizedUser), normalizedUser.role);
     setCurrentUser(normalizedUser);
     if (wasPromotedOnLogin) {
       saveUserToFirestore(normalizedUser).catch((err) =>
@@ -3601,17 +3661,12 @@ export default function App() {
     showToast(`${user.greeting || 'Olá ' + user.firstName}! Interface e configurações carregadas.`);
   };
 
-  const handleLogout = () => {
+  const handleLogout = (customToast?: unknown) => {
     setCurrentUser(null);
     setCurrentPage('home');
     setCurrentView('home');
+    clearPersistentSession();
     try {
-      sessionStorage.removeItem('ucore_session_active');
-      sessionStorage.removeItem('ucore_session_view');
-      sessionStorage.removeItem('sigre_supabase_oauth_pending');
-      localStorage.removeItem('ucore_session_view');
-      localStorage.removeItem('ucore_active_user');
-      localStorage.removeItem('ucore_active_director_school_id');
       if (typeof window !== 'undefined') {
         const cleanedParams = new URLSearchParams(window.location.search || '');
         cleanedParams.delete('view');
@@ -3624,8 +3679,13 @@ export default function App() {
     }
     clearAllSwrCache();
     logoutGoogle().catch(() => {});
-    showToast('Sessão encerrada com sucesso.');
+    const toastMessage =
+      typeof customToast === 'string' && customToast.trim()
+        ? customToast
+        : 'Sessão encerrada com sucesso.';
+    showToast(toastMessage);
   };
+  handleLogoutRef.current = handleLogout;
 
   const handleDirectDemoLogin = (role: 'admin' | 'diretor' | 'professor' = 'diretor') => {
     let demoUser: UserAccount;
@@ -4175,6 +4235,7 @@ export default function App() {
             setIsAuthLoading(loading);
             setAuthLoadingAction(loading ? (action || null) : null);
           }}
+          isApkMode={isNativeAppShell && appEnv.platformType === 'apk'}
         />
       );
     }
@@ -4228,6 +4289,7 @@ export default function App() {
               setIsAuthLoading(loading);
               setAuthLoadingAction(loading ? (action || null) : null);
             }}
+            isApkMode={isNativeAppShell && appEnv.platformType === 'apk'}
           />
         );
       }
@@ -4376,6 +4438,7 @@ export default function App() {
             showGlobalSaveToast('success', `Escola "${schoolName}" removida.`);
           }}
           isLoggedIn={isSessionStarted}
+          currentUser={currentUser}
         />
       );
     }
@@ -4470,6 +4533,7 @@ export default function App() {
             navigateInstant('admin-aprovacoes');
           }}
           isLoggedIn={isSessionStarted}
+          currentUser={currentUser}
         />
       );
     }
@@ -4563,6 +4627,7 @@ export default function App() {
           }}
           onOpenRegisterModal={() => setAdminModalType('teacher')}
           isLoggedIn={isSessionStarted}
+          currentUser={currentUser}
         />
       );
     }
@@ -4624,6 +4689,7 @@ export default function App() {
             }
           }}
           isLoggedIn={isSessionStarted}
+          currentUser={currentUser}
         />
       );
     }
@@ -4674,6 +4740,7 @@ export default function App() {
           currentUserEmail={currentUser?.email}
           currentUserName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim() : undefined}
           currentUserRole={currentUser?.role || 'admin'}
+          currentUser={currentUser}
           onNavigateToGrades={() => {
             navigateInstant('admin-estatisticas');
           }}
@@ -5444,6 +5511,7 @@ export default function App() {
           <DirectorAttendancePage
             schoolName={attendanceSchoolName}
             directorName={resolveSchoolDirectorName(activeDirectorSchool, attendanceSchoolName)}
+            currentUser={currentUser}
             onBackToTeachers={() => {
               navigateInstant('diretor-professores');
             }}
@@ -6778,6 +6846,7 @@ export default function App() {
       onRefresh={stableForceCloudSync}
       isRefreshing={isForceSyncing}
       disabled={isAuthRoute || !isSessionStarted}
+      allowDesktopDrag={appEnv.platformType === 'exe' || appEnv.isNativeAppShell}
     >
       {mainContentInner}
     </PullToRefresh>
@@ -7246,6 +7315,27 @@ export default function App() {
           isNativeAppShell={isNativeAppShell}
         />
       )}
+
+      {/* Real-time OS notifications + fixed top heads-up banner with deep-link navigation (APK, EXE & Web) */}
+      <SystemNotificationBridge
+        currentUser={currentUser}
+        activeRole={activeRole}
+        onNavigate={handleSelectPage}
+      />
+
+      {/* Device Permissions & Notifications Modal (auto-opens on APK/EXE first open; always accessible via Profile on APK, EXE & Web) */}
+      <ApkPermissionsModal
+        isApkMode={isApkMode}
+        isExeMode={isExeMode}
+        isBootSplashVisible={showBootSplash}
+      />
+
+      {/* Biometric Security Modes Modal (Fingerprint / Face ID hardware-aware linking & APK onboarding) */}
+      <SecurityModesModal
+        currentUser={currentUser}
+        isApkMode={isApkMode}
+        isBootSplashVisible={showBootSplash}
+      />
 
       {/* Discrete Dev/Preview Mode Switcher (Site Web | APK | EXE — never shown on production unless ?debug=1) */}
       <PreviewEnvironmentSwitcher />

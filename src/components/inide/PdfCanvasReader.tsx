@@ -14,11 +14,22 @@ import {
   Scan,
   ArrowLeftRight,
 } from 'lucide-react';
-import * as pdfjsLib from 'pdfjs-dist';
+import type * as PdfJsTypes from 'pdfjs-dist';
+import { downloadPdfFileSafely, hasPdfMagicBytes } from './inidePdfDownload';
 
-// Configura o Worker estático servido em /public/pdf.worker.min.mjs
-if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+export { downloadPdfFileSafely };
+
+let pdfJsPromise: Promise<typeof PdfJsTypes> | null = null;
+async function loadPdfJs(): Promise<typeof PdfJsTypes> {
+  if (!pdfJsPromise) {
+    pdfJsPromise = import('pdfjs-dist').then((mod) => {
+      if (typeof window !== 'undefined' && mod.GlobalWorkerOptions) {
+        mod.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+      }
+      return mod;
+    });
+  }
+  return pdfJsPromise;
 }
 
 export interface PdfCanvasReaderProps {
@@ -36,43 +47,46 @@ export interface PdfCanvasReaderProps {
   className?: string;
 }
 
-export async function downloadPdfFileSafely(
-  src?: string,
-  fileName = 'documento-inide.pdf'
-): Promise<boolean> {
-  const safeName = fileName.toLowerCase().endsWith('.pdf') ? fileName : `${fileName}.pdf`;
-  if (!src) return false;
-
-  try {
-    if (src.startsWith('data:application/pdf') || src.startsWith('blob:')) {
-      const link = document.createElement('a');
-      link.href = src;
-      link.download = safeName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      return true;
+async function fetchPdfBytesWithRetry(src: string, retries = 1): Promise<Uint8Array> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const resp = await fetch(src, {
+        method: 'GET',
+        headers: { Accept: 'application/pdf,*/*' },
+      });
+      if (!resp.ok) {
+        if ((resp.status === 429 || resp.status >= 500) && attempt < retries) {
+          await new Promise((r) => setTimeout(r, 550));
+          continue;
+        }
+        throw new Error(`HTTP_${resp.status}`);
+      }
+      const ctype = (resp.headers.get('content-type') || '').toLowerCase();
+      if (ctype.includes('text/html') || ctype.includes('application/json')) {
+        throw new Error('INVALID_PDF_RESPONSE');
+      }
+      const buf = await resp.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      if (!hasPdfMagicBytes(bytes)) {
+        throw new Error('INVALID_PDF_MAGIC');
+      }
+      return bytes;
+    } catch (err: any) {
+      lastErr = err;
+      if (
+        attempt >= retries ||
+        err?.message === 'INVALID_PDF_RESPONSE' ||
+        err?.message === 'INVALID_PDF_MAGIC' ||
+        err?.message === 'HTTP_404' ||
+        err?.message === 'HTTP_403'
+      ) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 550));
     }
-
-    const fetchUrl = src.startsWith('/api/')
-      ? `${src}${src.includes('?') ? '&' : '?'}download=1`
-      : src;
-    const resp = await fetch(fetchUrl);
-    if (!resp.ok) return false;
-    const blob = await resp.blob();
-    if (blob.size === 0) return false;
-    const objUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = objUrl;
-    link.download = safeName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
-    return true;
-  } catch {
-    return false;
   }
+  throw lastErr || new Error('FETCH_FAILED');
 }
 
 export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
@@ -89,7 +103,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   onExternalFullscreenChange,
   className = '',
 }) => {
-  const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
+  const [pdfDoc, setPdfDoc] = useState<PdfJsTypes.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [zoom, setZoom] = useState<number>(1);
@@ -98,6 +112,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [internalFullscreen, setInternalFullscreen] = useState<boolean>(false);
   const [downloading, setDownloading] = useState<boolean>(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
 
   const isFullscreen =
@@ -118,7 +133,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   const fsCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewportBoxRef = useRef<HTMLDivElement | null>(null);
   const fsBoxRef = useRef<HTMLDivElement | null>(null);
-  const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
+  const renderTaskRef = useRef<PdfJsTypes.RenderTask | null>(null);
 
   useEffect(() => {
     if (!src) {
@@ -131,44 +146,80 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     }
 
     let cancelled = false;
-    let activeTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+    let activeTask: PdfJsTypes.PDFDocumentLoadingTask | null = null;
+    let fallbackTask: PdfJsTypes.PDFDocumentLoadingTask | null = null;
     setLoading(true);
     setErrorMsg(null);
+    setDownloadError(null);
     setPageNumber(1);
 
-    try {
-      activeTask = pdfjsLib.getDocument({
-        url: src,
-        withCredentials: false,
-      });
+    const destroyTaskSafely = (task: PdfJsTypes.PDFDocumentLoadingTask | null) => {
+      try {
+        void task?.destroy?.();
+      } catch {}
+    };
 
-      activeTask.promise
-        .then((doc) => {
-          if (cancelled) {
-            void activeTask?.destroy?.();
-            return;
-          }
-          setPdfDoc(doc);
-          setNumPages(doc.numPages || 1);
-          setLoading(false);
-        })
-        .catch(() => {
-          if (cancelled) return;
+    const loadViaDirectFetch = async () => {
+      try {
+        const [pdfjsLib, bytes] = await Promise.all([
+          loadPdfJs(),
+          fetchPdfBytesWithRetry(src, 1),
+        ]);
+        if (cancelled) return;
+        fallbackTask = pdfjsLib.getDocument({ data: bytes });
+        const doc = await fallbackTask.promise;
+        if (cancelled) {
+          destroyTaskSafely(fallbackTask);
+          return;
+        }
+        setPdfDoc(doc);
+        setNumPages(doc.numPages || 1);
+        setLoading(false);
+      } catch {
+        if (cancelled) return;
+        setPdfDoc(null);
+        setNumPages(0);
+        setErrorMsg('Não foi possível carregar este documento oficial neste momento. Verifique a ligação e tente novamente.');
+        setLoading(false);
+      }
+    };
+
+    const startPdfLoad = async () => {
+      try {
+        const pdfjsLib = await loadPdfJs();
+        if (cancelled) return;
+        activeTask = pdfjsLib.getDocument({
+          url: src,
+          withCredentials: false,
+        });
+
+        const doc = await activeTask.promise;
+        if (cancelled) {
+          destroyTaskSafely(activeTask);
+          return;
+        }
+        setPdfDoc(doc);
+        setNumPages(doc.numPages || 1);
+        setLoading(false);
+      } catch {
+        if (cancelled) return;
+        if (src.startsWith('data:application/pdf') || src.startsWith('blob:')) {
           setPdfDoc(null);
           setNumPages(0);
-          setErrorMsg('Não foi possível carregar este documento oficial neste momento. Verifique a ligação e tente novamente.');
+          setErrorMsg('Não foi possível abrir o documento PDF.');
           setLoading(false);
-        });
-    } catch {
-      setErrorMsg('Não foi possível abrir o documento PDF.');
-      setLoading(false);
-    }
+          return;
+        }
+        void loadViaDirectFetch();
+      }
+    };
+
+    void startPdfLoad();
 
     return () => {
       cancelled = true;
-      try {
-        activeTask?.destroy();
-      } catch {}
+      destroyTaskSafely(activeTask);
+      destroyTaskSafely(fallbackTask);
     };
   }, [src, reloadNonce]);
 
@@ -253,8 +304,12 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   const handleDownload = async () => {
     if (!src || downloading) return;
     setDownloading(true);
-    await downloadPdfFileSafely(src, fileName);
+    setDownloadError(null);
+    const ok = await downloadPdfFileSafely(src, fileName);
     setDownloading(false);
+    if (!ok) {
+      setDownloadError('Não foi possível descarregar o PDF neste momento. Tente novamente ou abra a fonte oficial.');
+    }
   };
 
   if (!src) {
@@ -405,6 +460,37 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               aria-label={isFs ? 'Sair de ecrã inteiro' : 'Ecrã inteiro'}
             >
               {isFs ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {downloadError && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 text-xs font-medium border-b ${
+            isFs
+              ? 'bg-[#3a1f1d] border-[#f75142]/40 text-white'
+              : 'bg-[#fff5f4] border-[#f75142]/20 text-[#c83a2d]'
+          }`}
+        >
+          <span>{downloadError}</span>
+          <div className="flex items-center gap-2">
+            {officialSourceUrl && (
+              <a
+                href={officialSourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-semibold whitespace-nowrap"
+              >
+                Abrir fonte oficial
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setDownloadError(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer font-semibold"
+            >
+              Fechar
             </button>
           </div>
         </div>

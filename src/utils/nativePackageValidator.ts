@@ -26,9 +26,6 @@ export interface VerifiedNativePackageInfo {
   sizeBytes: number | null;
   sha256: string | null;
   updatedAt: string | null;
-  kitFilename?: string;
-  kitDownloadUrl?: string | null;
-  kitReady?: boolean;
 }
 
 export interface PackagesCatalogResponse {

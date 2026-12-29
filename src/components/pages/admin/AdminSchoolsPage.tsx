@@ -3,7 +3,9 @@ import { Search, Plus, RotateCcw, SlidersHorizontal, X, LayoutGrid, List } from 
 import { Hero } from '../../Hero';
 import { QuessuaMunicipalitiesMap } from './QuessuaMunicipalitiesMap';
 import { computeMunicipalitySummaries, getZoneFromSchoolLocation } from '../../../data/municipalitiesData';
-import type { AdminDirector, AdminSchool, AdminStudent, AdminTeacher } from '../../../types';
+import type { AdminDirector, AdminSchool, AdminStudent, AdminTeacher, UserAccount } from '../../../types';
+import { getAdminCargoProfile, hasCargoCapability } from '../../../utils/roleCargoService';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
 import { SigreIcon } from '../../ui/SigreIcon';
 import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
@@ -49,6 +51,7 @@ interface AdminSchoolsPageProps {
   onUpdateSchool?: (school: AdminSchool) => void;
   onDeleteSchool?: (schoolId: string, schoolName: string) => void;
   isLoggedIn?: boolean;
+  currentUser?: UserAccount | null;
 }
 
 export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
@@ -61,7 +64,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
   onDeleteSchool,
   onOpenGetStarted,
   isLoggedIn,
+  currentUser = null,
 }) => {
+  const canManageSchools = !currentUser || hasCargoCapability(currentUser, 'canManageSchools');
+  const canDeleteSchools = !currentUser || hasCargoCapability(currentUser, 'canDeleteData');
+  const cargoLabel = currentUser ? (currentUser.cargoTitle || getAdminCargoProfile(currentUser).shortLabel) : undefined;
   const unifiedLive = useMemo(
     () => getUnifiedSystemDataset({ schools, teachers: teachersProp, students: studentsProp }),
     [schools, teachersProp, studentsProp]
@@ -78,7 +85,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
   const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
 
   const handleConfirmDeleteSchool = () => {
-    if (!schoolToDelete) return;
+    if (!schoolToDelete || !canDeleteSchools) return;
     if (onDeleteSchool) {
       onDeleteSchool(schoolToDelete.id, schoolToDelete.name);
     } else {
@@ -407,17 +414,26 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                id="admin-btn-cadastrar-escola"
-                onClick={onOpenRegisterModal}
-                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-5 h-10 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer whitespace-nowrap border-0 active:scale-[0.97]"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Nova Escola</span>
-              </button>
-            </div>
+            {canManageSchools && (
+              <div className="flex items-center gap-2">
+                <button
+                  id="admin-btn-cadastrar-escola"
+                  onClick={onOpenRegisterModal}
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-5 h-10 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer whitespace-nowrap border-0 active:scale-[0.97]"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Nova Escola</span>
+                </button>
+              </div>
+            )}
           </div>
+
+          {!canManageSchools && (
+            <CargoReadOnlyBanner
+              cargoLabel={cargoLabel}
+              sectionLabel="as escolas da rede municipal"
+            />
+          )}
 
           {/* Active Filter Chips & Results Count Bar */}
           {(filterResult.activeFilterCount > 0 || advancedFilters.search.trim() !== '' || selectedSchoolId) && (
@@ -782,23 +798,27 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                         <SigreIcon name="visibility" size={16} hoverEffect="none" />
                         <span>Ver ficha</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingSchool(school)}
-                        className="min-h-[44px] px-3.5 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                        aria-label={`Editar ${school?.name}`}
-                      >
-                        <SigreIcon name="edit" size={16} hoverEffect="none" />
-                        <span>Editar</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSchoolToDelete({ id: school.id, name: school.name })}
-                        className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[#C94237] inline-flex items-center justify-center cursor-pointer"
-                        aria-label={`Apagar ${school?.name}`}
-                      >
-                        <SigreIcon name="delete" size={18} hoverEffect="none" />
-                      </button>
+                      {canManageSchools && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingSchool(school)}
+                          className="min-h-[44px] px-3.5 rounded-[12px] bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[13px] font-semibold text-[#1F1F1F] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          aria-label={`Editar ${school?.name}`}
+                        >
+                          <SigreIcon name="edit" size={16} hoverEffect="none" />
+                          <span>Editar</span>
+                        </button>
+                      )}
+                      {canDeleteSchools && (
+                        <button
+                          type="button"
+                          onClick={() => setSchoolToDelete({ id: school.id, name: school.name })}
+                          className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                          aria-label={`Apagar ${school?.name}`}
+                        >
+                          <SigreIcon name="delete" size={18} hoverEffect="none" />
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
@@ -860,6 +880,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                             {school.name}
                           </h4>
                         </div>
+                        {(canManageSchools || canDeleteSchools) && (
                         <div className="relative shrink-0">
                           <button
                             type="button"
@@ -877,31 +898,36 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                               className="absolute right-0 top-9 z-20 min-w-[140px] bg-white rounded-[16px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] ring-1 ring-[#E8E8ED] p-1.5 space-y-0.5"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenCardMenuId(null);
-                                  setEditingSchool(school);
-                                }}
-                                className="w-full px-3 py-2 rounded-[10px] text-left text-[12.5px] font-medium text-[#232529] hover:bg-[#F3F5F8] flex items-center gap-2 cursor-pointer"
-                              >
-                                <SigreIcon name="edit" size={15} hoverEffect="none" />
-                                <span>Editar</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenCardMenuId(null);
-                                  setSchoolToDelete({ id: school.id, name: school.name });
-                                }}
-                                className="w-full px-3 py-2 rounded-[10px] text-left text-[12.5px] font-medium text-[#E05A4F] hover:bg-[#E05A4F]/[0.06] flex items-center gap-2 cursor-pointer"
-                              >
-                                <SigreIcon name="delete" size={15} hoverEffect="none" />
-                                <span>Apagar</span>
-                              </button>
+                              {canManageSchools && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenCardMenuId(null);
+                                    setEditingSchool(school);
+                                  }}
+                                  className="w-full px-3 py-2 rounded-[10px] text-left text-[12.5px] font-medium text-[#232529] hover:bg-[#F3F5F8] flex items-center gap-2 cursor-pointer"
+                                >
+                                  <SigreIcon name="edit" size={15} hoverEffect="none" />
+                                  <span>Editar</span>
+                                </button>
+                              )}
+                              {canDeleteSchools && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenCardMenuId(null);
+                                    setSchoolToDelete({ id: school.id, name: school.name });
+                                  }}
+                                  className="w-full px-3 py-2 rounded-[10px] text-left text-[12.5px] font-medium text-[#E05A4F] hover:bg-[#E05A4F]/[0.06] flex items-center gap-2 cursor-pointer"
+                                >
+                                  <SigreIcon name="delete" size={15} hoverEffect="none" />
+                                  <span>Apagar</span>
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
+                        )}
                       </div>
 
                       <div className="space-y-0.5 text-xs text-[#6E6E73] min-w-0 leading-relaxed">
@@ -1028,26 +1054,30 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                       >
                         Ver ficha →
                       </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingSchool(school);
-                        }}
-                        className="font-medium text-[#6E6E73] hover:text-[#232529] transition-colors cursor-pointer bg-transparent border-0 p-0"
-                      >
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSchoolToDelete({ id: school.id, name: school.name });
-                        }}
-                        className="font-medium text-[#6E6E73] hover:text-[#E05A4F] transition-colors cursor-pointer bg-transparent border-0 p-0"
-                      >
-                        Apagar
-                      </button>
+                      {canManageSchools && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingSchool(school);
+                          }}
+                          className="font-medium text-[#6E6E73] hover:text-[#232529] transition-colors cursor-pointer bg-transparent border-0 p-0"
+                        >
+                          Editar
+                        </button>
+                      )}
+                      {canDeleteSchools && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSchoolToDelete({ id: school.id, name: school.name });
+                          }}
+                          className="font-medium text-[#6E6E73] hover:text-[#E05A4F] transition-colors cursor-pointer bg-transparent border-0 p-0"
+                        >
+                          Apagar
+                        </button>
+                      )}
                     </div>
                   </article>
                 );

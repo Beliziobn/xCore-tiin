@@ -87,8 +87,8 @@ describe('Cross-platform color unification (Web, EXE, APK)', () => {
     assert.match(electronOffline, /background:\s*#F2F2F7/i);
 
     const goMain = readText('apps/windows-go/main.go');
-    assert.match(goMain, /background:\s*#F2F2F7/i);
-    assert.match(goMain, /background:\s*#f75142/i);
+    assert.match(goMain, /\/\/go:embed all:app/);
+    assert.match(goMain, /FFE05A4F/);
   });
 
   it('Navbar mobile top app bar uses unified coral #f75142 across Web, EXE, and APK', () => {

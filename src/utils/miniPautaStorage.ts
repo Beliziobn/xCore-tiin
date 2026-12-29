@@ -6,6 +6,7 @@ import {
   type CloudWriteResult,
 } from './firestoreSync';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
+import { postSigreBroadcast } from './realtimeBroadcast';
 import {
   getStudentsForTurma,
   normalizeClasseName,
@@ -22,6 +23,8 @@ import {
 import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
 import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
 import { isMonodocenciaCoadjuvadaClass } from '../data/classesConfig';
+import { hasSchoolCargoCapability } from './roleCargoService';
+import type { UserAccount } from '../types';
 import {
   normalizeMiniPautaRecord,
   readSelfHealingStorageArray,
@@ -388,16 +391,17 @@ export function getAssignableDisciplinasForClass(
  * em turmas específicas quando um professor se atrasa.
  */
 export function canDirectorOrSubdirectorLaunchGrades(
-  user?: { role?: string; schoolRole?: string } | null
+  user?: {
+    role?: string;
+    schoolRole?: string;
+    cargoTitle?: string;
+    adminRole?: string;
+    adminStaffRole?: string;
+    email?: string;
+  } | null
 ): boolean {
-  if (!user || user.role !== 'diretor') return false;
-  const sr = user.schoolRole;
-  if (!sr) return true;
-  return (
-    sr === 'diretor_geral' ||
-    sr === 'subdiretor_pedagogico' ||
-    sr === 'subdiretor_administrativo'
-  );
+  if (!user || String(user.role || '').toLowerCase() !== 'diretor') return false;
+  return hasSchoolCargoCapability(user as Partial<UserAccount>, 'canApprovePautas');
 }
 
 /**
@@ -1682,19 +1686,11 @@ export function saveTeacherMiniPauta(
           console.error('[MiniPautaStorage] Erro ao gravar mini-pauta no Supabase:', err)
         );
       }
-      try {
-        if (typeof BroadcastChannel !== 'undefined') {
-          const bc = new BroadcastChannel('sigre_realtime_channel');
-          bc.postMessage({
-            type: 'MINI_PAUTAS_UPDATED',
-            id: updatedRecord.id,
-            timestamp: nowTs,
-          });
-          bc.close();
-        }
-      } catch {
-        // ignore BroadcastChannel errors
-      }
+      postSigreBroadcast({
+        type: 'MINI_PAUTAS_UPDATED',
+        id: updatedRecord.id,
+        timestamp: nowTs,
+      });
       window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
     } catch {
       // ignore

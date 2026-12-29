@@ -449,7 +449,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
     doc.text('ADMINISTRAÇÃO MUNICIPAL DO QUÊSSUA', pageWidth / 2, y, { align: 'center' });
     y += 4.5;
     doc.setFont('helvetica', 'bold');
-    doc.text('DIRECÇÃO MUNICIPAL DE EDUCAÇÃO DO QUÊSSUA (DMEQ)', pageWidth / 2, y, { align: 'center' });
+    doc.text('DIRECÇÃO MUNICIPAL DE EDUCAÇÃO DO QUÊSSUA (DME)', pageWidth / 2, y, { align: 'center' });
     y += 12;
 
     doc.setDrawColor(230, 230, 234);
@@ -502,7 +502,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
     y += 7;
     doc.setFontSize(8.5);
     doc.setTextColor(110, 110, 115);
-    doc.text('Guarde este comprovativo para acompanhamento do seu processo junto da DMEQ.', marginX, y);
+    doc.text('Guarde este comprovativo para acompanhamento do seu processo junto da DME.', marginX, y);
 
     doc.save(`${submittedItem.protocolCode}.pdf`);
   };
@@ -1063,7 +1063,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           rows={3}
                           value={form.observations}
                           onChange={(e) => updateField('observations', e.target.value)}
-                          placeholder="Informação complementar para a DMEQ"
+                          placeholder="Informação complementar para a DME"
                           className="w-full p-3.5 rounded-xl bg-[#F5F5F7] text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:ring-1 focus:ring-[#f75142]/45"
                         />
                       </div>

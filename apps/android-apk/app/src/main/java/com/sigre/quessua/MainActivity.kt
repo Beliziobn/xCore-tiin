@@ -1,11 +1,17 @@
 package com.sigre.quessua
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,10 +19,16 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -30,16 +42,26 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 class MainActivity : AppCompatActivity() {
 
@@ -91,6 +113,26 @@ class MainActivity : AppCompatActivity() {
             filePathCallback = null
         }
 
+    private val permissionsPrefsName = "sigre_permissions_prefs"
+    private val permissionsPromptVersionKey = "permissions_prompt_version"
+    private val currentPermissionsPromptVersion = 1
+    private val notificationChannelId = "sigre_official_alerts"
+    private var pendingNotifRoute: String? = null
+    private var pendingNotifId: String? = null
+
+    private var pendingWebPermissionRequest: PermissionRequest? = null
+    private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
+    private var pendingGeolocationOrigin: String? = null
+    private var permissionRequestInFlight = false
+
+    private val runtimePermissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            permissionRequestInFlight = false
+            flushPendingWebPermissionRequest()
+            flushPendingGeolocationRequest()
+            notifyWebPermissionsUpdated()
+        }
+
     private val hideSplashRunnable = Runnable { hideSplashOverlay() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,6 +169,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         configureWebView()
+        createNotificationChannel()
+        captureNotificationIntent(intent)
         setupBackNavigation()
 
         // Failsafe para nunca prender o utilizador no ecrã de arranque
@@ -137,6 +181,25 @@ class MainActivity : AppCompatActivity() {
             hideSplashOverlay()
         } else {
             loadLocalBundle()
+        }
+
+        // Ao abrir pela primeira vez (ou após atualização para esta versão com permissões),
+        // dispara os diálogos nativos do sistema Android com um breve atraso para suavidade visual.
+        handler.postDelayed({ maybeRequestStartupPermissions() }, 900L)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureNotificationIntent(intent)
+        flushPendingNotificationRoute()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            notifyWebPermissionsUpdated()
+            flushPendingNotificationRoute()
         }
     }
 
@@ -172,6 +235,7 @@ class MainActivity : AppCompatActivity() {
             setSupportMultipleWindows(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             mediaPlaybackRequiresUserGesture = false
+            setGeolocationEnabled(true)
             cacheMode = WebSettings.LOAD_DEFAULT
             userAgentString = "$userAgentString SIGREAndroidAPK/${BuildConfig.VERSION_NAME} SigreTech"
         }
@@ -198,6 +262,52 @@ class MainActivity : AppCompatActivity() {
                 this@MainActivity.filePathCallback = filePathCallback
                 openSystemFilePicker(fileChooserParams)
                 return true
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                runOnUiThread {
+                    val missing = mutableListOf<String>()
+                    val resources = request.resources ?: emptyArray()
+                    if (resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+                        !hasPermission(Manifest.permission.CAMERA)
+                    ) {
+                        missing.add(Manifest.permission.CAMERA)
+                    }
+                    if (resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) &&
+                        !hasPermission(Manifest.permission.RECORD_AUDIO)
+                    ) {
+                        missing.add(Manifest.permission.RECORD_AUDIO)
+                    }
+
+                    if (missing.isEmpty()) {
+                        request.grant(resources)
+                    } else {
+                        pendingWebPermissionRequest?.deny()
+                        pendingWebPermissionRequest = request
+                        launchNativePermissionPrompt(missing)
+                    }
+                }
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+            ) {
+                if (origin == null || callback == null) return
+                if (hasLocationPermission()) {
+                    callback.invoke(origin, true, false)
+                } else {
+                    pendingGeolocationCallback?.invoke(pendingGeolocationOrigin ?: origin, false, false)
+                    pendingGeolocationOrigin = origin
+                    pendingGeolocationCallback = callback
+                    launchNativePermissionPrompt(
+                        listOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
             }
         }
 
@@ -318,6 +428,8 @@ class MainActivity : AppCompatActivity() {
                 errorContainer.visibility = View.GONE
                 webView.visibility = View.VISIBLE
                 hideSplashOverlay()
+                notifyWebPermissionsUpdated()
+                flushPendingNotificationRoute()
             }
         }
     }
@@ -501,8 +613,611 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun hasPermission(permission: String): Boolean {
+        return ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun hasLocationPermission(): Boolean {
+        return hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) ||
+            hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
+    private fun hasNotificationPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            hasPermission(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            true
+        }
+    }
+
+    private fun hasStoragePermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            hasPermission(Manifest.permission.READ_MEDIA_IMAGES)
+        } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE) &&
+                hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+
+    private fun getRequiredRuntimePermissions(): List<String> {
+        val list = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            list.add(Manifest.permission.POST_NOTIFICATIONS)
+            list.add(Manifest.permission.READ_MEDIA_IMAGES)
+        } else {
+            list.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+                list.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+        }
+        list.add(Manifest.permission.CAMERA)
+        list.add(Manifest.permission.RECORD_AUDIO)
+        list.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        list.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        return list
+    }
+
+    private fun getMissingRuntimePermissions(): List<String> {
+        return getRequiredRuntimePermissions().filter { !hasPermission(it) }
+    }
+
+    private fun getPermissionsForKey(key: String): List<String> {
+        return when (key.lowercase(Locale.ROOT).trim()) {
+            "notifications" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                listOf(Manifest.permission.POST_NOTIFICATIONS)
+            } else emptyList()
+            "camera" -> listOf(Manifest.permission.CAMERA)
+            "microphone" -> listOf(Manifest.permission.RECORD_AUDIO)
+            "location" -> listOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+            "storage" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                listOf(Manifest.permission.READ_MEDIA_IMAGES)
+            } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+                listOf(
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                )
+            } else {
+                listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            else -> emptyList()
+        }
+    }
+
+    private fun launchNativePermissionPrompt(permissions: List<String>) {
+        val missing = permissions.distinct().filter { !hasPermission(it) }
+        if (missing.isEmpty()) {
+            notifyWebPermissionsUpdated()
+            return
+        }
+        if (permissionRequestInFlight) return
+        permissionRequestInFlight = true
+        try {
+            runtimePermissionsLauncher.launch(missing.toTypedArray())
+        } catch (_: Exception) {
+            permissionRequestInFlight = false
+            notifyWebPermissionsUpdated()
+        }
+    }
+
+    private fun maybeRequestStartupPermissions() {
+        val prefs = getSharedPreferences(permissionsPrefsName, Context.MODE_PRIVATE)
+        val savedVersion = prefs.getInt(permissionsPromptVersionKey, 0)
+        val missing = getMissingRuntimePermissions()
+        if (missing.isEmpty()) {
+            if (savedVersion < currentPermissionsPromptVersion) {
+                prefs.edit().putInt(permissionsPromptVersionKey, currentPermissionsPromptVersion).apply()
+            }
+            return
+        }
+        // Primeira abertura ou primeira abertura após atualização com suporte a permissões nativas
+        if (savedVersion < currentPermissionsPromptVersion) {
+            prefs.edit().putInt(permissionsPromptVersionKey, currentPermissionsPromptVersion).apply()
+            launchNativePermissionPrompt(missing)
+        }
+    }
+
+    private fun flushPendingWebPermissionRequest() {
+        val req = pendingWebPermissionRequest ?: return
+        pendingWebPermissionRequest = null
+        val resources = req.resources ?: emptyArray()
+        val allowed = resources.filter { res ->
+            when (res) {
+                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> hasPermission(Manifest.permission.CAMERA)
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> hasPermission(Manifest.permission.RECORD_AUDIO)
+                else -> true
+            }
+        }
+        if (allowed.isNotEmpty()) {
+            req.grant(allowed.toTypedArray())
+        } else {
+            req.deny()
+        }
+    }
+
+    private fun flushPendingGeolocationRequest() {
+        val cb = pendingGeolocationCallback ?: return
+        val origin = pendingGeolocationOrigin ?: return
+        pendingGeolocationCallback = null
+        pendingGeolocationOrigin = null
+        cb.invoke(origin, hasLocationPermission(), false)
+    }
+
+    internal fun buildPermissionStatusJson(): String {
+        val notifGranted = hasNotificationPermission()
+        val cameraGranted = hasPermission(Manifest.permission.CAMERA)
+        val micGranted = hasPermission(Manifest.permission.RECORD_AUDIO)
+        val locGranted = hasLocationPermission()
+        val storageGranted = hasStoragePermission()
+        val allGranted = notifGranted && cameraGranted && micGranted && locGranted && storageGranted
+
+        val perms = JSONObject().apply {
+            put("notifications", if (notifGranted) "granted" else "denied")
+            put("camera", if (cameraGranted) "granted" else "denied")
+            put("microphone", if (micGranted) "granted" else "denied")
+            put("location", if (locGranted) "granted" else "denied")
+            put("storage", if (storageGranted) "granted" else "denied")
+        }
+        return JSONObject().apply {
+            put("hasNativePermissionPrompt", true)
+            put("canOpenAppSettings", true)
+            put("allGranted", allGranted)
+            put("androidSdk", Build.VERSION.SDK_INT)
+            put("promptVersion", currentPermissionsPromptVersion)
+            put("permissions", perms)
+        }.toString()
+    }
+
+    private fun notifyWebPermissionsUpdated() {
+        if (!::webView.isInitialized) return
+        val payload = buildPermissionStatusJson()
+        runOnUiThread {
+            try {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('sigre-permissions-updated',{detail:$payload}));",
+                    null
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                val channel = NotificationChannel(
+                    notificationChannelId,
+                    "SIGRE Quêssua — Avisos",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Alertas oficiais da DME, novos alunos, pedidos de declaração e homologações."
+                    enableVibration(true)
+                    setShowBadge(true)
+                }
+                manager.createNotificationChannel(channel)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun captureNotificationIntent(intent: Intent?) {
+        if (intent == null) return
+        val route = intent.getStringExtra("sigre_notif_route")
+        val notifId = intent.getStringExtra("sigre_notif_id")
+        if (!route.isNullOrBlank() || !notifId.isNullOrBlank()) {
+            pendingNotifRoute = route?.trim()
+            pendingNotifId = notifId?.trim()
+            intent.removeExtra("sigre_notif_route")
+            intent.removeExtra("sigre_notif_id")
+        }
+    }
+
+    private fun flushPendingNotificationRoute() {
+        if (!::webView.isInitialized) return
+        val route = pendingNotifRoute
+        val id = pendingNotifId
+        if (route.isNullOrBlank() && id.isNullOrBlank()) return
+        pendingNotifRoute = null
+        pendingNotifId = null
+        val detail = JSONObject().apply {
+            put("id", id ?: "")
+            put("route", route ?: "")
+        }.toString()
+        runOnUiThread {
+            try {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('sigre-notification-click',{detail:$detail}));",
+                    null
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    internal fun showNativeNotification(id: String, title: String, body: String, route: String) {
+        if (!hasNotificationPermission()) return
+        try {
+            val safeId = id.ifBlank { "sigre-${System.currentTimeMillis()}" }
+            val safeTitle = title.take(120).ifBlank { "SIGRE Quêssua" }
+            val safeBody = body.take(300)
+            val tapIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("sigre_notif_id", safeId)
+                putExtra("sigre_notif_route", route)
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+            val pendingIntent = PendingIntent.getActivity(this, safeId.hashCode(), tapIntent, flags)
+
+            val largeIcon = try {
+                BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+            } catch (_: Exception) {
+                null
+            }
+
+            val builder = NotificationCompat.Builder(this, notificationChannelId)
+                .setSmallIcon(R.drawable.ic_flame)
+                .setColor(0xFFE05A4F.toInt())
+                .setContentTitle(safeTitle)
+                .setContentText(safeBody)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(safeBody))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+
+            if (largeIcon != null) {
+                builder.setLargeIcon(largeIcon)
+            }
+
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(safeId.hashCode(), builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun normalizeBiometricEmail(email: String): String {
+        return email.trim().lowercase(Locale.ROOT)
+    }
+
+    private fun biometricKeyAlias(email: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(normalizeBiometricEmail(email).toByteArray(StandardCharsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return "sigre_bio_${hex.take(24)}"
+    }
+
+    private fun hasFingerprintHardware(): Boolean {
+        return try {
+            packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun hasFaceHardware(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                packageManager.hasSystemFeature(PackageManager.FEATURE_FACE)
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun buildBiometricCapabilitiesJson(): String {
+        val hasFp = hasFingerprintHardware()
+        val hasFace = hasFaceHardware()
+        val manager = BiometricManager.from(this)
+        val strongStatus = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        val weakStatus = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        val canStrong = strongStatus == BiometricManager.BIOMETRIC_SUCCESS
+        val canWeak = weakStatus == BiometricManager.BIOMETRIC_SUCCESS
+        val isEnrolled = canStrong || canWeak
+        val statusCode = when {
+            canStrong || canWeak -> "ready"
+            strongStatus == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ||
+                weakStatus == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "none_enrolled"
+            strongStatus == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE ||
+                weakStatus == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> "hw_unavailable"
+            else -> "no_hardware"
+        }
+        val mode = when {
+            statusCode == "no_hardware" || (!hasFp && !hasFace && !isEnrolled) -> "none"
+            hasFp && hasFace -> "both"
+            hasFp -> "fingerprint"
+            hasFace -> "face"
+            isEnrolled -> "platform"
+            else -> "none"
+        }
+        return JSONObject().apply {
+            put("supported", mode != "none")
+            put("hasFingerprint", hasFp)
+            put("hasFace", hasFace)
+            put("mode", mode)
+            put("isEnrolled", isEnrolled)
+            put("strongAvailable", canStrong)
+            put("status", statusCode)
+            put("source", "android_native")
+        }.toString()
+    }
+
+    private fun deleteBiometricKey(email: String) {
+        try {
+            val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val alias = biometricKeyAlias(email)
+            if (ks.containsAlias(alias)) {
+                ks.deleteEntry(alias)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun createOrReplaceBiometricKey(email: String): SecretKey? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        deleteBiometricKey(email)
+        val alias = biometricKeyAlias(email)
+        val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val builder = KeyGenParameterSpec.Builder(
+            alias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_CBC)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_PKCS7)
+            .setUserAuthenticationRequired(true)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setInvalidatedByBiometricEnrollment(true)
+        }
+        keyGenerator.init(builder.build())
+        return keyGenerator.generateKey()
+    }
+
+    private fun getExistingBiometricKey(email: String): SecretKey? {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = biometricKeyAlias(email)
+        if (!ks.containsAlias(alias)) return null
+        return ks.getKey(alias, null) as? SecretKey
+    }
+
+    private fun buildBiometricCipherForKey(key: SecretKey): Cipher {
+        val cipher = Cipher.getInstance(
+            "${KeyProperties.KEY_ALGORITHM_AES}/${KeyProperties.BLOCK_MODE_CBC}/${KeyProperties.ENCRYPTION_PADDING_PKCS7}"
+        )
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        return cipher
+    }
+
+    private fun emitBiometricResult(
+        action: String,
+        ok: Boolean,
+        email: String,
+        biometricType: String,
+        errorCode: String = "",
+        errorMessage: String = ""
+    ) {
+        if (!::webView.isInitialized) return
+        val detail = JSONObject().apply {
+            put("action", action)
+            put("ok", ok)
+            put("email", normalizeBiometricEmail(email))
+            put("biometricType", biometricType)
+            put("errorCode", errorCode)
+            put("errorMessage", errorMessage)
+        }.toString()
+        runOnUiThread {
+            try {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('sigre-biometric-result',{detail:$detail}));",
+                    null
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun promptLabelForType(preferredType: String): String {
+        return when (preferredType.lowercase(Locale.ROOT).trim()) {
+            "face" -> "Face ID"
+            "fingerprint" -> "Impressão digital"
+            else -> "Biometria"
+        }
+    }
+
+    internal fun enrollBiometricForUser(email: String, preferredType: String) {
+        val cleanEmail = normalizeBiometricEmail(email)
+        val bioType = preferredType.lowercase(Locale.ROOT).trim().ifEmpty { "platform" }
+        if (cleanEmail.isEmpty()) {
+            emitBiometricResult("enroll", false, cleanEmail, bioType, "invalid_email", "Conta inválida.")
+            return
+        }
+        val manager = BiometricManager.from(this)
+        val strongOk = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+        val weakOk = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+        if (!strongOk && !weakOk) {
+            emitBiometricResult(
+                "enroll",
+                false,
+                cleanEmail,
+                bioType,
+                "not_enrolled",
+                "Nenhuma impressão digital ou Face ID configurado nas definições do telefone."
+            )
+            return
+        }
+
+        val executor = ContextCompat.getMainExecutor(this)
+        val label = promptLabelForType(bioType)
+        val promptInfoBuilder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Vincular $label")
+            .setSubtitle("SIGRE Quêssua • $cleanEmail")
+            .setNegativeButtonText("Cancelar")
+            .setAllowedAuthenticators(
+                if (strongOk) BiometricManager.Authenticators.BIOMETRIC_STRONG
+                else BiometricManager.Authenticators.BIOMETRIC_WEAK
+            )
+
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                super.onAuthenticationSucceeded(result)
+                emitBiometricResult("enroll", true, cleanEmail, bioType)
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                super.onAuthenticationError(errorCode, errString)
+                val code = if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON || errorCode == BiometricPrompt.ERROR_USER_CANCELED) {
+                    "cancelled"
+                } else {
+                    "auth_error"
+                }
+                emitBiometricResult("enroll", false, cleanEmail, bioType, code, errString.toString())
+            }
+
+            override fun onAuthenticationFailed() {
+                super.onAuthenticationFailed()
+                emitBiometricResult("enroll", false, cleanEmail, bioType, "not_recognized", "Biometria não reconhecida pelo dispositivo.")
+            }
+        }
+
+        val biometricPrompt = BiometricPrompt(this, executor, callback)
+        if (strongOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val key = createOrReplaceBiometricKey(cleanEmail)
+                if (key == null) {
+                    emitBiometricResult("enroll", false, cleanEmail, bioType, "keystore_unavailable", "Armazenamento seguro indisponível.")
+                    return
+                }
+                val cipher = buildBiometricCipherForKey(key)
+                biometricPrompt.authenticate(promptInfoBuilder.build(), BiometricPrompt.CryptoObject(cipher))
+            } catch (_: Exception) {
+                deleteBiometricKey(cleanEmail)
+                emitBiometricResult("enroll", false, cleanEmail, bioType, "keystore_error", "Não foi possível criar a chave biométrica segura.")
+            }
+        } else {
+            biometricPrompt.authenticate(promptInfoBuilder.build())
+        }
+    }
+
+    internal fun authenticateBiometricForUser(email: String, preferredType: String) {
+        val cleanEmail = normalizeBiometricEmail(email)
+        val bioType = preferredType.lowercase(Locale.ROOT).trim().ifEmpty { "platform" }
+        if (cleanEmail.isEmpty()) {
+            emitBiometricResult("authenticate", false, cleanEmail, bioType, "invalid_email", "Conta inválida.")
+            return
+        }
+        val manager = BiometricManager.from(this)
+        val strongOk = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+        val weakOk = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+        if (!strongOk && !weakOk) {
+            emitBiometricResult("authenticate", false, cleanEmail, bioType, "not_available", "Biometria indisponível neste dispositivo.")
+            return
+        }
+
+        val executor = ContextCompat.getMainExecutor(this)
+        val label = promptLabelForType(bioType)
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Entrar com $label")
+            .setSubtitle("SIGRE Quêssua • $cleanEmail")
+            .setNegativeButtonText("Usar palavra-passe")
+            .setAllowedAuthenticators(
+                if (strongOk) BiometricManager.Authenticators.BIOMETRIC_STRONG
+                else BiometricManager.Authenticators.BIOMETRIC_WEAK
+            )
+            .build()
+
+        val callback = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                super.onAuthenticationSucceeded(result)
+                emitBiometricResult("authenticate", true, cleanEmail, bioType)
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                super.onAuthenticationError(errorCode, errString)
+                val code = if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON || errorCode == BiometricPrompt.ERROR_USER_CANCELED) {
+                    "cancelled"
+                } else {
+                    "auth_error"
+                }
+                emitBiometricResult("authenticate", false, cleanEmail, bioType, code, errString.toString())
+            }
+
+            override fun onAuthenticationFailed() {
+                super.onAuthenticationFailed()
+                emitBiometricResult("authenticate", false, cleanEmail, bioType, "not_recognized", "A biometria apresentada não corresponde à registada neste telefone.")
+            }
+        }
+
+        val biometricPrompt = BiometricPrompt(this, executor, callback)
+        if (strongOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val existingKey = getExistingBiometricKey(cleanEmail)
+                if (existingKey == null) {
+                    emitBiometricResult(
+                        "authenticate",
+                        false,
+                        cleanEmail,
+                        bioType,
+                        "key_missing",
+                        "Inicie sessão com palavra-passe para voltar a vincular a biometria."
+                    )
+                    return
+                }
+                val cipher = buildBiometricCipherForKey(existingKey)
+                biometricPrompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+            } catch (_: KeyPermanentlyInvalidatedException) {
+                deleteBiometricKey(cleanEmail)
+                emitBiometricResult(
+                    "authenticate",
+                    false,
+                    cleanEmail,
+                    bioType,
+                    "key_invalidated",
+                    "Foi registada uma nova impressão digital ou Face ID no telefone. Por segurança, entre com a palavra-passe e volte a vincular."
+                )
+            } catch (_: Exception) {
+                emitBiometricResult(
+                    "authenticate",
+                    false,
+                    cleanEmail,
+                    bioType,
+                    "keystore_error",
+                    "Não foi possível validar a biometria guardada no sistema."
+                )
+            }
+        } else {
+            biometricPrompt.authenticate(promptInfo)
+        }
+    }
+
+    internal fun removeBiometricForUser(email: String) {
+        deleteBiometricKey(email)
+    }
+
+    internal fun openSystemAppSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, getString(R.string.settings_open_error), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(hideSplashRunnable)
+        pendingWebPermissionRequest?.deny()
+        pendingWebPermissionRequest = null
+        pendingGeolocationCallback = null
+        pendingGeolocationOrigin = null
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
         try {
@@ -565,6 +1280,66 @@ class MainActivity : AppCompatActivity() {
         fun reloadApp() {
             activity.runOnUiThread {
                 activity.loadLocalBundle()
+            }
+        }
+
+        @JavascriptInterface
+        fun getPermissionStatus(): String = activity.buildPermissionStatusJson()
+
+        @JavascriptInterface
+        fun requestAllPermissions() {
+            activity.runOnUiThread {
+                activity.launchNativePermissionPrompt(activity.getMissingRuntimePermissions())
+            }
+        }
+
+        @JavascriptInterface
+        fun requestPermission(permissionKey: String) {
+            activity.runOnUiThread {
+                val target = activity.getPermissionsForKey(permissionKey)
+                if (target.isEmpty()) {
+                    activity.notifyWebPermissionsUpdated()
+                } else {
+                    activity.launchNativePermissionPrompt(target)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun openAppSettings() {
+            activity.runOnUiThread {
+                activity.openSystemAppSettings()
+            }
+        }
+
+        @JavascriptInterface
+        fun showSystemNotification(id: String, title: String, body: String, route: String) {
+            activity.runOnUiThread {
+                activity.showNativeNotification(id, title, body, route)
+            }
+        }
+
+        @JavascriptInterface
+        fun getBiometricCapabilities(): String = activity.buildBiometricCapabilitiesJson()
+
+        @JavascriptInterface
+        fun enrollBiometric(email: String, preferredType: String) {
+            activity.runOnUiThread {
+                activity.enrollBiometricForUser(email, preferredType)
+            }
+        }
+
+        @JavascriptInterface
+        fun authenticateBiometric(email: String, preferredType: String) {
+            activity.runOnUiThread {
+                activity.authenticateBiometricForUser(email, preferredType)
+            }
+        }
+
+        @JavascriptInterface
+        fun removeBiometric(email: String) {
+            activity.runOnUiThread {
+                activity.removeBiometricForUser(email)
             }
         }
     }

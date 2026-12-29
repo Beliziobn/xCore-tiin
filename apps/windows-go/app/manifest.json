@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "SIGRE Quêssua",
+  "short_name": "SIGRE",
+  "description": "Sistema Integrado de Gestão Escolar da Direcção Municipal da Educação de Quêssua, Malanje, Angola.",
+  "lang": "pt-AO",
+  "start_url": "/?mode=app",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#F2F2F7",
+  "theme_color": "#F2F2F7",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

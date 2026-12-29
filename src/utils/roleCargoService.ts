@@ -40,6 +40,21 @@ export interface AdminCargoProfile {
   capabilities: CargoCapabilities;
 }
 
+export interface SchoolCargoCapabilities {
+  canApproveRegistrations: boolean;
+  canManageRooms: boolean;
+  canManageClasses: boolean;
+  canApprovePautas: boolean;
+  canManageTeachers: boolean;
+  canManageStudents: boolean;
+  canManageAttendance: boolean;
+  canEvaluateTeachers: boolean;
+  canManageQuickServices: boolean;
+  canViewStats: boolean;
+  canExportStats: boolean;
+  canDeleteSchoolRecords: boolean;
+}
+
 export interface SchoolCargoProfile {
   id: SchoolStaffRole;
   baseRole: 'diretor' | 'professor';
@@ -51,6 +66,7 @@ export interface SchoolCargoProfile {
   allowedActions: string[];
   relevantCardIds?: string[];
   pages: { id: string; title: string; desc: string }[];
+  capabilities: SchoolCargoCapabilities;
 }
 
 const PUBLIC_AND_SHARED_VIEWS = [
@@ -215,7 +231,7 @@ export const ADMIN_CARGO_PROFILES: Record<AdminStaffRole, AdminCargoProfile> = {
     allowedActions: [
       'Supervisão pedagógica das escolas, directores, docentes e turmas',
       'Análise de aproveitamento académico e avaliação de desempenho docente',
-      'Parecer técnico sobre pedidos de vaga docente e homologação escolar',
+      'Parecer técnico sobre pedidos de vaga docente e supervisão escolar',
       'Publicação de demandas curriculares, orientações e editais municipais',
     ],
     allowedViews: [
@@ -225,8 +241,6 @@ export const ADMIN_CARGO_PROFILES: Record<AdminStaffRole, AdminCargoProfile> = {
       'admin-directores',
       'admin-professores',
       'admin-alunos',
-      'admin-aprovacoes',
-      'admin-inscricoes',
       'admin-anuncios',
       'ficha-avaliacao',
       'cadastro-docente',
@@ -245,10 +259,10 @@ export const ADMIN_CARGO_PROFILES: Record<AdminStaffRole, AdminCargoProfile> = {
       { id: 'p-escolas', title: 'Supervisão das Escolas', desc: 'Acompanhamento das unidades do Ensino Geral' },
       { id: 'p-docentes', title: 'Quadro Docente & Vagas', desc: 'Distribuição docente e avaliação pedagógica' },
       { id: 'p-editais', title: 'Demandas & Editais', desc: 'Orientações curriculares e comunicados' },
-      { id: 'p-aprovacoes', title: 'Triagem & Homologações', desc: 'Acompanhamento de processos escolares' },
+      { id: 'p-censo', title: 'Indicadores & Relatórios', desc: 'Monitorização de aproveitamento escolar' },
     ],
     capabilities: {
-      canApproveAccounts: true,
+      canApproveAccounts: false,
       canManageSchools: true,
       canDeleteData: false,
       canManageDmeStaff: false,
@@ -460,9 +474,9 @@ export const SCHOOL_CARGO_PROFILES: Record<SchoolStaffRole, SchoolCargoProfile> 
     accessScope: 'Gestão Integral da Unidade Escolar',
     allowedActions: [
       'Direcção executiva e representação institucional da escola',
-      'Homologação de inscrições locais, corpo docente e turmas',
-      'Controlo de matrículas, livro de ponto, salas e estatísticas',
-      'Validação de pautas finais, fichas de avaliação e atendimento escolar',
+      'Gestão do corpo docente, turmas, salas e matrículas da sua escola',
+      'Controlo do livro de ponto, estatísticas e atendimento escolar',
+      'Validação de pautas finais e fichas de avaliação docente',
     ],
     pages: [
       { id: 'p-salas', title: 'Infraestrutura: Salas de Aula', desc: 'Mapa de ocupação e turnos' },
@@ -470,6 +484,20 @@ export const SCHOOL_CARGO_PROFILES: Record<SchoolStaffRole, SchoolCargoProfile> 
       { id: 'p-alunos-unidade', title: 'Matrículas & Alunos', desc: 'Processos discentes e pautas' },
       { id: 'p-meta-escola', title: 'Desempenho & Estatísticas', desc: 'Rendimento global da unidade' },
     ],
+    capabilities: {
+      canApproveRegistrations: false,
+      canManageRooms: true,
+      canManageClasses: true,
+      canApprovePautas: true,
+      canManageTeachers: true,
+      canManageStudents: true,
+      canManageAttendance: true,
+      canEvaluateTeachers: true,
+      canManageQuickServices: true,
+      canViewStats: true,
+      canExportStats: true,
+      canDeleteSchoolRecords: true,
+    },
   },
   subdiretor_pedagogico: {
     id: 'subdiretor_pedagogico',
@@ -492,6 +520,20 @@ export const SCHOOL_CARGO_PROFILES: Record<SchoolStaffRole, SchoolCargoProfile> 
       { id: 'p-docentes', title: 'Livro de Ponto & Docentes', desc: 'Assiduidade e supervisão lectiva' },
       { id: 'p-estatisticas', title: 'Rendimento Escolar', desc: 'Taxas de aprovação e reforço' },
     ],
+    capabilities: {
+      canApproveRegistrations: false,
+      canManageRooms: false,
+      canManageClasses: true,
+      canApprovePautas: true,
+      canManageTeachers: false,
+      canManageStudents: false,
+      canManageAttendance: true,
+      canEvaluateTeachers: true,
+      canManageQuickServices: false,
+      canViewStats: true,
+      canExportStats: true,
+      canDeleteSchoolRecords: false,
+    },
   },
   subdiretor_administrativo: {
     id: 'subdiretor_administrativo',
@@ -513,6 +555,20 @@ export const SCHOOL_CARGO_PROFILES: Record<SchoolStaffRole, SchoolCargoProfile> 
       { id: 'p-ponto', title: 'Assiduidade & RH Local', desc: 'Livro de ponto e quadro de pessoal' },
       { id: 'p-secretaria', title: 'Matrículas & Expediente', desc: 'Documentação escolar e declarações' },
     ],
+    capabilities: {
+      canApproveRegistrations: false,
+      canManageRooms: true,
+      canManageClasses: false,
+      canApprovePautas: false,
+      canManageTeachers: true,
+      canManageStudents: true,
+      canManageAttendance: true,
+      canEvaluateTeachers: false,
+      canManageQuickServices: true,
+      canViewStats: true,
+      canExportStats: true,
+      canDeleteSchoolRecords: false,
+    },
   },
   secretario_escolar: {
     id: 'secretario_escolar',
@@ -534,6 +590,20 @@ export const SCHOOL_CARGO_PROFILES: Record<SchoolStaffRole, SchoolCargoProfile> 
       { id: 'p-rapidos', title: 'Expediente & Declarações', desc: 'Emissão de boletins e guias escolares' },
       { id: 'p-pautas', title: 'Arquivo de Pautas', desc: 'Consulta e impressão oficial de pautas' },
     ],
+    capabilities: {
+      canApproveRegistrations: false,
+      canManageRooms: false,
+      canManageClasses: false,
+      canApprovePautas: false,
+      canManageTeachers: false,
+      canManageStudents: true,
+      canManageAttendance: false,
+      canEvaluateTeachers: false,
+      canManageQuickServices: true,
+      canViewStats: false,
+      canExportStats: false,
+      canDeleteSchoolRecords: false,
+    },
   },
   coordenador_pedagogico: {
     id: 'coordenador_pedagogico',
@@ -542,19 +612,33 @@ export const SCHOOL_CARGO_PROFILES: Record<SchoolStaffRole, SchoolCargoProfile> 
     shortLabel: 'Coordenador Pedagógico',
     badge: 'Coordenação Pedagógica',
     prefix: 'Coord. Pedagógico',
-    accessScope: 'Coordenação Pedagógica de Turno, Classes e Pautas',
+    accessScope: 'Coordenação Pedagógica de Turno (Somente Consulta em Turmas e Pautas)',
     allowedActions: [
-      'Acompanhamento pedagógico de classes, turnos e turmas da escola',
-      'Apoio ao corpo docente na organização de planos e mini-pautas',
+      'Consulta pedagógica de classes, turnos e turmas da escola',
+      'Acompanhamento de leitura das mini-pautas e pauta final',
       'Monitorização do aproveitamento dos alunos e recuperação escolar',
       'Consulta de indicadores pedagógicos da unidade escolar',
     ],
     relevantCardIds: ['diretor-turmas', 'diretor-professores', 'diretor-alunos', 'diretor-desempenho-escola'],
     pages: [
-      { id: 'p-classes', title: 'Coordenação de Classes', desc: 'Distribuição por turno e classe' },
-      { id: 'p-pautas', title: 'Acompanhamento de Pautas', desc: 'Consolidação trimestral de notas' },
-      { id: 'p-docentes', title: 'Equipa Docente', desc: 'Articulação pedagógica com professores' },
+      { id: 'p-classes', title: 'Coordenação de Classes', desc: 'Consulta por turno e classe' },
+      { id: 'p-pautas', title: 'Consulta de Pautas', desc: 'Acompanhamento trimestral (somente leitura)' },
+      { id: 'p-docentes', title: 'Equipa Docente', desc: 'Consulta pedagógica dos professores' },
     ],
+    capabilities: {
+      canApproveRegistrations: false,
+      canManageRooms: false,
+      canManageClasses: false,
+      canApprovePautas: false,
+      canManageTeachers: false,
+      canManageStudents: false,
+      canManageAttendance: false,
+      canEvaluateTeachers: false,
+      canManageQuickServices: false,
+      canViewStats: true,
+      canExportStats: false,
+      canDeleteSchoolRecords: false,
+    },
   },
   professor: {
     id: 'professor',
@@ -575,6 +659,20 @@ export const SCHOOL_CARGO_PROFILES: Record<SchoolStaffRole, SchoolCargoProfile> 
       { id: 'p-chamada', title: 'Livro de Chamada', desc: 'Frequência diária dos estudantes' },
       { id: 'p-estatisticas', title: 'Rendimento da Turma', desc: 'Estatísticas de aproveitamento' },
     ],
+    capabilities: {
+      canApproveRegistrations: false,
+      canManageRooms: false,
+      canManageClasses: false,
+      canApprovePautas: false,
+      canManageTeachers: false,
+      canManageStudents: false,
+      canManageAttendance: false,
+      canEvaluateTeachers: false,
+      canManageQuickServices: false,
+      canViewStats: false,
+      canExportStats: false,
+      canDeleteSchoolRecords: false,
+    },
   },
 };
 
@@ -691,6 +789,34 @@ export function hasCargoCapability(
   if (isMasterMunicipalAdmin(user)) return true;
   const profile = getAdminCargoProfile(user);
   return Boolean(profile.capabilities[capability]);
+}
+
+export function hasSchoolCargoCapability(
+  user: Partial<UserAccount> | null | undefined,
+  capability: keyof SchoolCargoCapabilities
+): boolean {
+  if (!user) return false;
+  const role = String(user.role || '').toLowerCase();
+  if (capability === 'canApproveRegistrations') {
+    // Homologações são exclusivas da Administração Municipal (Director Municipal / Admin do Sistema)
+    return hasCargoCapability(user, 'canApproveAccounts');
+  }
+  if (role === 'admin') {
+    if (isMasterMunicipalAdmin(user)) return true;
+    const adminProfile = getAdminCargoProfile(user);
+    if (capability === 'canViewStats') return true;
+    if (capability === 'canExportStats') return Boolean(adminProfile.capabilities.canExportStats);
+    if (capability === 'canDeleteSchoolRecords') return Boolean(adminProfile.capabilities.canDeleteData);
+    if (capability === 'canEvaluateTeachers') return Boolean(adminProfile.capabilities.canEvaluatePerformance);
+    if (capability === 'canManageQuickServices') return Boolean(adminProfile.capabilities.canManageHrDocs);
+    return Boolean(adminProfile.capabilities.canManageSchools);
+  }
+  if (role === 'diretor') {
+    const schoolRole = inferSchoolStaffRole(user);
+    const profile = SCHOOL_CARGO_PROFILES[schoolRole] || SCHOOL_CARGO_PROFILES.coordenador_pedagogico;
+    return Boolean(profile.capabilities[capability]);
+  }
+  return false;
 }
 
 /**
@@ -872,32 +998,20 @@ export function mapDirectorCargoToSchoolRole(cargo?: string): SchoolStaffRole {
  * Inclui Admin/DME, Director Geral, Subdirector Pedagógico e Subdirector Administrativo.
  */
 export function canManageSchoolStructureAndPautas(
-  user?: Pick<UserAccount, 'role' | 'schoolRole' | 'cargoTitle'> | null
+  user?: Partial<Pick<UserAccount, 'role' | 'schoolRole' | 'cargoTitle' | 'adminRole' | 'adminStaffRole' | 'email'>> | null
 ): boolean {
   if (!user) return false;
-  if (user.role === 'admin') return true;
-  if (user.role === 'diretor') {
-    const sr = user.schoolRole;
-    if (!sr) return true;
-    if (
+  const role = String(user.role || '').toLowerCase();
+  if (role === 'admin') {
+    return hasCargoCapability(user, 'canManageSchools');
+  }
+  if (role === 'diretor') {
+    const sr = inferSchoolStaffRole(user);
+    return (
       sr === 'diretor_geral' ||
       sr === 'subdiretor_pedagogico' ||
       sr === 'subdiretor_administrativo'
-    ) {
-      return true;
-    }
-    const cargoNorm = String(user.cargoTitle || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
-    if (
-      cargoNorm.includes('subdirector') ||
-      cargoNorm.includes('subdiretor') ||
-      cargoNorm.includes('director') ||
-      cargoNorm.includes('diretor')
-    ) {
-      return true;
-    }
+    );
   }
   return false;
 }

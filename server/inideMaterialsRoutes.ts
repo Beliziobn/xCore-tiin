@@ -69,6 +69,57 @@ export function sanitizePdfFileName(raw: string, fallbackId = 'documento'): stri
   return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`;
 }
 
+export function buildContentDisposition(fileName: string, forceAttachment: boolean): string {
+  const safeName = sanitizePdfFileName(fileName);
+  const asciiFallback = safeName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7e]/g, '')
+    .replace(/["\\]/g, '')
+    .trim() || 'documento.pdf';
+  const disposition = forceAttachment ? 'attachment' : 'inline';
+  return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(safeName)}`;
+}
+
+function isRetryableHttpStatus(status: number): boolean {
+  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+function isNonRetryableSecurityError(err: unknown): boolean {
+  const msg = String((err as any)?.message || '');
+  return (
+    msg.includes('não autorizado') ||
+    msg.includes('bloqueados') ||
+    msg.includes('inválida') ||
+    msg.includes('não são permitidos') ||
+    msg.includes('redireccionamentos')
+  );
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function readResponseBufferWithTimeout(resp: Response, timeoutMs: number): Promise<Buffer> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    const ab = await Promise.race([
+      resp.arrayBuffer(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          try {
+            void resp.body?.cancel();
+          } catch {}
+          reject(new Error('UPSTREAM_BODY_TIMEOUT'));
+        }, timeoutMs);
+      }),
+    ]);
+    return Buffer.from(ab);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export function resolveConfinedPath(baseDir: string, fileName: string): string {
   const safeBase = path.basename(String(fileName || ''));
   if (!safeBase || safeBase === '.' || safeBase === '..' || safeBase.includes('\0')) {
@@ -265,6 +316,35 @@ async function fetchSafeWithRedirects(
   throw new Error('Demasiados redireccionamentos ao aceder ao documento remoto.');
 }
 
+async function fetchSafeWithRetry(
+  startUrl: string,
+  init: RequestInit = {},
+  timeoutMs = UPSTREAM_TIMEOUT_MS,
+  retries = 2
+): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const resp = await fetchSafeWithRedirects(startUrl, init, timeoutMs);
+      if (isRetryableHttpStatus(resp.status) && attempt < retries) {
+        try {
+          await resp.body?.cancel();
+        } catch {}
+        await delayMs(attempt === 0 ? 450 : 1100);
+        continue;
+      }
+      return resp;
+    } catch (err) {
+      lastError = err;
+      if (isNonRetryableSecurityError(err) || attempt >= retries) {
+        throw err;
+      }
+      await delayMs(attempt === 0 ? 450 : 1100);
+    }
+  }
+  throw lastError || new Error('Falha ao contactar o servidor remoto.');
+}
+
 function sendFileWithRangeSupport(
   req: express.Request,
   res: express.Response,
@@ -275,12 +355,10 @@ function sendFileWithRangeSupport(
 ) {
   const stat = fs.statSync(filePath);
   const totalSize = stat.size;
-  const safeName = sanitizePdfFileName(downloadName);
-  const disposition = forceAttachment ? 'attachment' : 'inline';
 
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Content-Type', contentType);
-  res.setHeader('Content-Disposition', `${disposition}; filename="${encodeURIComponent(safeName)}"`);
+  res.setHeader('Content-Disposition', buildContentDisposition(downloadName, forceAttachment));
   res.setHeader('Cache-Control', contentType.startsWith('image/') ? 'public, max-age=86400' : 'public, max-age=3600');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
@@ -288,6 +366,16 @@ function sendFileWithRangeSupport(
     res.setHeader('Content-Length', String(totalSize));
     return res.status(200).end();
   }
+
+  const attachStreamErrorHandler = (stream: fs.ReadStream) => {
+    stream.on('error', () => {
+      if (!res.headersSent) res.status(500).end();
+      else res.end();
+    });
+    res.on('close', () => {
+      if (!stream.destroyed) stream.destroy();
+    });
+  };
 
   const rangeHeader = req.headers.range;
   if (rangeHeader && typeof rangeHeader === 'string' && contentType === 'application/pdf') {
@@ -303,6 +391,7 @@ function sendFileWithRangeSupport(
       res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
       res.setHeader('Content-Length', String(end - start + 1));
       const stream = fs.createReadStream(filePath, { start, end });
+      attachStreamErrorHandler(stream);
       stream.pipe(res);
       return;
     }
@@ -310,6 +399,7 @@ function sendFileWithRangeSupport(
 
   res.setHeader('Content-Length', String(totalSize));
   const stream = fs.createReadStream(filePath);
+  attachStreamErrorHandler(stream);
   stream.pipe(res);
 }
 
@@ -425,24 +515,55 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
         resolvedUrl = await resolveMediaFireDirectUrl(resolvedUrl);
       }
 
-      const resp = await fetchSafeWithRedirects(resolvedUrl, { method: 'GET' }, UPSTREAM_TIMEOUT_MS);
-      if (!resp.ok) return null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const resp = await fetchSafeWithRetry(
+          resolvedUrl,
+          { method: 'GET', headers: { Accept: 'application/pdf,*/*' } },
+          attempt === 0 ? 18_000 : 25_000,
+          attempt === 0 ? 1 : 0
+        );
+        if (!resp.ok) {
+          if (attempt === 0 && isRetryableHttpStatus(resp.status)) {
+            await delayMs(600);
+            continue;
+          }
+          return null;
+        }
 
-      const contentLength = Number(resp.headers.get('content-length') || '0');
-      if (contentLength > maxBytes) {
-        return null; // Sinaliza ao caller para fazer streaming directo
+        const contentLength = Number(resp.headers.get('content-length') || '0');
+        if (contentLength > maxBytes) {
+          try {
+            await resp.body?.cancel();
+          } catch {}
+          return null; // Sinaliza ao caller para fazer streaming directo
+        }
+
+        let buf: Buffer;
+        try {
+          buf = await readResponseBufferWithTimeout(resp, attempt === 0 ? 22_000 : 35_000);
+        } catch {
+          if (attempt === 0) {
+            await delayMs(400);
+            continue;
+          }
+          return null;
+        }
+        if (!isPdfBuffer(buf)) {
+          if (attempt === 0) {
+            await delayMs(600);
+            continue;
+          }
+          return null;
+        }
+        if (buf.length > maxBytes) return null;
+
+        const target = resolveConfinedPath(cacheDir, `${sanitizeInideId(cacheKey)}.pdf`);
+        const tmp = `${target}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+        fs.writeFileSync(tmp, buf);
+        fs.renameSync(tmp, target);
+        return target;
       }
-
-      const arrayBuf = await resp.arrayBuffer();
-      const buf = Buffer.from(arrayBuf);
-      if (!isPdfBuffer(buf)) return null;
-      if (buf.length > maxBytes) return null;
-
-      const target = resolveConfinedPath(cacheDir, `${sanitizeInideId(cacheKey)}.pdf`);
-      const tmp = `${target}.tmp-${Date.now()}`;
-      fs.writeFileSync(tmp, buf);
-      fs.renameSync(tmp, target);
-      return target;
+      return null;
     })()
       .catch(() => null)
       .finally(() => {
@@ -478,45 +599,122 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
     }
 
     if (req.method === 'HEAD') {
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', buildContentDisposition(fileName, forceAttachment));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      // 1. Tenta HEAD com 1 retry curto
       try {
-        const headResp = await fetchSafeWithRedirects(resolvedUrl, { method: 'HEAD' }, 10_000);
-        if (!headResp.ok) {
-          return res.status(404).end();
+        const headResp = await fetchSafeWithRetry(
+          resolvedUrl,
+          { method: 'HEAD', headers: { Accept: 'application/pdf,*/*' } },
+          8_000,
+          1
+        );
+        if (headResp.ok) {
+          const len = headResp.headers.get('content-length');
+          const acceptRanges = (headResp.headers.get('accept-ranges') || '').toLowerCase();
+          res.setHeader('Accept-Ranges', acceptRanges === 'bytes' || len ? 'bytes' : 'none');
+          if (len && /^\d+$/.test(len)) res.setHeader('Content-Length', len);
+          return res.status(200).end();
         }
-        const len = headResp.headers.get('content-length');
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Accept-Ranges', 'bytes');
-        if (len) res.setHeader('Content-Length', len);
-        return res.status(200).end();
       } catch {
-        return res.status(502).end();
+        // Fallback para sonda Range GET abaixo (alguns portais falham em HEAD mas servem GET)
       }
+
+      // 2. Fallback: sonda leve GET Range: bytes=0-0
+      try {
+        const probeResp = await fetchSafeWithRetry(
+          resolvedUrl,
+          { method: 'GET', headers: { Range: 'bytes=0-0', Accept: 'application/pdf,*/*' } },
+          10_000,
+          1
+        );
+        if (probeResp.status === 206) {
+          const cr = probeResp.headers.get('content-range') || '';
+          const totalMatch = cr.match(/\/(\d+)$/);
+          try {
+            await probeResp.body?.cancel();
+          } catch {}
+          res.setHeader('Accept-Ranges', 'bytes');
+          if (totalMatch?.[1]) res.setHeader('Content-Length', totalMatch[1]);
+          return res.status(200).end();
+        }
+        if (probeResp.ok) {
+          const len = probeResp.headers.get('content-length');
+          try {
+            await probeResp.body?.cancel();
+          } catch {}
+          res.setHeader('Accept-Ranges', 'none');
+          if (len && /^\d+$/.test(len)) res.setHeader('Content-Length', len);
+          return res.status(200).end();
+        }
+      } catch {
+        // Não aborta com 502: deixa o pdf.js avançar para GET onde o cache/retry completo corre
+      }
+
+      res.setHeader('Accept-Ranges', 'none');
+      return res.status(200).end();
     }
 
-    // Tenta cache se <= 35 MB
+    // Tenta cache se <= 35 MB (com retries internos)
     const downloadedPath = await downloadAndCachePdf(cacheKey, resolvedUrl, MAX_OFFICIAL_CACHE_BYTES);
     if (downloadedPath) {
       return sendFileWithRangeSupport(req, res, downloadedPath, fileName, 'application/pdf', forceAttachment);
     }
 
-    // Fallback: streaming directo com Readable.fromWeb para ficheiros grandes
+    // Fallback: streaming directo com Readable.fromWeb para ficheiros grandes ou cache ignorado
     try {
-      const upstreamHeaders: Record<string, string> = {};
-      if (typeof req.headers.range === 'string') {
-        upstreamHeaders['Range'] = req.headers.range;
+      const requestedRange = typeof req.headers.range === 'string' ? req.headers.range : '';
+      const upstreamHeaders: Record<string, string> = { Accept: 'application/pdf,*/*' };
+      if (requestedRange) {
+        upstreamHeaders['Range'] = requestedRange;
       }
-      const upstream = await fetchSafeWithRedirects(resolvedUrl, { method: 'GET', headers: upstreamHeaders }, UPSTREAM_TIMEOUT_MS);
+
+      let upstream = await fetchSafeWithRetry(
+        resolvedUrl,
+        { method: 'GET', headers: upstreamHeaders },
+        UPSTREAM_TIMEOUT_MS,
+        2
+      );
+
+      // Se o servidor remoto rejeitou o pedido parcial Range (ex: 416/400/501), tenta GET completo
+      if (requestedRange && (!upstream.ok || upstream.status === 416)) {
+        try {
+          await upstream.body?.cancel();
+        } catch {}
+        upstream = await fetchSafeWithRetry(
+          resolvedUrl,
+          { method: 'GET', headers: { Accept: 'application/pdf,*/*' } },
+          UPSTREAM_TIMEOUT_MS,
+          1
+        );
+      }
+
       if (!upstream.ok || !upstream.body) {
-        return res.status(404).json({
+        return res.status(upstream.status === 404 ? 404 : 502).json({
           success: false,
           error: 'O documento PDF remoto não está acessível no momento.',
         });
       }
-      const safeName = sanitizePdfFileName(fileName);
+
+      const upstreamCtype = String(upstream.headers.get('content-type') || '').toLowerCase();
+      if (upstreamCtype.includes('text/html') || upstreamCtype.includes('application/json')) {
+        try {
+          await upstream.body?.cancel();
+        } catch {}
+        return res.status(502).json({
+          success: false,
+          error: 'A fonte oficial devolveu uma resposta inválida em vez do ficheiro PDF.',
+        });
+      }
+
       res.status(upstream.status === 206 ? 206 : 200);
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `${forceAttachment ? 'attachment' : 'inline'}; filename="${encodeURIComponent(safeName)}"`);
-      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Disposition', buildContentDisposition(fileName, forceAttachment));
+      res.setHeader('Accept-Ranges', upstream.status === 206 ? 'bytes' : (upstream.headers.get('accept-ranges') || 'bytes'));
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       const contentRange = upstream.headers.get('content-range');
       const contentLen = upstream.headers.get('content-length');
       if (contentRange) res.setHeader('Content-Range', contentRange);
@@ -525,6 +723,9 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
       nodeStream.on('error', () => {
         if (!res.headersSent) res.status(502).end();
         else res.end();
+      });
+      res.on('close', () => {
+        if (!nodeStream.destroyed) nodeStream.destroy();
       });
       nodeStream.pipe(res);
     } catch {
@@ -558,7 +759,7 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
     }
 
     try {
-      const resp = await fetchSafeWithRedirects(coverUrl, { method: 'GET' }, 25_000);
+      const resp = await fetchSafeWithRetry(coverUrl, { method: 'GET' }, 18_000, 1);
       if (!resp.ok) {
         coverErrorCooldown.set(cacheKey, Date.now());
         return res.status(404).end();
@@ -593,7 +794,7 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
         return res.status(404).end();
       }
       const outPath = resolveConfinedPath(cacheDir, `cover-${safeKey}.${ext}`);
-      fs.writeFileSync(outPath, buf);
+      fs.promises.writeFile(outPath, buf).catch(() => {});
       res.setHeader('Content-Type', mime);
       res.setHeader('Cache-Control', 'public, max-age=86400');
       return res.send(buf);
@@ -707,362 +908,35 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
     await serveCachedCover(res, `mat-${id}`, item?.coverUrl);
   });
 
-  // ------------------------------------------------------------------
-  // 3. Upload Binário Directo (raw PDF até 60 MB + header x-inide-meta)
-  // ------------------------------------------------------------------
-  app.post(
-    '/api/admin/inide-materials/upload',
-    expressPkg.raw({ type: 'application/pdf', limit: '60mb' }),
-    async (req, res) => {
-      const auth = await options.authenticateRequest(req, res, 'carregar materiais curriculares INIDE');
-      if (!auth.ok) return;
-
-      try {
-        const metaHeader = String(req.headers['x-inide-meta'] || '').trim();
-        if (!metaHeader) {
-          return res.status(400).json({ success: false, error: 'Metadados do material em falta.' });
-        }
-        let rawMeta: Record<string, any>;
-        try {
-          rawMeta = JSON.parse(Buffer.from(metaHeader, 'base64').toString('utf-8'));
-        } catch {
-          return res.status(400).json({ success: false, error: 'Metadados em formato inválido.' });
-        }
-
-        const pdfBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-        if (!pdfBuffer.length) {
-          return res.status(400).json({ success: false, error: 'O ficheiro PDF enviado está vazio.' });
-        }
-        if (pdfBuffer.length > MAX_UPLOAD_BYTES) {
-          return res.status(413).json({ success: false, error: 'O ficheiro PDF excede o limite máximo de 60 MB.' });
-        }
-        if (!isPdfBuffer(pdfBuffer)) {
-          return res.status(400).json({
-            success: false,
-            error: 'Formato inválido: o ficheiro não corresponde a um documento PDF autêntico.',
-          });
-        }
-
-        const actorSchool = getHeaderSchoolName(req, options, auth.actorEmail);
-        const item = normalizeMaterialPayload(rawMeta, auth.actorEmail, auth.actorRole, actorSchool);
-        item.attachmentName = sanitizePdfFileName(String(rawMeta?.fileName || item.title), item.id);
-        item.attachmentDataUrl = `/api/inide-materials/file/${encodeURIComponent(item.id)}`;
-
-        const filePath = resolveConfinedPath(uploadsDir, `${item.id}.pdf`);
-        fs.writeFileSync(filePath, pdfBuffer);
-
-        const next = [item, ...options.getMaterials().filter((m) => m.id !== item.id)];
-        options.setMaterials(next);
-        options.persistStore(true);
-
-        return res.status(201).json({ success: true, material: item });
-      } catch (err: any) {
-        return res.status(400).json({
-          success: false,
-          error: err?.message || 'Não foi possível guardar o ficheiro PDF.',
-        });
-      }
-    }
-  );
-
-  // ------------------------------------------------------------------
-  // 4. Fallback JSON + Base64 PDF (POST /api/admin/inide-materials)
-  // ------------------------------------------------------------------
-  app.post('/api/admin/inide-materials', async (req, res) => {
-    const auth = await options.authenticateRequest(req, res, 'registar materiais curriculares INIDE');
-    if (!auth.ok) return;
-
-    try {
-      const body = req.body || {};
-      const actorSchool = getHeaderSchoolName(req, options, auth.actorEmail);
-      const item = normalizeMaterialPayload(body, auth.actorEmail, auth.actorRole, actorSchool);
-
-      const base64Raw = String(body.fileBase64 || body.attachmentBase64 || '').trim();
-      if (base64Raw) {
-        const stripped = base64Raw.includes('base64,') ? base64Raw.split('base64,')[1] : base64Raw;
-        const pdfBuffer = Buffer.from(stripped, 'base64');
-        if (!isPdfBuffer(pdfBuffer)) {
-          return res.status(400).json({
-            success: false,
-            error: 'O conteúdo anexado não corresponde a um ficheiro PDF válido.',
-          });
-        }
-        if (pdfBuffer.length > MAX_UPLOAD_BYTES) {
-          return res.status(413).json({ success: false, error: 'O ficheiro excede o limite de 60 MB.' });
-        }
-        const filePath = resolveConfinedPath(uploadsDir, `${item.id}.pdf`);
-        fs.writeFileSync(filePath, pdfBuffer);
-        item.attachmentName = sanitizePdfFileName(String(body.attachmentName || body.fileName || item.title), item.id);
-        item.attachmentDataUrl = `/api/inide-materials/file/${encodeURIComponent(item.id)}`;
-      }
-
-      const next = [item, ...options.getMaterials().filter((m) => m.id !== item.id)];
-      options.setMaterials(next);
-      options.persistStore(true);
-      return res.status(201).json({ success: true, material: item });
-    } catch (err: any) {
-      return res.status(400).json({
-        success: false,
-        error: err?.message || 'Erro ao registar o material curricular.',
-      });
-    }
-  });
-
-  // ------------------------------------------------------------------
-  // 5. Importação por URL pública (SSRF guard + probe Range %PDF-)
-  // ------------------------------------------------------------------
-  app.post('/api/admin/inide-materials/import-url', async (req, res) => {
-    const auth = await options.authenticateRequest(req, res, 'importar materiais curriculares por URL');
-    if (!auth.ok) return;
-
-    try {
-      const body = req.body || {};
-      const rawUrl = String(body.sourceUrl || body.url || '').trim();
-      if (!rawUrl) {
-        return res.status(400).json({ success: false, error: 'Informe um endereço URL público válido.' });
-      }
-
-      let resolvedUrl = resolveIndirectPdfUrl(rawUrl);
-      await assertResolvedHostIsPublic(resolvedUrl);
-      if (/mediafire\.com\/file\//i.test(resolvedUrl)) {
-        resolvedUrl = await resolveMediaFireDirectUrl(resolvedUrl);
-        await assertResolvedHostIsPublic(resolvedUrl);
-      }
-
-      // Sonda inicial Range: bytes=0-15 para confirmar assinatura %PDF-
-      let probeResp: Response;
-      try {
-        probeResp = await fetchSafeWithRedirects(
-          resolvedUrl,
-          { method: 'GET', headers: { Range: 'bytes=0-15' } },
-          15_000
-        );
-      } catch (err: any) {
-        return res.status(400).json({
-          success: false,
-          error: err?.message || 'Não foi possível aceder ao endereço indicado.',
-        });
-      }
-
-      if (!probeResp.ok) {
-        return res.status(400).json({
-          success: false,
-          error: `O servidor de origem recusou o acesso ao ficheiro (código ${probeResp.status}).`,
-        });
-      }
-
-      const probeBuf = Buffer.from(await probeResp.arrayBuffer());
-      if (!isPdfBuffer(probeBuf)) {
-        return res.status(400).json({
-          success: false,
-          error: 'O link informado não aponta para um ficheiro PDF válido.',
-        });
-      }
-
-      const contentRange = probeResp.headers.get('content-range') || '';
-      const rangeTotalMatch = contentRange.match(/\/(\d+)$/);
-      const totalBytes = rangeTotalMatch
-        ? Number(rangeTotalMatch[1])
-        : Number(probeResp.headers.get('content-length') || '0');
-
-      const actorSchool = getHeaderSchoolName(req, options, auth.actorEmail);
-      const item = normalizeMaterialPayload(body, auth.actorEmail, auth.actorRole, actorSchool);
-      const inferredName = (() => {
-        try {
-          const u = new URL(resolvedUrl);
-          const seg = decodeURIComponent(path.basename(u.pathname));
-          if (seg && seg.toLowerCase().endsWith('.pdf')) return seg;
-        } catch {}
-        return `${item.title}.pdf`;
-      })();
-      item.attachmentName = sanitizePdfFileName(String(body.fileName || inferredName), item.id);
-      item.attachmentDataUrl = `/api/inide-materials/file/${encodeURIComponent(item.id)}`;
-
-      if (totalBytes > 0 && totalBytes <= MAX_IMPORT_DISK_BYTES) {
-        const fullResp = await fetchSafeWithRedirects(resolvedUrl, { method: 'GET' }, UPSTREAM_TIMEOUT_MS);
-        if (fullResp.ok) {
-          const fullBuf = Buffer.from(await fullResp.arrayBuffer());
-          if (isPdfBuffer(fullBuf) && fullBuf.length <= MAX_IMPORT_DISK_BYTES) {
-            const target = resolveConfinedPath(uploadsDir, `${item.id}.pdf`);
-            fs.writeFileSync(target, fullBuf);
-          } else {
-            item.externalSourceUrl = resolvedUrl;
-          }
-        } else {
-          item.externalSourceUrl = resolvedUrl;
-        }
-      } else {
-        // Ficheiros > 45 MB (ou tamanho desconhecido) ficam em modo streaming sob demanda
-        item.externalSourceUrl = resolvedUrl;
-      }
-
-      const next = [item, ...options.getMaterials().filter((m) => m.id !== item.id)];
-      options.setMaterials(next);
-      options.persistStore(true);
-
-      return res.status(201).json({
-        success: true,
-        material: item,
-        storedLocally: !item.externalSourceUrl,
-      });
-    } catch (err: any) {
-      return res.status(400).json({
-        success: false,
-        error: err?.message || 'Erro ao importar o material curricular por URL.',
-      });
-    }
-  });
-
-  // ------------------------------------------------------------------
-  // 6. Remoção com Validação de Escopo (admin total / director só própria escola)
-  // ------------------------------------------------------------------
-  app.delete('/api/admin/inide-materials/:id', async (req, res) => {
-    const auth = await options.authenticateRequest(req, res, 'remover materiais curriculares INIDE');
-    if (!auth.ok) return;
-
-    const id = sanitizeInideId(req.params.id);
-    const list = options.getMaterials();
-    const target = list.find((m) => m.id === id);
-    if (!target) {
-      return res.status(404).json({ success: false, error: 'Material não encontrado.' });
-    }
-
-    if (auth.actorRole === 'diretor') {
-      const actorSchool = normalizeInideText(getHeaderSchoolName(req, options, auth.actorEmail));
-      const itemSchool = normalizeInideText(target.targetSchoolName || '');
-      if (!itemSchool || !actorSchool || itemSchool !== actorSchool) {
-        return res.status(403).json({
-          success: false,
-          error: 'A Direcção Escolar só pode remover materiais pertencentes à sua própria escola.',
-        });
-      }
-    }
-
-    try {
-      const filePath = resolveConfinedPath(uploadsDir, `${id}.pdf`);
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    } catch {}
-    try {
-      const cachePath = resolveConfinedPath(cacheDir, `mat-${id}.pdf`);
-      if (fs.existsSync(cachePath)) fs.unlinkSync(cachePath);
-    } catch {}
-
-    options.setMaterials(list.filter((m) => m.id !== id));
-    options.persistStore(true);
-    return res.json({ success: true, deletedId: id });
-  });
-
-  // ------------------------------------------------------------------
-  // 7. Pesquisa em Fontes Externas (Internet Archive, GEI, Só Ciência)
-  // ------------------------------------------------------------------
-  app.get('/api/admin/inide-materials/search-sources', async (req, res) => {
-    const auth = await options.authenticateRequest(req, res, 'pesquisar fontes curriculares externas');
-    if (!auth.ok) return;
-
-    const q = String(req.query.q || '').trim().slice(0, 120);
-    if (!q) {
-      return res.json({ success: true, results: [] });
-    }
-
-    const existingTitles = new Set([
-      ...options.getMaterials().map((m) => normalizeInideText(cleanMaterialTitle(m.title))),
-      ...INIDE_OFFICIAL_CATALOG.map((c) => normalizeInideText(cleanMaterialTitle(c.title))),
-    ]);
-
-    const annotate = (items: Omit<InideExternalSearchResult, 'alreadyInLibrary'>[]): InideExternalSearchResult[] =>
-      items.map((r) => {
-        const grade = inferGradeFromText(r.title);
-        return {
-          ...r,
-          suggestedKind: r.suggestedKind || inferKindFromTitle(r.title),
-          suggestedSubject: r.suggestedSubject || inferSubjectFromTitle(r.title),
-          suggestedGrade: r.suggestedGrade || grade,
-          suggestedCycle: r.suggestedCycle || inferCycleFromGrade(grade, r.title),
-          alreadyInLibrary: existingTitles.has(normalizeInideText(cleanMaterialTitle(r.title))),
-        };
-      });
-
-    const [archiveRes, geiRes] = await Promise.allSettled([
-      searchInternetArchive(q),
-      searchGeiCurricula(q),
-    ]);
-
-    const combined: Omit<InideExternalSearchResult, 'alreadyInLibrary'>[] = [];
-    if (archiveRes.status === 'fulfilled') combined.push(...archiveRes.value);
-    if (geiRes.status === 'fulfilled') combined.push(...geiRes.value);
-
-    return res.json({
-      success: true,
-      query: q,
-      results: annotate(combined).slice(0, 24),
+  const readOnlyCatalogGuard = (_req: express.Request, res: express.Response) =>
+    res.status(403).json({
+      success: false,
+      error: 'O Acervo Curricular INIDE é fixo e oficial: não é possível adicionar, importar ou remover materiais.',
     });
-  });
+
+  // ------------------------------------------------------------------
+  // 3. Upload Binário Directo (desactivado — catálogo oficial fixo)
+  // ------------------------------------------------------------------
+  app.post('/api/admin/inide-materials/upload', readOnlyCatalogGuard);
+
+  // ------------------------------------------------------------------
+  // 4. Fallback JSON + Base64 PDF (desactivado — catálogo oficial fixo)
+  // ------------------------------------------------------------------
+  app.post('/api/admin/inide-materials', readOnlyCatalogGuard);
+
+  // ------------------------------------------------------------------
+  // 5. Importação por URL pública (desactivado — catálogo oficial fixo)
+  // ------------------------------------------------------------------
+  app.post('/api/admin/inide-materials/import-url', readOnlyCatalogGuard);
+
+  // ------------------------------------------------------------------
+  // 6. Remoção (desactivado — catálogo oficial fixo)
+  // ------------------------------------------------------------------
+  app.delete('/api/admin/inide-materials/:id', readOnlyCatalogGuard);
+
+  // ------------------------------------------------------------------
+  // 7. Pesquisa em Fontes Externas (desactivado — catálogo oficial fixo)
+  // ------------------------------------------------------------------
+  app.get('/api/admin/inide-materials/search-sources', readOnlyCatalogGuard);
 }
 
-function inferGradeFromText(text: string): string {
-  const norm = normalizeInideText(text);
-  if (norm.includes('pre-escolar') || norm.includes('pre escolar')) return 'Pré-Escolar';
-  if (norm.includes('iniciacao')) return 'Iniciação';
-  const m = norm.match(/(\d{1,2})\s*[ªa°º]?\s*(classe|ano)/i);
-  if (m) {
-    const n = Number(m[1]);
-    if (n >= 1 && n <= 13) return `${n}.ª Classe`;
-  }
-  return '1.ª Classe';
-}
-
-async function searchInternetArchive(query: string): Promise<Omit<InideExternalSearchResult, 'alreadyInLibrary'>[]> {
-  try {
-    const encoded = encodeURIComponent(`(${query}) AND (angola OR inide OR med) AND format:PDF`);
-    const url = `https://archive.org/advancedsearch.php?q=${encoded}&fl[]=identifier&fl[]=title&fl[]=description&rows=12&output=json`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
-    try {
-      const resp = await fetch(url, { signal: controller.signal });
-      if (!resp.ok) return [];
-      const data: any = await resp.json();
-      const docs = Array.isArray(data?.response?.docs) ? data.response.docs : [];
-      return docs.map((d: any) => ({
-        id: `ia-${String(d.identifier || '')}`,
-        title: String(d.title || d.identifier || 'Documento PDF'),
-        source: 'Internet Archive',
-        url: `https://archive.org/download/${encodeURIComponent(String(d.identifier))}/${encodeURIComponent(String(d.identifier))}.pdf`,
-        coverUrl: `https://archive.org/services/img/${encodeURIComponent(String(d.identifier))}`,
-        snippet: typeof d.description === 'string' ? d.description.slice(0, 160) : undefined,
-      }));
-    } finally {
-      clearTimeout(timer);
-    }
-  } catch {
-    return [];
-  }
-}
-
-async function searchGeiCurricula(query: string): Promise<Omit<InideExternalSearchResult, 'alreadyInLibrary'>[]> {
-  try {
-    const encoded = encodeURIComponent(`${query} Angola`);
-    const url = `https://curricula.gei.de/api/search?q=${encoded}&limit=8`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
-    try {
-      const resp = await fetch(url, { signal: controller.signal });
-      if (!resp.ok) return [];
-      const data: any = await resp.json();
-      const items = Array.isArray(data?.results || data?.items || data) ? (data?.results || data?.items || data) : [];
-      return items
-        .filter((it: any) => it && (it.pdfUrl || it.url))
-        .slice(0, 8)
-        .map((it: any, i: number) => ({
-          id: `gei-${String(it.id || i)}`,
-          title: String(it.title || 'Documento Curricular'),
-          source: 'GEI Curricula Depot',
-          url: String(it.pdfUrl || it.url),
-          snippet: typeof it.description === 'string' ? it.description.slice(0, 160) : undefined,
-        }));
-    } finally {
-      clearTimeout(timer);
-    }
-  } catch {
-    return [];
-  }
-}

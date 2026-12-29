@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -40,7 +40,11 @@ import {
   MONODOCENCIA_ASSISTIDA_DISCIPLINAS,
   PRIMARIO_5_6_REGULAR_DISCIPLINAS,
 } from '../../data/educationStructure';
-import { PdfCanvasReader, downloadPdfFileSafely } from './PdfCanvasReader';
+import { downloadPdfFileSafely } from './inidePdfDownload';
+
+const PdfCanvasReader = lazy(() =>
+  import('./PdfCanvasReader').then((m) => ({ default: m.PdfCanvasReader }))
+);
 
 export interface InideMaterialsPanelProps {
   materials: InideMaterialItem[];
@@ -58,7 +62,7 @@ const MaterialFolderCard: React.FC<{
   subtitle: string;
   compact?: boolean;
   onClick: () => void;
-}> = ({ title, subtitle, compact = false, onClick }) => (
+}> = React.memo(({ title, subtitle, compact = false, onClick }) => (
   <button
     type="button"
     onClick={onClick}
@@ -81,7 +85,7 @@ const MaterialFolderCard: React.FC<{
       </span>
     </span>
   </button>
-);
+));
 
 const CoverThumb: React.FC<{
   item: InideMaterialItem;
@@ -195,6 +199,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [readerFullscreen, setReaderFullscreen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -585,7 +590,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
       )}
 
       {/* Cabeçalho limpo e minimalista (sem subtítulos/rotas redundantes) */}
-      <header className="sticky top-16 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3.5 bg-white/95 backdrop-blur-md border-b border-black/[0.06] mb-6 sm:mb-8">
+      <header className="sticky top-16 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3.5 bg-white border-b border-black/[0.06] mb-6 sm:mb-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {!isTopLevel && (
@@ -648,17 +653,6 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                 aria-label="Pesquisar em todo o acervo"
               >
                 <Search className="w-4 h-4" />
-              </button>
-            )}
-
-            {canSupply && (
-              <button
-                type="button"
-                onClick={() => openSupplyPrefilled()}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-[#f75142] text-white text-xs sm:text-sm font-semibold hover:bg-[#e04133] transition-colors shadow-sm cursor-pointer shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                <span className="hidden xs:inline">Adicionar PDF</span>
               </button>
             )}
           </div>
@@ -757,16 +751,35 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  downloadPdfFileSafely(
+                disabled={downloadingPdf || !selectedMaterial.attachmentDataUrl}
+                onClick={async () => {
+                  if (!selectedMaterial.attachmentDataUrl || downloadingPdf) return;
+                  setDownloadingPdf(true);
+                  const ok = await downloadPdfFileSafely(
                     selectedMaterial.attachmentDataUrl,
                     selectedMaterial.attachmentName || `${selectedMaterial.title}.pdf`
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F5F5F7] hover:bg-[#EAEAEF] text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
+                  );
+                  setDownloadingPdf(false);
+                  if (!ok) {
+                    setNotice({
+                      type: 'error',
+                      text: 'Não foi possível descarregar este PDF neste momento. Tente novamente ou abra a fonte oficial.',
+                    });
+                  } else {
+                    setNotice({
+                      type: 'success',
+                      text: 'Download do PDF iniciado com sucesso.',
+                    });
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#F5F5F7] hover:bg-[#EAEAEF] disabled:opacity-50 text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />
-                <span>Descarregar PDF</span>
+                {downloadingPdf ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f75142]" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span>{downloadingPdf ? 'A descarregar...' : 'Descarregar PDF'}</span>
               </button>
               <button
                 type="button"
@@ -806,17 +819,28 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
             </aside>
 
             <div className="min-w-0">
-              <PdfCanvasReader
-                src={selectedMaterial.attachmentDataUrl}
-                fileName={selectedMaterial.attachmentName || `${selectedMaterial.title}.pdf`}
-                title={cleanMaterialTitle(selectedMaterial.title)}
-                emptyNote={selectedMaterial.sourceUnavailableNote}
-                officialSourceUrl={selectedMaterial.externalSourceUrl}
-                canSupply={canSupply}
-                onRequestUpload={() => openSupplyPrefilled(selectedMaterial)}
-                externalFullscreenOpen={readerFullscreen}
-                onExternalFullscreenChange={setReaderFullscreen}
-              />
+              <Suspense
+                fallback={
+                  <div className="rounded-[24px] bg-[#FAFAFC] border border-black/[0.06] min-h-[420px] flex flex-col items-center justify-center gap-2.5 p-8">
+                    <Loader2 className="w-6 h-6 animate-spin text-[#f75142]" />
+                    <span className="text-xs font-medium text-[#6E6E73]">
+                      A preparar leitor PDF oficial...
+                    </span>
+                  </div>
+                }
+              >
+                <PdfCanvasReader
+                  src={selectedMaterial.attachmentDataUrl}
+                  fileName={selectedMaterial.attachmentName || `${selectedMaterial.title}.pdf`}
+                  title={cleanMaterialTitle(selectedMaterial.title)}
+                  emptyNote={selectedMaterial.sourceUnavailableNote}
+                  officialSourceUrl={selectedMaterial.externalSourceUrl}
+                  canSupply={false}
+                  onRequestUpload={undefined}
+                  externalFullscreenOpen={readerFullscreen}
+                  onExternalFullscreenChange={setReaderFullscreen}
+                />
+              </Suspense>
             </div>
           </div>
         </div>
@@ -879,16 +903,6 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
               <p className="text-sm font-semibold text-[#232529]">
                 Ainda não há {INIDE_KIND_META[selectedKind].label.toLowerCase()} disponíveis para esta classe.
               </p>
-              {canSupply && (
-                <button
-                  type="button"
-                  onClick={() => openSupplyPrefilled({ kind: selectedKind, gradeLevel: selectedGrade, educationCycle: selectedCycle || undefined })}
-                  className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f75142] text-white text-xs font-semibold hover:bg-[#e04133] cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Adicionar documento
-                </button>
-              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -982,7 +996,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
       )}
 
       {/* MODAL DE FORNECIMENTO (3 separadores) */}
-      {supplyOpen && (
+      {false && supplyOpen && (
         <div
           className="fixed inset-0 z-[120] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
           role="dialog"

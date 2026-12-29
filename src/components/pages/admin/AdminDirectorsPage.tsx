@@ -26,6 +26,9 @@ import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
 import { VerifiedBadge } from '../../ui/VerifiedBadge';
 import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
+import type { UserAccount } from '../../../types';
+import { getAdminCargoProfile, hasCargoCapability } from '../../../utils/roleCargoService';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 
 const DirectorDetailModal = lazyWithChunkRetry(loadDirectorDetailModal);
 const DirectorRegistrationModal = lazyWithChunkRetry(loadDirectorRegistrationModal);
@@ -40,6 +43,7 @@ interface AdminDirectorsPageProps {
   onAddDirector?: (director: AdminDirector) => void;
   onNavigateToApprovals?: () => void;
   isLoggedIn?: boolean;
+  currentUser?: UserAccount | null;
 }
 
 export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
@@ -51,7 +55,13 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
   onAddDirector,
   onNavigateToApprovals,
   isLoggedIn,
+  currentUser = null,
 }) => {
+  const canEditDirectors =
+    !currentUser ||
+    hasCargoCapability(currentUser, 'canManageSchools') ||
+    hasCargoCapability(currentUser, 'canManageDmeStaff');
+  const cargoLabel = currentUser ? (currentUser.cargoTitle || getAdminCargoProfile(currentUser).shortLabel) : undefined;
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [naturezaFilter, setNaturezaFilter] = useState('all');
@@ -315,6 +325,12 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+        {!canEditDirectors && (
+          <CargoReadOnlyBanner
+            cargoLabel={cargoLabel}
+            sectionLabel="o quadro de directores"
+          />
+        )}
         
         {/* 1. Bento Row 1 (8/4): Resumo & Acções | Distribuição de Situação */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -327,14 +343,16 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                 </div>
               </div>
 
-              <button
-                id="admin-btn-cadastrar-director"
-                onClick={() => setIsRegisterModalOpen(true)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
-              >
+              {canEditDirectors && (
+                <button
+                  id="admin-btn-cadastrar-director"
+                  onClick={() => setIsRegisterModalOpen(true)}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
+                >
                 <Plus className="w-4 h-4" />
                 <span>Novo registo</span>
               </button>
+              )}
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -822,14 +840,16 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                               <Eye className="w-3.5 h-3.5" />
                               <span>Ver ficha</span>
                             </button>
-                            <button
-                              onClick={() => setEditingDirectorData(dossier)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] transition-colors cursor-pointer"
-                              title="Editar ficha"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>Editar</span>
-                            </button>
+                            {canEditDirectors && (
+                              <button
+                                onClick={() => setEditingDirectorData(dossier)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#E05A4F] transition-colors cursor-pointer"
+                                title="Editar ficha"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Editar</span>
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -902,14 +922,16 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                         <Eye className="w-4 h-4" />
                         <span>Ver ficha</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingDirectorData(dossier)}
-                        className="min-h-[44px] px-4 rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[13px] font-semibold text-[#C94237] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                        <span>Editar</span>
-                      </button>
+                      {canEditDirectors && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingDirectorData(dossier)}
+                          className="min-h-[44px] px-4 rounded-[12px] bg-[#FDECEB] hover:bg-[#FDECEB]/80 text-[13px] font-semibold text-[#C94237] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                          <span>Editar</span>
+                        </button>
+                      )}
                     </div>
                   </article>
                 );

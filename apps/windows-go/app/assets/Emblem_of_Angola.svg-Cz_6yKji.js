@@ -1,0 +1,1 @@
+var e=`/assets/Emblem_of_Angola.svg-rOhHbhib.webp`;export{e as t};

@@ -26,6 +26,7 @@ import {
 } from '../../data/educationStructure';
 import { resolveTurmaRegimePedagogico } from '../../services/schoolStructureService';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
+import { subscribeSigreBroadcast } from '../../utils/realtimeBroadcast';
 
 export interface PautaPdfExportModalProps {
   isOpen: boolean;
@@ -180,23 +181,17 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
 
   useEffect(() => {
     const onUpdated = () => setMiniPautasTick((v) => v + 1);
-    let bc: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        bc = new BroadcastChannel('sigre_realtime_channel');
-        bc.onmessage = (ev) => {
-          const msgType = ev?.data?.type;
-          if (
-            msgType === 'MINI_PAUTAS_UPDATED' ||
-            msgType === 'TEACHER_ASSIGNMENTS_UPDATED' ||
-            msgType === 'CARGO_UPDATED' ||
-            msgType === 'SCHOOLS_UPDATED'
-          ) {
-            onUpdated();
-          }
-        };
-      } catch {}
-    }
+    const unsubBroadcast = subscribeSigreBroadcast((ev) => {
+      const msgType = ev?.data?.type;
+      if (
+        msgType === 'MINI_PAUTAS_UPDATED' ||
+        msgType === 'TEACHER_ASSIGNMENTS_UPDATED' ||
+        msgType === 'CARGO_UPDATED' ||
+        msgType === 'SCHOOLS_UPDATED'
+      ) {
+        onUpdated();
+      }
+    });
     window.addEventListener('sigre-minipautas-updated', onUpdated);
     window.addEventListener('ucore-teachers-updated', onUpdated);
     window.addEventListener('ucore-schools-updated', onUpdated);
@@ -212,11 +207,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       window.removeEventListener('ucore-auth-changed', onUpdated);
       window.removeEventListener('sigre-data-synced', onUpdated);
       window.removeEventListener('storage', onUpdated);
-      if (bc) {
-        try {
-          bc.close();
-        } catch {}
-      }
+      unsubBroadcast();
     };
   }, []);
 

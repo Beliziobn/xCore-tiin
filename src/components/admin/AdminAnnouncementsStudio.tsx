@@ -118,7 +118,7 @@ export const OfficialAnnouncementA4Sheet: React.FC<OfficialAnnouncementA4SheetPr
                 ADMINISTRAÇÃO MUNICIPAL DO QUÊSSUA
               </p>
               <p className="text-[12.5px] font-bold leading-snug mt-0.5">
-                DIRECÇÃO MUNICIPAL DE EDUCAÇÃO DO QUÊSSUA (DMEQ)
+                DIRECÇÃO MUNICIPAL DE EDUCAÇÃO DO QUÊSSUA (DME)
               </p>
             </div>
 

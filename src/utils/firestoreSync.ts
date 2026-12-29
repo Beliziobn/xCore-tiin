@@ -78,6 +78,7 @@ import {
   saveTurmaToSupabase,
   deleteTurmaFromSupabase,
 } from '../services/pedagogicalSupabaseService';
+import { postSigreBroadcast } from './realtimeBroadcast';
 
 const APPLICATIONS_COL = 'applications';
 const QUICK_REQUESTS_COL = 'quickRequests';
@@ -5096,40 +5097,81 @@ export function initViewScopedRealtimeSync(
               const c = String(em || '').trim().toLowerCase();
               return !c || c.endsWith('@ucore.edu.ao') || c === 'professor@sigre.edu.ao' || c === 'diretor@sigre.edu.ao';
             };
-            const findTIdx = <T extends Record<string, any>>(
-              list: T[],
-              cand: { id?: string; biNif?: string; bi?: string; email?: string; name?: string; schoolId?: string; schoolName?: string }
-            ): number => {
-              const cId = String(cand.id || '').trim().toLowerCase();
-              const cBase = stripTId(cId);
-              const cBi = String(cand.biNif || cand.bi || '').trim().replace(/\s+/g, '').toLowerCase();
-              const cEmail = String(cand.email || '').trim().toLowerCase();
-              const cName = norm(cand.name || '');
-              const cSchool = String(cand.schoolName || '').trim();
-              const cSchoolId = String(cand.schoolId || '').trim();
-              return list.findIndex((ex: any) => {
+            const createTeacherIndex = <T extends Record<string, any>>(list: T[]) => {
+              const byId = new Map<string, number>();
+              const byBase = new Map<string, number>();
+              const byBi = new Map<string, number>();
+              const byEmail = new Map<string, number>();
+              const byName = new Map<string, number[]>();
+
+              const index = (idx: number, ex: T) => {
                 const eId = String(ex.id || '').trim().toLowerCase();
-                if (cId && eId && cId === eId) return true;
+                if (eId && !byId.has(eId)) byId.set(eId, idx);
                 const eBase = stripTId(eId);
-                if (cBase.length >= 4 && eBase.length >= 4 && cBase === eBase) return true;
+                if (eBase.length >= 4 && !byBase.has(eBase)) byBase.set(eBase, idx);
                 const eBi = String(ex.biNif || ex.bi || ex.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
-                if (cBi.length >= 5 && eBi.length >= 5 && cBi !== '004928172me041' && eBi !== '004928172me041' && cBi === eBi) {
-                  return true;
-                }
+                if (eBi.length >= 5 && eBi !== '004928172me041' && !byBi.has(eBi)) byBi.set(eBi, idx);
                 const eEmail = String(ex.email || ex.registrationData?.email || '').trim().toLowerCase();
-                if (!isGenEmail(cEmail) && !isGenEmail(eEmail) && cEmail === eEmail) return true;
+                if (!isGenEmail(eEmail) && !byEmail.has(eEmail)) byEmail.set(eEmail, idx);
                 const eName = norm(ex.nomeCompleto || ex.name || ex.registrationData?.nomeCompleto || '');
-                if (cName.length >= 4 && cName === eName) {
-                  const eSchool = String(ex.nomeEscola || ex.schoolName || ex.registrationData?.nomeEscola || '').trim();
-                  if (!cSchool || !eSchool || isPlaceholderSchoolName(cSchool) || isPlaceholderSchoolName(eSchool)) return true;
-                  return areSameCanonicalSchool(
-                    { id: cSchoolId, name: cSchool },
-                    { id: ex.escolaId || ex.schoolId || ex.registrationData?.escolaId, name: eSchool }
-                  );
+                if (eName.length >= 4) {
+                  const bucket = byName.get(eName);
+                  if (bucket) {
+                    if (!bucket.includes(idx)) bucket.push(idx);
+                  } else {
+                    byName.set(eName, [idx]);
+                  }
                 }
-                return false;
-              });
+              };
+
+              const find = (cand: {
+                id?: string;
+                biNif?: string;
+                bi?: string;
+                email?: string;
+                name?: string;
+                schoolId?: string;
+                schoolName?: string;
+              }): number => {
+                const cId = String(cand.id || '').trim().toLowerCase();
+                if (cId && byId.has(cId)) return byId.get(cId)!;
+                const cBase = stripTId(cId);
+                if (cBase.length >= 4 && byBase.has(cBase)) return byBase.get(cBase)!;
+                const cBi = String(cand.biNif || cand.bi || '').trim().replace(/\s+/g, '').toLowerCase();
+                if (cBi.length >= 5 && cBi !== '004928172me041' && byBi.has(cBi)) return byBi.get(cBi)!;
+                const cEmail = String(cand.email || '').trim().toLowerCase();
+                if (!isGenEmail(cEmail) && byEmail.has(cEmail)) return byEmail.get(cEmail)!;
+                const cName = norm(cand.name || '');
+                if (cName.length >= 4) {
+                  const bucket = byName.get(cName);
+                  if (bucket) {
+                    const cSchool = String(cand.schoolName || '').trim();
+                    const cSchoolId = String(cand.schoolId || '').trim();
+                    for (const idx of bucket) {
+                      const ex = list[idx] as any;
+                      if (!ex) continue;
+                      const eSchool = String(ex.nomeEscola || ex.schoolName || ex.registrationData?.nomeEscola || '').trim();
+                      if (!cSchool || !eSchool || isPlaceholderSchoolName(cSchool) || isPlaceholderSchoolName(eSchool)) return idx;
+                      if (
+                        areSameCanonicalSchool(
+                          { id: cSchoolId, name: cSchool },
+                          { id: ex.escolaId || ex.schoolId || ex.registrationData?.escolaId, name: eSchool }
+                        )
+                      ) {
+                        return idx;
+                      }
+                    }
+                  }
+                }
+                return -1;
+              };
+
+              return { find, index };
             };
+
+            const regIndex = createTeacherIndex(regList);
+            const adminIndex = createTeacherIndex(adminList);
+            const dirIndex = createTeacherIndex(dirList);
 
             const ingestTeacherItem = (item: any) => {
               if (!item || isBannedSchoolOrEntity(item)) return;
@@ -5168,11 +5210,11 @@ export function initViewScopedRealtimeSync(
                 schoolName,
               };
 
-              const regIdx = findTIdx(regList, candMeta);
+              const regIdx = regIndex.find(candMeta);
               const existingReg = regIdx >= 0 ? regList[regIdx] : undefined;
-              const adminIdx = findTIdx(adminList, candMeta);
+              const adminIdx = adminIndex.find(candMeta);
               const existingAdmin = adminIdx >= 0 ? adminList[adminIdx] : undefined;
-              const dirIdx = findTIdx(dirList, candMeta);
+              const dirIdx = dirIndex.find(candMeta);
               const existingDir = dirIdx >= 0 ? dirList[dirIdx] : undefined;
 
               const resolvedStatus: 'Ativo' | 'Inativo' =
@@ -5309,6 +5351,7 @@ export function initViewScopedRealtimeSync(
               }
               const maxTeacherTs = Math.max(itemTeacherTs, existingTeacherTs, resolvedAsgTs);
 
+              let savedReg: TeacherRegistrationData | undefined;
               if (regData && regData.nomeCompleto) {
                 const updatedReg: TeacherRegistrationData = {
                   ...(existingReg || {}),
@@ -5330,15 +5373,19 @@ export function initViewScopedRealtimeSync(
                 };
                 if (regIdx >= 0) {
                   regList[regIdx] = updatedReg;
+                  regIndex.index(regIdx, updatedReg);
                 } else {
+                  const nextRegIdx = regList.length;
                   regList.push(updatedReg);
+                  regIndex.index(nextRegIdx, updatedReg);
                 }
+                savedReg = updatedReg;
               }
 
               const latestReg =
-                (regIdx >= 0 ? regList[regIdx] : findTIdx(regList, candMeta) >= 0 ? regList[findTIdx(regList, candMeta)] : undefined) ||
-                regData ||
+                savedReg ||
                 existingReg ||
+                regData ||
                 existingAdmin?.registrationData;
 
               const subject = String(
@@ -5406,8 +5453,11 @@ export function initViewScopedRealtimeSync(
               };
               if (adminIdx >= 0) {
                 adminList[adminIdx] = adminObj;
+                adminIndex.index(adminIdx, adminObj);
               } else {
+                const nextAdminIdx = adminList.length;
                 adminList.push(adminObj);
+                adminIndex.index(nextAdminIdx, adminObj);
               }
 
               const shiftVal = (
@@ -5446,8 +5496,11 @@ export function initViewScopedRealtimeSync(
               };
               if (dirIdx >= 0) {
                 dirList[dirIdx] = dirObj;
+                dirIndex.index(dirIdx, dirObj);
               } else {
+                const nextDirIdx = dirList.length;
                 dirList.push(dirObj);
+                dirIndex.index(nextDirIdx, dirObj);
               }
             };
 
@@ -5475,7 +5528,7 @@ export function initViewScopedRealtimeSync(
                 if (rawActive) {
                   const activeUser = JSON.parse(rawActive);
                   if (activeUser && activeUser.role === 'professor') {
-                    const matchedAdmin = adminList[findTIdx(adminList, {
+                    const matchedAdmin = adminList[adminIndex.find({
                       id: activeUser.id,
                       biNif: activeUser.biNumber,
                       email: activeUser.email,
@@ -5506,16 +5559,10 @@ export function initViewScopedRealtimeSync(
                   }
                 }
               } catch {}
-              try {
-                if (typeof BroadcastChannel !== 'undefined') {
-                  const bc = new BroadcastChannel('sigre_realtime_channel');
-                  bc.postMessage({
-                    type: 'TEACHER_ASSIGNMENTS_UPDATED',
-                    timestamp: Date.now(),
-                  });
-                  bc.close();
-                }
-              } catch {}
+              postSigreBroadcast({
+                type: 'TEACHER_ASSIGNMENTS_UPDATED',
+                timestamp: Date.now(),
+              });
               window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
               window.dispatchEvent(new CustomEvent('sigre-data-synced'));
             }
@@ -6203,16 +6250,10 @@ export function initViewScopedRealtimeSync(
           }
         });
         if (safeWriteJsonIfChanged('sigre_teacher_mini_pautas_v5_blank', Array.from(map.values()))) {
-          try {
-            if (typeof BroadcastChannel !== 'undefined') {
-              const bc = new BroadcastChannel('sigre_realtime_channel');
-              bc.postMessage({
-                type: 'MINI_PAUTAS_UPDATED',
-                timestamp: Date.now(),
-              });
-              bc.close();
-            }
-          } catch {}
+          postSigreBroadcast({
+            type: 'MINI_PAUTAS_UPDATED',
+            timestamp: Date.now(),
+          });
           window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
           window.dispatchEvent(new CustomEvent('sigre-data-synced'));
         }

@@ -1,0 +1,3 @@
+# Impede a publicação do bundle Node.js (Express) como asset estático no Cloudflare Workers
+server.cjs
+server.cjs.map

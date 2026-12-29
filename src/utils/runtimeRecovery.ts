@@ -103,6 +103,9 @@ export async function cleanupStaleServiceWorkersAndCaches(forceAll: boolean = fa
 const PROTECTED_LOCAL_STORAGE_KEYS = new Set<string>([
   'ucore_active_user',
   'ucore_active_role',
+  'ucore_session_view',
+  'sigre_session_persistent_active',
+  'sigre_session_last_active_at',
   'ucore_session_settings',
   'sigre_theme',
   'sigre_pending_offline_queue',

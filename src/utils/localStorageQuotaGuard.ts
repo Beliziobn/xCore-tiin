@@ -28,6 +28,9 @@ const DUPLICATE_MIRRORS: Array<{ duplicate: string; primary: string }> = [
 const PROTECTED_EXACT_KEYS = new Set([
   'ucore_active_user',
   'ucore_active_role',
+  'ucore_session_view',
+  'sigre_session_persistent_active',
+  'sigre_session_last_active_at',
   'ucore_deleted_entity_tombstones_v1',
   'sigre_deleted_entities_tombstones_v1',
 ]);

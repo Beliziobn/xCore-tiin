@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DemandAudience, DemandEditalItem, DemandKind, DemandPriority, DemandStatus } from '../../../types/admin';
 import { AdminDemandsTab } from '../../admin/AdminPeopleAndDemandsTabs';
 import { buildDemandsAuthHeaders } from '../../admin/adminUi';
+import type { UserAccount } from '../../../types';
+import { getAdminCargoProfile, hasCargoCapability } from '../../../utils/roleCargoService';
 
 interface AdminAnnouncementsPageProps {
   onOpenGetStarted?: () => void;
@@ -13,6 +15,7 @@ interface AdminAnnouncementsPageProps {
   currentUserEmail?: string;
   currentUserName?: string;
   currentUserRole?: string;
+  currentUser?: UserAccount | null;
 }
 
 export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
@@ -21,7 +24,10 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
   currentUserEmail,
   currentUserName,
   currentUserRole = 'admin',
+  currentUser = null,
 }) => {
+  const canManageNotices = !currentUser || hasCargoCapability(currentUser, 'canManageNotices');
+  const noticeCargoLabel = currentUser ? (currentUser.cargoTitle || getAdminCargoProfile(currentUser).shortLabel) : undefined;
   const [demands, setDemands] = useState<DemandEditalItem[]>([]);
   const [fallbackSchools, setFallbackSchools] = useState<Array<{ id: string; name: string }>>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -59,12 +65,17 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
     } catch {
       // fallback dev headers when auth is unavailable
     }
-    return buildDemandsAuthHeaders({
+    const headers = buildDemandsAuthHeaders({
       email: currentUserEmail,
       role: currentUserRole,
       token,
     });
-  }, [currentUserEmail, currentUserRole]);
+    const adminSubRole = currentUser?.adminStaffRole || currentUser?.adminRole;
+    if (adminSubRole) {
+      headers['x-sigre-actor-admin-role'] = adminSubRole;
+    }
+    return headers;
+  }, [currentUserEmail, currentUserRole, currentUser?.adminStaffRole, currentUser?.adminRole]);
 
   const fetchDemands = useCallback(async () => {
     setIsLoading(true);
@@ -98,6 +109,9 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
     dueDate?: string;
     issuedBy?: string;
   }) => {
+    if (!canManageNotices) {
+      return { ok: false, error: 'O seu cargo não tem permissão para publicar comunicados ou editais.' };
+    }
     try {
       const headers = await getHeaders();
       const resp = await fetch('/api/admin/demands', {
@@ -118,6 +132,9 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
   };
 
   const handleUpdateDemandStatus = async (id: string, status: DemandStatus) => {
+    if (!canManageNotices) {
+      return { ok: false, error: 'O seu cargo não tem permissão para alterar comunicados ou editais.' };
+    }
     try {
       const headers = await getHeaders();
       const resp = await fetch(`/api/admin/demands/${encodeURIComponent(id)}`, {
@@ -137,6 +154,9 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
   };
 
   const handleDeleteDemand = async (id: string) => {
+    if (!canManageNotices) {
+      return { ok: false, error: 'O seu cargo não tem permissão para eliminar comunicados ou editais.' };
+    }
     try {
       const headers = await getHeaders();
       const resp = await fetch(`/api/admin/demands/${encodeURIComponent(id)}`, {
@@ -164,6 +184,8 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
         onCreateDemand={handleCreateDemand}
         onUpdateDemandStatus={handleUpdateDemandStatus}
         onDeleteDemand={handleDeleteDemand}
+        canManageNotices={canManageNotices}
+        cargoLabel={noticeCargoLabel}
       />
     </div>
   );

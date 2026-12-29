@@ -295,4 +295,6 @@ export const Minus = createGoogleIcon('remove', 'Minus', 'bounce-soft');
 export const RotateCw = createGoogleIcon('refresh', 'RotateCw', 'spin-once');
 export const FileWarning = createGoogleIcon('warning', 'FileWarning', 'trash-shake');
 export const Scan = createGoogleIcon('resize', 'Scan', 'bounce-soft');
+export const ScanFace = createGoogleIcon('face', 'ScanFace', 'pop-fill');
+export const Fingerprint = createGoogleIcon('fingerprint', 'Fingerprint', 'pop-fill');
 export const ArrowLeftRight = createGoogleIcon('swap_horiz', 'ArrowLeftRight', 'nudge-right');

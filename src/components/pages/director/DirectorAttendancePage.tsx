@@ -4,7 +4,9 @@ import { type DateRange } from 'react-day-picker';
 import { ptBR } from 'date-fns/locale';
 import { Calendar as CalendarPicker } from '@/components/ui/calendar-range-select-utils/calendar';
 import { Textarea } from '@/components/ui/textarea';
-import { DirectorTeacher } from '../../../types';
+import { DirectorTeacher, UserAccount } from '../../../types';
+import { getSchoolCargoProfile, hasSchoolCargoCapability } from '../../../utils/roleCargoService';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 import { directorTeachersData } from '../../../data/directorData';
 import {
   TeacherAttendanceRecord,
@@ -24,6 +26,7 @@ interface DirectorAttendancePageProps {
   teachers?: DirectorTeacher[];
   directorName?: string;
   schoolName?: string;
+  currentUser?: UserAccount | null;
 }
 
 export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
@@ -32,7 +35,12 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
   teachers: propTeachers,
   directorName = '',
   schoolName = '',
+  currentUser = null,
 }) => {
+  const canManageAttendance = !currentUser || hasSchoolCargoCapability(currentUser, 'canManageAttendance');
+  const attendanceCargoLabel = currentUser
+    ? currentUser.cargoTitle || getSchoolCargoProfile(currentUser).shortLabel
+    : undefined;
   const teachers = useMemo(() => {
     const mergedMap = new Map<string, DirectorTeacher>();
     const rawList: DirectorTeacher[] = Array.isArray(propTeachers) && propTeachers.length > 0
@@ -241,6 +249,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
   // Mark all unrecorded teachers as Presente
   const handleMarkAllPresent = () => {
+    if (!canManageAttendance) return;
     const newPending = { ...pendingMarks };
     teachers.forEach((t) => {
       if (!lockedRecordsMap.has(t.id)) {
@@ -253,6 +262,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
   // Confirm and permanently lock a single teacher record
   const handleLockSingleRecord = (teacher: DirectorTeacher) => {
+    if (!canManageAttendance) return;
     const mark = pendingMarks[teacher.id];
     if (!mark) {
       showToast('Selecione Presente ou Falta antes de homologar.');
@@ -524,7 +534,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
           {/* Quick Action Buttons */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto">
-            {!metrics.isDayFullyClosed && (
+            {canManageAttendance && !metrics.isDayFullyClosed && (
               <>
                 <button
                   onClick={handleMarkAllPresent}
@@ -549,6 +559,15 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             )}
           </div>
         </div>
+
+        {!canManageAttendance && (
+          <div className="mt-4">
+            <CargoReadOnlyBanner
+              cargoLabel={attendanceCargoLabel}
+              sectionLabel="o livro de ponto docente"
+            />
+          </div>
+        )}
 
         {/* Mobile Search + Quick Filter Chips (< 768px) */}
         <div className="md:hidden mt-4 pt-4 border-t border-[#E8E8ED] space-y-2.5">
@@ -841,6 +860,11 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                             : 'Registo definitivo'}
                         </span>
                       </div>
+                    ) : !canManageAttendance ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5F5F7] text-[#6E6E73] text-xs font-medium">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>Aguardando registo</span>
+                      </span>
                     ) : (
                       /* UNLOCKED STATE: PENDING SELECTION AND HOMOLOGATION */
                       <div className="flex flex-wrap items-center gap-2">

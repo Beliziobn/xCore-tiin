@@ -67,8 +67,11 @@ export function registerSigreServiceWorker(): void {
   const hostname = window.location?.hostname || '';
   const protocol = window.location?.protocol || '';
 
-  // Skip inside embedded standalone native APK/EXE bundles
+  const win = window as unknown as { __SIGRE_NATIVE__?: string; __SIGRE_STANDALONE_PLATFORM__?: string };
+  // Skip inside embedded standalone native APK/EXE apps
   if (
+    win.__SIGRE_NATIVE__ ||
+    win.__SIGRE_STANDALONE_PLATFORM__ ||
     hostname === 'appassets.androidplatform.net' ||
     protocol === 'sigre-app:' ||
     protocol === 'file:'

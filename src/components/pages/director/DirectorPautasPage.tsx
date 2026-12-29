@@ -46,7 +46,9 @@ import {
   type RegimePedagogico,
 } from '../../../data/educationStructure';
 import { resolveTurmaRegimePedagogico } from '../../../services/schoolStructureService';
-import { canManageSchoolStructureAndPautas } from '../../../utils/roleCargoService';
+import { getSchoolCargoProfile, hasSchoolCargoCapability } from '../../../utils/roleCargoService';
+import { subscribeSigreBroadcast } from '../../../utils/realtimeBroadcast';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 import {
   ModalShell,
   ActionProgressButton,
@@ -133,7 +135,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
   const [homologatedTurmas, setHomologatedTurmas] = useState<Record<string, boolean>>({});
   const [isHomologating, setIsHomologating] = useState(false);
   const canLaunchGrades = canDirectorOrSubdirectorLaunchGrades(currentUser);
-  const canManagePautasWorkflow = canManageSchoolStructureAndPautas(currentUser);
+  const canManagePautasWorkflow = hasSchoolCargoCapability(currentUser, 'canApprovePautas');
+  const pautaCargoLabel = currentUser
+    ? currentUser.cargoTitle || getSchoolCargoProfile(currentUser).shortLabel
+    : undefined;
 
   // Mini-Pautas Workflow Review State (Director & Subdirector)
   const [workflowFilter, setWorkflowFilter] = useState<'all' | MiniPautaWorkflowStatus>('all');
@@ -204,23 +209,17 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
   useEffect(() => {
     reloadMiniPautas(true);
     const handler = () => scheduleReloadMiniPautas();
-    let bc: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        bc = new BroadcastChannel('sigre_realtime_channel');
-        bc.onmessage = (ev) => {
-          const msgType = ev?.data?.type;
-          if (
-            msgType === 'MINI_PAUTAS_UPDATED' ||
-            msgType === 'TEACHER_ASSIGNMENTS_UPDATED' ||
-            msgType === 'CARGO_UPDATED' ||
-            msgType === 'SCHOOLS_UPDATED'
-          ) {
-            scheduleReloadMiniPautas();
-          }
-        };
-      } catch {}
-    }
+    const unsubBroadcast = subscribeSigreBroadcast((ev) => {
+      const msgType = ev?.data?.type;
+      if (
+        msgType === 'MINI_PAUTAS_UPDATED' ||
+        msgType === 'TEACHER_ASSIGNMENTS_UPDATED' ||
+        msgType === 'CARGO_UPDATED' ||
+        msgType === 'SCHOOLS_UPDATED'
+      ) {
+        scheduleReloadMiniPautas();
+      }
+    });
     const applyDeepLinkIfAny = () => {
       const target = consumePendingMiniPautaDeepLink();
       if (!target) return;
@@ -260,11 +259,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
       window.removeEventListener('ucore-auth-changed', handler);
       window.removeEventListener('sigre-data-synced', handler);
       window.removeEventListener('storage', handler);
-      if (bc) {
-        try {
-          bc.close();
-        } catch {}
-      }
+      unsubBroadcast();
     };
   }, []);
 
@@ -937,6 +932,15 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             </section>
           );
         })()}
+
+        {!canManagePautasWorkflow && (
+          <div className="print:hidden">
+            <CargoReadOnlyBanner
+              cargoLabel={pautaCargoLabel}
+              sectionLabel="as mini-pautas e pautas finais (pode consultar e imprimir)"
+            />
+          </div>
+        )}
 
         {/* SECTION 2: CONSULTA E EMISSÃO DE PAUTA */}
         <section className="bg-white rounded-[20px] md:rounded-[28px] border border-[#E1E3E8] md:border-0 md:shadow-[var(--shadow-soft-card)] md:ring-1 md:ring-[#232529]/[0.04] p-4 sm:p-6 space-y-5 print:border-0 print:shadow-none print:ring-0 print:p-0">

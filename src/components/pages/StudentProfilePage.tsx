@@ -21,6 +21,7 @@ import {
   isSameCanonicalTeacher,
 } from '../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
+import { subscribeSigreBroadcast } from '../../utils/realtimeBroadcast';
 import {
   buildCanonicalMiniPautaId,
   calculateTrimesterAverage,
@@ -282,19 +283,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         setTeacherVersion((v) => v + 1);
       }
     };
-    let bc: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        bc = new BroadcastChannel('sigre_realtime_channel');
-        bc.onmessage = (ev) => {
-          if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
-            setTeacherVersion((v) => v + 1);
-          } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
-            setMiniPautasVersion((v) => v + 1);
-          }
-        };
-      } catch {}
-    }
+    const unsubBroadcast = subscribeSigreBroadcast((ev) => {
+      if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
+        setTeacherVersion((v) => v + 1);
+      } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
+        setMiniPautasVersion((v) => v + 1);
+      }
+    });
     window.addEventListener('ucore-teachers-updated', onTeachersUpdated);
     window.addEventListener('sigre-minipautas-updated', onMiniPautasUpdated);
     window.addEventListener('ucore-students-updated', onMiniPautasUpdated);
@@ -308,11 +303,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       window.removeEventListener('sigre-data-synced', onTeachersUpdated);
       window.removeEventListener('sigre-data-synced', onMiniPautasUpdated);
       window.removeEventListener('storage', onStorageEvent);
-      if (bc) {
-        try {
-          bc.close();
-        } catch {}
-      }
+      unsubBroadcast();
     };
   }, []);
 

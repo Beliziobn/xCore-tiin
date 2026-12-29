@@ -21,7 +21,6 @@ const RoomRegistrationModal = lazyWithChunkRetry(loadRoomRegistrationModal);
 import {
   DEFAULT_ANO_LECTIVO,
   DEFAULT_TURMA_CAPACITY,
-  canManageSchoolStructureAndPautas,
   fetchRealRoomsAndTurmas,
   getCachedRealRooms,
   getCachedRealTurmas,
@@ -41,6 +40,8 @@ import {
   DeleteTurmaConfirmModal,
   type DeleteTurmaTarget,
 } from '../../modals/DeleteTurmaConfirmModal';
+import { getSchoolCargoProfile, hasSchoolCargoCapability } from '../../../utils/roleCargoService';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 
 interface DirectorRoomsPageProps {
   onOpenGetStarted: () => void;
@@ -61,7 +62,11 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
   currentUser = null,
   school = null,
 }) => {
-  const canManage = canManageSchoolStructureAndPautas(currentUser);
+  const canManage = hasSchoolCargoCapability(currentUser, 'canManageRooms');
+  const canDeleteTurma = hasSchoolCargoCapability(currentUser, 'canDeleteSchoolRecords');
+  const cargoLabel = currentUser
+    ? currentUser.cargoTitle || getSchoolCargoProfile(currentUser).shortLabel
+    : undefined;
 
   const [rooms, setRooms] = useState<RealSchoolRoom[]>(() =>
     getCachedRealRooms(schoolId, schoolName)
@@ -411,6 +416,13 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
           </div>
         )}
 
+        {!canManage && (
+          <CargoReadOnlyBanner
+            cargoLabel={cargoLabel}
+            sectionLabel="a estrutura física de salas e capacidades"
+          />
+        )}
+
         {syncNotice && (
           <div className="bg-white rounded-[20px] px-4 py-3 ring-1 ring-[#E8E8ED] flex items-center justify-between gap-3 text-xs text-[#383B42]">
             <span className="flex items-center gap-2 font-medium">
@@ -735,25 +747,27 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = React.memo(({
                                         >
                                           Editar
                                         </button>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setDeleteTurmaTarget({
-                                              turmaId: t.id,
-                                              classe: t.classe,
-                                              turmaName: t.nome,
-                                              shift: t.turno,
-                                              room: t.salaNome,
-                                              schoolId: t.schoolId || schoolId,
-                                              schoolName: t.schoolName || schoolName,
-                                            })
-                                          }
-                                          className="max-md:min-h-[44px] h-8 px-3 rounded-full bg-[#FDECEB]/75 hover:bg-[#FDECEB] text-[#C94237] text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
-                                          title="Apagar esta turma com segurança"
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                          <span>Apagar</span>
-                                        </button>
+                                        {canDeleteTurma && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setDeleteTurmaTarget({
+                                                turmaId: t.id,
+                                                classe: t.classe,
+                                                turmaName: t.nome,
+                                                shift: t.turno,
+                                                room: t.salaNome,
+                                                schoolId: t.schoolId || schoolId,
+                                                schoolName: t.schoolName || schoolName,
+                                              })
+                                            }
+                                            className="max-md:min-h-[44px] h-8 px-3 rounded-full bg-[#FDECEB]/75 hover:bg-[#FDECEB] text-[#C94237] text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                                            title="Apagar esta turma com segurança"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                            <span>Apagar</span>
+                                          </button>
+                                        )}
                                       </div>
                                     )}
                                   </div>

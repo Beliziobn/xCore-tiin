@@ -43,6 +43,7 @@ import {
 } from '../../data/educationStructure';
 import { resolveTurmaRegimePedagogico } from '../../services/schoolStructureService';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
+import { subscribeSigreBroadcast } from '../../utils/realtimeBroadcast';
 import { safeReadLocalStorageArray } from '../../utils/gradeDataSanitizer';
 import {
   ActionProgressButton,
@@ -362,19 +363,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         scheduleTeacherRefresh();
       }
     };
-    let bc: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        bc = new BroadcastChannel('sigre_realtime_channel');
-        bc.onmessage = (ev) => {
-          if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
-            scheduleTeacherRefresh();
-          } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
-            scheduleMiniPautaRefresh();
-          }
-        };
-      } catch {}
-    }
+    const unsubBroadcast = subscribeSigreBroadcast((ev) => {
+      if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
+        scheduleTeacherRefresh();
+      } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
+        scheduleMiniPautaRefresh();
+      }
+    });
     const applyPendingDeepLink = () => {
       const target = consumePendingMiniPautaDeepLink();
       if (!target) return;
@@ -412,11 +407,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       window.removeEventListener('ucore-teachers-updated', scheduleTeacherRefresh);
       window.removeEventListener('ucore-auth-changed', scheduleTeacherRefresh);
       window.removeEventListener('storage', onStorageEvent);
-      if (bc) {
-        try {
-          bc.close();
-        } catch {}
-      }
+      unsubBroadcast();
     };
   }, []);
 

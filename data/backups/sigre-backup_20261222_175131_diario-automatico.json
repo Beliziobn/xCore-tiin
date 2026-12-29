@@ -49437,6 +49437,8 @@
     "chatChannels": [],
     "chatMessages": [],
     "inideMaterials": [],
+    "demands": [],
+    "declarations": [],
     "kvStore": {},
     "tombstones": [
       "sch-1790810466749",

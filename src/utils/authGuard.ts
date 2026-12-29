@@ -196,6 +196,8 @@ export function getAdminSubRole(user: UserAccount | null): AdminStaffRole | null
 
 const FORBIDDEN_VIEWS_BY_SCHOOL_SUBROLE: Record<NormalizedSchoolSubRole, string[]> = {
   diretor_geral: [
+    'diretor-aprovacoes',
+    'diretor-inscricoes',
     'declaracao-efectividade',
     'servicos-sigre',
     'sigre-servicos',
@@ -426,6 +428,21 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
         user && (user.role || '').toLowerCase() === 'admin'
           ? `Exclusividade de Cargo DME: O cargo "${user.cargoTitle || adminCargoProfile?.label || 'Quadro da DME'}" não inclui competência de Recursos Humanos / Declarações de Efectividade.`
           : 'Acesso restrito: Declarações de Efectividade, Declarações de Serviço, Guias de Férias e Guias de Colocação são exclusivos da Direção Municipal da Educação (Direcção Municipal e Recursos Humanos).',
+      targetViewTitle: getViewTitle(view),
+      userOwnProfileView: getOwnProfileViewForUser(user),
+    };
+  }
+
+  // Exclusividade absoluta: homologações de contas são realizadas apenas pelo Administrador Municipal / Director Municipal
+  const isApprovalView =
+    view === 'admin-aprovacoes' ||
+    view === 'admin-inscricoes' ||
+    view === 'diretor-aprovacoes' ||
+    view === 'diretor-inscricoes';
+  if (isApprovalView && user && !(isMasterAdminUser && String(user.role || '').toLowerCase() === 'admin')) {
+    return {
+      allowed: false,
+      reason: 'Exclusividade Administrativa: As homologações de contas e inscrições são efectuadas apenas pelo Administrador / Director Municipal.',
       targetViewTitle: getViewTitle(view),
       userOwnProfileView: getOwnProfileViewForUser(user),
     };

@@ -22,7 +22,10 @@ import { isAplicativosPageEnabled, useAppEnvironment } from '../../../utils/appE
 import { isExpressApiAvailable, resolveApiUrl } from '../../../utils/apiAvailability';
 import { buildSigreAuthHeaders } from '../../../utils/authHeaders';
 import {
+  isBinaryDownloadContentType,
   isSafeHttpOrSameOriginDownloadUrl,
+  isValidApkBytes,
+  isValidExeBytes,
   NATIVE_APP_VERSION,
   NATIVE_FILENAMES,
   verifyRemotePackageBeforeDownload,
@@ -54,7 +57,7 @@ const DEFAULT_CONFIG: NativeAppsConfig = {
   exeUrl: '',
   version: NATIVE_APP_VERSION,
   releaseNotes:
-    'Aplicativos nativos SIGRE ligados diretamente ao portal oficial, com atualização automática a cada publicação e sincronização em tempo real.',
+    'Aplicativos nativos independentes SIGRE (.apk e .exe) com sistema completo embutido no próprio executável e ligação direta à base de dados na nuvem.',
 };
 
 interface StaticProbeState {
@@ -182,14 +185,42 @@ function writeLocalConfig(config: NativeAppsConfig): void {
   }
 }
 
-function triggerDirectDownload(url: string, fallbackFileName: string): void {
+function triggerBlobOrDirectDownload(href: string, fileName: string, openInNewTab = false): void {
   const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.rel = 'noopener noreferrer';
-  anchor.setAttribute('download', fallbackFileName);
+  anchor.href = href;
+  if (openInNewTab) {
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+  } else {
+    anchor.setAttribute('download', fileName);
+  }
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
+}
+
+async function probeStaticPackageViaHead(
+  url: string
+): Promise<{ available: boolean; sizeBytes: number | null }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(url, {
+      method: 'HEAD',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!res.ok) return { available: false, sizeBytes: null };
+    const ct = res.headers.get('content-type') || '';
+    if (!isBinaryDownloadContentType(ct)) return { available: false, sizeBytes: null };
+    const len = Number(res.headers.get('content-length') || '0');
+    return { available: true, sizeBytes: Number.isFinite(len) && len > 0 ? len : null };
+  } catch {
+    return { available: false, sizeBytes: null };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
@@ -223,6 +254,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
 
   const apkFileInputRef = useRef<HTMLInputElement | null>(null);
   const exeFileInputRef = useRef<HTMLInputElement | null>(null);
+  const downloadInFlightRef = useRef<boolean>(false);
 
   const [draftApkUrl, setDraftApkUrl] = useState(config.apkUrl);
   const [draftExeUrl, setDraftExeUrl] = useState(config.exeUrl);
@@ -289,22 +321,22 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       if (catalogRes?.success && catalogRes.packages) {
         setServerCatalog(catalogRes);
       } else {
-        // On static hosts (e.g. Cloudflare sigredmedoquessua.com), verify same-origin /downloads/*.apk & *.exe directly
+        // On static hosts (e.g. Cloudflare sigredmedoquessua.com), probe with HEAD (never GET Range, which triggers download managers)
         const apkPath = `/downloads/${NATIVE_FILENAMES.apk}`;
         const exePath = `/downloads/${NATIVE_FILENAMES.exe}`;
         const exePortPath = `/downloads/${NATIVE_FILENAMES.exePortable}`;
         const [apkRes, exeRes, exePortRes] = await Promise.all([
-          verifyRemotePackageBeforeDownload(apkPath, 'apk'),
-          verifyRemotePackageBeforeDownload(exePath, 'exe'),
-          verifyRemotePackageBeforeDownload(exePortPath, 'exe'),
+          probeStaticPackageViaHead(apkPath),
+          probeStaticPackageViaHead(exePath),
+          probeStaticPackageViaHead(exePortPath),
         ]);
         if (active) {
           setStaticProbe({
-            apk: { available: apkRes.ok, sizeBytes: apkRes.sizeBytes ?? null, url: apkPath },
-            exe: { available: exeRes.ok, sizeBytes: exeRes.sizeBytes ?? null, url: exePath },
+            apk: { available: apkRes.available, sizeBytes: apkRes.sizeBytes, url: apkPath },
+            exe: { available: exeRes.available, sizeBytes: exeRes.sizeBytes, url: exePath },
             exePortable: {
-              available: exePortRes.ok,
-              sizeBytes: exePortRes.sizeBytes ?? null,
+              available: exePortRes.available,
+              sizeBytes: exePortRes.sizeBytes,
               url: exePortPath,
             },
           });
@@ -409,12 +441,12 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
         id: 'apk',
         name: 'SIGRE para Android',
         compatibility: 'Android 8.0 ou superior',
-        summary: 'Aplicação Android nativa (interface Mobile MD3) sincronizada em tempo real com o portal e atualizada automaticamente a cada publicação.',
+        summary: 'Aplicação Android independente (.apk assinado) com sistema e recursos integrados localmente e sincronização em tempo real com a base de dados.',
         platformIcon: 'android',
         highlights: [
-          'Atualização instantânea a cada deploy do site sem precisar reinstalar',
-          'Base de dados Supabase em tempo real e sessão sempre ativa',
-          'Contactos (WhatsApp, chamadas, e-mail) e gravação de PDFs nativos',
+          'Executável nativo autónomo (.apk) sem depender do navegador nem de PWA',
+          'Impressão digital, Face ID, permissões nativas e notificações com ícone do SIGRE',
+          'Contactos (WhatsApp, chamadas, e-mail) e gravação de PDFs nativos no telemóvel',
         ],
         binaryButtonLabel: 'Transferir APK',
         downloadUrl: apkResolved.url,
@@ -427,12 +459,12 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
         id: 'exe',
         name: 'SIGRE para Windows',
         compatibility: 'Windows 10 e 11 (64-bit)',
-        summary: 'Aplicação desktop nativa (interface Windows SIGRE) com instalação no sistema, atalhos automáticos e sincronização em tempo real.',
+        summary: 'Aplicação Windows independente (.exe executável) com instalação local no sistema, atalhos automáticos e ligação direta à base de dados.',
         platformIcon: 'desktop_windows',
         highlights: [
-          'Instala no sistema com atalho no Ambiente de Trabalho, Menu Iniciar e Pesquisa do Windows',
-          'Atualização instantânea a cada deploy do site com Supabase em tempo real',
-          'Impressão A4 direta, exportação para Transferências e abertura de contactos nativos',
+          'Executável nativo autónomo (.exe) instalado no PC com atalhos e desinstalador',
+          'Notificações nativas no Windows, abertura direta e experiência sem navegador',
+          'Impressão A4 direta, exportação para Transferências e contactos nativos',
         ],
         binaryButtonLabel: 'Transferir EXE',
         downloadUrl: exeResolved.url,
@@ -538,21 +570,70 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
       const targetUrl = customUrl || card.downloadUrl;
       const fileName = customFileName || card.fileName;
 
-      if (!targetUrl) return;
-
-      setVerifyingDownloadId(card.id);
-      const verification = await verifyRemotePackageBeforeDownload(targetUrl, card.id, {
-        serverVerifyUrl: isExpressApiAvailable() ? resolveApiUrl('/api/apps/verify') : null,
-      });
-      setVerifyingDownloadId(null);
-
-      if (!verification.ok) {
-        showSnackbar(describeConfigUrlError(verification.reason, card.id));
+      if (!targetUrl || downloadInFlightRef.current) return;
+      if (!isSafeHttpOrSameOriginDownloadUrl(targetUrl)) {
+        showSnackbar(describeConfigUrlError('invalid_url', card.id));
         return;
       }
 
-      triggerDirectDownload(targetUrl, fileName);
-      showSnackbar(`A transferir ${fileName}...`);
+      downloadInFlightRef.current = true;
+      setVerifyingDownloadId(card.id);
+
+      const isSameOrigin = targetUrl.startsWith('/') || (
+        typeof window !== 'undefined' && targetUrl.startsWith(window.location.origin)
+      );
+
+      try {
+        // Pedido ÚNICO: descarrega o ficheiro real com sessão autenticada (evita 403 do proxy e ficheiros parciais de Range)
+        const resp = await fetch(targetUrl, {
+          method: 'GET',
+          credentials: isSameOrigin ? 'same-origin' : 'omit',
+          cache: 'no-store',
+        });
+
+        if (resp.status === 403) {
+          showSnackbar('Acesso recusado (403) ao instalador. Atualize a página ou contacte o administrador.');
+          return;
+        }
+        if (!resp.ok) {
+          showSnackbar(describeConfigUrlError('not_found', card.id));
+          return;
+        }
+
+        const ct = resp.headers.get('content-type') || '';
+        if (!isBinaryDownloadContentType(ct)) {
+          showSnackbar(describeConfigUrlError('invalid_binary', card.id));
+          return;
+        }
+
+        const blob = await resp.blob();
+        const headerBytes = new Uint8Array(await blob.slice(0, 4096).arrayBuffer());
+        const magicOk =
+          card.id === 'exe'
+            ? isValidExeBytes(headerBytes, blob.size)
+            : isValidApkBytes(headerBytes, blob.size);
+
+        if (!magicOk) {
+          showSnackbar(describeConfigUrlError('invalid_binary', card.id));
+          return;
+        }
+
+        const blobUrl = URL.createObjectURL(blob);
+        triggerBlobOrDirectDownload(blobUrl, fileName, false);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+        showSnackbar(`Transferência iniciada: ${fileName}`);
+      } catch {
+        // Para links externos HTTPS sem CORS, abre diretamente o instalador oficial numa nova aba
+        if (!isSameOrigin) {
+          triggerBlobOrDirectDownload(targetUrl, fileName, true);
+          showSnackbar(`A abrir transferência oficial: ${fileName}`);
+        } else {
+          showSnackbar(`Não foi possível transferir ${fileName} neste momento. Tente novamente.`);
+        }
+      } finally {
+        downloadInFlightRef.current = false;
+        setVerifyingDownloadId(null);
+      }
     },
     [showSnackbar]
   );
@@ -790,7 +871,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                       type="button"
                       disabled={loadingCatalog}
                       onClick={() => {
-                        triggerDirectDownload(officialReleasesUrl, card.fileName);
+                        triggerBlobOrDirectDownload(officialReleasesUrl, card.fileName, true);
                       }}
                       className="w-full h-11 rounded-xl bg-[#E05A4F] hover:bg-[#cf4d42] active:scale-[0.99] text-white font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap"
                     >
@@ -828,7 +909,7 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
         </section>
 
         <p className="text-[12.5px] text-[#5F6368] leading-relaxed">
-          Os executáveis oficiais (.apk para Android e .exe instalador para Windows) ligam-se diretamente ao portal SIGRE com sincronização em tempo real e atualizam automaticamente em cada publicação do site sem necessidade de reinstalação.
+          Os executáveis oficiais (.apk assinado para Android e .exe instalador para Windows) correm de forma independente nos dispositivos dos utilizadores sem depender de navegador web, com sincronização direta à nuvem.
         </p>
       </div>
 

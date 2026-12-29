@@ -3,10 +3,11 @@
 package main
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/base64"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -30,14 +31,20 @@ const (
 	appPublisher     = "Sigre Tech — DME Quêssua"
 	appVersion       = "2.4.0"
 	appUserModelID   = "SigreTech.SigreQuessua"
+	appUserModelReg  = `Software\Classes\AppUserModelId\SigreTech.SigreQuessua`
 	uninstallRegKey  = `Software\Microsoft\Windows\CurrentVersion\Uninstall\SigreQuessua`
 	appPathsRegKey   = `Software\Microsoft\Windows\CurrentVersion\App Paths\SIGRE-Quessua.exe`
 	livePortalOrigin = "https://sigredmedoquessua.com"
-	liveEntryURL     = "https://sigredmedoquessua.com/?platform=exe"
 )
 
 //go:embed icon.ico
 var embeddedIconICO []byte
+
+//go:embed sigre.png
+var embeddedIconPNG []byte
+
+//go:embed all:app
+var embeddedAppFS embed.FS
 
 var (
 	user32               = syscall.NewLazyDLL("user32.dll")
@@ -96,15 +103,37 @@ func openExternalWindows(rawURL string) bool {
 	if !allowed {
 		return false
 	}
+	return shellOpenURI(u)
+}
+
+func shellOpenURI(uri string) bool {
 	ret, _, _ := procShellExecuteW.Call(
 		0,
 		uintptr(unsafe.Pointer(utf16Ptr("open"))),
-		uintptr(unsafe.Pointer(utf16Ptr(u))),
+		uintptr(unsafe.Pointer(utf16Ptr(uri))),
 		0,
 		0,
 		swShowNormal,
 	)
 	return ret > 32
+}
+
+func openWindowsSettings(target string) bool {
+	key := strings.ToLower(strings.TrimSpace(target))
+	var settingsURI string
+	switch key {
+	case "notifications":
+		settingsURI = "ms-settings:privacy-notifications"
+	case "location":
+		settingsURI = "ms-settings:privacy-location"
+	case "camera":
+		settingsURI = "ms-settings:privacy-webcam"
+	case "microphone":
+		settingsURI = "ms-settings:privacy-microphone"
+	default:
+		settingsURI = "ms-settings:privacy"
+	}
+	return shellOpenURI(settingsURI)
 }
 
 func sanitizeFilename(name string) string {
@@ -262,7 +291,96 @@ func registerWindowsUninstallAndAppPaths(installedExe, installDir, iconPath stri
 		_ = ap.SetStringValue("Path", installDir)
 	}
 
+	pngPath := filepath.Join(installDir, "sigre.png")
+	aumidKey, _, err := registry.CreateKey(registry.CURRENT_USER, appUserModelReg, registry.SET_VALUE)
+	if err == nil {
+		defer aumidKey.Close()
+		_ = aumidKey.SetStringValue("DisplayName", appName)
+		if _, stErr := os.Stat(pngPath); stErr == nil {
+			_ = aumidKey.SetStringValue("IconUri", pngPath)
+		} else {
+			_ = aumidKey.SetStringValue("IconUri", iconPath)
+		}
+		_ = aumidKey.SetStringValue("IconBackgroundColor", "FFE05A4F")
+	}
+
 	procSHChangeNotify.Call(shcneAssocChange, shcnfIdList, 0, 0)
+}
+
+func xmlEscape(s string) string {
+	r := strings.NewReplacer(
+		"&", "&amp;",
+		"<", "&lt;",
+		">", "&gt;",
+		`"`, "&quot;",
+		"'", "&apos;",
+	)
+	return r.Replace(s)
+}
+
+func fileURIFromPath(p string) string {
+	slashed := filepath.ToSlash(p)
+	if !strings.HasPrefix(slashed, "/") {
+		slashed = "/" + slashed
+	}
+	return "file://" + slashed
+}
+
+func showWindowsToastNotification(title, body, pngPath, icoPath string) {
+	safeTitle := strings.TrimSpace(title)
+	if safeTitle == "" {
+		safeTitle = appName
+	}
+	if len(safeTitle) > 120 {
+		safeTitle = safeTitle[:120]
+	}
+	safeBody := strings.TrimSpace(body)
+	if len(safeBody) > 300 {
+		safeBody = safeBody[:300]
+	}
+
+	imgNode := ""
+	if pngPath != "" {
+		if _, err := os.Stat(pngPath); err == nil {
+			imgNode = fmt.Sprintf(`<image placement="appLogoOverride" hint-crop="circle" src="%s"/>`, xmlEscape(fileURIFromPath(pngPath)))
+		}
+	}
+
+	toastXML := fmt.Sprintf(
+		`<toast duration="short"><visual><binding template="ToastGeneric"><text>%s</text><text>%s</text>%s</binding></visual></toast>`,
+		xmlEscape(safeTitle),
+		xmlEscape(safeBody),
+		imgNode,
+	)
+
+	var sb strings.Builder
+	sb.WriteString("try {\n")
+	sb.WriteString("  [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null\n")
+	sb.WriteString("  [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null\n")
+	sb.WriteString("  $xml = New-Object Windows.Data.Xml.Dom.XmlDocument\n")
+	sb.WriteString("  $xml.LoadXml(" + psQuote(toastXML) + ")\n")
+	sb.WriteString("  $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)\n")
+	sb.WriteString("  [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier(" + psQuote(appUserModelID) + ").Show($toast)\n")
+	sb.WriteString("} catch {\n")
+	sb.WriteString("  try {\n")
+	sb.WriteString("    Add-Type -AssemblyName System.Windows.Forms\n")
+	sb.WriteString("    Add-Type -AssemblyName System.Drawing\n")
+	sb.WriteString("    $ni = New-Object System.Windows.Forms.NotifyIcon\n")
+	if icoPath != "" {
+		sb.WriteString("    if (Test-Path " + psQuote(icoPath) + ") { $ni.Icon = New-Object System.Drawing.Icon(" + psQuote(icoPath) + ") } else { $ni.Icon = [System.Drawing.SystemIcons]::Information }\n")
+	} else {
+		sb.WriteString("    $ni.Icon = [System.Drawing.SystemIcons]::Information\n")
+	}
+	sb.WriteString("    $ni.BalloonTipTitle = " + psQuote(safeTitle) + "\n")
+	sb.WriteString("    $ni.BalloonTipText = " + psQuote(safeBody) + "\n")
+	sb.WriteString("    $ni.Visible = $true\n")
+	sb.WriteString("    $ni.ShowBalloonTip(5000)\n")
+	sb.WriteString("    Start-Sleep -Milliseconds 5200\n")
+	sb.WriteString("    $ni.Dispose()\n")
+	sb.WriteString("  } catch {}\n")
+	sb.WriteString("}\n")
+
+	go runHiddenPowerShell(sb.String())
 }
 
 func copyFile(src, dst string) error {
@@ -312,9 +430,13 @@ func ensureInstalledInWindows() (relaunched bool) {
 	installDir := getInstallDir()
 	installedExe := filepath.Join(installDir, appExeName)
 	iconPath := filepath.Join(installDir, "sigre.ico")
+	pngPath := filepath.Join(installDir, "sigre.png")
 	_ = os.MkdirAll(installDir, 0o755)
 	if len(embeddedIconICO) > 0 {
 		_ = os.WriteFile(iconPath, embeddedIconICO, 0o644)
+	}
+	if len(embeddedIconPNG) > 0 {
+		_ = os.WriteFile(pngPath, embeddedIconPNG, 0o644)
 	}
 
 	sameLocation := strings.EqualFold(filepath.Clean(selfPath), filepath.Clean(installedExe))
@@ -354,6 +476,7 @@ func performUninstall(quiet bool) {
 
 	_ = registry.DeleteKey(registry.CURRENT_USER, uninstallRegKey)
 	_ = registry.DeleteKey(registry.CURRENT_USER, appPathsRegKey)
+	_ = registry.DeleteKey(registry.CURRENT_USER, appUserModelReg)
 
 	_ = os.Remove(filepath.Join(homeDir, "Desktop", appName+".lnk"))
 	_ = os.Remove(filepath.Join(appData, "Microsoft", "Windows", "Start Menu", "Programs", appName+".lnk"))
@@ -372,70 +495,106 @@ func performUninstall(quiet bool) {
 }
 
 // ============================================================================
-// LIVE PORTAL REACHABILITY + OFFLINE FALLBACK SERVER
+// SELF-CONTAINED EMBEDDED APPLICATION SERVER (ZERO REMOTE WEBAPP/PWA)
 // ============================================================================
-func isLivePortalReachable() bool {
-	client := &http.Client{Timeout: 3500 * time.Millisecond}
-	resp, err := client.Head(livePortalOrigin)
-	if err != nil {
-		return false
+func mimeTypeForPath(rel string) string {
+	lower := strings.ToLower(rel)
+	switch {
+	case strings.HasSuffix(lower, ".html"), strings.HasSuffix(lower, ".htm"):
+		return "text/html; charset=utf-8"
+	case strings.HasSuffix(lower, ".js"), strings.HasSuffix(lower, ".mjs"):
+		return "text/javascript; charset=utf-8"
+	case strings.HasSuffix(lower, ".css"):
+		return "text/css; charset=utf-8"
+	case strings.HasSuffix(lower, ".json"):
+		return "application/json; charset=utf-8"
+	case strings.HasSuffix(lower, ".svg"):
+		return "image/svg+xml"
+	case strings.HasSuffix(lower, ".png"):
+		return "image/png"
+	case strings.HasSuffix(lower, ".jpg"), strings.HasSuffix(lower, ".jpeg"):
+		return "image/jpeg"
+	case strings.HasSuffix(lower, ".webp"):
+		return "image/webp"
+	case strings.HasSuffix(lower, ".ico"):
+		return "image/x-icon"
+	case strings.HasSuffix(lower, ".woff2"):
+		return "font/woff2"
+	case strings.HasSuffix(lower, ".woff"):
+		return "font/woff"
+	case strings.HasSuffix(lower, ".ttf"):
+		return "font/ttf"
+	case strings.HasSuffix(lower, ".pdf"):
+		return "application/pdf"
+	default:
+		return "application/octet-stream"
 	}
-	resp.Body.Close()
-	return resp.StatusCode >= 200 && resp.StatusCode < 500
 }
 
-const offlineHTML = `<!DOCTYPE html>
-<html lang="pt">
-<head>
-<meta charset="UTF-8" />
-<title>SIGRE Quêssua</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: "Segoe UI", system-ui, sans-serif; background: #F2F2F7; color: #1F1F1F; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
-  .card { width: 100%; max-width: 420px; background: #fff; border: 1px solid #E1E3E8; border-radius: 20px; padding: 36px 28px; text-align: center; }
-  .logo { width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 16px; background: #FDECEB; display: flex; align-items: center; justify-content: center; }
-  h1 { font-size: 21px; font-weight: 700; margin-bottom: 10px; }
-  p { font-size: 14px; color: #5F6368; line-height: 1.55; margin-bottom: 24px; }
-  button { width: 100%; height: 44px; border: none; border-radius: 999px; background: #f75142; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
-  button:hover { background: #e04133; }
-  .status { font-size: 12px; color: #6E6E73; margin-top: 14px; }
-</style>
-</head>
-<body>
-  <div class="card">
-    <div class="logo">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="#f75142"><path d="M12.5 2C12.5 2 18 6.4 18 12.2C18 16.4 15.1 20 11.4 20.8C12.5 19.6 13.1 18.1 13.1 16.5C13.1 14 11.4 11.8 11.4 11.8C11.4 11.8 10.7 13.6 9.5 14.7C8.4 13.6 7.8 12.1 8.1 10.3C6.8 11.6 6 13.4 6 15.3C6 18.8 8.7 21.6 12 22C16.2 21.5 19.5 17.8 19.5 13.1C19.5 7.4 14.7 3.2 12.5 2Z"/></svg>
-    </div>
-    <h1>Sem ligação à internet</h1>
-    <p>O SIGRE Quêssua precisa de ligação à internet para sincronizar em tempo real com a base de dados e receber atualizações automáticas do portal.</p>
-    <button type="button" onclick="retry()">Tentar novamente</button>
-    <div class="status" id="st">A verificar ligação automaticamente...</div>
-  </div>
-  <script>
-    function retry() {
-      var el = document.getElementById('st');
-      if (el) el.textContent = 'A ligar a sigredmedoquessua.com...';
-      window.location.href = 'https://sigredmedoquessua.com/?platform=exe';
-    }
-    window.addEventListener('online', retry);
-    setInterval(function(){ if (navigator.onLine) retry(); }, 5000);
-  </script>
-</body>
-</html>`
+func listenLoopbackAppPort() (net.Listener, error) {
+	ports := []int{45821, 45822, 45823, 45824, 45825, 45826, 45827, 45828, 45829}
+	for _, p := range ports {
+		if ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p)); err == nil {
+			return ln, nil
+		}
+	}
+	return net.Listen("tcp", "127.0.0.1:0")
+}
 
-func startOfflineFallbackServer() (string, net.Listener) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+func startEmbeddedAppServer() (string, net.Listener) {
+	subFS, err := fs.Sub(embeddedAppFS, "app")
 	if err != nil {
 		return "", nil
 	}
+	ln, err := listenLoopbackAppPort()
+	if err != nil {
+		return "", nil
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write([]byte(offlineHTML))
+		reqPath := r.URL.Path
+		if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") || strings.HasPrefix(reqPath, "/socket.io") {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"success":false,"staticCdnMode":true,"error":"standalone_local_api_disabled"}`))
+			return
+		}
+
+		cleanPath := strings.TrimPrefix(filepath.ToSlash(filepath.Clean("/"+reqPath)), "/")
+		if cleanPath == "" || cleanPath == "." {
+			cleanPath = "index.html"
+		}
+
+		data, readErr := fs.ReadFile(subFS, cleanPath)
+		if readErr != nil {
+			if !strings.Contains(filepath.Base(cleanPath), ".") {
+				if idxData, idxErr := fs.ReadFile(subFS, "index.html"); idxErr == nil {
+					cleanPath = "index.html"
+					data = idxData
+					readErr = nil
+				}
+			}
+		}
+
+		if readErr != nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		w.Header().Set("Content-Type", mimeTypeForPath(cleanPath))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if strings.HasSuffix(cleanPath, ".html") {
+			w.Header().Set("Cache-Control", "no-store")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=31536000")
+		}
+		_, _ = w.Write(data)
 	})
+
 	go func() { _ = (&http.Server{Handler: mux}).Serve(ln) }()
-	return "http://" + ln.Addr().String(), ln
+	return "http://" + ln.Addr().String() + "/", ln
 }
 
 // ============================================================================
@@ -446,6 +605,9 @@ func buildNativeInitScript() string {
   try {
     window.__SIGRE_NATIVE__ = 'windows';
     window.__SIGRE_STANDALONE_PLATFORM__ = 'exe';
+    if (document.documentElement) {
+      document.documentElement.classList.add('sigre-native-app');
+    }
 
     if (!document.getElementById('sigre-native-hide-preview')) {
       var st = document.createElement('style');
@@ -468,14 +630,70 @@ func buildNativeInitScript() string {
       return Promise.resolve({ ok: false });
     };
 
+    var notifyNative = function(payload) {
+      if (!payload || typeof payload !== 'object') {
+        return Promise.resolve({ ok: false, error: 'invalid_payload' });
+      }
+      if (typeof window.sigreNativeNotify === 'function') {
+        return window.sigreNativeNotify(
+          String(payload.id || ''),
+          String(payload.title || 'SIGRE Quêssua'),
+          String(payload.body || ''),
+          String(payload.route || '')
+        );
+      }
+      return Promise.resolve({ ok: false, error: 'unavailable' });
+    };
+
     window.sigreDesktop = {
       isDesktopApp: true,
       isNativeShell: true,
-      isStandalone: false,
+      isStandalone: true,
       platform: 'win32',
       nativeTarget: 'windows',
       publisher: %q,
       version: %q,
+      getInfo: function() {
+        if (typeof window.sigreNativeGetInfo === 'function') {
+          return window.sigreNativeGetInfo();
+        }
+        return Promise.resolve({
+          platform: 'exe',
+          nativeTarget: 'windows',
+          publisher: %q,
+          isNativeShell: true,
+          isStandalone: true,
+          version: %q
+        });
+      },
+      getPermissionStatus: function() {
+        if (typeof window.sigreNativeGetPermissionStatus === 'function') {
+          return window.sigreNativeGetPermissionStatus();
+        }
+        return Promise.resolve({
+          hasNativePermissionPrompt: false,
+          canOpenAppSettings: true,
+          notificationsSupported: true,
+          platform: 'win32'
+        });
+      },
+      openAppSettings: function(target) {
+        if (typeof window.sigreNativeOpenSettings === 'function') {
+          return window.sigreNativeOpenSettings(String(target || 'notifications'));
+        }
+        return Promise.resolve(false);
+      },
+      showSystemNotification: notifyNative,
+      onNotificationClick: function(cb) {
+        if (typeof cb !== 'function') return function() {};
+        var handler = function(ev) {
+          cb((ev && ev.detail) || {});
+        };
+        window.addEventListener('sigre-notification-click', handler);
+        return function() {
+          window.removeEventListener('sigre-notification-click', handler);
+        };
+      },
       openExternal: openNative,
       print: function() { try { window.print(); } catch(e) {} return Promise.resolve({ ok: true }); },
       printCurrentPage: function() { try { window.print(); } catch(e) {} return Promise.resolve({ ok: true }); },
@@ -485,6 +703,28 @@ func buildNativeInitScript() string {
 
     if (!window.__SIGRE_WIN_HOOKS__) {
       window.__SIGRE_WIN_HOOKS__ = true;
+
+      document.addEventListener('contextmenu', function(ev) {
+        var t = ev.target;
+        var editable = t && t.closest ? t.closest('input,textarea,select,[contenteditable="true"],[contenteditable=""]') : null;
+        var sel = window.getSelection ? String(window.getSelection()).trim() : '';
+        if (!editable && !sel) {
+          ev.preventDefault();
+        }
+      }, true);
+
+      document.addEventListener('wheel', function(ev) {
+        if (ev.ctrlKey) {
+          ev.preventDefault();
+        }
+      }, { passive: false });
+
+      document.addEventListener('keydown', function(ev) {
+        if ((ev.ctrlKey || ev.metaKey) && (ev.key === '+' || ev.key === '-' || ev.key === '=' || ev.key === '0')) {
+          ev.preventDefault();
+        }
+      }, true);
+
       var isContactOrExt = function(href) {
         if (!href) return false;
         var l = String(href).trim().toLowerCase();
@@ -493,11 +733,16 @@ func buildNativeInitScript() string {
         return false;
       };
 
+      var isInAppOrigin = function(u) {
+        var l = String(u || '').trim().toLowerCase();
+        return l.indexOf('127.0.0.1') !== -1 || l.indexOf('localhost') !== -1 || l.indexOf('accounts.google.com') !== -1 || l.indexOf('.firebaseapp.com') !== -1 || l.indexOf('sigredmedoquessua.com') !== -1;
+      };
+
       var origOpen = window.open;
       window.open = function(u, t, f) {
         if (typeof u === 'string' && u.trim()) {
           var s = u.trim();
-          if (isContactOrExt(s) || (/^https?:\/\//i.test(s) && s.toLowerCase().indexOf('sigredmedoquessua.com') === -1)) {
+          if (isContactOrExt(s) || (/^https?:\/\//i.test(s) && !isInAppOrigin(s))) {
             openNative(s);
             return null;
           }
@@ -524,7 +769,7 @@ func buildNativeInitScript() string {
         }
 
         var target = (el.getAttribute('target') || '').toLowerCase();
-        var otherHost = /^https?:\/\//i.test(href) && href.toLowerCase().indexOf('sigredmedoquessua.com') === -1;
+        var otherHost = /^https?:\/\//i.test(href) && !isInAppOrigin(href);
         if (isContactOrExt(raw) || isContactOrExt(href) || (target === '_blank' && otherHost)) {
           ev.preventDefault();
           ev.stopPropagation();
@@ -533,7 +778,7 @@ func buildNativeInitScript() string {
       }, true);
     }
   } catch (e) {}
-})();`, appPublisher, appVersion)
+})();`, appPublisher, appVersion, appPublisher, appVersion)
 }
 
 func applyWindowIconAndMaximize(hwnd unsafe.Pointer) {
@@ -600,17 +845,13 @@ func main() {
 	dataDir := filepath.Join(os.Getenv("LOCALAPPDATA"), appFolderName, "WebView2Data")
 	_ = os.MkdirAll(dataDir, 0o755)
 
-	targetURL := liveEntryURL
-	var offlineLn net.Listener
-	if !isLivePortalReachable() {
-		offlineURL, ln := startOfflineFallbackServer()
-		if offlineURL != "" {
-			targetURL = offlineURL
-			offlineLn = ln
-		}
+	targetURL, embeddedLn := startEmbeddedAppServer()
+	if embeddedLn != nil {
+		defer embeddedLn.Close()
 	}
-	if offlineLn != nil {
-		defer offlineLn.Close()
+	if targetURL == "" {
+		showInfoDialog(appName, "Não foi possível iniciar os recursos internos do aplicativo SIGRE Quêssua.")
+		return
 	}
 
 	w := webview2.NewWithOptions(webview2.WebViewOptions{
@@ -631,7 +872,44 @@ func main() {
 	}
 	defer w.Destroy()
 
-	// Real native WebView2 IPC bindings (works over HTTPS sigredmedoquessua.com with zero CORS issues)
+	// Real native WebView2 IPC bindings
+	installDir := getInstallDir()
+	toastPngPath := filepath.Join(installDir, "sigre.png")
+	toastIcoPath := filepath.Join(installDir, "sigre.ico")
+	if _, err := os.Stat(toastPngPath); err != nil && len(embeddedIconPNG) > 0 {
+		_ = os.MkdirAll(installDir, 0o755)
+		_ = os.WriteFile(toastPngPath, embeddedIconPNG, 0o644)
+	}
+	if _, err := os.Stat(toastIcoPath); err != nil && len(embeddedIconICO) > 0 {
+		_ = os.MkdirAll(installDir, 0o755)
+		_ = os.WriteFile(toastIcoPath, embeddedIconICO, 0o644)
+	}
+
+	_ = w.Bind("sigreNativeGetInfo", func() map[string]any {
+		return map[string]any{
+			"platform":      "exe",
+			"nativeTarget":  "windows",
+			"publisher":     appPublisher,
+			"isNativeShell": true,
+			"isStandalone":  true,
+			"version":       appVersion,
+		}
+	})
+	_ = w.Bind("sigreNativeGetPermissionStatus", func() map[string]any {
+		return map[string]any{
+			"hasNativePermissionPrompt": false,
+			"canOpenAppSettings":        true,
+			"notificationsSupported":    true,
+			"platform":                  "win32",
+		}
+	})
+	_ = w.Bind("sigreNativeOpenSettings", func(target string) bool {
+		return openWindowsSettings(target)
+	})
+	_ = w.Bind("sigreNativeNotify", func(_id, title, body, _route string) map[string]any {
+		showWindowsToastNotification(title, body, toastPngPath, toastIcoPath)
+		return map[string]any{"ok": true}
+	})
 	_ = w.Bind("sigreNativeOpenExternal", func(url string) bool {
 		return openExternalWindows(url)
 	})

@@ -43,6 +43,8 @@ import { VerifiedBadge, isTeacherRecordComplete } from '../../ui/VerifiedBadge';
 import { ConfirmDestructiveAction } from '../../ui/SigrePrimitives';
 import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
+import { getSchoolCargoProfile, hasSchoolCargoCapability } from '../../../utils/roleCargoService';
+import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 
 const STORAGE_KEY_DIRECTOR_TEACHERS = 'ucore_director_teachers_v1';
 
@@ -73,6 +75,12 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
   currentUser,
   directorName = 'Direcção Escolar',
 }) => {
+  const canManageTeachers = !currentUser || hasSchoolCargoCapability(currentUser, 'canManageTeachers');
+  const canDeleteTeachers = !currentUser || hasSchoolCargoCapability(currentUser, 'canDeleteSchoolRecords');
+  const canApproveRegistrations = Boolean(currentUser && hasSchoolCargoCapability(currentUser, 'canApproveRegistrations'));
+  const teacherCargoLabel = currentUser
+    ? currentUser.cargoTitle || getSchoolCargoProfile(currentUser).shortLabel
+    : undefined;
   const [teachers, setTeachers] = useState<DirectorTeacher[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_DIRECTOR_TEACHERS);
@@ -118,7 +126,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
   const [teacherToDelete, setTeacherToDelete] = useState<DirectorTeacher | null>(null);
 
   const handleConfirmDeleteTeacher = () => {
-    if (!teacherToDelete) return;
+    if (!canDeleteTeachers || !teacherToDelete) return;
     const tName = teacherToDelete.name;
     const tBi = teacherToDelete.registrationData?.biNif;
     deleteTeacher(teacherToDelete.id, tName, tBi);
@@ -184,6 +192,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
   }, [schoolName]);
 
   const handleApproveTeacherApplication = async (appId: string, assignedData: { room: string; turma: string; shift: 'Manhã' | 'Tarde' }) => {
+    if (!canApproveRegistrations) return;
     const res = await approveApplicationAsync(appId, directorName);
     if (res.success && res.app) {
       const updated = res.app;
@@ -887,6 +896,13 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
           </div>
         )}
 
+        {!canManageTeachers && (
+          <CargoReadOnlyBanner
+            cargoLabel={teacherCargoLabel}
+            sectionLabel="o quadro docente e respectivas alocações"
+          />
+        )}
+
         {/* Tab Switcher */}
         <div className="flex flex-wrap items-center gap-2 pb-1">
           <button
@@ -915,23 +931,25 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
             <span>Distribuir & Redefinir Turmas</span>
           </button>
 
-          <button
-            id="tab-candidaturas-docentes"
-            onClick={() => setActiveTab('candidaturas')}
-            className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 ${
-              activeTab === 'candidaturas'
-                ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(247,81,66,0.32)]'
-                : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
-            }`}
-          >
-            <Clock className="w-4 h-4 shrink-0" />
-            <span className="tabular-nums">
-              Candidaturas Pendentes{pendingApplications.length > 0 ? ` (${pendingApplications.length})` : ''}
-            </span>
-          </button>
+          {canApproveRegistrations && (
+            <button
+              id="tab-candidaturas-docentes"
+              onClick={() => setActiveTab('candidaturas')}
+              className={`min-h-[40px] px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 ${
+                activeTab === 'candidaturas'
+                  ? 'bg-[#E05A4F] text-white shadow-[0_6px_16px_-4px_rgba(247,81,66,0.32)]'
+                  : 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
+              }`}
+            >
+              <Clock className="w-4 h-4 shrink-0" />
+              <span className="tabular-nums">
+                Candidaturas Pendentes{pendingApplications.length > 0 ? ` (${pendingApplications.length})` : ''}
+              </span>
+            </button>
+          )}
 
           <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
-            {onNavigateToApprovals && (
+            {onNavigateToApprovals && canApproveRegistrations && (
               <button
                 id="btn-goto-full-approvals"
                 onClick={onNavigateToApprovals}
@@ -1081,14 +1099,16 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                               <span>{turmasList.length === 0 ? 'Dar Turma' : 'Mudar Turma'}</span>
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => setTeacherToDelete(t)}
-                            className="min-h-[38px] min-w-[38px] p-2 rounded-full bg-white hover:bg-[#E05A4F]/10 hover:text-[#E05A4F] ring-1 ring-[#E8E8ED] text-[#6E6E73] flex items-center justify-center transition-colors cursor-pointer"
-                            title="Apagar Professor do Quadro"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {canDeleteTeachers && (
+                            <button
+                              type="button"
+                              onClick={() => setTeacherToDelete(t)}
+                              className="min-h-[38px] min-w-[38px] p-2 rounded-full bg-white hover:bg-[#E05A4F]/10 hover:text-[#E05A4F] ring-1 ring-[#E8E8ED] text-[#6E6E73] flex items-center justify-center transition-colors cursor-pointer"
+                              title="Apagar Professor do Quadro"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -1253,7 +1273,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
         )}
 
         {/* 1. SEÇÃO DE CANDIDATURAS DOCENTES PENDENTES */}
-        {activeTab === 'candidaturas' && (
+        {activeTab === 'candidaturas' && canApproveRegistrations && (
           <div className="space-y-4">
             <div className="bg-white p-5 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -1447,14 +1467,16 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                 className="w-full min-h-[48px] pl-10 pr-4 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] text-[16px] text-[#1F1F1F] placeholder:text-[#5F6368] focus:outline-none focus:border-2 focus:border-[#E05A4F]"
               />
             </div>
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(true)}
-              className="shrink-0 min-h-[48px] px-4 rounded-[12px] bg-[#E05A4F] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Registar</span>
-            </button>
+            {canManageTeachers && (
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(true)}
+                className="shrink-0 min-h-[48px] px-4 rounded-[12px] bg-[#E05A4F] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Registar</span>
+              </button>
+            )}
           </div>
           <MobileFilterChips
             activeId={filterShift}
@@ -1594,14 +1616,16 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
               </button>
             </div>
 
-            <button
-              id="btn-cadastrar-professor"
-              onClick={() => setIsModalOpen(true)}
-              className="flex-1 md:flex-initial min-h-[42px] bg-[#E05A4F] hover:brightness-95 text-white font-bold text-xs px-5 py-2.5 rounded-full transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Registar</span>
-            </button>
+            {canManageTeachers && (
+              <button
+                id="btn-cadastrar-professor"
+                onClick={() => setIsModalOpen(true)}
+                className="flex-1 md:flex-initial min-h-[42px] bg-[#E05A4F] hover:brightness-95 text-white font-bold text-xs px-5 py-2.5 rounded-full transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-2"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Registar</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1689,14 +1713,16 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                         <GraduationCap className="w-4 h-4 shrink-0" />
                         <span>{isIncomplete ? 'Completar' : 'Dossiê'}</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setTeacherToDelete(teacher)}
-                        className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] text-[#C94237] inline-flex items-center justify-center cursor-pointer"
-                        aria-label={`Apagar ${teacher?.name}`}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {canDeleteTeachers && (
+                        <button
+                          type="button"
+                          onClick={() => setTeacherToDelete(teacher)}
+                          className="min-h-[44px] min-w-[44px] rounded-[12px] bg-[#FDECEB] text-[#C94237] inline-flex items-center justify-center cursor-pointer"
+                          aria-label={`Apagar ${teacher?.name}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
@@ -1864,14 +1890,16 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                               {!roleProf.isNonTeaching && !isTeacherRecordComplete(teacher) ? 'Completar' : 'Dossiê'}
                             </span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setTeacherToDelete(teacher)}
-                            className="p-2 text-[#6E6E73] hover:text-[#E05A4F] hover:bg-[#E05A4F]/10 rounded-full transition-colors cursor-pointer"
-                            title="Apagar do Quadro"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {canDeleteTeachers && (
+                            <button
+                              type="button"
+                              onClick={() => setTeacherToDelete(teacher)}
+                              className="p-2 text-[#6E6E73] hover:text-[#E05A4F] hover:bg-[#E05A4F]/10 rounded-full transition-colors cursor-pointer"
+                              title="Apagar do Quadro"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1962,16 +1990,18 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                 <GraduationCap className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
                 <span>Dossiê</span>
               </button>
-              <button
-                id="btn-apagar-docente-selecionado"
-                type="button"
-                onClick={() => currentTeacher && setTeacherToDelete(currentTeacher)}
-                className="sigre-icon-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] text-xs font-semibold transition-colors cursor-pointer"
-                title="Apagar do Quadro"
-              >
-                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Apagar</span>
-              </button>
+              {canDeleteTeachers && (
+                <button
+                  id="btn-apagar-docente-selecionado"
+                  type="button"
+                  onClick={() => currentTeacher && setTeacherToDelete(currentTeacher)}
+                  className="sigre-icon-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#E05A4F]/10 hover:bg-[#E05A4F]/15 text-[#E05A4F] text-xs font-semibold transition-colors cursor-pointer"
+                  title="Apagar do Quadro"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Apagar</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -2194,15 +2224,17 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => currentTeacher && handleOpenEditModal(currentTeacher, 'horario')}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1F1F1F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                      title="Editar Grade Semanal e Tempos Lectivos"
-                    >
-                      <Edit3 className="w-3.5 h-3.5 text-[#5F6368] shrink-0" />
-                      <span>{liveSchedule.length > 0 ? 'Editar Horário' : 'Atribuir Horário'}</span>
-                    </button>
+                    {canManageTeachers && (
+                      <button
+                        type="button"
+                        onClick={() => currentTeacher && handleOpenEditModal(currentTeacher, 'horario')}
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#1F1F1F] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        title="Editar Grade Semanal e Tempos Lectivos"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 text-[#5F6368] shrink-0" />
+                        <span>{liveSchedule.length > 0 ? 'Editar Horário' : 'Atribuir Horário'}</span>
+                      </button>
+                    )}
                   </div>
 
                   {liveSchedule.length === 0 ? (

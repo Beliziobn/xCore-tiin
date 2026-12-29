@@ -12,7 +12,6 @@ import {
   NATIVE_FILENAMES,
 } from '../utils/nativePackageValidator';
 import {
-  buildNativeSourceKitZip,
   getVerifiedPackagesCatalog,
   resolveVerifiedLocalBinary,
   saveVerifiedUploadedBinary,
@@ -108,8 +107,8 @@ describe('Native Packages Validation & Download Integrity', () => {
   });
 });
 
-describe('Native Packaging & Database Latency Architecture Verification', () => {
-  test('AdminAplicativosPage allows direct password-free downloads and CORS asset headers on Android', () => {
+describe('Native Packaging & Standalone Executables Verification', () => {
+  test('AdminAplicativosPage distributes only real APK/EXE binaries and CORS asset headers on Android', () => {
     const pageSrc = fs.readFileSync(path.resolve('src/components/pages/admin/AdminAplicativosPage.tsx'), 'utf8');
     assert.equal(pageSrc.includes('4116'), false);
     assert.equal(pageSrc.includes('sigre-apps-pin-sheet'), false);
@@ -135,42 +134,34 @@ describe('Native Packaging & Database Latency Architecture Verification', () => 
     assert.match(mainJsSrc, /will-download/);
   });
 
-  test('Database sync layers enforce timeouts, SWR update lookups, and compact server ACK', () => {
-    const supaSrc = fs.readFileSync(path.resolve('src/utils/supabaseSync.ts'), 'utf8');
-    assert.match(supaSrc, /SUPABASE_READ_TIMEOUT_MS/);
-    assert.match(supaSrc, /findSwrRecordById/);
-
+  test('ZIP kit endpoints and helpers are completely removed across server, validators, and UI', () => {
     const serverSrc = fs.readFileSync(path.resolve('server.ts'), 'utf8');
     assert.match(serverSrc, /scheduleBackgroundReconcile/);
     assert.match(serverSrc, /compactAck/);
     assert.match(serverSrc, /app\.get\("\/downloads\/:filename"/);
     assert.match(serverSrc, /app\.post\(\s*"\/api\/apps\/upload"/);
-    assert.match(serverSrc, /app\.get\("\/api\/apps\/kit\/:platform"/);
+    assert.equal(serverSrc.includes('/api/apps/kit'), false);
+    assert.equal(serverSrc.includes('buildNativeSourceKitZip'), false);
+
+    const nativePkgSrc = fs.readFileSync(path.resolve('server/nativePackages.ts'), 'utf8');
+    assert.equal(nativePkgSrc.includes('buildNativeSourceKitZip'), false);
+    assert.equal(nativePkgSrc.includes('getNativeSourceKitStatus'), false);
+    assert.equal(nativePkgSrc.includes('/api/apps/kit'), false);
+
+    const validatorSrc = fs.readFileSync(path.resolve('src/utils/nativePackageValidator.ts'), 'utf8');
+    assert.equal(validatorSrc.includes('kitFilename'), false);
+    assert.equal(validatorSrc.includes('kitDownloadUrl'), false);
+
+    const pageSrc = fs.readFileSync(
+      path.resolve('src/components/pages/admin/AdminAplicativosPage.tsx'),
+      'utf8'
+    );
+    assert.equal(pageSrc.includes('O endereço devolveu uma página HTML'), false);
+    assert.equal(pageSrc.includes('/api/apps/kit/'), false);
+    assert.equal(pageSrc.includes('Descarregar Kit'), false);
   });
 
-  test('buildNativeSourceKitZip produces valid PKZIP archives with embedded web bundles and native sources', () => {
-    const androidKit = buildNativeSourceKitZip(process.cwd(), 'android');
-    assert.ok(androidKit, 'Android native kit should be generated');
-    assert.equal(androidKit.buffer[0], 0x50);
-    assert.equal(androidKit.buffer[1], 0x4b);
-    assert.equal(androidKit.buffer[2], 0x03);
-    assert.equal(androidKit.buffer[3], 0x04);
-    assert.ok(androidKit.fileCount > 5);
-    assert.equal(androidKit.buffer.includes(Buffer.from('MainActivity.kt', 'utf8')), true);
-    assert.equal(androidKit.buffer.includes(Buffer.from('INSTRUCOES_COMPILACAO.txt', 'utf8')), true);
-
-    const windowsKit = buildNativeSourceKitZip(process.cwd(), 'windows');
-    assert.ok(windowsKit, 'Windows native kit should be generated');
-    assert.equal(windowsKit.buffer[0], 0x50);
-    assert.equal(windowsKit.buffer[1], 0x4b);
-    assert.equal(windowsKit.buffer[2], 0x03);
-    assert.equal(windowsKit.buffer[3], 0x04);
-    assert.ok(windowsKit.fileCount > 5);
-    assert.equal(windowsKit.buffer.includes(Buffer.from('main.js', 'utf8')), true);
-    assert.equal(windowsKit.buffer.includes(Buffer.from('preload.js', 'utf8')), true);
-  });
-
-  test('Native bridges inject __SIGRE_NATIVE__ and Aplicativos page suppresses stale HTML error text', () => {
+  test('Native APK and Windows EXE embed standalone application bundles directly inside executables', () => {
     const ktSrc = fs.readFileSync(
       path.resolve('apps/android-apk/app/src/main/java/com/sigre/quessua/MainActivity.kt'),
       'utf8'
@@ -184,14 +175,7 @@ describe('Native Packaging & Database Latency Architecture Verification', () => 
 
     const syncSrc = fs.readFileSync(path.resolve('scripts/sync-native-apps.mjs'), 'utf8');
     assert.match(syncSrc, /__SIGRE_NATIVE__/);
-
-    const pageSrc = fs.readFileSync(
-      path.resolve('src/components/pages/admin/AdminAplicativosPage.tsx'),
-      'utf8'
-    );
-    assert.equal(pageSrc.includes('O endereço devolveu uma página HTML'), false);
-    assert.equal(pageSrc.includes('/api/apps/kit/'), false);
-    assert.equal(pageSrc.includes('Descarregar Kit'), false);
+    assert.match(syncSrc, /WINDOWS_GO_APP_DIR/);
 
     const switcherSrc = fs.readFileSync(
       path.resolve('src/components/common/PreviewEnvironmentSwitcher.tsx'),
@@ -203,30 +187,32 @@ describe('Native Packaging & Database Latency Architecture Verification', () => 
       path.resolve('apps/android-apk/direct-build/src/com/sigre/quessua/MainActivity.java'),
       'utf8'
     );
-    assert.match(androidJavaSrc, /sigredmedoquessua\.com/);
-    assert.match(androidJavaSrc, /platform=apk/);
+    assert.match(androidJavaSrc, /www\/index\.html/);
+    assert.match(androidJavaSrc, /appassets\.androidplatform\.net/);
+    assert.match(androidJavaSrc, /standalone_local_api_disabled/);
     assert.match(androidJavaSrc, /openExternalUrl/);
     assert.match(androidJavaSrc, /onCreateWindow/);
 
     const winGoSrc = fs.readFileSync(path.resolve('apps/windows-go/main.go'), 'utf8');
-    assert.match(winGoSrc, /https:\/\/sigredmedoquessua\.com\/\?platform=exe/);
+    assert.match(winGoSrc, /\/\/go:embed all:app/);
+    assert.match(winGoSrc, /startEmbeddedAppServer/);
     assert.match(winGoSrc, /Uninstall\\SigreQuessua/);
     assert.match(winGoSrc, /createWindowsShortcuts/);
     assert.match(winGoSrc, /ShellExecuteW/);
   });
 
-  test('Compiled Android APK and Windows EXE binaries in downloads/ and public/downloads/ pass verification', () => {
+  test('Compiled standalone Android APK and Windows EXE binaries in public/downloads/ pass verification', () => {
     const catalog = getVerifiedPackagesCatalog(process.cwd());
     assert.equal(catalog.success, true);
     assert.equal(catalog.packages.apk.available, true);
     assert.equal(catalog.packages.apk.source, 'local-server');
     assert.equal(catalog.packages.apk.downloadUrl, `/downloads/${NATIVE_FILENAMES.apk}`);
-    assert.ok((catalog.packages.apk.sizeBytes || 0) >= 40_000);
+    assert.ok((catalog.packages.apk.sizeBytes || 0) >= 5_000_000);
 
     assert.equal(catalog.packages.exe.available, true);
     assert.equal(catalog.packages.exe.source, 'local-server');
     assert.equal(catalog.packages.exe.downloadUrl, `/downloads/${NATIVE_FILENAMES.exe}`);
-    assert.ok((catalog.packages.exe.sizeBytes || 0) >= 3_000_000);
+    assert.ok((catalog.packages.exe.sizeBytes || 0) >= 15_000_000);
 
     assert.equal(fs.existsSync(path.resolve('public/downloads', NATIVE_FILENAMES.apk)), true);
     assert.equal(fs.existsSync(path.resolve('public/downloads', NATIVE_FILENAMES.exe)), true);

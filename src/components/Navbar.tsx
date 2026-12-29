@@ -260,8 +260,8 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           });
         }
 
-        // 2. Homologações pendentes
-        if (role === 'admin' && appsCount > 0) {
+        // 2. Homologações pendentes (exclusivo da Administração Municipal)
+        if (role === 'admin' && appsCount > 0 && canUserAccessView(currentUser, 'admin-aprovacoes').allowed) {
           dynamicNotifs.push({
             id: `apps-pending-admin-${appsCount}`,
             title: appsCount === 1 ? '1 homologação pendente' : `${appsCount} homologações pendentes`,
@@ -272,7 +272,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             targetPage: 'admin-aprovacoes',
             actionLabel: 'Ver homologações',
           });
-        } else if (role === 'diretor') {
+        } else if (role === 'diretor' && canUserAccessView(currentUser, 'diretor-aprovacoes').allowed) {
           const allApps = getPendingApplications();
           const userSchool = currentUser?.schoolName || '';
           const userSchoolId = currentUser?.schoolId;
@@ -477,15 +477,24 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
 
     let latestAppsCount = 0;
     let latestQuickCount = 0;
+    let notifRebuildTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleNotifRebuild = () => {
+      if (notifRebuildTimer) clearTimeout(notifRebuildTimer);
+      notifRebuildTimer = setTimeout(() => {
+        notifRebuildTimer = null;
+        buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+      }, 80);
+    };
 
     const updateQuickRequests = () => {
       latestQuickCount = getQuickPendingCount();
       setPendingQuickRequestsCount(latestQuickCount);
-      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+      scheduleNotifRebuild();
     };
 
     const updateVagasWorkflow = () => {
-      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+      scheduleNotifRebuild();
     };
 
     let livePendingUpdatedAt = 0;
@@ -525,7 +534,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         latestQuickCount = stats.pendingQuickRequests;
         setPendingQuickRequestsCount(stats.pendingQuickRequests);
       }
-      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+      scheduleNotifRebuild();
     };
 
     const refreshCountsFromLocal = () => {
@@ -550,7 +559,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           admin: admPending,
         });
       } catch {}
-      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+      scheduleNotifRebuild();
     };
 
     const updateCounts = () => {
@@ -584,7 +593,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       if (resolvedStats) applyDashboardStats(resolvedStats);
     };
     const handlePushNotif = () => {
-      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+      scheduleNotifRebuild();
     };
     const handlePendingUpdated = (ev: Event) => {
       const pending = (ev as CustomEvent<{ pending?: number }>).detail?.pending;
@@ -593,7 +602,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         latestAppsCount = pending;
         const dirPending = computeDirectorPendingCount();
         setPendingAppsCount({ director: dirPending, admin: pending });
-        buildUnifiedNotifications(pending, latestQuickCount);
+        scheduleNotifRebuild();
       }
     };
     window.addEventListener('sigre-data-synced', handleSync);
@@ -607,11 +616,12 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     window.addEventListener('sigre-minipauta-workflow-updated', updateVagasWorkflow);
     if (currentUser?.id) {
       void syncOperationalNotificationsFromSupabase().then(() => {
-        buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+        scheduleNotifRebuild();
       });
     }
     return () => {
       if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
+      if (notifRebuildTimer) clearTimeout(notifRebuildTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('sigre-dashboard-stats-updated', handleStatsUpdated);
       window.removeEventListener('sigre-pending-apps-count-updated', handlePendingUpdated);

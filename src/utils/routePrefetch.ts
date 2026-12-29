@@ -371,18 +371,13 @@ export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean
   if (warmedRoles.has(cacheKey)) return () => {};
 
   const targets: string[] = !isSessionStarted
-    ? ['auth', 'servicos-rapidos', 'modal-demo']
+    ? ['auth', 'servicos-rapidos']
     : role === 'admin'
       ? [
           'admin-escolas',
           'admin-alunos',
           'admin-professores',
           'admin-directores',
-          'admin-estatisticas',
-          'modal-admin-registration',
-          'modal-school-detail',
-          'modal-student-detail',
-          'modal-teacher-detail',
         ]
       : role === 'diretor'
         ? [
@@ -390,18 +385,11 @@ export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean
             'diretor-alunos',
             'diretor-pautas',
             'diretor-classes',
-            'diretor-salas',
-            'modal-director-registration-wrapper',
-            'modal-director-teacher-edit',
-            'modal-student-detail',
-            'modal-director-grade-launch',
           ]
         : [
             'professor-turma',
             'professor-presenca',
             'professor-estatisticas',
-            'aluno-perfil',
-            'modal-student-registration',
             'servicos-rapidos',
           ];
 
@@ -415,7 +403,7 @@ export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean
     targets.forEach((target, idx) => {
       setTimeout(() => {
         if (!cancelled) prefetchRoute(target);
-      }, idx * 90);
+      }, idx * 240);
     });
   };
 
@@ -424,9 +412,9 @@ export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean
     | undefined;
 
   if (typeof ric === 'function') {
-    idleId = ric(runBatch, { timeout: 1400 });
+    idleId = ric(runBatch, { timeout: 2200 });
   } else {
-    timerId = setTimeout(runBatch, 650);
+    timerId = setTimeout(runBatch, 1400);
   }
 
   return () => {

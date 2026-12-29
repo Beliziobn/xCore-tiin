@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, shell, ipcMain, session, protocol } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, session, protocol, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -261,12 +261,26 @@ function buildAppMenu() {
 }
 
 function configurePermissions(desktopSession) {
-  const allowedPermissions = new Set(['clipboard-read', 'clipboard-sanitized-write', 'notifications']);
+  const allowedPermissions = new Set([
+    'clipboard-read',
+    'clipboard-sanitized-write',
+    'notifications',
+    'media',
+    'geolocation',
+    'fullscreen',
+  ]);
   desktopSession.setPermissionRequestHandler((webContents, permission, callback) => {
     const url = webContents?.getURL() || '';
     const isLocalOrigin = url.startsWith(APP_ORIGIN);
     callback(isLocalOrigin && allowedPermissions.has(permission));
   });
+  if (typeof desktopSession.setPermissionCheckHandler === 'function') {
+    desktopSession.setPermissionCheckHandler((webContents, permission) => {
+      const url = webContents?.getURL() || '';
+      const isLocalOrigin = url.startsWith(APP_ORIGIN);
+      return isLocalOrigin && allowedPermissions.has(permission);
+    });
+  }
 }
 
 function configureDownloads(desktopSession) {
@@ -392,6 +406,27 @@ function createMainWindow() {
     }
   });
 
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const template = [];
+    if (params.isEditable) {
+      template.push(
+        { label: 'Desfazer', role: 'undo', enabled: params.editFlags.canUndo },
+        { label: 'Refazer', role: 'redo', enabled: params.editFlags.canRedo },
+        { type: 'separator' },
+        { label: 'Cortar', role: 'cut', enabled: params.editFlags.canCut },
+        { label: 'Copiar', role: 'copy', enabled: params.editFlags.canCopy },
+        { label: 'Colar', role: 'paste', enabled: params.editFlags.canPaste },
+        { type: 'separator' },
+        { label: 'Selecionar tudo', role: 'selectAll', enabled: params.editFlags.canSelectAll }
+      );
+    } else if (params.selectionText && params.selectionText.trim().length > 0) {
+      template.push({ label: 'Copiar', role: 'copy' });
+    }
+    if (template.length > 0) {
+      Menu.buildFromTemplate(template).popup({ window: mainWindow });
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -470,6 +505,65 @@ ipcMain.on('sigre:open-external', (event, rawUrl) => {
   if (typeof rawUrl === 'string' && isSafeExternalUrl(rawUrl)) {
     shell.openExternal(rawUrl);
   }
+});
+
+ipcMain.handle('sigre:show-notification', (event, payload) => {
+  if (!isTrustedSender(event) || !payload || typeof payload !== 'object') {
+    return { ok: false, error: 'untrusted_sender' };
+  }
+  try {
+    if (!Notification.isSupported()) {
+      return { ok: false, error: 'unsupported' };
+    }
+    const id = String(payload.id || `sigre-${Date.now()}`).slice(0, 120);
+    const title = String(payload.title || 'SIGRE Quêssua').slice(0, 120);
+    const body = String(payload.body || '').slice(0, 300);
+    const route = String(payload.route || '').slice(0, 120);
+    const iconPath = path.join(__dirname, 'assets', 'icon.png');
+    const toast = new Notification({
+      title,
+      body,
+      icon: fs.existsSync(iconPath) ? iconPath : undefined,
+      urgency: 'normal',
+      timeoutType: 'default',
+    });
+    toast.on('click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        mainWindow.webContents.send('sigre:notification-click', { id, route });
+      }
+    });
+    toast.show();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : 'notify_failed' };
+  }
+});
+
+ipcMain.handle('sigre:get-permission-status', (event) => {
+  if (!isTrustedSender(event)) return null;
+  const supported = typeof Notification?.isSupported === 'function' ? Notification.isSupported() : false;
+  return {
+    hasNativePermissionPrompt: false,
+    canOpenAppSettings: process.platform === 'win32',
+    notificationsSupported: supported,
+    platform: process.platform,
+  };
+});
+
+ipcMain.on('sigre:open-settings', (event, target) => {
+  if (!isTrustedSender(event)) return;
+  if (process.platform !== 'win32') return;
+  const map = {
+    notifications: 'ms-settings:privacy-notifications',
+    location: 'ms-settings:privacy-location',
+    camera: 'ms-settings:privacy-webcam',
+    microphone: 'ms-settings:privacy-microphone',
+  };
+  const uri = map[String(target || '')] || 'ms-settings:privacy';
+  shell.openExternal(uri).catch(() => {});
 });
 
 const gotLock = app.requestSingleInstanceLock();

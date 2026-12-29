@@ -17,4 +17,13 @@ contextBridge.exposeInMainWorld('sigreDesktop', {
   reload: () => ipcRenderer.send('sigre:reload'),
   print: () => ipcRenderer.send('sigre:print'),
   openExternal: (url) => ipcRenderer.send('sigre:open-external', url),
+  showSystemNotification: (payload) => ipcRenderer.invoke('sigre:show-notification', payload),
+  getPermissionStatus: () => ipcRenderer.invoke('sigre:get-permission-status'),
+  openAppSettings: (target) => ipcRenderer.send('sigre:open-settings', target),
+  onNotificationClick: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, detail) => callback(detail);
+    ipcRenderer.on('sigre:notification-click', handler);
+    return () => ipcRenderer.removeListener('sigre:notification-click', handler);
+  },
 });

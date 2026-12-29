@@ -10,6 +10,7 @@ import {
   formatTargetSchoolsLabel,
 } from './adminUi';
 import { AdminAnnouncementsStudio, OfficialAnnouncementA4Sheet, type SchoolOption } from './AdminAnnouncementsStudio';
+import { CargoReadOnlyBanner } from '../common/CargoReadOnlyBanner';
 
 export interface AdminDemandsTabProps {
   demands: DemandEditalItem[];
@@ -29,6 +30,8 @@ export interface AdminDemandsTabProps {
   }) => Promise<{ ok: boolean; error?: string; item?: DemandEditalItem }>;
   onUpdateDemandStatus: (id: string, status: DemandStatus) => Promise<{ ok: boolean; error?: string }>;
   onDeleteDemand: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  canManageNotices?: boolean;
+  cargoLabel?: string;
 }
 
 type PublicationFilter = 'todos' | 'editais' | 'demandas' | 'aberto' | 'concluido';
@@ -41,8 +44,10 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
   onCreateDemand,
   onUpdateDemandStatus,
   onDeleteDemand,
+  canManageNotices = true,
+  cargoLabel,
 }) => {
-  const [activeTab, setActiveTab] = useState<'compor' | 'publicacoes'>('compor');
+  const [activeTab, setActiveTab] = useState<'compor' | 'publicacoes'>(canManageNotices ? 'compor' : 'publicacoes');
   const [filter, setFilter] = useState<PublicationFilter>('todos');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -120,20 +125,22 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
         </h1>
 
         <div className="inline-flex items-center p-1 rounded-full bg-[#F2F2F7] border border-black/[0.04]">
-          <button
-            type="button"
-            onClick={() => setActiveTab('compor')}
-            className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-              activeTab === 'compor' ? 'bg-white text-[#232529] shadow-sm' : 'text-[#6E6E73] hover:text-[#232529]'
-            }`}
-          >
-            Compor anúncio
-          </button>
+          {canManageNotices && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('compor')}
+              className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                activeTab === 'compor' ? 'bg-white text-[#232529] shadow-sm' : 'text-[#6E6E73] hover:text-[#232529]'
+              }`}
+            >
+              Compor anúncio
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setActiveTab('publicacoes')}
             className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer tabular-nums ${
-              activeTab === 'publicacoes' ? 'bg-white text-[#232529] shadow-sm' : 'text-[#6E6E73] hover:text-[#232529]'
+              activeTab === 'publicacoes' || !canManageNotices ? 'bg-white text-[#232529] shadow-sm' : 'text-[#6E6E73] hover:text-[#232529]'
             }`}
           >
             <span>Publicações</span>
@@ -141,6 +148,13 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
           </button>
         </div>
       </header>
+
+      {!canManageNotices && (
+        <CargoReadOnlyBanner
+          cargoLabel={cargoLabel}
+          sectionLabel="comunicados, demandas e editais municipais"
+        />
+      )}
 
       {feedback && (
         <div
@@ -158,7 +172,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
         </div>
       )}
 
-      {activeTab === 'compor' ? (
+      {activeTab === 'compor' && canManageNotices ? (
         <AdminAnnouncementsStudio
           schools={schools}
           issuedBy={issuedBy}
@@ -285,19 +299,21 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        value={selectedItem.status}
-                        disabled={busyId === selectedItem.id}
-                        onChange={(e) => handleStatusChange(selectedItem.id, e.target.value as DemandStatus)}
-                        className="h-9 px-3 rounded-full bg-[#F5F5F7] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142] cursor-pointer"
-                        aria-label="Estado da publicação"
-                      >
-                        {(['aberto', 'em_curso', 'concluido', 'arquivado'] as DemandStatus[]).map((st) => (
-                          <option key={st} value={st}>
-                            {STATUS_LABELS[st]}
-                          </option>
-                        ))}
-                      </select>
+                      {canManageNotices && (
+                        <select
+                          value={selectedItem.status}
+                          disabled={busyId === selectedItem.id}
+                          onChange={(e) => handleStatusChange(selectedItem.id, e.target.value as DemandStatus)}
+                          className="h-9 px-3 rounded-full bg-[#F5F5F7] text-xs font-semibold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142] cursor-pointer"
+                          aria-label="Estado da publicação"
+                        >
+                          {(['aberto', 'em_curso', 'concluido', 'arquivado'] as DemandStatus[]).map((st) => (
+                            <option key={st} value={st}>
+                              {STATUS_LABELS[st]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
 
                       <button
                         type="button"
@@ -308,19 +324,21 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                         <span>Exportar PDF</span>
                       </button>
 
-                      <button
-                        type="button"
-                        disabled={busyId === selectedItem.id}
-                        onClick={() => void handleDeleteClick(selectedItem.id)}
-                        className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                          confirmDeleteId === selectedItem.id
-                            ? 'bg-[#c83a2d] text-white'
-                            : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#c83a2d] hover:bg-[#fff3f1]'
-                        }`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>{confirmDeleteId === selectedItem.id ? 'Confirmar' : 'Eliminar'}</span>
-                      </button>
+                      {canManageNotices && (
+                        <button
+                          type="button"
+                          disabled={busyId === selectedItem.id}
+                          onClick={() => void handleDeleteClick(selectedItem.id)}
+                          className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                            confirmDeleteId === selectedItem.id
+                              ? 'bg-[#c83a2d] text-white'
+                              : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#c83a2d] hover:bg-[#fff3f1]'
+                          }`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{confirmDeleteId === selectedItem.id ? 'Confirmar' : 'Eliminar'}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 

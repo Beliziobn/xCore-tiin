@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Lock, User, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, ChevronRight, ShieldCheck, Building2, GraduationCap, Loader2, BookOpen, FileText, Landmark, Award, BarChart3, Settings, School, Briefcase, Check, Phone, MapPin, Users, Layers, ArrowRight, ChevronDown, ClipboardList, LayoutGrid, CreditCard, Search } from 'lucide-react';
+import { Mail, Lock, User, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, ChevronRight, ShieldCheck, Building2, GraduationCap, Loader2, BookOpen, FileText, Landmark, Award, BarChart3, Settings, School, Briefcase, Check, Phone, MapPin, Users, Layers, ArrowRight, ChevronDown, ClipboardList, LayoutGrid, CreditCard, Search, Fingerprint, ScanFace } from 'lucide-react';
 import { verifyPassword, updatePassword, encodePasswordVerifier, hasRegisteredPassword } from '../../utils/passwordService';
 import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '../../types';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
@@ -12,6 +12,18 @@ import { getSchoolRegistrationData, syncSchoolsFromServer } from '../../utils/sc
 import { saveUserToFirestore, fetchAccountRecordsByEmailFromFirestore, saveApplicationToFirestore, isEntityTombstoned, isBannedSchoolOrEntity } from '../../utils/firestoreSync';
 import { deduplicateSchoolsCanonical, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import { normalizeUserCargoFields } from '../../utils/roleCargoService';
+import { parseGoogleDisplayName, resolveGoogleOnboardingDecision } from '../../utils/googleOnboardingPolicy';
+import {
+  authenticateBiometric,
+  getBiometricCapabilities,
+  getBiometricTypeLabel,
+  getLastBiometricBinding,
+  recordApkNewAccountRegistration,
+  shouldPromptBiometricOnboarding,
+  triggerOpenSecurityModesModal,
+  type BiometricBinding,
+  type BiometricCapabilities,
+} from '../../utils/biometricAuth';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { BrandFlameIcon } from '../ui/BrandFlameIcon';
 import { NativeOutlinedInput, NativeOutlinedSelect } from '../mobile-native';
@@ -27,6 +39,7 @@ interface AuthPageProps {
   onNavigateMaps?: () => void;
   onAuthLoadingChange?: (loading: boolean, action?: 'login' | 'register') => void;
   schools?: AdminSchool[];
+  isApkMode?: boolean;
 }
 
 export const SCHOOL_ROLES_CONFIG: {
@@ -253,13 +266,31 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   onNavigateMaps,
   onAuthLoadingChange,
   schools: propSchools,
+  isApkMode = false,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [isGoogleLockedEmail, setIsGoogleLockedEmail] = useState<boolean>(false);
-  const [googleAuthMeta, setGoogleAuthMeta] = useState<{ uid?: string; photoURL?: string | null } | null>(null);
+  const [googleAuthMeta, setGoogleAuthMeta] = useState<{ uid?: string; photoURL?: string | null; email?: string } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [storageRevision, setStorageRevision] = useState(0);
+  const [biometricCaps, setBiometricCaps] = useState<BiometricCapabilities | null>(null);
+  const [biometricBinding, setBiometricBinding] = useState<BiometricBinding | null>(null);
+  const [isBiometricLoading, setIsBiometricLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadBio = async () => {
+      const caps = await getBiometricCapabilities();
+      if (!active) return;
+      setBiometricCaps(caps);
+      setBiometricBinding(getLastBiometricBinding());
+    };
+    void loadBio();
+    return () => {
+      active = false;
+    };
+  }, [mode]);
 
   // Sync registered schools via the single authoritative pipeline so account creation ALWAYS matches "Minhas Escolas"
   useEffect(() => {
@@ -505,10 +536,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       cleanEmail.includes('dmedoquessua');
     const isSuperAdmin = false;
 
-    // 1. Check local registered accounts first (0ms), while triggering background cloud sync
+    // 1. Check local registered accounts first (0ms), then wait briefly for central sync
+    // so fresh devices/browsers don't misclassify existing pending/rejected/approved accounts.
     let existingAccountLookup = findRegisteredAccountByEmail(cleanEmail);
     let existingFirestoreUser: UserAccount | null = null;
-    syncApplicationsFromServer(true).catch(() => {});
+    if (!isDirectorMunicipal && !isSuperAdmin) {
+      await Promise.race([
+        syncApplicationsFromServer(true).catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+      ]);
+      existingAccountLookup = findRegisteredAccountByEmail(cleanEmail);
+    }
 
     // Always perform targeted multi-collection Cloud Firestore lookup (8s timeout) when needed
     // so accounts created on other devices or prior domains are reliably resolved on Cloudflare Workers.
@@ -520,15 +558,61 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         existingAccountLookup = findRegisteredAccountByEmail(cleanEmail);
       } catch {}
     }
-    const approvalCheck = checkUserApprovalStatus(uid || '', cleanEmail, existingAccountLookup.app?.biNumber || existingFirestoreUser?.biNumber);
+
+    const wasDeletedByAdmin = Boolean(
+      existingAccountLookup.wasDeletedByAdmin || isAccountDeleted(cleanEmail, uid)
+    );
+    if (wasDeletedByAdmin) {
+      existingFirestoreUser = null;
+    }
+
+    const approvalCheck = checkUserApprovalStatus(
+      uid || '',
+      cleanEmail,
+      existingAccountLookup.app?.biNumber || existingFirestoreUser?.biNumber || existingAccountLookup.registeredUser?.biNumber
+    );
+
+    const parsedGoogleName = parseGoogleDisplayName(targetName);
+    let gFirst = parsedGoogleName.firstName;
+    let gLast = parsedGoogleName.lastName;
+
+    const hasApprovedApplication = Boolean(
+      approvalCheck.app &&
+        approvalCheck.status === 'ativo' &&
+        (approvalCheck.app.status === 'aprovado' || Boolean(approvalCheck.app.approvedAt))
+    );
+    const hasExplicitUserRecord = Boolean(
+      existingFirestoreUser || existingAccountLookup.registeredUser
+    );
+    const hasPreRegisteredDirectoryOnly = Boolean(
+      !approvalCheck.app &&
+        !hasExplicitUserRecord &&
+        (existingAccountLookup.teacher ||
+          existingAccountLookup.director ||
+          existingAccountLookup.dmeStaff)
+    );
+    const normalizedApprovalStatus = approvalCheck.app
+      ? approvalCheck.status
+      : approvalCheck.status === 'rejeitado' || approvalCheck.status === 'pendente'
+      ? approvalCheck.status
+      : null;
+
+    const onboardingDecision = resolveGoogleOnboardingDecision({
+      mode,
+      email: cleanEmail,
+      isDirectorMunicipal,
+      isSuperAdmin,
+      wasDeletedByAdmin,
+      hasApprovedApplication,
+      approvalStatus: normalizedApprovalStatus,
+      userStatus: existingFirestoreUser?.status || null,
+      registeredUserStatus: existingAccountLookup.registeredUser?.status || null,
+      hasExplicitUserRecord,
+      hasPreRegisteredDirectoryOnly,
+    });
 
     // Block access if this account was deleted by the Administrator / Director and user is trying to log in
-    if (
-      mode === 'login' &&
-      !isDirectorMunicipal &&
-      !isSuperAdmin &&
-      (existingAccountLookup.wasDeletedByAdmin || isAccountDeleted(cleanEmail, uid))
-    ) {
+    if (onboardingDecision === 'blocked_deleted') {
       setIsGoogleLoading(false);
       setLoading(false);
       onAuthLoadingChange?.(false);
@@ -538,43 +622,63 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       return;
     }
 
-    if (existingAccountLookup.wasDeletedByAdmin || isAccountDeleted(cleanEmail, uid)) {
-      existingFirestoreUser = null;
+    // Block access if application/account was rejected or invalidated
+    if (onboardingDecision === 'blocked_rejected') {
+      setIsGoogleLoading(false);
+      setLoading(false);
+      onAuthLoadingChange?.(false);
+      const reason =
+        approvalCheck.app?.rejectionReason ||
+        existingFirestoreUser?.rejectionReason ||
+        existingAccountLookup.registeredUser?.rejectionReason ||
+        'Homologação invalidada pela Administração Municipal.';
+      setErrorMsg(
+        `A sua homologação encontra-se indeferida / invalidada (${reason}). O acesso só será restabelecido quando a Direcção Municipal da Educação voltar a validar a sua conta.`
+      );
+      return;
     }
 
-    // Check if account already exists in the system for this exact email
-    const hasExistingAccount = Boolean(
-      isDirectorMunicipal ||
-      isSuperAdmin ||
-      existingAccountLookup.exists ||
-      approvalCheck.app ||
-      existingFirestoreUser
-    );
-
-    const names = targetName.trim().split(' ');
-    let gFirst = names[0] || 'Utilizador';
-    let gLast = names.slice(1).join(' ') || '';
-
-    // SE NÃO TEM AINDA UMA CONTA CRIADA E CADASTRADA NO SISTEMA:
+    // SE NÃO TEM AINDA UMA CONTA CADASTRADA/HOMOLOGADA NO SISTEMA (incluindo quem só consta em pré-registo):
     // Leva automaticamente o utilizador à página de inscrição (Passo 1) com o e-mail do Google bloqueado
-    if (!hasExistingAccount) {
+    if (onboardingDecision === 'redirect_register') {
       setIsGoogleLoading(false);
       setLoading(false);
       onAuthLoadingChange?.(false);
 
-      // Preenche os dados identificados na conta Google e bloqueia o e-mail
+      // Preenche os dados identificados na conta Google e bloqueia estritamente o e-mail verificado
       setEmail(cleanEmail);
       setIsGoogleLockedEmail(true);
-      setGoogleAuthMeta({ uid, photoURL });
-      if (gFirst && gFirst !== 'Utilizador' && gFirst !== 'Google') {
-        setFirstName(gFirst);
-      } else {
-        setFirstName('');
-      }
-      if (gLast && gLast !== 'Google') {
-        setLastName(gLast);
-      } else {
-        setLastName('');
+      setGoogleAuthMeta({ uid, photoURL, email: cleanEmail });
+
+      // Caso exista ficha em pré-registo (sem conta homologada), pré-preenche apenas os dados informativos
+      // sem activar a conta — o utilizador continua obrigado a concluir o registo e aguardar homologação da DME.
+      const dirMatchName =
+        existingAccountLookup.teacher?.name ||
+        existingAccountLookup.director?.name ||
+        existingAccountLookup.director?.nomeCompleto ||
+        existingAccountLookup.dmeStaff?.name ||
+        '';
+      const parsedDirName = parseGoogleDisplayName(dirMatchName);
+      setFirstName(gFirst || parsedDirName.firstName || '');
+      setLastName(gLast || parsedDirName.lastName || '');
+
+      const dirSchoolHint =
+        existingAccountLookup.teacher?.schoolName ||
+        existingAccountLookup.teacher?.nomeEscola ||
+        existingAccountLookup.director?.schoolName ||
+        existingAccountLookup.director?.nomeEscola ||
+        '';
+      if (dirSchoolHint) {
+        const matchedCanonical = resolveCanonicalSchool(registeredSchools, {
+          schoolId:
+            (existingAccountLookup.teacher as any)?.schoolId ||
+            (existingAccountLookup.director as any)?.schoolId,
+          schoolName: dirSchoolHint,
+        });
+        if (matchedCanonical) {
+          setSelectedSchoolId(matchedCanonical.id);
+          setSchoolOrUnitName(matchedCanonical.name);
+        }
       }
 
       // Se estava no login, inicia o assistente de inscrição no Passo 1; se já estava a inscrever-se, preserva o passo e perfil escolhidos
@@ -592,7 +696,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setMode('register');
       onModeChange?.('register');
       setGoogleNotice(
-        `O e-mail ${cleanEmail} foi vinculado com sucesso. Selecione o seu perfil e escola e conclua a sua inscrição com este e-mail.`
+        hasPreRegisteredDirectoryOnly
+          ? `O e-mail ${cleanEmail} foi verificado pelo Google e está bloqueado para esta inscrição. Localizámos dados pré-registados, mas ainda não possui conta homologada: complete todos os campos obrigatórios e aguarde a homologação da Direcção Municipal da Educação.`
+          : `O e-mail ${cleanEmail} foi verificado pelo Google e está bloqueado para esta inscrição. Preencha os restantes dados obrigatórios (perfil, escola/unidade, nome completo, B.I., telefone e palavra-passe) para concluir o pedido e aguardar homologação da Direcção Municipal da Educação.`
       );
 
       // Rola suavemente até ao início do formulário de inscrição
@@ -606,48 +712,61 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       return;
     }
 
-    // SE JÁ POSSUI CONTA CADASTRADA:
-    // 1. Se a candidatura estiver pendente de homologação
-    if (approvalCheck.app && approvalCheck.status === 'pendente') {
+    // SE ESTÁ PENDENTE DE HOMOLOGAÇÃO (por candidatura ou conta de utilizador):
+    // Encaminha estritamente para PendingApprovalPage — nunca entra no painel.
+    if (onboardingDecision === 'pending_homologation') {
+      setIsGoogleLoading(false);
+      setLoading(false);
+      onAuthLoadingChange?.(false);
       const app = approvalCheck.app;
-      const isDmeMember = app.scope === 'administracao' || app.type === 'membro_dme' || Boolean(app.adminRole);
-      const dmeCfg = isDmeMember ? ADMIN_ROLES_CONFIG.find((c) => c.id === app.adminRole) : undefined;
-      const pendingUser: UserAccount = {
-        id: app.userId || uid || 'usr_' + Date.now(),
-        firstName: gFirst,
-        lastName: gLast,
+      const baseUser = existingFirestoreUser || existingAccountLookup.registeredUser;
+      const isDmeMember = Boolean(
+        app
+          ? app.scope === 'administracao' || app.type === 'membro_dme' || Boolean(app.adminRole)
+          : baseUser?.scope === 'administracao' || baseUser?.role === 'admin' || Boolean(baseUser?.adminRole || baseUser?.adminStaffRole)
+      );
+      const resolvedPendingAdminRole = isDmeMember
+        ? app?.adminRole || baseUser?.adminRole || baseUser?.adminStaffRole || 'chefe_reparticao'
+        : undefined;
+      const dmeCfg = isDmeMember ? ADMIN_ROLES_CONFIG.find((c) => c.id === resolvedPendingAdminRole) : undefined;
+      const pendingFirst = gFirst || baseUser?.firstName || parseGoogleDisplayName(app?.fullName).firstName || 'Utilizador';
+      const pendingLast = gLast || baseUser?.lastName || parseGoogleDisplayName(app?.fullName).lastName || '';
+      const pendingUser: UserAccount = normalizeUserCargoFields({
+        id: app?.userId || baseUser?.id || uid || 'usr_' + Date.now(),
+        firstName: pendingFirst,
+        lastName: pendingLast,
         email: cleanEmail,
-        role: isDmeMember ? 'admin' : app.type === 'professor' || app.schoolRole === 'professor' ? 'professor' : 'diretor',
-        scope: isDmeMember ? 'administracao' : app.scope || 'escola',
-        schoolRole: isDmeMember ? undefined : app.schoolRole,
-        adminRole: isDmeMember ? (app.adminRole || 'chefe_reparticao') : undefined,
-        cargoTitle: app.roleRequested || dmeCfg?.label || 'Candidato Institucional',
-        schoolName: isDmeMember ? 'Direcção Municipal da Educação de Quêssua' : (app.schoolName || 'Unidade Escolar'),
-        schoolId: isDmeMember ? undefined : app.schoolId,
-        municipalityOrDepartment: app.municipality || 'Quêssua',
+        role: isDmeMember
+          ? 'admin'
+          : app?.type === 'professor' || app?.schoolRole === 'professor' || baseUser?.role === 'professor' || baseUser?.schoolRole === 'professor'
+          ? 'professor'
+          : 'diretor',
+        scope: isDmeMember ? 'administracao' : app?.scope || baseUser?.scope || 'escola',
+        schoolRole: isDmeMember ? undefined : app?.schoolRole || baseUser?.schoolRole,
+        adminRole: resolvedPendingAdminRole,
+        adminStaffRole: resolvedPendingAdminRole,
+        cargoTitle: app?.roleRequested || baseUser?.cargoTitle || dmeCfg?.label || 'Candidato Institucional',
+        schoolName: isDmeMember
+          ? 'Direcção Municipal da Educação de Quêssua'
+          : app?.schoolName || baseUser?.schoolName || 'Unidade Escolar',
+        schoolId: isDmeMember ? undefined : app?.schoolId || baseUser?.schoolId,
+        municipalityOrDepartment: app?.municipality || baseUser?.municipalityOrDepartment || 'Quêssua',
         titlePrefix: isDmeMember
-          ? (dmeCfg?.prefix || 'Quadro DME')
-          : app.type === 'professor' || app.schoolRole === 'professor'
+          ? dmeCfg?.prefix || 'Quadro DME'
+          : app?.type === 'professor' || app?.schoolRole === 'professor' || baseUser?.role === 'professor'
           ? 'Prof.'
           : 'Director',
-        greeting: `Olá ${gFirst}`,
-        avatar: photoURL || undefined,
+        greeting: `Olá ${pendingFirst}`,
+        avatar: photoURL || baseUser?.avatar || undefined,
+        biNumber: app?.biNumber || baseUser?.biNumber,
+        phone: app?.phone || baseUser?.phone,
         status: 'pendente',
-      };
+      });
       onLoginSuccess(pendingUser);
       return;
     }
 
-    // 2. Se foi indeferida
-    if (approvalCheck.app && approvalCheck.status === 'rejeitado') {
-      setErrorMsg(
-        `A sua candidatura foi indeferida pela administração: ${approvalCheck.app.rejectionReason || 'Contacte a Direção Municipal da Educação.'}`
-      );
-      setIsGoogleLoading(false);
-      return;
-    }
-
-    // 3. Se possui conta ativa, resolver credenciais e entrar
+    // 3. Apenas conta oficialmente homologada / titular DME / explicitamente activa entra no painel
     let resolvedRole: 'admin' | 'diretor' | 'professor' = 'diretor';
     let resolvedScope: 'escola' | 'administracao' = 'escola';
     let resolvedSchoolRole: SchoolStaffRole | undefined = undefined;
@@ -799,35 +918,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       }
     }
 
-    if (
-      !isSuperAdmin &&
-      !isDirectorMunicipal &&
-      (approvalCheck.status === 'rejeitado' ||
-        (existingFirestoreUser?.status === 'rejeitado' && approvalCheck.status !== 'ativo'))
-    ) {
-      setIsGoogleLoading(false);
-      onAuthLoadingChange?.(false);
-      const reason =
-        approvalCheck.app?.rejectionReason ||
-        existingFirestoreUser?.rejectionReason ||
-        'Homologação invalidada pela Administração Municipal.';
-      setErrorMsg(
-        `A sua homologação encontra-se invalidada / recusada (${reason}). A sua conta está INATIVA mesmo com as suas credenciais — o acesso só será restabelecido quando a homologação voltar a ser validada.`
-      );
-      return;
-    }
-
-    const isApprovedByApp = Boolean(
-      approvalCheck.status === 'ativo' &&
-        approvalCheck.app &&
-        (approvalCheck.app.status === 'aprovado' || Boolean(approvalCheck.app.approvedAt))
-    );
-    const resolvedAccountStatus: 'ativo' | 'pendente' =
-      isSuperAdmin || isDirectorMunicipal || isApprovedByApp
-        ? 'ativo'
-        : existingFirestoreUser?.status === 'pendente' || approvalCheck.status === 'pendente'
-        ? 'pendente'
-        : 'ativo';
+    const resolvedAccountStatus: 'ativo' = 'ativo';
 
     const regUserGoogle = existingAccountLookup.registeredUser;
     const latestRegisteredGoogle =
@@ -1053,13 +1144,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
 
     if (step === 3) {
+      const effectiveEmail = (isGoogleLockedEmail && googleAuthMeta?.email ? googleAuthMeta.email : email).trim();
       const newFieldErrors: { [key: string]: string } = {};
       const requiredChecks: [string, string, string][] = [
         ['bi', biNumber, 'Informe o número do Bilhete de Identidade.'],
         ['phone', phone, 'Informe o seu telefone.'],
         ['firstName', firstName, 'Informe o seu primeiro nome.'],
         ['lastName', lastName, 'Informe o seu sobrenome.'],
-        ['email', email, 'Informe o seu e-mail institucional.'],
+        ['email', effectiveEmail, 'Informe o seu e-mail institucional.'],
         ['password', password, 'Defina uma palavra-passe.'],
       ];
 
@@ -1073,7 +1165,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       }
 
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email.trim())) {
+      if (!emailRegex.test(effectiveEmail)) {
         newFieldErrors.email = 'Informe um e-mail válido.';
         setFieldErrors(newFieldErrors);
         setStepErrors((prev) => ({ ...prev, 3: 'Informe um e-mail institucional válido.' }));
@@ -1607,8 +1699,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         // Trigger background cloud sync without blocking the user interface
         syncApplicationsFromServer().catch(() => {});
 
+        // Enforce the verified Google email when locked so it cannot be swapped before submission
+        const effectiveEmail = (isGoogleLockedEmail && googleAuthMeta?.email ? googleAuthMeta.email : email).trim();
+
         // 1. Block duplicate registration of an existing email or BI — except when requesting a verified link to an unlinked teacher dossier
-        const dupCheck = checkDuplicateRegistration(email.trim(), biNumber.trim());
+        const dupCheck = checkDuplicateRegistration(effectiveEmail, biNumber.trim());
         const isTeacherLinkFlow = Boolean(
           dupCheck.canLinkExistingTeacher &&
             dupCheck.matchedTeacher &&
@@ -1679,15 +1774,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         const newUserId = googleAuthMeta?.uid || 'usr_' + Date.now();
 
         // Save exact password and generate deterministic verifier token
-        const pwdRes = updatePassword(email.trim(), password);
-        const passwordVerifier = pwdRes.verifier || encodePasswordVerifier(email.trim(), password);
+        const pwdRes = updatePassword(effectiveEmail, password);
+        const passwordVerifier = pwdRes.verifier || encodePasswordVerifier(effectiveEmail, password);
 
         // All homologations (every role & school) now route centrally to the Municipal Admin account (dmedoquessua@gmail.com)
         const targetApproverRole: 'admin' | 'diretor' = 'admin';
         const targetDirectorName = `Director Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL})`;
         const targetDirectorEmail = OFFICIAL_DME_ADMIN_EMAIL;
 
-        const normalizedRegEmail = email.trim().toLowerCase();
+        const normalizedRegEmail = effectiveEmail.toLowerCase();
         const newUser: UserAccount = {
           id: newUserId,
           firstName: userFirst,
@@ -1777,6 +1872,31 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         setRegistrationSubmitted(true);
         setSuccessMsg(null);
         onAuthLoadingChange?.(false);
+
+        if (isApkMode) {
+          const regCount = recordApkNewAccountRegistration();
+          void (async () => {
+            const caps = await getBiometricCapabilities();
+            if (
+              shouldPromptBiometricOnboarding({
+                isApkMode: true,
+                email: newUser.email,
+                isNewApkRegistration: true,
+                capabilities: caps,
+                hasBinding: false,
+                isDismissed: false,
+                apkOpenCount: 1,
+                apkNewRegistrationCount: regCount,
+              })
+            ) {
+              triggerOpenSecurityModesModal({
+                reason: 'onboarding_new_15',
+                email: newUser.email,
+                userName: newUser.fullName || `${newUser.firstName} ${newUser.lastName}`.trim(),
+              });
+            }
+          })();
+        }
       } catch (err) {
         console.error('Erro ao registar utilizador:', err);
         const failMsg = 'Ocorreu um problema ao submeter a inscrição na base de dados central. Por favor, tente novamente.';
@@ -2887,7 +3007,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <div className="notice" style={{ marginBottom: 20, marginTop: 0 }}>
                   <ShieldCheck />
                   <div>
-                    <strong>Conta Google verificada ({email})</strong>
+                    <strong>Conta Google verificada ({isGoogleLockedEmail && googleAuthMeta?.email ? googleAuthMeta.email : email})</strong>
                     <span>{googleNotice}</span>
                   </div>
                 </div>
@@ -3955,6 +4075,136 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       )}
                     </button>
 
+                    {biometricCaps?.supported && biometricBinding && (
+                      <button
+                        id="biometric-login-btn"
+                        type="button"
+                        disabled={loading || isBiometricLoading}
+                        onClick={async () => {
+                          setErrorMsg(null);
+                          setSuccessMsg(null);
+                          setIsBiometricLoading(true);
+                          onAuthLoadingChange?.(true, 'login');
+                          try {
+                            const targetEmail = biometricBinding.email;
+                            const preferredType = biometricBinding.types[0] || (biometricCaps.hasFace && !biometricCaps.hasFingerprint ? 'face' : biometricCaps.hasFingerprint ? 'fingerprint' : 'platform');
+                            const authRes = await authenticateBiometric(targetEmail, preferredType);
+                            if (!authRes.ok) {
+                              if (authRes.errorCode === 'key_invalidated' || authRes.errorCode === 'key_missing') {
+                                setBiometricBinding(getLastBiometricBinding());
+                              }
+                              if (authRes.errorCode !== 'cancelled') {
+                                setErrorMsg(
+                                  authRes.errorMessage ||
+                                    'A biometria apresentada não corresponde à conta vinculada. Entre com a palavra-passe.'
+                                );
+                              }
+                              return;
+                            }
+
+                            try {
+                              await Promise.race([
+                                syncApplicationsFromServer(true),
+                                new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+                              ]);
+                            } catch {
+                              // continue with local verified records
+                            }
+
+                            const isMasterAdmin = targetEmail === OFFICIAL_DME_ADMIN_EMAIL;
+                            if (!isMasterAdmin && isAccountDeleted(targetEmail)) {
+                              setErrorMsg('Esta conta foi removida pela Administração Municipal.');
+                              return;
+                            }
+
+                            const lookup = findRegisteredAccountByEmail(targetEmail);
+                            const approval = checkUserApprovalStatus(lookup.registeredUser?.id, targetEmail, lookup.registeredUser?.biNumber || lookup.app?.biNumber);
+
+                            if (!isMasterAdmin && approval.status === 'rejeitado') {
+                              setErrorMsg('A sua conta encontra-se inactiva ou recusada pela Administração Municipal.');
+                              return;
+                            }
+
+                            let resolvedUser: UserAccount | null = lookup.registeredUser || null;
+                            if (!resolvedUser && isMasterAdmin) {
+                              resolvedUser = {
+                                id: 'admin-dme-quessua-master',
+                                firstName: 'Director Municipal',
+                                lastName: 'da Educação',
+                                fullName: 'Director Municipal da Educação de Quêssua',
+                                email: OFFICIAL_DME_ADMIN_EMAIL,
+                                role: 'admin',
+                                scope: 'administracao',
+                                adminRole: 'diretor_municipal',
+                                adminStaffRole: 'diretor_municipal',
+                                cargoTitle: 'Director Municipal da Educação de Quêssua',
+                                schoolName: 'Direcção Municipal da Educação de Quêssua',
+                                municipalityOrDepartment: 'Quêssua',
+                                titlePrefix: 'Dr.',
+                                greeting: 'Olá Director Municipal',
+                                status: 'ativo',
+                              };
+                            } else if (!resolvedUser && lookup.app) {
+                              const app = lookup.app;
+                              const isDme = app.scope === 'administracao' || app.type === 'membro_dme' || Boolean(app.adminRole);
+                              const first = (app.fullName || 'Utilizador').trim().split(/\s+/)[0] || 'Utilizador';
+                              const last = (app.fullName || '').trim().split(/\s+/).slice(1).join(' ');
+                              resolvedUser = {
+                                id: app.id,
+                                firstName: first,
+                                lastName: last,
+                                fullName: app.fullName || targetEmail,
+                                email: targetEmail,
+                                role: isDme ? 'admin' : app.type === 'professor' || app.schoolRole === 'professor' ? 'professor' : 'diretor',
+                                scope: isDme ? 'administracao' : 'escola',
+                                schoolRole: isDme ? undefined : app.schoolRole || (app.type === 'professor' ? 'professor' : 'diretor_geral'),
+                                adminRole: isDme ? app.adminRole || 'chefe_reparticao' : undefined,
+                                adminStaffRole: isDme ? app.adminRole || 'chefe_reparticao' : undefined,
+                                cargoTitle: app.roleRequested || 'Quadro Institucional',
+                                schoolName: isDme ? 'Direcção Municipal da Educação de Quêssua' : app.schoolName || 'Unidade Escolar',
+                                schoolId: isDme ? undefined : app.schoolId,
+                                municipalityOrDepartment: app.municipality || 'Quêssua',
+                                greeting: `Olá ${first}`,
+                                phone: app.phone,
+                                biNumber: app.biNumber,
+                                status: approval.status === 'ativo' ? 'ativo' : 'pendente',
+                              };
+                            }
+
+                            if (!resolvedUser) {
+                              setEmail(targetEmail);
+                              setErrorMsg('Não foi possível localizar os dados da conta localmente. Entre com a palavra-passe.');
+                              return;
+                            }
+
+                            onLoginSuccess(normalizeUserCargoFields(resolvedUser));
+                          } finally {
+                            setIsBiometricLoading(false);
+                            onAuthLoadingChange?.(false);
+                          }
+                        }}
+                        className="w-full min-h-[48px] h-[48px] rounded-full bg-[#F5F5F7] hover:bg-[#EBEBF0] border border-[#E5E5EA] text-[#232529] font-semibold text-sm transition-colors cursor-pointer active:scale-[0.99] disabled:opacity-70 flex items-center justify-center gap-2"
+                      >
+                        {isBiometricLoading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin text-[#E05A4F] shrink-0" />
+                            <span>A validar biometria...</span>
+                          </>
+                        ) : (
+                          <>
+                            {(biometricBinding.types[0] === 'face' || (biometricCaps.hasFace && !biometricCaps.hasFingerprint)) ? (
+                              <ScanFace className="w-4 h-4 text-[#E05A4F] shrink-0" />
+                            ) : (
+                              <Fingerprint className="w-4 h-4 text-[#E05A4F] shrink-0" />
+                            )}
+                            <span className="truncate">
+                              Entrar com {getBiometricTypeLabel(biometricBinding.types[0] || (biometricCaps.hasFace && !biometricCaps.hasFingerprint ? 'face' : biometricCaps.hasFingerprint ? 'fingerprint' : 'platform'))}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
                     {/* Separador Oficial Google */}
                     <div className="relative my-3">
                       <div className="absolute inset-0 flex items-center">
@@ -3967,13 +4217,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       </div>
                     </div>
 
-                    <div className="w-full flex flex-col items-center">
+                    <div className="w-full flex flex-col items-center gap-2">
                       <GoogleSignInButton
                         onClick={handleGoogleSignInFlow}
                         isLoading={isGoogleLoading}
                         label="Continuar com o Google"
                         className="w-full justify-center max-md:min-h-[48px]"
                       />
+                      <p className="text-[11px] leading-snug text-center text-[#6E6E73] max-w-[320px]">
+                        Novos utilizadores serão encaminhados para completar o registo e aguardar homologação da DME.
+                      </p>
                     </div>
 
                     {/* Switch to Register */}

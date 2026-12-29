@@ -1,7 +1,6 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import zlib from "zlib";
 import {
   ALLOWED_NATIVE_DOWNLOAD_FILENAMES,
   isBinaryDownloadContentType,
@@ -211,8 +210,6 @@ function buildPackageEntry(
   const localPortable = portableFilename ? resolveVerifiedLocalBinary(rootDir, portableFilename) : null;
   const portableEnvUrl = sanitizeConfiguredUrl(configuredPortableEnvUrl);
 
-  const kitMeta = getNativeSourceKitStatus(rootDir, platform === "apk" ? "android" : "windows");
-
   if (localPrimary) {
     return {
       platform,
@@ -232,7 +229,6 @@ function buildPackageEntry(
       sizeBytes: localPrimary.sizeBytes,
       sha256: localPrimary.sha256,
       updatedAt: localPrimary.updatedAt,
-      ...kitMeta,
     };
   }
 
@@ -255,7 +251,6 @@ function buildPackageEntry(
       sizeBytes: null,
       sha256: null,
       updatedAt: null,
-      ...kitMeta,
     };
   }
 
@@ -277,7 +272,6 @@ function buildPackageEntry(
     sizeBytes: null,
     sha256: null,
     updatedAt: null,
-    ...kitMeta,
   };
 }
 
@@ -428,250 +422,5 @@ export async function verifyExternalPackageBinary(
   }
 }
 
-// ============================================================================
-// DETERMINISTIC PURE-NODE ZIP PACKAGER FOR SYNCHRONIZED NATIVE SOURCE KITS
-// ============================================================================
-const CRC32_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
 
-function computeCrc32(buf: Buffer): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    crc = CRC32_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-interface ZipInputEntry {
-  name: string;
-  data: Buffer;
-  mtime?: Date;
-}
-
-function toDosTimeDate(date: Date): { dosTime: number; dosDate: number } {
-  const year = Math.max(1980, date.getFullYear());
-  const month = date.getMonth() + 1;
-  const day = date.getDate();
-  const hours = date.getHours();
-  const minutes = date.getMinutes();
-  const seconds = Math.floor(date.getSeconds() / 2);
-  const dosTime = ((hours & 0x1f) << 11) | ((minutes & 0x3f) << 5) | (seconds & 0x1f);
-  const dosDate = (((year - 1980) & 0x7f) << 9) | ((month & 0x0f) << 5) | (day & 0x1f);
-  return { dosTime, dosDate };
-}
-
-export function createZipBuffer(entries: ZipInputEntry[]): Buffer {
-  const localParts: Buffer[] = [];
-  const centralParts: Buffer[] = [];
-  let offset = 0;
-
-  for (const entry of entries) {
-    const cleanName = entry.name.replace(/\\/g, "/").replace(/^\/+/, "");
-    const nameBuf = Buffer.from(cleanName, "utf8");
-    const rawData = entry.data;
-    const crc = computeCrc32(rawData);
-    const compressed = zlib.deflateRawSync(rawData, { level: 6 });
-    const useDeflate = compressed.length < rawData.length;
-    const payload = useDeflate ? compressed : rawData;
-    const method = useDeflate ? 8 : 0;
-    const { dosTime, dosDate } = toDosTimeDate(entry.mtime || new Date());
-
-    const localHeader = Buffer.alloc(30);
-    localHeader.writeUInt32LE(0x04034b50, 0); // Local file header signature
-    localHeader.writeUInt16LE(20, 4); // Version needed (2.0)
-    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
-    localHeader.writeUInt16LE(method, 8);
-    localHeader.writeUInt16LE(dosTime, 10);
-    localHeader.writeUInt16LE(dosDate, 12);
-    localHeader.writeUInt32LE(crc, 14);
-    localHeader.writeUInt32LE(payload.length, 18);
-    localHeader.writeUInt32LE(rawData.length, 22);
-    localHeader.writeUInt16LE(nameBuf.length, 26);
-    localHeader.writeUInt16LE(0, 28);
-
-    localParts.push(localHeader, nameBuf, payload);
-
-    const centralHeader = Buffer.alloc(46);
-    centralHeader.writeUInt32LE(0x02014b50, 0); // Central directory header signature
-    centralHeader.writeUInt16LE(20, 4); // Version made by
-    centralHeader.writeUInt16LE(20, 6); // Version needed
-    centralHeader.writeUInt16LE(0x0800, 8); // UTF-8 flag
-    centralHeader.writeUInt16LE(method, 10);
-    centralHeader.writeUInt16LE(dosTime, 12);
-    centralHeader.writeUInt16LE(dosDate, 14);
-    centralHeader.writeUInt32LE(crc, 16);
-    centralHeader.writeUInt32LE(payload.length, 20);
-    centralHeader.writeUInt32LE(rawData.length, 24);
-    centralHeader.writeUInt16LE(nameBuf.length, 28);
-    centralHeader.writeUInt16LE(0, 30); // Extra len
-    centralHeader.writeUInt16LE(0, 32); // Comment len
-    centralHeader.writeUInt16LE(0, 34); // Disk start
-    centralHeader.writeUInt16LE(0, 36); // Internal attrs
-    centralHeader.writeUInt32LE(0, 38); // External attrs
-    centralHeader.writeUInt32LE(offset, 42);
-
-    centralParts.push(centralHeader, nameBuf);
-    offset += localHeader.length + nameBuf.length + payload.length;
-  }
-
-  const centralDirBuf = Buffer.concat(centralParts);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0); // End of central directory signature
-  eocd.writeUInt16LE(0, 4);
-  eocd.writeUInt16LE(0, 6);
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
-  eocd.writeUInt32LE(centralDirBuf.length, 12);
-  eocd.writeUInt32LE(offset, 16);
-  eocd.writeUInt16LE(0, 20);
-
-  return Buffer.concat([...localParts, centralDirBuf, eocd]);
-}
-
-export type NativeKitTarget = "android" | "windows";
-
-const KIT_EXCLUDED_DIRS = new Set(["node_modules", "build", ".gradle", ".idea", "dist", "out", ".git"]);
-
-function collectDirectoryFiles(
-  baseDir: string,
-  zipPrefix: string,
-  entries: ZipInputEntry[],
-  currentDir = baseDir
-): void {
-  if (!fs.existsSync(currentDir)) return;
-  const items = fs.readdirSync(currentDir, { withFileTypes: true });
-  for (const item of items) {
-    if (item.name === ".DS_Store" || item.name === "Thumbs.db") continue;
-    const fullPath = path.join(currentDir, item.name);
-    if (item.isDirectory()) {
-      if (KIT_EXCLUDED_DIRS.has(item.name)) continue;
-      collectDirectoryFiles(baseDir, zipPrefix, entries, fullPath);
-    } else if (item.isFile()) {
-      const lower = item.name.toLowerCase();
-      if (lower.endsWith(".apk") || lower.endsWith(".exe") || lower.endsWith(".jks") || lower.endsWith(".keystore")) {
-        continue;
-      }
-      const rel = path.relative(baseDir, fullPath).replace(/\\/g, "/");
-      const stat = fs.statSync(fullPath);
-      entries.push({
-        name: `${zipPrefix}/${rel}`,
-        data: fs.readFileSync(fullPath),
-        mtime: stat.mtime,
-      });
-    }
-  }
-}
-
-export function getNativeSourceKitStatus(
-  rootDir: string,
-  target: NativeKitTarget
-): { kitFilename: string; kitDownloadUrl: string; kitReady: boolean } {
-  const kitFilename =
-    target === "android"
-      ? `SIGRE-Quessua-Android-Kit-${NATIVE_APP_VERSION}.zip`
-      : `SIGRE-Quessua-Windows-Kit-${NATIVE_APP_VERSION}.zip`;
-  const embeddedIndex =
-    target === "android"
-      ? path.resolve(rootDir, "apps", "android-apk", "app", "src", "main", "assets", "www", "index.html")
-      : path.resolve(rootDir, "apps", "windows-exe", "app", "index.html");
-  const projectMarker =
-    target === "android"
-      ? path.resolve(rootDir, "apps", "android-apk", "app", "build.gradle.kts")
-      : path.resolve(rootDir, "apps", "windows-exe", "main.js");
-  return {
-    kitFilename,
-    kitDownloadUrl: `/api/apps/kit/${target}`,
-    kitReady: fs.existsSync(embeddedIndex) && fs.existsSync(projectMarker),
-  };
-}
-
-export function buildNativeSourceKitZip(
-  rootDir: string,
-  target: NativeKitTarget
-): { filename: string; buffer: Buffer; fileCount: number } | null {
-  const sourceDir =
-    target === "android"
-      ? path.resolve(rootDir, "apps", "android-apk")
-      : path.resolve(rootDir, "apps", "windows-exe");
-
-  if (!fs.existsSync(sourceDir)) {
-    return null;
-  }
-
-  const rootFolder =
-    target === "android"
-      ? `SIGRE-Quessua-Android-Kit-${NATIVE_APP_VERSION}`
-      : `SIGRE-Quessua-Windows-Kit-${NATIVE_APP_VERSION}`;
-  const filename = `${rootFolder}.zip`;
-  const entries: ZipInputEntry[] = [];
-
-  collectDirectoryFiles(sourceDir, `${rootFolder}/${target === "android" ? "android-apk" : "windows-exe"}`, entries);
-
-  const workflowPath = path.resolve(rootDir, ".github", "workflows", "build-native-apps.yml");
-  if (fs.existsSync(workflowPath)) {
-    entries.push({
-      name: `${rootFolder}/.github/workflows/build-native-apps.yml`,
-      data: fs.readFileSync(workflowPath),
-      mtime: fs.statSync(workflowPath).mtime,
-    });
-  }
-
-  const instructions =
-    target === "android"
-      ? [
-          `SIGRE Quêssua — Kit Nativo Android v${NATIVE_APP_VERSION} (Sigre Tech)`,
-          "========================================================================",
-          "",
-          "Este pacote contém o projeto Kotlin/AndroidX completo com a interface SIGRE",
-          "já compilada e embutida em android-apk/app/src/main/assets/www/.",
-          "",
-          "Como gerar o ficheiro final SIGRE-Quessua-2.4.0.apk:",
-          "1. Abra a pasta 'android-apk' no Android Studio (ou utilize JDK 17 + Android SDK).",
-          "2. Execute: ./gradlew assembleRelease --no-daemon (ou Build > Generate Signed APK).",
-          "3. O APK final assinado fica em app/build/outputs/apk/release/.",
-          "4. IMPORTANTE: Preserve sempre o mesmo applicationId (com.sigre.quessua) e a",
-          "   mesma keystore (sigre-release.jks) em todas as futuras atualizações.",
-          "5. Depois de gerar o .apk, pode publicá-lo diretamente no painel Aplicativos",
-          "   do SIGRE para distribuição imediata a todos os dispositivos.",
-          "",
-        ].join("\n")
-      : [
-          `SIGRE Quêssua — Kit Nativo Windows v${NATIVE_APP_VERSION} (Sigre Tech)`,
-          "========================================================================",
-          "",
-          "Este pacote contém o projeto nativo Windows (Electron + protocolo sigre-app://)",
-          "com a interface SIGRE já compilada e embutida em windows-exe/app/.",
-          "",
-          "Como gerar o ficheiro final SIGRE-Quessua-Setup-2.4.0.exe:",
-          "1. Abra a pasta 'windows-exe' num PC Windows com Node.js 20+ instalado.",
-          "2. Execute: npm install",
-          "3. Execute: npm run build:win",
-          "4. Os instaladores oficiais (.exe Setup e Portable) ficam em windows-exe/dist/.",
-          "5. Depois de gerar o .exe, pode publicá-lo diretamente no painel Aplicativos",
-          "   do SIGRE para distribuição imediata aos computadores da rede.",
-          "",
-        ].join("\n");
-
-  entries.push({
-    name: `${rootFolder}/INSTRUCOES_COMPILACAO.txt`,
-    data: Buffer.from(instructions, "utf8"),
-    mtime: new Date(),
-  });
-
-  if (entries.length === 0) {
-    return null;
-  }
-
-  const buffer = createZipBuffer(entries);
-  return { filename, buffer, fileCount: entries.length };
-}
 

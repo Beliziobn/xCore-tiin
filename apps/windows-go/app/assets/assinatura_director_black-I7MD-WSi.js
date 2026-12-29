@@ -1,0 +1,1 @@
+var e=`/assets/assinatura_director_black-BqQSZU_U.webp`;export{e as t};

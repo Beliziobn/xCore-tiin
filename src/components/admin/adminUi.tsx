@@ -77,7 +77,7 @@ export function resolveOfficialSignatory(item?: Partial<DemandEditalItem>): {
   return {
     roleLine: 'Director Municipal da Educação do Quêssua',
     nameLine: cleanName,
-    originNote: '(Assinado digitalmente na origem, DMEQ)',
+    originNote: '(Assinado digitalmente na origem, DME)',
   };
 }
 
@@ -101,8 +101,8 @@ export function buildCommuniqueParagraphs(item: {
     : `devendo o seu cumprimento ocorrer no prazo estabelecido por esta Direcção.`;
 
   const opening = titleText
-    ? `A Direcção Municipal de Educação do Quêssua (DMEQ) comunica ${addresseeScope} que entra em execução o presente ${kindLabel} referente a "${titleText}", ${dueText}`
-    : `A Direcção Municipal de Educação do Quêssua (DMEQ) comunica ${addresseeScope} que entra em execução o presente ${kindLabel}, ${dueText}`;
+    ? `A Direcção Municipal de Educação do Quêssua (DME) comunica ${addresseeScope} que entra em execução o presente ${kindLabel} referente a "${titleText}", ${dueText}`
+    : `A Direcção Municipal de Educação do Quêssua (DME) comunica ${addresseeScope} que entra em execução o presente ${kindLabel}, ${dueText}`;
 
   const rawDescription = String(item.description || '').trim();
   const bodyParagraphs = rawDescription
@@ -188,7 +188,7 @@ export async function exportDemandEditalPdf(item: DemandEditalItem): Promise<voi
   doc.text('ADMINISTRAÇÃO MUNICIPAL DO QUÊSSUA', pageWidth / 2, y, { align: 'center' });
   y += 4.8;
   doc.setFont('times', 'bold');
-  doc.text('DIRECÇÃO MUNICIPAL DE EDUCAÇÃO DO QUÊSSUA (DMEQ)', pageWidth / 2, y, { align: 'center' });
+  doc.text('DIRECÇÃO MUNICIPAL DE EDUCAÇÃO DO QUÊSSUA (DME)', pageWidth / 2, y, { align: 'center' });
   y += 14;
 
   // Destinatário alinhado à direita (metade direita da página)

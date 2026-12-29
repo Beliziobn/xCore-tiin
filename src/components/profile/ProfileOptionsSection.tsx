@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { verifyPassword, updatePassword, hasRegisteredPassword } from '../../utils/passwordService';
 import { compressImageFileToDataUrl } from '../../utils/imageCompressor';
-import { User, CreditCard, Bell, Lock, X, Check, Camera, ArrowLeft } from 'lucide-react';
+import { User, CreditCard, Bell, Lock, X, Check, Camera, ArrowLeft, ShieldCheck, Fingerprint } from 'lucide-react';
+import { triggerOpenApkPermissionsModal } from '../../utils/mobilePermissions';
+import { triggerOpenSecurityModesModal } from '../../utils/biometricAuth';
 import { SigreIcon } from '../ui/SigreIcon';
 import { ModalShell, SoftCard } from '../ui/SigrePrimitives';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
@@ -467,6 +469,14 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                   showChevron: true,
                   onClick: () => setActiveModal('notifications'),
                 },
+                {
+                  id: 'btn-permissoes-dispositivo',
+                  title: 'Permissões e notificações do dispositivo',
+                  subtitle: 'Alertas no topo do ecrã, localização e dispositivos opcionais',
+                  icon: <ShieldCheck className="w-5 h-5" />,
+                  showChevron: true,
+                  onClick: () => triggerOpenApkPermissionsModal(),
+                },
               ]}
             />
           </div>
@@ -476,6 +486,19 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
             <GroupedActionList
               heading="Segurança"
               items={[
+                {
+                  id: 'btn-modos-seguranca',
+                  title: 'Modos de segurança',
+                  subtitle: 'Vincular impressão digital ou Face ID para iniciar sessão',
+                  icon: <Fingerprint className="w-5 h-5" />,
+                  showChevron: true,
+                  onClick: () =>
+                    triggerOpenSecurityModesModal({
+                      reason: 'profile',
+                      email: user.email,
+                      userName: user.name,
+                    }),
+                },
                 {
                   id: 'btn-alterar-senha',
                   title: 'Alterar palavra-passe',

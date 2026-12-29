@@ -1,31 +1,51 @@
 package com.sigre.quessua;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.hardware.fingerprint.FingerprintManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
+import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -37,28 +57,46 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
 
 public class MainActivity extends Activity {
 
     private static final String LIVE_HOST = "sigredmedoquessua.com";
     private static final String LIVE_WWW_HOST = "www.sigredmedoquessua.com";
-    private static final String LIVE_ENTRY_URL = "https://" + LIVE_HOST + "/?platform=apk";
     private static final String LOCAL_ASSET_HOST = "appassets.androidplatform.net";
+    private static final String LOCAL_ENTRY_URL = "https://" + LOCAL_ASSET_HOST + "/www/index.html";
     private static final String OFFLINE_URL = "https://" + LOCAL_ASSET_HOST + "/offline.html";
     private static final int FILE_CHOOSER_REQ_CODE = 4201;
+    private static final int PERMISSIONS_REQ_CODE = 4202;
+    private static final String PERMISSIONS_PREFS_NAME = "sigre_permissions_prefs";
+    private static final String PERMISSIONS_PROMPT_VERSION_KEY = "permissions_prompt_version";
+    private static final int CURRENT_PERMISSIONS_PROMPT_VERSION = 2;
+    private static final String NOTIFICATION_CHANNEL_ID = "sigre_official_alerts";
 
     private static final String NATIVE_INJECT_JS =
             "(function(){"
             + "try{"
             + "window.__SIGRE_NATIVE__='android';"
             + "window.__SIGRE_STANDALONE_PLATFORM__='apk';"
+            + "if(document.documentElement){document.documentElement.classList.add('sigre-native-app');}"
             + "if(!document.getElementById('sigre-native-hide-preview')){"
             + "var st=document.createElement('style');"
             + "st.id='sigre-native-hide-preview';"
@@ -67,6 +105,13 @@ public class MainActivity extends Activity {
             + "}"
             + "if(!window.__SIGRE_ANDROID_HOOKS__){"
             + "window.__SIGRE_ANDROID_HOOKS__=true;"
+            + "document.addEventListener('contextmenu',function(ev){"
+            + "var t=ev.target;"
+            + "if(!t||!t.closest)return;"
+            + "var editable=t.closest('input,textarea,select,[contenteditable=\"true\"],[contenteditable=\"\"]');"
+            + "var sel=window.getSelection?String(window.getSelection()).trim():'';"
+            + "if(!editable&&!sel){ev.preventDefault();}"
+            + "},true);"
             + "var isExtContact=function(href){"
             + "if(!href)return false;"
             + "var l=String(href).trim().toLowerCase();"
@@ -74,11 +119,15 @@ public class MainActivity extends Activity {
             + "if(l.indexOf('https://wa.me/')===0||l.indexOf('http://wa.me/')===0||l.indexOf('https://api.whatsapp.com/')===0||l.indexOf('https://web.whatsapp.com/')===0)return true;"
             + "return false;"
             + "};"
+            + "var isInAppOrigin=function(u){"
+            + "var l=String(u||'').trim().toLowerCase();"
+            + "return l.indexOf('appassets.androidplatform.net')!==-1||l.indexOf('accounts.google.com')!==-1||l.indexOf('.firebaseapp.com')!==-1||l.indexOf('sigredmedoquessua.com')!==-1;"
+            + "};"
             + "var origOpen=window.open;"
             + "window.open=function(u,t,f){"
             + "if(typeof u==='string'&&u.trim()){"
             + "var s=u.trim();"
-            + "if(isExtContact(s)||(/^https?:\\/\\//i.test(s)&&s.toLowerCase().indexOf('sigredmedoquessua.com')===-1)){"
+            + "if(isExtContact(s)||(/^https?:\\/\\//i.test(s)&&!isInAppOrigin(s))){"
             + "if(window.SigreNative&&window.SigreNative.openExternalUrl){window.SigreNative.openExternalUrl(s);return null;}"
             + "}"
             + "}"
@@ -105,7 +154,7 @@ public class MainActivity extends Activity {
             + "return;"
             + "}"
             + "var target=(el.getAttribute('target')||'').toLowerCase();"
-            + "var isOtherHost=/^https?:\\/\\//i.test(href)&&href.toLowerCase().indexOf('sigredmedoquessua.com')===-1;"
+            + "var isOtherHost=/^https?:\\/\\//i.test(href)&&!isInAppOrigin(href);"
             + "if(isExtContact(raw)||isExtContact(href)||(target==='_blank'&&isOtherHost)){"
             + "ev.preventDefault();"
             + "ev.stopPropagation();"
@@ -120,6 +169,13 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private boolean showingOffline = false;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private PermissionRequest pendingWebPermissionRequest;
+    private GeolocationPermissions.Callback pendingGeolocationCallback;
+    private String pendingGeolocationOrigin;
+    private boolean permissionRequestInFlight = false;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private String pendingNotifRoute;
+    private String pendingNotifId;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -163,7 +219,12 @@ public class MainActivity extends Activity {
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setGeolocationEnabled(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setHapticFeedbackEnabled(true);
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
@@ -179,10 +240,41 @@ public class MainActivity extends Activity {
                 Uri uri = request.getUrl();
                 if (uri != null && LOCAL_ASSET_HOST.equalsIgnoreCase(uri.getHost())) {
                     String p = uri.getPath();
-                    if (p == null || p.isEmpty() || "/".equals(p)) p = "/offline.html";
-                    String rel = p.startsWith("/") ? p.substring(1) : p;
-                    if (!rel.contains("..")) {
-                        return openLocalAsset(rel);
+                    if (p == null) p = "/";
+                    if ("/api".equals(p) || p.startsWith("/api/") || p.startsWith("/socket.io")) {
+                        byte[] jsonBytes = "{\"success\":false,\"staticCdnMode\":true,\"error\":\"standalone_local_api_disabled\"}"
+                                .getBytes(StandardCharsets.UTF_8);
+                        Map<String, String> apiHeaders = new HashMap<>();
+                        apiHeaders.put("Cache-Control", "no-store");
+                        apiHeaders.put("Access-Control-Allow-Origin", "*");
+                        return new WebResourceResponse(
+                                "application/json",
+                                "UTF-8",
+                                404,
+                                "Not Found",
+                                apiHeaders,
+                                new java.io.ByteArrayInputStream(jsonBytes)
+                        );
+                    }
+                    if ("/offline.html".equals(p) || "/sigre-icon.png".equals(p)) {
+                        return openLocalAsset(p.substring(1));
+                    }
+                    String normalized;
+                    if (p.isEmpty() || "/".equals(p)) {
+                        normalized = "www/index.html";
+                    } else if (p.startsWith("/www/")) {
+                        normalized = p.substring(1);
+                    } else {
+                        normalized = "www" + p;
+                    }
+                    if (!normalized.contains("..")) {
+                        WebResourceResponse res = openLocalAsset(normalized);
+                        if (res != null) return res;
+                        String lastSeg = normalized.substring(normalized.lastIndexOf('/') + 1);
+                        if (!lastSeg.contains(".")) {
+                            WebResourceResponse spaFallback = openLocalAsset("www/index.html");
+                            if (spaFallback != null) return spaFallback;
+                        }
                     }
                 }
                 return super.shouldInterceptRequest(view, request);
@@ -205,9 +297,11 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 view.evaluateJavascript(NATIVE_INJECT_JS, null);
-                if (url != null && url.contains(LIVE_HOST)) {
+                if (url != null && (url.contains(LOCAL_ASSET_HOST) || url.contains(LIVE_HOST))) {
                     showingOffline = false;
                 }
+                notifyWebPermissionsUpdated();
+                flushPendingNotificationRoute();
             }
 
             @Override
@@ -216,8 +310,12 @@ public class MainActivity extends Activity {
                 if (request != null && request.isForMainFrame()) {
                     Uri u = request.getUrl();
                     if (u != null && (LIVE_HOST.equalsIgnoreCase(u.getHost()) || LIVE_WWW_HOST.equalsIgnoreCase(u.getHost()))) {
-                        showingOffline = true;
-                        view.loadUrl(OFFLINE_URL);
+                        if (hasBundledApp()) {
+                            view.loadUrl(LOCAL_ENTRY_URL);
+                        } else {
+                            showingOffline = true;
+                            view.loadUrl(OFFLINE_URL);
+                        }
                     }
                 }
             }
@@ -267,6 +365,51 @@ public class MainActivity extends Activity {
                     return false;
                 }
             }
+
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                if (request == null) return;
+                runOnUiThread(() -> {
+                    List<String> missing = new ArrayList<>();
+                    String[] resources = request.getResources();
+                    if (resources != null) {
+                        for (String res : resources) {
+                            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) && !hasPermission(Manifest.permission.CAMERA)) {
+                                missing.add(Manifest.permission.CAMERA);
+                            } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res) && !hasPermission(Manifest.permission.RECORD_AUDIO)) {
+                                missing.add(Manifest.permission.RECORD_AUDIO);
+                            }
+                        }
+                    }
+                    if (missing.isEmpty()) {
+                        request.grant(resources != null ? resources : new String[0]);
+                    } else {
+                        if (pendingWebPermissionRequest != null) {
+                            pendingWebPermissionRequest.deny();
+                        }
+                        pendingWebPermissionRequest = request;
+                        launchNativePermissionPrompt(missing);
+                    }
+                });
+            }
+
+            @Override
+            public void onGeolocationPermissionsShowPrompt(final String origin, final GeolocationPermissions.Callback callback) {
+                if (origin == null || callback == null) return;
+                if (hasLocationPermission()) {
+                    callback.invoke(origin, true, false);
+                } else {
+                    if (pendingGeolocationCallback != null && pendingGeolocationOrigin != null) {
+                        pendingGeolocationCallback.invoke(pendingGeolocationOrigin, false, false);
+                    }
+                    pendingGeolocationOrigin = origin;
+                    pendingGeolocationCallback = callback;
+                    List<String> locPerms = new ArrayList<>();
+                    locPerms.add(Manifest.permission.ACCESS_FINE_LOCATION);
+                    locPerms.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+                    launchNativePermissionPrompt(locPerms);
+                }
+            }
         });
 
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
@@ -284,31 +427,718 @@ public class MainActivity extends Activity {
         });
 
         registerNetworkReconnectObserver();
+        createNotificationChannel();
+        captureNotificationIntent(getIntent());
 
-        if (isNetworkOnline()) {
-            webView.loadUrl(LIVE_ENTRY_URL);
+        if (hasBundledApp()) {
+            showingOffline = false;
+            webView.loadUrl(LOCAL_ENTRY_URL);
         } else {
             showingOffline = true;
             webView.loadUrl(OFFLINE_URL);
+        }
+
+        mainHandler.postDelayed(this::maybeRequestStartupPermissions, 900L);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureNotificationIntent(intent);
+        flushPendingNotificationRoute();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            notifyWebPermissionsUpdated();
+            flushPendingNotificationRoute();
+        }
+    }
+
+    private boolean hasPermission(String permission) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean hasLocationPermission() {
+        return hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                || hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION);
+    }
+
+    private boolean hasNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return hasPermission(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        return true;
+    }
+
+    private boolean hasStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return hasPermission(Manifest.permission.READ_MEDIA_IMAGES);
+        }
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            return hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                    && hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        }
+        return hasPermission(Manifest.permission.READ_EXTERNAL_STORAGE);
+    }
+
+    private List<String> getRequiredRuntimePermissions() {
+        List<String> list = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            list.add(Manifest.permission.POST_NOTIFICATIONS);
+            list.add(Manifest.permission.READ_MEDIA_IMAGES);
+        } else {
+            list.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+                list.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            }
+        }
+        list.add(Manifest.permission.CAMERA);
+        list.add(Manifest.permission.RECORD_AUDIO);
+        list.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        list.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        return list;
+    }
+
+    private List<String> getMissingRuntimePermissions() {
+        List<String> missing = new ArrayList<>();
+        for (String perm : getRequiredRuntimePermissions()) {
+            if (!hasPermission(perm)) {
+                missing.add(perm);
+            }
+        }
+        return missing;
+    }
+
+    private List<String> getPermissionsForKey(String key) {
+        List<String> list = new ArrayList<>();
+        String k = key == null ? "" : key.trim().toLowerCase(Locale.ROOT);
+        if ("notifications".equals(k)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                list.add(Manifest.permission.POST_NOTIFICATIONS);
+            }
+        } else if ("camera".equals(k)) {
+            list.add(Manifest.permission.CAMERA);
+        } else if ("microphone".equals(k)) {
+            list.add(Manifest.permission.RECORD_AUDIO);
+        } else if ("location".equals(k)) {
+            list.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            list.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        } else if ("storage".equals(k)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                list.add(Manifest.permission.READ_MEDIA_IMAGES);
+            } else {
+                list.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+                    list.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+                }
+            }
+        }
+        return list;
+    }
+
+    private void launchNativePermissionPrompt(List<String> permissions) {
+        Set<String> uniqueMissing = new LinkedHashSet<>();
+        for (String perm : permissions) {
+            if (!hasPermission(perm)) {
+                uniqueMissing.add(perm);
+            }
+        }
+        if (uniqueMissing.isEmpty()) {
+            notifyWebPermissionsUpdated();
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || permissionRequestInFlight) return;
+        permissionRequestInFlight = true;
+        try {
+            requestPermissions(uniqueMissing.toArray(new String[0]), PERMISSIONS_REQ_CODE);
+        } catch (Exception e) {
+            permissionRequestInFlight = false;
+            notifyWebPermissionsUpdated();
+        }
+    }
+
+    private void maybeRequestStartupPermissions() {
+        SharedPreferences prefs = getSharedPreferences(PERMISSIONS_PREFS_NAME, Context.MODE_PRIVATE);
+        int savedVersion = prefs.getInt(PERMISSIONS_PROMPT_VERSION_KEY, 0);
+        List<String> missing = getMissingRuntimePermissions();
+        if (missing.isEmpty()) {
+            if (savedVersion < CURRENT_PERMISSIONS_PROMPT_VERSION) {
+                prefs.edit().putInt(PERMISSIONS_PROMPT_VERSION_KEY, CURRENT_PERMISSIONS_PROMPT_VERSION).apply();
+            }
+            return;
+        }
+        if (savedVersion < CURRENT_PERMISSIONS_PROMPT_VERSION) {
+            prefs.edit().putInt(PERMISSIONS_PROMPT_VERSION_KEY, CURRENT_PERMISSIONS_PROMPT_VERSION).apply();
+            launchNativePermissionPrompt(missing);
+        }
+    }
+
+    private void flushPendingWebPermissionRequest() {
+        if (pendingWebPermissionRequest == null) return;
+        PermissionRequest req = pendingWebPermissionRequest;
+        pendingWebPermissionRequest = null;
+        List<String> allowed = new ArrayList<>();
+        String[] resources = req.getResources();
+        if (resources != null) {
+            for (String res : resources) {
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                    if (hasPermission(Manifest.permission.CAMERA)) allowed.add(res);
+                } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                    if (hasPermission(Manifest.permission.RECORD_AUDIO)) allowed.add(res);
+                } else {
+                    allowed.add(res);
+                }
+            }
+        }
+        if (!allowed.isEmpty()) {
+            req.grant(allowed.toArray(new String[0]));
+        } else {
+            req.deny();
+        }
+    }
+
+    private void flushPendingGeolocationRequest() {
+        if (pendingGeolocationCallback == null || pendingGeolocationOrigin == null) return;
+        GeolocationPermissions.Callback cb = pendingGeolocationCallback;
+        String origin = pendingGeolocationOrigin;
+        pendingGeolocationCallback = null;
+        pendingGeolocationOrigin = null;
+        cb.invoke(origin, hasLocationPermission(), false);
+    }
+
+    private String buildPermissionStatusJson() {
+        try {
+            boolean notifGranted = hasNotificationPermission();
+            boolean cameraGranted = hasPermission(Manifest.permission.CAMERA);
+            boolean micGranted = hasPermission(Manifest.permission.RECORD_AUDIO);
+            boolean locGranted = hasLocationPermission();
+            boolean storageGranted = hasStoragePermission();
+            boolean allGranted = notifGranted && cameraGranted && micGranted && locGranted && storageGranted;
+
+            JSONObject perms = new JSONObject();
+            perms.put("notifications", notifGranted ? "granted" : "denied");
+            perms.put("camera", cameraGranted ? "granted" : "denied");
+            perms.put("microphone", micGranted ? "granted" : "denied");
+            perms.put("location", locGranted ? "granted" : "denied");
+            perms.put("storage", storageGranted ? "granted" : "denied");
+
+            JSONObject root = new JSONObject();
+            root.put("hasNativePermissionPrompt", true);
+            root.put("canOpenAppSettings", true);
+            root.put("allGranted", allGranted);
+            root.put("androidSdk", Build.VERSION.SDK_INT);
+            root.put("promptVersion", CURRENT_PERMISSIONS_PROMPT_VERSION);
+            root.put("permissions", perms);
+            return root.toString();
+        } catch (Exception e) {
+            return "{\"hasNativePermissionPrompt\":true,\"canOpenAppSettings\":true,\"allGranted\":false}";
+        }
+    }
+
+    private void notifyWebPermissionsUpdated() {
+        if (webView == null) return;
+        final String payload = buildPermissionStatusJson();
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            try {
+                webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('sigre-permissions-updated',{detail:" + payload + "}));",
+                        null
+                );
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (manager == null) return;
+                NotificationChannel channel = new NotificationChannel(
+                        NOTIFICATION_CHANNEL_ID,
+                        "SIGRE Quêssua — Avisos",
+                        NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("Alertas oficiais da DME, novos alunos, pedidos de declaração e homologações.");
+                channel.enableVibration(true);
+                channel.setShowBadge(true);
+                manager.createNotificationChannel(channel);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void captureNotificationIntent(Intent intent) {
+        if (intent == null) return;
+        String route = intent.getStringExtra("sigre_notif_route");
+        String notifId = intent.getStringExtra("sigre_notif_id");
+        if ((route != null && !route.trim().isEmpty()) || (notifId != null && !notifId.trim().isEmpty())) {
+            pendingNotifRoute = route != null ? route.trim() : "";
+            pendingNotifId = notifId != null ? notifId.trim() : "";
+            intent.removeExtra("sigre_notif_route");
+            intent.removeExtra("sigre_notif_id");
+        }
+    }
+
+    private void flushPendingNotificationRoute() {
+        if (webView == null) return;
+        if ((pendingNotifRoute == null || pendingNotifRoute.isEmpty()) && (pendingNotifId == null || pendingNotifId.isEmpty())) {
+            return;
+        }
+        final String route = pendingNotifRoute != null ? pendingNotifRoute : "";
+        final String id = pendingNotifId != null ? pendingNotifId : "";
+        pendingNotifRoute = null;
+        pendingNotifId = null;
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("id", id);
+            obj.put("route", route);
+            final String payload = obj.toString();
+            runOnUiThread(() -> {
+                if (webView == null) return;
+                webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('sigre-notification-click',{detail:" + payload + "}));",
+                        null
+                );
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void showNativeNotification(String id, String title, String body, String route) {
+        if (!hasNotificationPermission()) return;
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return;
+            String safeId = (id != null && !id.trim().isEmpty()) ? id.trim() : "sigre-" + System.currentTimeMillis();
+            String safeTitle = (title != null && !title.trim().isEmpty()) ? title.trim() : "SIGRE Quêssua";
+            if (safeTitle.length() > 120) safeTitle = safeTitle.substring(0, 120);
+            String safeBody = body != null ? body.trim() : "";
+            if (safeBody.length() > 300) safeBody = safeBody.substring(0, 300);
+
+            Intent tapIntent = new Intent(this, MainActivity.class);
+            tapIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            tapIntent.putExtra("sigre_notif_id", safeId);
+            tapIntent.putExtra("sigre_notif_route", route != null ? route : "");
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                flags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pendingIntent = PendingIntent.getActivity(this, safeId.hashCode(), tapIntent, flags);
+
+            int smallIconRes = getResources().getIdentifier("ic_flame", "drawable", getPackageName());
+            if (smallIconRes == 0) {
+                smallIconRes = getApplicationInfo().icon;
+            }
+            Bitmap largeIcon = null;
+            try {
+                largeIcon = BitmapFactory.decodeResource(getResources(), getApplicationInfo().icon);
+            } catch (Exception ignored) {
+            }
+
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
+                    : new Notification.Builder(this);
+            builder.setSmallIcon(smallIconRes)
+                    .setContentTitle(safeTitle)
+                    .setContentText(safeBody)
+                    .setStyle(new Notification.BigTextStyle().bigText(safeBody))
+                    .setAutoCancel(true)
+                    .setContentIntent(pendingIntent);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                builder.setColor(0xFFE05A4F);
+            }
+            if (largeIcon != null) {
+                builder.setLargeIcon(largeIcon);
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                builder.setPriority(Notification.PRIORITY_HIGH);
+            }
+            manager.notify(safeId.hashCode(), builder.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String normalizeBiometricEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String biometricKeyAlias(String email) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(normalizeBiometricEmail(email).getBytes(StandardCharsets.UTF_8));
+        StringBuilder sb = new StringBuilder("sigre_bio_");
+        for (int i = 0; i < Math.min(12, digest.length); i++) {
+            sb.append(String.format(Locale.ROOT, "%02x", digest[i]));
+        }
+        return sb.toString();
+    }
+
+    private boolean hasFingerprintHardware() {
+        try {
+            return getPackageManager().hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean hasFaceHardware() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                return getPackageManager().hasSystemFeature(PackageManager.FEATURE_FACE);
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private String buildBiometricCapabilitiesJson() {
+        try {
+            boolean hasFp = hasFingerprintHardware();
+            boolean hasFace = hasFaceHardware();
+            boolean isEnrolled = false;
+            boolean strongAvailable = false;
+            String status = "no_hardware";
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                BiometricManager bm = (BiometricManager) getSystemService(Context.BIOMETRIC_SERVICE);
+                if (bm != null) {
+                    int strong = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+                    int weak = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
+                    strongAvailable = strong == BiometricManager.BIOMETRIC_SUCCESS;
+                    isEnrolled = strongAvailable || weak == BiometricManager.BIOMETRIC_SUCCESS;
+                    if (isEnrolled) {
+                        status = "ready";
+                    } else if (strong == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+                            || weak == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
+                        status = "none_enrolled";
+                    } else if (strong == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
+                            || weak == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) {
+                        status = "hw_unavailable";
+                    }
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                BiometricManager bm = (BiometricManager) getSystemService(Context.BIOMETRIC_SERVICE);
+                if (bm != null) {
+                    int res = bm.canAuthenticate();
+                    strongAvailable = res == BiometricManager.BIOMETRIC_SUCCESS;
+                    isEnrolled = strongAvailable;
+                    if (isEnrolled) {
+                        status = "ready";
+                    } else if (res == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
+                        status = "none_enrolled";
+                    } else if (res == BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) {
+                        status = "hw_unavailable";
+                    }
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && hasFp) {
+                FingerprintManager fm = (FingerprintManager) getSystemService(Context.FINGERPRINT_SERVICE);
+                if (fm != null && fm.isHardwareDetected()) {
+                    if (fm.hasEnrolledFingerprints()) {
+                        isEnrolled = true;
+                        strongAvailable = true;
+                        status = "ready";
+                    } else {
+                        status = "none_enrolled";
+                    }
+                }
+            }
+
+            String mode;
+            if ("no_hardware".equals(status) || (!hasFp && !hasFace && !isEnrolled)) {
+                mode = "none";
+            } else if (hasFp && hasFace) {
+                mode = "both";
+            } else if (hasFp) {
+                mode = "fingerprint";
+            } else if (hasFace) {
+                mode = "face";
+            } else if (isEnrolled) {
+                mode = "platform";
+            } else {
+                mode = "none";
+            }
+
+            JSONObject obj = new JSONObject();
+            obj.put("supported", !"none".equals(mode));
+            obj.put("hasFingerprint", hasFp);
+            obj.put("hasFace", hasFace);
+            obj.put("mode", mode);
+            obj.put("isEnrolled", isEnrolled);
+            obj.put("strongAvailable", strongAvailable);
+            obj.put("status", status);
+            obj.put("source", "android_native");
+            return obj.toString();
+        } catch (Exception e) {
+            return "{\"supported\":false,\"hasFingerprint\":false,\"hasFace\":false,\"mode\":\"none\",\"isEnrolled\":false,\"status\":\"error\",\"source\":\"android_native\"}";
+        }
+    }
+
+    private void deleteBiometricKey(String email) {
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            String alias = biometricKeyAlias(email);
+            if (ks.containsAlias(alias)) {
+                ks.deleteEntry(alias);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private SecretKey createOrReplaceBiometricKey(String email) throws Exception {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null;
+        deleteBiometricKey(email);
+        String alias = biometricKeyAlias(email);
+        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        KeyGenParameterSpec.Builder builder = new KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT
+        )
+                .setBlockModes(KeyProperties.BLOCK_MODE_CBC)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_PKCS7)
+                .setUserAuthenticationRequired(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setInvalidatedByBiometricEnrollment(true);
+        }
+        kg.init(builder.build());
+        return kg.generateKey();
+    }
+
+    private SecretKey getExistingBiometricKey(String email) throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        String alias = biometricKeyAlias(email);
+        if (!ks.containsAlias(alias)) return null;
+        return (SecretKey) ks.getKey(alias, null);
+    }
+
+    private Cipher buildBiometricCipher(SecretKey key) throws Exception {
+        Cipher cipher = Cipher.getInstance(
+                KeyProperties.KEY_ALGORITHM_AES + "/" + KeyProperties.BLOCK_MODE_CBC + "/" + KeyProperties.ENCRYPTION_PADDING_PKCS7
+        );
+        cipher.init(Cipher.ENCRYPT_MODE, key);
+        return cipher;
+    }
+
+    private void emitBiometricResult(
+            String action,
+            boolean ok,
+            String email,
+            String biometricType,
+            String errorCode,
+            String errorMessage
+    ) {
+        if (webView == null) return;
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("action", action);
+            obj.put("ok", ok);
+            obj.put("email", normalizeBiometricEmail(email));
+            obj.put("biometricType", biometricType == null ? "platform" : biometricType);
+            obj.put("errorCode", errorCode == null ? "" : errorCode);
+            obj.put("errorMessage", errorMessage == null ? "" : errorMessage);
+            final String payload = obj.toString();
+            runOnUiThread(() -> {
+                if (webView == null) return;
+                webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('sigre-biometric-result',{detail:" + payload + "}));",
+                        null
+                );
+            });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String promptLabelForType(String preferredType) {
+        String p = preferredType == null ? "" : preferredType.trim().toLowerCase(Locale.ROOT);
+        if ("face".equals(p)) return "Face ID";
+        if ("fingerprint".equals(p)) return "Impressão digital";
+        return "Biometria";
+    }
+
+    private void enrollBiometricForUser(final String email, final String preferredType) {
+        final String cleanEmail = normalizeBiometricEmail(email);
+        final String bioType = (preferredType != null && !preferredType.trim().isEmpty())
+                ? preferredType.trim().toLowerCase(Locale.ROOT)
+                : "platform";
+        if (cleanEmail.isEmpty()) {
+            emitBiometricResult("enroll", false, cleanEmail, bioType, "invalid_email", "Conta inválida.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            emitBiometricResult("enroll", false, cleanEmail, bioType, "unsupported_os", "Actualize o Android para usar biometria integrada.");
+            return;
+        }
+        try {
+            String label = promptLabelForType(bioType);
+            BiometricPrompt prompt = new BiometricPrompt.Builder(this)
+                    .setTitle("Vincular " + label)
+                    .setSubtitle("SIGRE Quêssua • " + cleanEmail)
+                    .setNegativeButton("Cancelar", getMainExecutor(), (dialog, which) ->
+                            emitBiometricResult("enroll", false, cleanEmail, bioType, "cancelled", "Operação cancelada."))
+                    .build();
+
+            BiometricPrompt.AuthenticationCallback cb = new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                    emitBiometricResult("enroll", true, cleanEmail, bioType, "", "");
+                }
+
+                @Override
+                public void onAuthenticationError(int errorCode, CharSequence errString) {
+                    String code = (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                            || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) ? "cancelled" : "auth_error";
+                    emitBiometricResult("enroll", false, cleanEmail, bioType, code, errString != null ? errString.toString() : "Erro biométrico.");
+                }
+
+                @Override
+                public void onAuthenticationFailed() {
+                    emitBiometricResult("enroll", false, cleanEmail, bioType, "not_recognized", "Biometria não reconhecida pelo dispositivo.");
+                }
+            };
+
+            SecretKey key = createOrReplaceBiometricKey(cleanEmail);
+            if (key != null) {
+                Cipher cipher = buildBiometricCipher(key);
+                prompt.authenticate(new BiometricPrompt.CryptoObject(cipher), new CancellationSignal(), getMainExecutor(), cb);
+            } else {
+                prompt.authenticate(new CancellationSignal(), getMainExecutor(), cb);
+            }
+        } catch (Exception e) {
+            deleteBiometricKey(cleanEmail);
+            emitBiometricResult("enroll", false, cleanEmail, bioType, "keystore_error", "Não foi possível activar a biometria neste dispositivo.");
+        }
+    }
+
+    private void authenticateBiometricForUser(final String email, final String preferredType) {
+        final String cleanEmail = normalizeBiometricEmail(email);
+        final String bioType = (preferredType != null && !preferredType.trim().isEmpty())
+                ? preferredType.trim().toLowerCase(Locale.ROOT)
+                : "platform";
+        if (cleanEmail.isEmpty()) {
+            emitBiometricResult("authenticate", false, cleanEmail, bioType, "invalid_email", "Conta inválida.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            emitBiometricResult("authenticate", false, cleanEmail, bioType, "unsupported_os", "Biometria indisponível nesta versão do Android.");
+            return;
+        }
+        try {
+            SecretKey key = getExistingBiometricKey(cleanEmail);
+            if (key == null) {
+                emitBiometricResult(
+                        "authenticate",
+                        false,
+                        cleanEmail,
+                        bioType,
+                        "key_missing",
+                        "Inicie sessão com palavra-passe para voltar a vincular a biometria."
+                );
+                return;
+            }
+            Cipher cipher = buildBiometricCipher(key);
+            String label = promptLabelForType(bioType);
+            BiometricPrompt prompt = new BiometricPrompt.Builder(this)
+                    .setTitle("Entrar com " + label)
+                    .setSubtitle("SIGRE Quêssua • " + cleanEmail)
+                    .setNegativeButton("Usar palavra-passe", getMainExecutor(), (dialog, which) ->
+                            emitBiometricResult("authenticate", false, cleanEmail, bioType, "cancelled", "Operação cancelada."))
+                    .build();
+
+            BiometricPrompt.AuthenticationCallback cb = new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                    emitBiometricResult("authenticate", true, cleanEmail, bioType, "", "");
+                }
+
+                @Override
+                public void onAuthenticationError(int errorCode, CharSequence errString) {
+                    String code = (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                            || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED) ? "cancelled" : "auth_error";
+                    emitBiometricResult("authenticate", false, cleanEmail, bioType, code, errString != null ? errString.toString() : "Erro biométrico.");
+                }
+
+                @Override
+                public void onAuthenticationFailed() {
+                    emitBiometricResult("authenticate", false, cleanEmail, bioType, "not_recognized", "A biometria apresentada não corresponde à registada neste telefone.");
+                }
+            };
+            prompt.authenticate(new BiometricPrompt.CryptoObject(cipher), new CancellationSignal(), getMainExecutor(), cb);
+        } catch (KeyPermanentlyInvalidatedException e) {
+            deleteBiometricKey(cleanEmail);
+            emitBiometricResult(
+                    "authenticate",
+                    false,
+                    cleanEmail,
+                    bioType,
+                    "key_invalidated",
+                    "Foi registada uma nova impressão digital ou Face ID no telefone. Por segurança, entre com a palavra-passe e volte a vincular."
+            );
+        } catch (Exception e) {
+            emitBiometricResult("authenticate", false, cleanEmail, bioType, "keystore_error", "Não foi possível validar a biometria guardada no sistema.");
+        }
+    }
+
+    private void openSystemAppSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.fromParts("package", getPackageName(), null));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(MainActivity.this, "Não foi possível abrir as definições do telefone.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == PERMISSIONS_REQ_CODE) {
+            permissionRequestInFlight = false;
+            flushPendingWebPermissionRequest();
+            flushPendingGeolocationRequest();
+            notifyWebPermissionsUpdated();
+        }
+    }
+
+    private boolean hasBundledApp() {
+        try (InputStream is = getAssets().open("www/index.html")) {
+            return is != null;
+        } catch (Exception e) {
+            return false;
         }
     }
 
     private boolean isLivePortalHost(String host) {
         if (host == null) return false;
         String h = host.toLowerCase(Locale.ROOT);
-        return LIVE_HOST.equals(h) || LIVE_WWW_HOST.equals(h) || LOCAL_ASSET_HOST.equals(h);
+        return LOCAL_ASSET_HOST.equals(h)
+                || LIVE_HOST.equals(h)
+                || LIVE_WWW_HOST.equals(h);
     }
 
     private boolean handleNavigationUri(Uri uri) {
         String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
         String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
 
-        // Stay inside native WebView for the live SIGRE portal and Google/Firebase OAuth flows
-        if ("https".equals(scheme) && (isLivePortalHost(host) || host.endsWith(".firebaseapp.com") || host.equals("accounts.google.com"))) {
+        // Stay inside native app WebView for bundled assets and Google/Firebase OAuth flows
+        if ("https".equals(scheme) && (LOCAL_ASSET_HOST.equals(host)
+                || host.endsWith(".firebaseapp.com")
+                || host.equals("accounts.google.com")
+                || host.equals("apis.google.com")
+                || host.equals("oauth2.googleapis.com"))) {
             return false;
         }
 
-        // Open WhatsApp, Phone, Email, SMS, and external websites in their real native Android apps
+        // Open WhatsApp, Phone, Email, SMS, PDF links, and external websites in native Android apps
         openExternalUri(uri);
         return true;
     }
@@ -367,11 +1197,11 @@ public class MainActivity extends Activity {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
-                    if (showingOffline && webView != null) {
+                    if (showingOffline && webView != null && !hasBundledApp()) {
                         runOnUiThread(() -> {
                             showingOffline = false;
                             if (webView != null) {
-                                webView.loadUrl(LIVE_ENTRY_URL);
+                                webView.loadUrl(hasBundledApp() ? LOCAL_ENTRY_URL : OFFLINE_URL);
                             }
                         });
                     }
@@ -385,13 +1215,28 @@ public class MainActivity extends Activity {
     private WebResourceResponse openLocalAsset(String relativePath) {
         try {
             InputStream stream = getAssets().open(relativePath);
-            String mime = relativePath.endsWith(".html") ? "text/html"
-                    : relativePath.endsWith(".png") ? "image/png"
-                    : relativePath.endsWith(".svg") ? "image/svg+xml"
-                    : "application/octet-stream";
+            String lower = relativePath.toLowerCase(Locale.ROOT);
+            String mime;
+            if (lower.endsWith(".html") || lower.endsWith(".htm")) mime = "text/html";
+            else if (lower.endsWith(".js") || lower.endsWith(".mjs")) mime = "text/javascript";
+            else if (lower.endsWith(".css")) mime = "text/css";
+            else if (lower.endsWith(".json")) mime = "application/json";
+            else if (lower.endsWith(".svg")) mime = "image/svg+xml";
+            else if (lower.endsWith(".png")) mime = "image/png";
+            else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) mime = "image/jpeg";
+            else if (lower.endsWith(".webp")) mime = "image/webp";
+            else if (lower.endsWith(".ico")) mime = "image/x-icon";
+            else if (lower.endsWith(".woff2")) mime = "font/woff2";
+            else if (lower.endsWith(".woff")) mime = "font/woff";
+            else if (lower.endsWith(".ttf")) mime = "font/ttf";
+            else if (lower.endsWith(".pdf")) mime = "application/pdf";
+            else mime = "application/octet-stream";
+
             Map<String, String> headers = new HashMap<>();
-            headers.put("Cache-Control", "no-cache");
-            return new WebResourceResponse(mime, "utf-8", 200, "OK", headers, stream);
+            headers.put("Cache-Control", lower.endsWith(".html") ? "no-cache" : "public, max-age=31536000");
+            headers.put("Access-Control-Allow-Origin", "*");
+            headers.put("X-Content-Type-Options", "nosniff");
+            return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, stream);
         } catch (Exception e) {
             return null;
         }
@@ -428,6 +1273,12 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {
         }
+        if (pendingWebPermissionRequest != null) {
+            pendingWebPermissionRequest.deny();
+            pendingWebPermissionRequest = null;
+        }
+        pendingGeolocationCallback = null;
+        pendingGeolocationOrigin = null;
         if (webView != null) {
             webView.stopLoading();
             webView.removeJavascriptInterface("SigreNative");
@@ -510,12 +1361,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean isStandalone() {
-            return false;
+            return true;
         }
 
         @JavascriptInterface
         public boolean isStandaloneBundle() {
-            return false;
+            return true;
         }
 
         @JavascriptInterface
@@ -535,7 +1386,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (webView != null) {
                     showingOffline = false;
-                    webView.loadUrl(LIVE_ENTRY_URL);
+                    webView.loadUrl(hasBundledApp() ? LOCAL_ENTRY_URL : OFFLINE_URL);
                 }
             });
         }
@@ -564,6 +1415,58 @@ public class MainActivity extends Activity {
                         .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
                         .build());
             });
+        }
+
+        @JavascriptInterface
+        public String getPermissionStatus() {
+            return buildPermissionStatusJson();
+        }
+
+        @JavascriptInterface
+        public void requestAllPermissions() {
+            runOnUiThread(() -> launchNativePermissionPrompt(getMissingRuntimePermissions()));
+        }
+
+        @JavascriptInterface
+        public void requestPermission(final String permissionKey) {
+            runOnUiThread(() -> {
+                List<String> target = getPermissionsForKey(permissionKey);
+                if (target.isEmpty()) {
+                    notifyWebPermissionsUpdated();
+                } else {
+                    launchNativePermissionPrompt(target);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> openSystemAppSettings());
+        }
+
+        @JavascriptInterface
+        public void showSystemNotification(final String id, final String title, final String body, final String route) {
+            runOnUiThread(() -> showNativeNotification(id, title, body, route != null ? route : ""));
+        }
+
+        @JavascriptInterface
+        public String getBiometricCapabilities() {
+            return buildBiometricCapabilitiesJson();
+        }
+
+        @JavascriptInterface
+        public void enrollBiometric(final String email, final String preferredType) {
+            runOnUiThread(() -> enrollBiometricForUser(email, preferredType));
+        }
+
+        @JavascriptInterface
+        public void authenticateBiometric(final String email, final String preferredType) {
+            runOnUiThread(() -> authenticateBiometricForUser(email, preferredType));
+        }
+
+        @JavascriptInterface
+        public void removeBiometric(final String email) {
+            runOnUiThread(() -> deleteBiometricKey(email));
         }
     }
 }

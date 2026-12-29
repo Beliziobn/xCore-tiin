@@ -9,7 +9,7 @@ interface InideMaterialsPageProps {
 
 export const InideMaterialsPage: React.FC<InideMaterialsPageProps> = ({ currentUser }) => {
   const [materials, setMaterials] = useState<InideMaterialItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
 
   const roleRaw = String(currentUser?.role || 'professor').toLowerCase();
   const viewerRole: 'admin' | 'diretor' | 'professor' =
@@ -17,7 +17,8 @@ export const InideMaterialsPage: React.FC<InideMaterialsPageProps> = ({ currentU
   const schoolName = String(
     (currentUser as any)?.schoolName || (currentUser as any)?.school || ''
   ).trim();
-  const canSupply = viewerRole === 'admin' || viewerRole === 'diretor';
+  // Acervo Curricular INIDE fixo: apenas consulta, leitura e download dos documentos oficiais
+  const canSupply = false;
 
   const authFetch = useCallback(
     async (url: string, init: RequestInit = {}) => {
@@ -37,13 +38,14 @@ export const InideMaterialsPage: React.FC<InideMaterialsPageProps> = ({ currentU
   );
 
   const fetchMaterials = useCallback(async () => {
-    setLoading(true);
     try {
       const qs = schoolName ? `?schoolName=${encodeURIComponent(schoolName)}` : '';
-      const resp = await authFetch(`/api/inide-materials${qs}`);
+      const resp = await fetch(`/api/inide-materials${qs}`, {
+        headers: schoolName ? { 'x-sigre-school-name': schoolName } : undefined,
+      });
       if (resp.ok) {
         const data = await resp.json();
-        if (Array.isArray(data?.materials)) {
+        if (Array.isArray(data?.materials) && data.materials.length > 0) {
           setMaterials(data.materials);
         }
       }
@@ -52,7 +54,7 @@ export const InideMaterialsPage: React.FC<InideMaterialsPageProps> = ({ currentU
     } finally {
       setLoading(false);
     }
-  }, [authFetch, schoolName]);
+  }, [schoolName]);
 
   useEffect(() => {
     void fetchMaterials();
