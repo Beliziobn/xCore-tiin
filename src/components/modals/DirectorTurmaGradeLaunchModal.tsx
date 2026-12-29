@@ -143,7 +143,14 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         currentUser?.schoolId,
         activeRegimePedagogico
       );
-      const r = getTurmaRosterAndTeacherInfo(schoolName, normClasse, normTurma);
+      const r = getTurmaRosterAndTeacherInfo(
+        schoolName,
+        normClasse,
+        normTurma,
+        undefined,
+        currentUser?.schoolId,
+        activeRegimePedagogico
+      );
       return { consolidated: c, rosterInfo: r, consolidationError: null as string | null };
     } catch (err: any) {
       console.error('[DirectorTurmaGradeLaunchModal] Erro ao consolidar dados da turma:', err);
@@ -192,8 +199,14 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
 
   const existingRecord = useMemo(() => {
     if (!isOpen || !selectedDiscipline) return undefined;
-    return getExistingMiniPautaRecord(schoolName, normClasse, normTurma, selectedDiscipline);
-  }, [isOpen, schoolName, normClasse, normTurma, selectedDiscipline, version]);
+    return getExistingMiniPautaRecord(
+      schoolName,
+      normClasse,
+      normTurma,
+      selectedDiscipline,
+      activeRegimePedagogico
+    );
+  }, [isOpen, schoolName, normClasse, normTurma, selectedDiscipline, activeRegimePedagogico, version]);
 
   const submittedDisciplinesMap = useMemo(() => {
     const map = new Map<string, ('I' | 'II' | 'III')[]>();
@@ -217,11 +230,23 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         normalizeClasseName(r.classe) === normClasse &&
         normalizeTurmaName(r.turma) === normTurma
       ) {
+        if (is5Or6 && activeRegimePedagogico) {
+          const recRegRaw = (r as any).regimePedagogico || (r as any).regime_pedagogico;
+          const recNivel = (r as any).nivelEnsino;
+          const recReg = recRegRaw
+            ? normalizeRegimePedagogico(recRegRaw, 'REGIME_REGULAR')
+            : recNivel === 'primario_monodocencia_assistida' || r.regimeClasse === 'monodocencia_coadjuvada'
+              ? 'MONODOCENCIA_ASSISTIDA'
+              : recNivel === 'primario_regular'
+                ? 'REGIME_REGULAR'
+                : undefined;
+          if (recReg && recReg !== activeRegimePedagogico) continue;
+        }
         map.set(safeTrim(r.disciplina), safeArray<'I' | 'II' | 'III'>(r.trimestresSubmetidos));
       }
     }
     return map;
-  }, [isOpen, schoolName, normClasse, normTurma, version]);
+  }, [isOpen, schoolName, normClasse, normTurma, is5Or6, activeRegimePedagogico, version]);
 
   const students = useMemo(() => safeArray(consolidated?.students), [consolidated?.students]);
   const filteredStudents = useMemo(() => {
@@ -546,7 +571,13 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
 
     const sanitizedPayload = sanitizeMiniPautaPayloadForSubmit(
       {
-        id: buildCanonicalMiniPautaId(schoolName, normClasse, normTurma, selectedDiscipline),
+        id: buildCanonicalMiniPautaId(
+          schoolName,
+          normClasse,
+          normTurma,
+          selectedDiscipline,
+          activeRegimePedagogico
+        ),
         teacherId: resolvedTeacherId,
         teacherName: resolvedTeacherName,
         schoolName,
@@ -555,6 +586,16 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         sala: effectiveSala,
         turno: effectiveTurno,
         anoLectivo: '2026/2027',
+        ...(activeRegimePedagogico
+          ? {
+              regimePedagogico: activeRegimePedagogico,
+              regime_pedagogico: activeRegimePedagogico,
+              nivelEnsino:
+                activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+                  ? 'primario_monodocencia_assistida'
+                  : 'primario_regular',
+            }
+          : {}),
         regimeClasse: isCoadjuvada ? 'monodocencia_coadjuvada' : isPluri ? 'pluridocente' : 'monodocente',
         disciplina: selectedDiscipline,
         escalaAvaliacao: gradingScale.escalaCodigo,

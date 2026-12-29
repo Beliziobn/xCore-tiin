@@ -515,6 +515,14 @@ export function normalizeMiniPautaRecord(raw: unknown): TeacherMiniPautaRecord |
   if (typeof obj.opcaoNivel === 'string' && obj.opcaoNivel.trim()) {
     record.opcaoNivel = obj.opcaoNivel.trim();
   }
+  const rawRegime = obj.regimePedagogico ?? obj.regime_pedagogico;
+  if (typeof rawRegime === 'string' && rawRegime.trim()) {
+    (record as any).regimePedagogico = rawRegime.trim();
+    (record as any).regime_pedagogico = rawRegime.trim();
+  }
+  if (typeof obj.turmaId === 'string' && obj.turmaId.trim()) {
+    (record as any).turmaId = obj.turmaId.trim();
+  }
   if (
     obj.escalaAvaliacao === 'qualitativa_0_10' ||
     obj.escalaAvaliacao === '0_10' ||
@@ -857,6 +865,14 @@ export function sanitizeMiniPautaPayloadForSubmit(
 
   if (typeof (rawRecord as any).schoolId === 'string' && (rawRecord as any).schoolId.trim()) {
     (sanitizedRecord as any).schoolId = (rawRecord as any).schoolId.trim();
+  }
+  const submitRegime = (rawRecord as any).regimePedagogico ?? (rawRecord as any).regime_pedagogico;
+  if (typeof submitRegime === 'string' && submitRegime.trim()) {
+    (sanitizedRecord as any).regimePedagogico = submitRegime.trim();
+    (sanitizedRecord as any).regime_pedagogico = submitRegime.trim();
+  }
+  if (typeof (rawRecord as any).turmaId === 'string' && (rawRecord as any).turmaId.trim()) {
+    (sanitizedRecord as any).turmaId = (rawRecord as any).turmaId.trim();
   }
 
   return {

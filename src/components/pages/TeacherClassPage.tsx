@@ -216,19 +216,87 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   const teacherAssignedTurmas = teacherAssignmentScope.assignedTurmas;
   const teacherFallbackDisciplinas = teacherAssignmentScope.fallbackDisciplinas;
 
+  const inferAssignmentRegimeHint = (
+    asgList: TeacherTurmaAssignment[],
+    classe: string
+  ): RegimePedagogico | undefined => {
+    if (!isFifthOrSixthClass(classe)) return undefined;
+    for (const asg of asgList) {
+      const rawReg = (asg as any)?.regimePedagogico || (asg as any)?.regime_pedagogico;
+      if (rawReg === 'MONODOCENCIA_ASSISTIDA' || rawReg === 'monodocencia_coadjuvada') {
+        return 'MONODOCENCIA_ASSISTIDA';
+      }
+      if (rawReg === 'REGIME_REGULAR') return 'REGIME_REGULAR';
+      const rawTurmaId = String((asg as any)?.turmaId || '');
+      if (
+        rawTurmaId.includes('monodocencia-assistida') ||
+        rawTurmaId.includes('monodocencia_assistida')
+      ) {
+        return 'MONODOCENCIA_ASSISTIDA';
+      }
+      const subjLower = String(asg.subject || '').toLowerCase();
+      if (
+        subjLower.includes('monodocência assistida') ||
+        subjLower.includes('monodocencia assistida') ||
+        subjLower.includes('coadjuvada') ||
+        subjLower.includes('ciências integradas') ||
+        subjLower.includes('ciencias integradas') ||
+        subjLower.includes('cidadania e desenvolvimento') ||
+        subjLower.includes('educação física e artística') ||
+        subjLower.includes('educacao fisica e artistica') ||
+        subjLower.includes('língua francesa') ||
+        subjLower.includes('lingua francesa') ||
+        subjLower.includes('língua de angola') ||
+        subjLower.includes('lingua de angola')
+      ) {
+        return 'MONODOCENCIA_ASSISTIDA';
+      }
+      if (
+        subjLower.includes('ciências da natureza') ||
+        subjLower.includes('ciencias da natureza') ||
+        subjLower.includes('história') ||
+        subjLower.includes('historia') ||
+        subjLower.includes('geografia') ||
+        subjLower.includes('educação moral') ||
+        subjLower.includes('educacao moral') ||
+        subjLower.includes('educação manual') ||
+        subjLower.includes('educacao manual') ||
+        subjLower.includes('educação musical') ||
+        subjLower.includes('educacao musical')
+      ) {
+        return 'REGIME_REGULAR';
+      }
+    }
+    return undefined;
+  };
+
   const getDisciplinesForTurma = (classe: string, turma: string): string[] => {
     const normC = normalizeClasseName(classe);
     const normT = normalizeTurmaName(turma);
     const matches = teacherAssignedTurmas.filter(
       (a) => normalizeClasseName(a.gradeClass) === normC && normalizeTurmaName(a.turma) === normT
     );
+    const preferredRegime = inferAssignmentRegimeHint(matches, normC);
+    const matchedTurmaId = matches.map((a) => (a as any)?.turmaId).find(Boolean);
+    const regime56 = isFifthOrSixthClass(normC)
+      ? resolveTurmaRegimePedagogico({
+          schoolId: effectiveSchoolId,
+          schoolName: effectiveSchoolName,
+          classe: normC,
+          turma: normT,
+          turmaId: matchedTurmaId,
+          preferredRegime,
+          fallback: preferredRegime || 'REGIME_REGULAR',
+        })
+      : undefined;
     return Array.from(
       new Set(
         matches.flatMap((asg) =>
           getAssignedDisciplinasForTeacherTurma(
             asg.subject,
             teacherFallbackDisciplinas,
-            normC
+            normC,
+            regime56
           )
         )
       )
@@ -517,16 +585,26 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
   const activeRegimePedagogico = useMemo<RegimePedagogico | undefined>(() => {
     if (!isFifthOrSixthClass(selectedMiniPautaClasse)) return undefined;
+    const normC = normalizeClasseName(selectedMiniPautaClasse);
+    const normT = normalizeTurmaName(selectedMiniPautaTurma);
+    const matches = teacherAssignedTurmas.filter(
+      (a) => normalizeClasseName(a.gradeClass) === normC && normalizeTurmaName(a.turma) === normT
+    );
+    const preferredRegime = inferAssignmentRegimeHint(matches, normC);
+    const matchedTurmaId = matches.map((a) => (a as any)?.turmaId).find(Boolean);
     return resolveTurmaRegimePedagogico({
       schoolId: effectiveSchoolId,
       schoolName: effectiveSchoolName,
       classe: selectedMiniPautaClasse,
       turma: selectedMiniPautaTurma,
-      fallback: 'REGIME_REGULAR',
+      turmaId: matchedTurmaId,
+      preferredRegime,
+      fallback: preferredRegime || 'REGIME_REGULAR',
     });
   }, [
     selectedMiniPautaClasse,
     selectedMiniPautaTurma,
+    teacherAssignedTurmas,
     effectiveSchoolId,
     effectiveSchoolName,
     miniPautasVersion,
@@ -540,7 +618,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         selectedMiniPautaClasse,
         selectedMiniPautaTurma,
         selectedMiniPautaSala,
-        effectiveSchoolId
+        effectiveSchoolId,
+        activeRegimePedagogico
       );
       const pauta = consolidateTurmaPauta(
         selectedMiniPautaClasse,
@@ -637,11 +716,31 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     const targetC = normalizeClasseName(selectedMiniPautaClasse);
     const targetT = normalizeTurmaName(selectedMiniPautaTurma);
     const propMatches = targetC
-      ? safePropStudents.filter(
-          (s) =>
-            normalizeClasseName(s?.classe || '4ª Classe') === targetC &&
-            normalizeTurmaName(s?.turma || 'Turma A') === targetT
-        )
+      ? safePropStudents.filter((s) => {
+          if (
+            normalizeClasseName(s?.classe || '4ª Classe') !== targetC ||
+            normalizeTurmaName(s?.turma || 'Turma A') !== targetT
+          ) {
+            return false;
+          }
+          if (isFifthOrSixthClass(targetC) && activeRegimePedagogico) {
+            const sReg = (s as any)?.regimePedagogico || (s as any)?.registrationData?.regimePedagogico;
+            const sNivel = (s as any)?.nivelEnsino || (s as any)?.registrationData?.nivelEnsino;
+            const explicitSReg = sReg
+              ? sReg === 'MONODOCENCIA_ASSISTIDA' || sReg === 'monodocencia_coadjuvada'
+                ? 'MONODOCENCIA_ASSISTIDA'
+                : 'REGIME_REGULAR'
+              : sNivel === 'primario_monodocencia_assistida'
+                ? 'MONODOCENCIA_ASSISTIDA'
+                : sNivel === 'primario_regular'
+                  ? 'REGIME_REGULAR'
+                  : undefined;
+            if (explicitSReg && explicitSReg !== activeRegimePedagogico) {
+              return false;
+            }
+          }
+          return true;
+        })
       : safePropStudents;
 
     const rosterStudents = safeArray(activeTurmaInfo?.students);
@@ -783,7 +882,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       getAssignedDisciplinasForTeacherTurma(
         asg.subject,
         teacherFallbackDisciplinas,
-        selectedMiniPautaClasse
+        selectedMiniPautaClasse,
+        activeRegimePedagogico
       )
     );
     return Array.from(new Set(merged));
@@ -793,6 +893,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     teacherFallbackDisciplinas,
     selectedMiniPautaClasse,
     selectedMiniPautaTurma,
+    activeRegimePedagogico,
   ]);
 
   const disciplineStatusBySubject = useMemo(() => {
@@ -810,7 +911,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         effectiveSchoolName,
         selectedMiniPautaClasse,
         selectedMiniPautaTurma,
-        disc
+        disc,
+        activeRegimePedagogico
       );
       const recId =
         rec?.id ||
@@ -818,7 +920,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
           effectiveSchoolName || schoolName || 'Unidade Escolar',
           selectedMiniPautaClasse,
           selectedMiniPautaTurma,
-          disc
+          disc,
+          activeRegimePedagogico
         );
       const wf = getMiniPautaWorkflow(recId, selectedTrimestre);
       const isSubmitted = Boolean(rec?.trimestresSubmetidos?.includes(selectedTrimestre));
@@ -840,6 +943,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     schoolName,
     selectedMiniPautaClasse,
     selectedMiniPautaTurma,
+    activeRegimePedagogico,
     selectedTrimestre,
     gradeInputs,
     extraExamInputs,
@@ -881,13 +985,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       effectiveSchoolName,
       selectedMiniPautaClasse,
       selectedMiniPautaTurma,
-      selectedDiscipline
+      selectedDiscipline,
+      activeRegimePedagogico
     );
   }, [
     effectiveSchoolName,
     selectedMiniPautaClasse,
     selectedMiniPautaTurma,
     selectedDiscipline,
+    activeRegimePedagogico,
     miniPautasVersion,
   ]);
 
@@ -910,9 +1016,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         effectiveSchoolName || schoolName || 'Unidade Escolar',
         selectedMiniPautaClasse,
         selectedMiniPautaTurma,
-        selectedDiscipline
+        selectedDiscipline,
+        activeRegimePedagogico
       ),
-    [effectiveSchoolName, schoolName, selectedMiniPautaClasse, selectedMiniPautaTurma, selectedDiscipline]
+    [effectiveSchoolName, schoolName, selectedMiniPautaClasse, selectedMiniPautaTurma, selectedDiscipline, activeRegimePedagogico]
   );
 
   const currentMiniPautaWorkflow = useMemo(() => {
@@ -949,10 +1056,22 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     const scale = getGradingScaleForClass(stuClasse);
 
     // 1. Verificar primeiro na Pauta Consolidada da turma do aluno
+    const stuRegime =
+      stuClasse === activeConsolidatedPauta.classe && stuTurma === activeConsolidatedPauta.turma
+        ? activeRegimePedagogico
+        : isFifthOrSixthClass(stuClasse)
+          ? resolveTurmaRegimePedagogico({
+              schoolId: effectiveSchoolId,
+              schoolName: effectiveSchoolName,
+              classe: stuClasse,
+              turma: stuTurma,
+              fallback: 'REGIME_REGULAR',
+            })
+          : undefined;
     const pautaForStudent =
       stuClasse === activeConsolidatedPauta.classe && stuTurma === activeConsolidatedPauta.turma
         ? activeConsolidatedPauta
-        : consolidateTurmaPauta(stuClasse, stuTurma, effectiveSchoolName, undefined, effectiveSchoolId);
+        : consolidateTurmaPauta(stuClasse, stuTurma, effectiveSchoolName, undefined, effectiveSchoolId, stuRegime);
 
     const consolidatedRecord = pautaForStudent.students.find(
       (cs) =>
@@ -4202,7 +4321,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                         resolvedSchoolName,
                         selectedMiniPautaClasse,
                         selectedMiniPautaTurma,
-                        selectedDiscipline
+                        selectedDiscipline,
+                        activeRegimePedagogico
                       ),
                       teacherId: activeTeacherId,
                       teacherName: activeTeacherName,
@@ -4212,6 +4332,16 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                       sala: activeTurmaInfo?.sala || 'Sala 01',
                       turno: activeTurmaInfo?.turno || 'Manhã',
                       anoLectivo: '2026/2027',
+                      ...(activeRegimePedagogico
+                        ? {
+                            regimePedagogico: activeRegimePedagogico,
+                            regime_pedagogico: activeRegimePedagogico,
+                            nivelEnsino:
+                              activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+                                ? 'primario_monodocencia_assistida'
+                                : 'primario_regular',
+                          }
+                        : {}),
                       regimeClasse: isFifthOrSixthClass(selectedMiniPautaClasse)
                         ? activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
                           ? 'monodocencia_coadjuvada'
@@ -4237,7 +4367,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                       updatedAt: new Date().toISOString(),
                       _updatedAt: Date.now(),
                       rows,
-                    },
+                    } as any,
                     { maxNumeric: modalScale.maxNumeric, requireAtLeastOneRow: true }
                   );
 

@@ -43,9 +43,14 @@ import {
 import {
   getRegimePedagogicoShortLabel,
   isFifthOrSixthClass,
+  MONODOCENCIA_ASSISTIDA_DISCIPLINAS,
+  PRIMARIO_5_6_REGULAR_DISCIPLINAS,
   type RegimePedagogico,
 } from '../../../data/educationStructure';
-import { resolveTurmaRegimePedagogico } from '../../../services/schoolStructureService';
+import {
+  getCachedRealTurmas,
+  resolveTurmaRegimePedagogico,
+} from '../../../services/schoolStructureService';
 import { getSchoolCargoProfile, hasSchoolCargoCapability } from '../../../utils/roleCargoService';
 import { subscribeSigreBroadcast } from '../../../utils/realtimeBroadcast';
 import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
@@ -119,6 +124,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
   const [studentsSyncTick, setStudentsSyncTick] = useState(0);
   const [selectedClasse, setSelectedClasse] = useState<string>(() => normalizeClasseName(initialClasse));
   const [selectedTurma, setSelectedTurma] = useState<string>(() => normalizeTurmaName(initialTurma));
+  const [manualRegime56, setManualRegime56] = useState<RegimePedagogico | null>(null);
   const [isGradeLaunchOpen, setIsGradeLaunchOpen] = useState(false);
 
   // Independent Period Selector: 'I' | 'II' | 'III' | 'FINAL'
@@ -280,8 +286,57 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
     return !isPlaceholderSchoolName(cleanProp) ? cleanProp : '';
   }, [schoolName, studentsSyncTick]);
 
+  const inferRecordRegime56 = (mp: TeacherMiniPautaRecord): RegimePedagogico | undefined => {
+    if (!isFifthOrSixthClass(mp?.classe)) return undefined;
+    const rawReg = (mp as any)?.regimePedagogico || (mp as any)?.regime_pedagogico;
+    if (rawReg === 'MONODOCENCIA_ASSISTIDA' || rawReg === 'monodocencia_coadjuvada') {
+      return 'MONODOCENCIA_ASSISTIDA';
+    }
+    if (rawReg === 'REGIME_REGULAR') return 'REGIME_REGULAR';
+    if (mp?.regimeClasse === 'monodocencia_coadjuvada') return 'MONODOCENCIA_ASSISTIDA';
+    const disc = safeTrim(mp?.disciplina);
+    if (
+      disc &&
+      MONODOCENCIA_ASSISTIDA_DISCIPLINAS.includes(disc as any) &&
+      !PRIMARIO_5_6_REGULAR_DISCIPLINAS.includes(disc as any)
+    ) {
+      return 'MONODOCENCIA_ASSISTIDA';
+    }
+    if (
+      disc &&
+      PRIMARIO_5_6_REGULAR_DISCIPLINAS.includes(disc as any) &&
+      !MONODOCENCIA_ASSISTIDA_DISCIPLINAS.includes(disc as any)
+    ) {
+      return 'REGIME_REGULAR';
+    }
+    return undefined;
+  };
+
+  const hasCoexistingRegimesForSelection = useMemo(() => {
+    if (!isFifthOrSixthClass(selectedClasse)) return false;
+    const targetSchool = (effectiveSchoolName || schoolName || '').trim();
+    const normC = normalizeClasseName(selectedClasse);
+    const normT = normalizeTurmaName(selectedTurma);
+    const realTurmas = getCachedRealTurmas(currentUser?.schoolId, targetSchool || undefined).filter(
+      (t) =>
+        normalizeClasseName(t.classe) === normC &&
+        normalizeTurmaName(t.designacao) === normT
+    );
+    const distinctRegimes = new Set(
+      realTurmas
+        .map((t) =>
+          t.regimePedagogico === 'MONODOCENCIA_ASSISTIDA' ||
+          t.nivelEnsino === 'primario_monodocencia_assistida'
+            ? 'MONODOCENCIA_ASSISTIDA'
+            : 'REGIME_REGULAR'
+        )
+    );
+    return distinctRegimes.size > 1;
+  }, [selectedClasse, selectedTurma, effectiveSchoolName, schoolName, currentUser?.schoolId, studentsSyncTick]);
+
   const activeRegimePedagogico = useMemo<RegimePedagogico | undefined>(() => {
     if (!isFifthOrSixthClass(selectedClasse)) return undefined;
+    if (manualRegime56) return manualRegime56;
     return resolveTurmaRegimePedagogico({
       schoolId: currentUser?.schoolId,
       schoolName: effectiveSchoolName,
@@ -289,7 +344,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
       turma: selectedTurma,
       fallback: 'REGIME_REGULAR',
     });
-  }, [selectedClasse, selectedTurma, effectiveSchoolName, currentUser?.schoolId, studentsSyncTick]);
+  }, [selectedClasse, selectedTurma, manualRegime56, effectiveSchoolName, currentUser?.schoolId, studentsSyncTick]);
 
   // Consolidate the selected (classe, turma) across all registered students and teachers who submitted mini-pautas
   const consolidated: ConsolidatedTurmaPauta = useMemo(() => {
@@ -326,7 +381,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
 
   const isSingleDisciplineSelected = selectedDisciplinaFilter !== 'TODAS';
 
-  // Group all submitted mini-pautas by Turma & Teacher
+  // Group all submitted mini-pautas by Turma, Regime (5ª/6ª) & Teacher
   const submittedTurmaCards = useMemo(() => {
     const groups = new Map<
       string,
@@ -337,6 +392,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
         sala: string;
         turno: 'Manhã' | 'Tarde' | 'Noite';
         regimeClasse: 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente';
+        regime56?: RegimePedagogico;
         teachers: string[];
         disciplinas: string[];
         studentCount: number;
@@ -354,19 +410,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
       if (!areSameCanonicalSchool({ name: mpSchool }, { name: targetSchool })) return;
       const normC = normalizeClasseName(mp.classe);
       const normT = normalizeTurmaName(mp.turma);
-      const key = `${normC}::${normT}`;
+      const explicitMpRegime = inferRecordRegime56(mp);
       const cardRegime56 = isFifthOrSixthClass(normC)
         ? resolveTurmaRegimePedagogico({
             schoolId: currentUser?.schoolId,
             schoolName: targetSchool,
             classe: normC,
             turma: normT,
-            fallback:
-              mp.regimeClasse === 'monodocencia_coadjuvada'
-                ? 'MONODOCENCIA_ASSISTIDA'
-                : 'REGIME_REGULAR',
+            preferredRegime: explicitMpRegime,
+            fallback: explicitMpRegime || 'REGIME_REGULAR',
           })
         : undefined;
+      const key = cardRegime56 ? `${normC}::${normT}::${cardRegime56}` : `${normC}::${normT}`;
       const resolvedCardRegimeClasse: 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente' =
         cardRegime56 === 'MONODOCENCIA_ASSISTIDA'
           ? 'monodocencia_coadjuvada'
@@ -383,6 +438,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
         }
         if (cardRegime56) {
           existing.regimeClasse = resolvedCardRegimeClasse;
+          existing.regime56 = cardRegime56;
         } else if (existing.teachers.length > 1) {
           existing.regimeClasse = 'pluridocente';
         }
@@ -394,6 +450,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
           sala: mp.sala,
           turno: mp.turno,
           regimeClasse: resolvedCardRegimeClasse,
+          regime56: cardRegime56,
           teachers: [mp.teacherName],
           disciplinas: [mp.disciplina],
           studentCount: safeArray(mp?.rows).length,
@@ -406,7 +463,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
       if (filterRegime !== 'all' && g.regimeClasse !== filterRegime) return false;
       return true;
     });
-  }, [allMiniPautas, filterRegime, effectiveSchoolName, schoolName]);
+  }, [allMiniPautas, filterRegime, effectiveSchoolName, schoolName, currentUser?.schoolId]);
 
   const safeConsolidatedStudents = useMemo(
     () => safeArray(consolidated?.students),
@@ -635,11 +692,19 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             workflowFilter === 'all' ? true : i.estado === workflowFilter
           );
 
-          const selectedTurmaItems = reviewItems.filter(
-            (i) =>
-              normalizeClasseName(i.record.classe) === selectedClasse &&
-              normalizeTurmaName(i.record.turma) === selectedTurma
-          );
+          const selectedTurmaItems = reviewItems.filter((i) => {
+            if (
+              normalizeClasseName(i.record.classe) !== selectedClasse ||
+              normalizeTurmaName(i.record.turma) !== selectedTurma
+            ) {
+              return false;
+            }
+            if (isFifthOrSixthClass(selectedClasse) && activeRegimePedagogico) {
+              const recRegime = inferRecordRegime56(i.record);
+              if (recRegime && recRegime !== activeRegimePedagogico) return false;
+            }
+            return true;
+          });
           const selectedTurmaApproved = selectedTurmaItems.filter(
             (i) => i.estado === 'aprovada'
           ).length;
@@ -740,15 +805,22 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     <MobileFilterChips
                       chips={submittedTurmaCards.map((card) => ({
                         id: card.key,
-                        label: `${card.classe} · ${card.turma}`,
+                        label: card.regime56
+                          ? `${card.classe} · ${card.turma} (${card.regime56 === 'MONODOCENCIA_ASSISTIDA' ? 'Assistida' : 'Regular'})`
+                          : `${card.classe} · ${card.turma}`,
                         count: card.studentCount,
                       }))}
-                      activeId={`${selectedClasse}::${selectedTurma}`}
+                      activeId={
+                        isFifthOrSixthClass(selectedClasse) && activeRegimePedagogico
+                          ? `${selectedClasse}::${selectedTurma}::${activeRegimePedagogico}`
+                          : `${selectedClasse}::${selectedTurma}`
+                      }
                       onChange={(key) => {
                         const matched = submittedTurmaCards.find((c) => c.key === key);
                         if (matched) {
                           setSelectedClasse(matched.classe);
                           setSelectedTurma(matched.turma);
+                          setManualRegime56(matched.regime56 || null);
                         }
                       }}
                     />
@@ -756,7 +828,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   <div className="hidden md:flex flex-wrap items-center gap-2">
                     {submittedTurmaCards.map((card) => {
                       const isSelected =
-                        card.classe === selectedClasse && card.turma === selectedTurma;
+                        card.classe === selectedClasse &&
+                        card.turma === selectedTurma &&
+                        (!card.regime56 || card.regime56 === activeRegimePedagogico);
                       return (
                         <button
                           key={card.key}
@@ -764,6 +838,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           onClick={() => {
                             setSelectedClasse(card.classe);
                             setSelectedTurma(card.turma);
+                            setManualRegime56(card.regime56 || null);
                           }}
                           className={`px-3.5 py-2 rounded-[18px] text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                             isSelected
@@ -774,6 +849,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           <div>
                             <div className="text-xs font-semibold leading-tight">
                               {card.classe}, {card.turma}
+                              {card.regime56 && (
+                                <span className={`ml-1.5 text-[10px] font-bold ${isSelected ? 'text-white/90' : 'text-[#6E6E73]'}`}>
+                                  · {card.regime56 === 'MONODOCENCIA_ASSISTIDA' ? 'Assistida' : 'Regular'}
+                                </span>
+                              )}
                             </div>
                             <div
                               className={`text-[11px] leading-tight mt-0.5 ${
@@ -831,8 +911,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           <button
                             type="button"
                             onClick={() => {
-                              setSelectedClasse(normalizeClasseName(mp.classe));
+                              const nextC = normalizeClasseName(mp.classe);
+                              setSelectedClasse(nextC);
                               setSelectedTurma(normalizeTurmaName(mp.turma));
+                              setManualRegime56(inferRecordRegime56(mp) || null);
                               setSelectedDisciplinaFilter(mp.disciplina);
                               setSelectedPeriodo(trim);
                             }}
@@ -953,7 +1035,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
               <MobileFilterChips
                 chips={PAUTA_CLASS_OPTIONS.map((cls) => ({ id: cls, label: cls }))}
                 activeId={selectedClasse}
-                onChange={setSelectedClasse}
+                onChange={(cls) => {
+                  setSelectedClasse(cls);
+                  setManualRegime56(null);
+                }}
               />
             </div>
 
@@ -967,9 +1052,28 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                   label: `Turma ${letter}`,
                 }))}
                 activeId={selectedTurma}
-                onChange={setSelectedTurma}
+                onChange={(turma) => {
+                  setSelectedTurma(turma);
+                  setManualRegime56(null);
+                }}
               />
             </div>
+
+            {isFifthOrSixthClass(selectedClasse) && (
+              <div>
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
+                  Regime ({selectedClasse})
+                </span>
+                <MobileFilterChips
+                  chips={[
+                    { id: 'REGIME_REGULAR', label: 'Regime Regular (9 disc.)' },
+                    { id: 'MONODOCENCIA_ASSISTIDA', label: 'Monodocência Assistida (7 disc.)' },
+                  ]}
+                  activeId={activeRegimePedagogico || 'REGIME_REGULAR'}
+                  onChange={(id) => setManualRegime56(id as RegimePedagogico)}
+                />
+              </div>
+            )}
 
             <div>
               <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#5F6368] mb-1.5">
@@ -1128,7 +1232,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 <select
                   id="director-pauta-select-classe"
                   value={selectedClasse}
-                  onChange={(e) => setSelectedClasse(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedClasse(e.target.value);
+                    setManualRegime56(null);
+                  }}
                   className="w-full bg-[#F3F5F8] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 outline-none cursor-pointer transition-colors"
                 >
                   <optgroup label="Qualitativa — Anexo I (4 Níveis)">
@@ -1179,7 +1286,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         key={letter}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setSelectedTurma(tName)}
+                        onClick={() => {
+                          setSelectedTurma(tName);
+                          setManualRegime56(null);
+                        }}
                         className={`flex-1 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                           active
                             ? 'bg-white text-[#232529] shadow-[0_2px_8px_rgba(35,37,41,0.06)]'
@@ -1362,13 +1472,39 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
             </div>
           </div>
 
-          {/* Indicadores numéricos compactos da turma + badge discreto de regime pedagógico */}
+          {/* Indicadores numéricos compactos da turma + selector/badge de regime pedagógico para 5ª/6ª */}
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#6E6E73] tabular-nums">
             <div className="flex flex-wrap items-center gap-2">
               {isFifthOrSixthClass(selectedClasse) && activeRegimePedagogico && (
-                <StatusPill variant={activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA' ? 'coral' : 'neutral'}>
-                  {selectedClasse} • {getRegimePedagogicoShortLabel(activeRegimePedagogico)} ({safeConsolidatedDisciplinas.length} disc.)
-                </StatusPill>
+                <>
+                  <StatusPill variant={activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA' ? 'coral' : 'neutral'}>
+                    {selectedClasse} • {getRegimePedagogicoShortLabel(activeRegimePedagogico)} ({safeConsolidatedDisciplinas.length} disc.)
+                  </StatusPill>
+                  <div className="hidden md:inline-flex items-center gap-1 bg-[#F3F5F8] p-0.5 rounded-full print:hidden">
+                    <button
+                      type="button"
+                      onClick={() => setManualRegime56('REGIME_REGULAR')}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
+                        activeRegimePedagogico === 'REGIME_REGULAR'
+                          ? 'bg-white text-[#232529] shadow-xs'
+                          : 'text-[#6E6E73] hover:text-[#232529]'
+                      }`}
+                    >
+                      Regular (9)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setManualRegime56('MONODOCENCIA_ASSISTIDA')}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
+                        activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+                          ? 'bg-[#E05A4F] text-white shadow-xs'
+                          : 'text-[#6E6E73] hover:text-[#232529]'
+                      }`}
+                    >
+                      Monodocência Assistida (7){hasCoexistingRegimesForSelection ? ' • Turma separada' : ''}
+                    </button>
+                  </div>
+                </>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-3 ml-auto">

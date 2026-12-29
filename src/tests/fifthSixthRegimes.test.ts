@@ -111,5 +111,438 @@ describe('Separação 5.ª e 6.ª Classe — Ensino Regular vs Monodocência Ass
     assert.ok(inidePanel.includes('regimeFilter56'));
     assert.ok(inidePanel.includes('Regular (9)'));
     assert.ok(inidePanel.includes('Monodocência Assistida (7)'));
+
+    const stuModal = fs.readFileSync(
+      path.join(root, 'src/components/modals/StudentRegistrationModal.tsx'),
+      'utf8'
+    );
+    assert.ok(stuModal.includes('selectedRegime56'));
+    assert.ok(stuModal.includes('regimePedagogico'));
+
+    const teacherPage = fs.readFileSync(
+      path.join(root, 'src/components/pages/TeacherClassPage.tsx'),
+      'utf8'
+    );
+    assert.ok(teacherPage.includes('inferAssignmentRegimeHint'));
+    assert.ok(teacherPage.includes('activeRegimePedagogico'));
+
+    const pautasPage = fs.readFileSync(
+      path.join(root, 'src/components/pages/director/DirectorPautasPage.tsx'),
+      'utf8'
+    );
+    assert.ok(pautasPage.includes('manualRegime56'));
+    assert.ok(pautasPage.includes('inferRecordRegime56'));
+    assert.ok(pautasPage.includes('regimePedagogico={activeRegimePedagogico}'));
+
+    const launchModal = fs.readFileSync(
+      path.join(root, 'src/components/modals/DirectorTurmaGradeLaunchModal.tsx'),
+      'utf8'
+    );
+    assert.ok(launchModal.includes('activeRegimePedagogico'));
+  });
+
+  test('Turmas, ocupação, matrículas, mini-pautas e pauta final isolam Regular vs Monodocência Assistida sem conflitos', async () => {
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as any).window;
+    const prevLocalStorage = (globalThis as any).localStorage;
+    const mockLocalStorage = {
+      getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+      setItem: (k: string, v: string) => {
+        store.set(k, String(v));
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => {
+        store.clear();
+      },
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      get length() {
+        return store.size;
+      },
+    };
+    const mockWindow = {
+      localStorage: mockLocalStorage,
+      dispatchEvent: () => true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      CustomEvent: class CustomEvent {
+        type: string;
+        detail: any;
+        constructor(type: string, init?: { detail?: any }) {
+          this.type = type;
+          this.detail = init?.detail;
+        }
+      },
+    };
+    (globalThis as any).localStorage = mockLocalStorage;
+    (globalThis as any).window = mockWindow;
+    if (typeof (globalThis as any).CustomEvent === 'undefined') {
+      (globalThis as any).CustomEvent = mockWindow.CustomEvent;
+    }
+
+    try {
+      const structure = await import('../services/schoolStructureService');
+      const studentsSvc = await import('../utils/turmaStudentsService');
+      const mpStorage = await import('../utils/miniPautaStorage');
+
+      const schoolName = 'Escola Primária N.º 55 do Quêssua';
+      const schoolId = 'school-55';
+
+      // 1. IDs determinísticos distintos quando Monodocência Assistida, mantendo Regular intacto
+      const regTurmaId = structure.buildDeterministicTurmaId({
+        schoolId,
+        schoolName,
+        anoLectivo: '2026/2027',
+        classe: '5ª Classe',
+        designacao: 'A',
+        turno: 'Manhã',
+        regimePedagogico: 'REGIME_REGULAR',
+      });
+      const assistTurmaId = structure.buildDeterministicTurmaId({
+        schoolId,
+        schoolName,
+        anoLectivo: '2026/2027',
+        classe: '5ª Classe',
+        designacao: 'A',
+        turno: 'Manhã',
+        regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+      });
+      assert.notEqual(regTurmaId, assistTurmaId);
+      assert.ok(!regTurmaId.includes('monodocencia-assistida'));
+      assert.ok(assistTurmaId.includes('monodocencia-assistida'));
+
+      // 2. Registar duas turmas "Turma A" na 5ª Classe em regimes distintos sem conflito de duplicação
+      const pool: any[] = [
+        {
+          id: regTurmaId,
+          schoolId,
+          schoolName,
+          anoLectivo: '2026/2027',
+          modalidade: 'Ensino Primário',
+          classe: '5ª Classe',
+          designacao: 'A',
+          turma: 'Turma A',
+          turno: 'Manhã',
+          salaId: 'sala-1',
+          salaNome: 'Sala 01',
+          capacidade: 35,
+          teacherIds: ['prof-reg'],
+          teacherNames: ['Prof. Regular'],
+          disciplinas: [...PRIMARIO_5_6_REGULAR_DISCIPLINAS],
+          regimePedagogico: 'REGIME_REGULAR',
+          nivelEnsino: 'primario_regular',
+          status: 'Ativa',
+        },
+      ];
+
+      const dupAssist = structure.findDuplicateRealTurma({
+        schoolId,
+        schoolName,
+        anoLectivo: '2026/2027',
+        classe: '5ª Classe',
+        designacao: 'A',
+        turno: 'Manhã',
+        regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+        turmasPool: pool,
+      });
+      assert.equal(dupAssist.hasConflict, false);
+
+      const nextAssist = structure.getNextLogicalTurmaDesignacao({
+        schoolId,
+        schoolName,
+        anoLectivo: '2026/2027',
+        classe: '5ª Classe',
+        regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+        turmasPool: pool,
+      });
+      assert.equal(nextAssist.nextDesignacao, 'A');
+      assert.equal(nextAssist.isFirstTurma, true);
+
+      pool.push({
+        id: assistTurmaId,
+        schoolId,
+        schoolName,
+        anoLectivo: '2026/2027',
+        modalidade: 'Ensino Primário',
+        classe: '5ª Classe',
+        designacao: 'A',
+        turma: 'Turma A',
+        turno: 'Manhã',
+        salaId: 'sala-2',
+        salaNome: 'Sala 02',
+        capacidade: 35,
+        teacherIds: ['prof-assist'],
+        teacherNames: ['Prof. Assistida'],
+        disciplinas: [...MONODOCENCIA_ASSISTIDA_DISCIPLINAS],
+        regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+        nivelEnsino: 'primario_monodocencia_assistida',
+        status: 'Ativa',
+      });
+
+      store.set('sigre_real_turmas_v1', JSON.stringify(pool));
+
+      // 3. Matricular 1 aluno no Regime Regular e 1 aluno em Monodocência Assistida (ambos na 5ª Classe Turma A)
+      const adminStudents = [
+        {
+          id: 'stu-reg-1',
+          code: 'ALU-501',
+          name: 'Ana Regular',
+          gender: 'F',
+          classe: '5ª Classe',
+          turma: 'Turma A',
+          turmaId: regTurmaId,
+          sala: 'Sala 01',
+          turno: 'Manhã',
+          regimePedagogico: 'REGIME_REGULAR',
+          nivelEnsino: 'primario_regular',
+          schoolId,
+          schoolName,
+          status: 'Matriculado',
+        },
+        {
+          id: 'stu-assist-1',
+          code: 'ALU-502',
+          name: 'Bruno Assistido',
+          gender: 'M',
+          classe: '5ª Classe',
+          turma: 'Turma A',
+          turmaId: assistTurmaId,
+          sala: 'Sala 02',
+          turno: 'Manhã',
+          regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+          nivelEnsino: 'primario_monodocencia_assistida',
+          schoolId,
+          schoolName,
+          status: 'Matriculado',
+        },
+      ];
+      store.set('ucore_admin_students', JSON.stringify(adminStudents));
+
+      const occAssist = structure.getRealTurmasWithOccupancy({
+        schoolId,
+        schoolName,
+        classe: '5ª Classe',
+        regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+        turmasPool: pool,
+        allStudents: adminStudents as any[],
+      });
+      assert.equal(occAssist.length, 1);
+      assert.equal(occAssist[0].turma.id, assistTurmaId);
+      assert.equal(occAssist[0].activeCount, 1);
+
+      const occReg = structure.getRealTurmasWithOccupancy({
+        schoolId,
+        schoolName,
+        classe: '5ª Classe',
+        regimePedagogico: 'REGIME_REGULAR',
+        turmasPool: pool,
+        allStudents: adminStudents as any[],
+      });
+      assert.equal(occReg.length, 1);
+      assert.equal(occReg[0].turma.id, regTurmaId);
+      assert.equal(occReg[0].activeCount, 1);
+
+      // 4. Roster de alunos para mini-pauta isola estritamente por regime
+      const assistRoster = studentsSvc.getStudentsForTurma({
+        schoolId,
+        schoolName,
+        gradeClass: '5ª Classe',
+        turma: 'Turma A',
+        regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+      });
+      assert.deepEqual(
+        assistRoster.students.map((s) => s.nomeCompleto),
+        ['Bruno Assistido']
+      );
+
+      const regRoster = studentsSvc.getStudentsForTurma({
+        schoolId,
+        schoolName,
+        gradeClass: '5ª Classe',
+        turma: 'Turma A',
+        regimePedagogico: 'REGIME_REGULAR',
+      });
+      assert.deepEqual(
+        regRoster.students.map((s) => s.nomeCompleto),
+        ['Ana Regular']
+      );
+
+      // 5. Guardar mini-pautas para ambos os regimes (inclusive mesma disciplina 'Língua Portuguesa')
+      const mpRegId = mpStorage.buildCanonicalMiniPautaId(
+        schoolName,
+        '5ª Classe',
+        'Turma A',
+        'Língua Portuguesa',
+        'REGIME_REGULAR'
+      );
+      const mpAssistPortId = mpStorage.buildCanonicalMiniPautaId(
+        schoolName,
+        '5ª Classe',
+        'Turma A',
+        'Língua Portuguesa',
+        'MONODOCENCIA_ASSISTIDA'
+      );
+      const mpAssistFrId = mpStorage.buildCanonicalMiniPautaId(
+        schoolName,
+        '5ª Classe',
+        'Turma A',
+        'Língua Francesa',
+        'MONODOCENCIA_ASSISTIDA'
+      );
+      assert.notEqual(mpRegId, mpAssistPortId);
+
+      mpStorage.saveTeacherMiniPauta({
+        id: mpRegId,
+        schoolName,
+        classe: '5ª Classe',
+        turma: 'Turma A',
+        sala: 'Sala 01',
+        turno: 'Manhã',
+        anoLectivo: '2026/2027',
+        disciplina: 'Língua Portuguesa',
+        teacherId: 'prof-reg',
+        teacherName: 'Prof. Regular',
+        regimeClasse: 'pluridocente',
+        regimePedagogico: 'REGIME_REGULAR',
+        trimestresSubmetidos: ['I'],
+        status: 'submetida',
+        updatedAt: new Date().toISOString(),
+        rows: [
+          {
+            studentId: 'stu-reg-1',
+            numero: 1,
+            codigo: 'ALU-501',
+            nomeCompleto: 'Ana Regular',
+            genero: 'F',
+            t1: { mac: 7, npt: 7, mt: 7 },
+            t2: { mac: 0, npt: 0, mt: 0 },
+            t3: { mac: 0, npt: 0, mt: 0 },
+            mfd: 7,
+            observacao: 'Transita',
+          },
+        ],
+      });
+
+      mpStorage.saveTeacherMiniPauta({
+        id: mpAssistPortId,
+        schoolName,
+        classe: '5ª Classe',
+        turma: 'Turma A',
+        sala: 'Sala 02',
+        turno: 'Manhã',
+        anoLectivo: '2026/2027',
+        disciplina: 'Língua Portuguesa',
+        teacherId: 'prof-assist',
+        teacherName: 'Prof. Assistida',
+        regimeClasse: 'monodocencia_coadjuvada',
+        regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+        trimestresSubmetidos: ['I'],
+        status: 'submetida',
+        updatedAt: new Date().toISOString(),
+        rows: [
+          {
+            studentId: 'stu-assist-1',
+            numero: 1,
+            codigo: 'ALU-502',
+            nomeCompleto: 'Bruno Assistido',
+            genero: 'M',
+            t1: { mac: 8, npt: 8, mt: 8 },
+            t2: { mac: 0, npt: 0, mt: 0 },
+            t3: { mac: 0, npt: 0, mt: 0 },
+            mfd: 8,
+            observacao: 'Transita',
+          },
+        ],
+      });
+
+      mpStorage.saveTeacherMiniPauta({
+        id: mpAssistFrId,
+        schoolName,
+        classe: '5ª Classe',
+        turma: 'Turma A',
+        sala: 'Sala 02',
+        turno: 'Manhã',
+        anoLectivo: '2026/2027',
+        disciplina: 'Língua Francesa',
+        teacherId: 'prof-assist',
+        teacherName: 'Prof. Assistida',
+        regimeClasse: 'monodocencia_coadjuvada',
+        regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+        trimestresSubmetidos: ['I'],
+        status: 'submetida',
+        updatedAt: new Date().toISOString(),
+        rows: [
+          {
+            studentId: 'stu-assist-1',
+            numero: 1,
+            codigo: 'ALU-502',
+            nomeCompleto: 'Bruno Assistido',
+            genero: 'M',
+            t1: { mac: 9, npt: 9, mt: 9 },
+            t2: { mac: 0, npt: 0, mt: 0 },
+            t3: { mac: 0, npt: 0, mt: 0 },
+            mfd: 9,
+            observacao: 'Transita',
+          },
+        ],
+      });
+
+      const foundRegMp = mpStorage.getExistingMiniPautaRecord(
+        schoolName,
+        '5ª Classe',
+        'Turma A',
+        'Língua Portuguesa',
+        'REGIME_REGULAR'
+      );
+      const foundAssistMp = mpStorage.getExistingMiniPautaRecord(
+        schoolName,
+        '5ª Classe',
+        'Turma A',
+        'Língua Portuguesa',
+        'MONODOCENCIA_ASSISTIDA'
+      );
+      assert.equal(foundRegMp?.id, mpRegId);
+      assert.equal(foundAssistMp?.id, mpAssistPortId);
+      assert.equal(foundRegMp?.rows[0]?.nomeCompleto, 'Ana Regular');
+      assert.equal(foundAssistMp?.rows[0]?.nomeCompleto, 'Bruno Assistido');
+
+      // 6. Pauta Final consolidada reflete 7 disciplinas + aluno Bruno em Monodocência Assistida e 9 disciplinas + Ana no Regular
+      const pautaAssist = mpStorage.consolidateTurmaPauta(
+        '5ª Classe',
+        'Turma A',
+        schoolName,
+        undefined,
+        schoolId,
+        'MONODOCENCIA_ASSISTIDA'
+      );
+      assert.equal(pautaAssist.regimeClasse, 'monodocencia_coadjuvada');
+      assert.equal(pautaAssist.disciplinas.length, 7);
+      assert.ok(pautaAssist.disciplinas.includes('Língua Francesa'));
+      assert.ok(pautaAssist.disciplinas.includes('Língua de Angola'));
+      assert.equal(pautaAssist.students.length, 1);
+      assert.equal(pautaAssist.students[0].nomeCompleto, 'Bruno Assistido');
+      assert.equal(pautaAssist.students[0].byDiscipline['Língua Portuguesa']?.t1?.mt, 8);
+      assert.equal(pautaAssist.students[0].byDiscipline['Língua Francesa']?.t1?.mt, 9);
+
+      const pautaReg = mpStorage.consolidateTurmaPauta(
+        '5ª Classe',
+        'Turma A',
+        schoolName,
+        undefined,
+        schoolId,
+        'REGIME_REGULAR'
+      );
+      assert.equal(pautaReg.regimeClasse, 'pluridocente');
+      assert.equal(pautaReg.disciplinas.length, 9);
+      assert.ok(pautaReg.disciplinas.includes('História'));
+      assert.equal(pautaReg.students.length, 1);
+      assert.equal(pautaReg.students[0].nomeCompleto, 'Ana Regular');
+      assert.equal(pautaReg.students[0].byDiscipline['Língua Portuguesa']?.t1?.mt, 7);
+    } finally {
+      (globalThis as any).localStorage = prevLocalStorage;
+      (globalThis as any).window = prevWindow;
+    }
   });
 });
+

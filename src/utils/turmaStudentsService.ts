@@ -8,6 +8,11 @@ import {
   resolveCanonicalSchool,
 } from './schoolMatcher';
 import { isBannedSchoolOrEntity, isEntityTombstoned } from './firestoreSync';
+import {
+  isFifthOrSixthClass,
+  normalizeRegimePedagogico,
+  type RegimePedagogico,
+} from '../data/educationStructure';
 
 export interface TurmaStudentItem {
   id: string;
@@ -27,6 +32,9 @@ export interface TurmaStudentItem {
   sala?: string;
   turno?: string;
   observacoes?: string;
+  turmaId?: string;
+  regimePedagogico?: RegimePedagogico;
+  nivelEnsino?: string;
 }
 
 export interface TurmaStats {
@@ -203,6 +211,8 @@ export interface GetTurmaStudentsOptions {
   schoolName?: string;
   gradeClass?: string;
   turma?: string;
+  regimePedagogico?: RegimePedagogico | string | null;
+  turmaId?: string;
   minStudents?: number;
   maxStudents?: number;
   sortByAZ?: boolean;
@@ -303,6 +313,52 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
   const localDirectorStudents = safeReadLocalArray('ucore_director_students');
   const localTeacherStudents = safeReadLocalArray('ucore_teacher_students');
 
+  const targetRegime56: RegimePedagogico | undefined =
+    isFifthOrSixthClass(normalizedClass) && options.regimePedagogico
+      ? normalizeRegimePedagogico(options.regimePedagogico, 'REGIME_REGULAR')
+      : undefined;
+  const targetTurmaId = String(options.turmaId || '').trim();
+
+  // Verificar se existem ambos os regimes registados para a mesma (Classe, Turma) nesta escola
+  let hasRegularPeerForSameTurma = false;
+  if (targetRegime56 === 'MONODOCENCIA_ASSISTIDA' && typeof localStorage !== 'undefined') {
+    try {
+      const rawRealTurmas = localStorage.getItem('sigre_real_turmas_v1');
+      if (rawRealTurmas) {
+        const parsedTurmas = JSON.parse(rawRealTurmas);
+        if (Array.isArray(parsedTurmas)) {
+          hasRegularPeerForSameTurma = parsedTurmas.some((t: any) => {
+            if (!t || String(t.status || '').toLowerCase() === 'inativa') return false;
+            if (normalizeClasseName(t.classe) !== normalizedClass) return false;
+            if (normalizeTurmaName(t.designacao || t.nome || '') !== normalizedTurma) return false;
+            if (targetSchoolObj) {
+              const tSchoolId = String(t.schoolId || t.school_id || '').trim();
+              const tSchoolName = String(t.schoolName || t.school_name || '').trim();
+              const byId = Boolean(effectiveTargetId && tSchoolId && effectiveTargetId === tSchoolId);
+              const byName = Boolean(
+                effectiveTargetName &&
+                  tSchoolName &&
+                  areSameCanonicalSchool(
+                    { id: tSchoolId || undefined, name: tSchoolName },
+                    { id: effectiveTargetId || undefined, name: effectiveTargetName }
+                  )
+              );
+              if (!byId && !byName) return false;
+            }
+            const tReg = t.regimePedagogico || t.regime_pedagogico;
+            const tNivel = t.nivelEnsino || t.nivel_ensino;
+            const resolvedTReg = tReg
+              ? normalizeRegimePedagogico(tReg, 'REGIME_REGULAR')
+              : tNivel === 'primario_monodocencia_assistida'
+                ? 'MONODOCENCIA_ASSISTIDA'
+                : 'REGIME_REGULAR';
+            return resolvedTReg === 'REGIME_REGULAR';
+          });
+        }
+      }
+    } catch {}
+  }
+
   const collectedMap = new Map<string, TurmaStudentItem>();
   const idToKey = new Map<string, string>();
   let detectedTurno = '';
@@ -352,6 +408,44 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
 
     if (candClass !== normalizedClass || candTurma !== normalizedTurma) {
       return;
+    }
+
+    const candTurmaId = String(
+      candidate.turmaId || candidate.turma_id || reg?.turmaId || reg?.turma_id || ''
+    ).trim();
+    const candRawRegime =
+      candidate.regimePedagogico ||
+      candidate.regime_pedagogico ||
+      reg?.regimePedagogico ||
+      reg?.regime_pedagogico;
+    const candNivel =
+      candidate.nivelEnsino ||
+      candidate.nivel_ensino ||
+      reg?.nivelEnsino ||
+      reg?.nivel_ensino;
+    const candExplicitRegime: RegimePedagogico | undefined = candRawRegime
+      ? normalizeRegimePedagogico(candRawRegime, 'REGIME_REGULAR')
+      : candNivel === 'primario_monodocencia_assistida'
+        ? 'MONODOCENCIA_ASSISTIDA'
+        : candNivel === 'primario_regular'
+          ? 'REGIME_REGULAR'
+          : undefined;
+
+    if (targetTurmaId && candTurmaId && candTurmaId !== targetTurmaId) {
+      return;
+    }
+    if (targetRegime56) {
+      if (candExplicitRegime && candExplicitRegime !== targetRegime56) {
+        return;
+      }
+      if (
+        !candExplicitRegime &&
+        !candTurmaId &&
+        targetRegime56 === 'MONODOCENCIA_ASSISTIDA' &&
+        hasRegularPeerForSameTurma
+      ) {
+        return;
+      }
     }
 
     const candidateEscola = String(
@@ -470,6 +564,11 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
       sala: candidateSala ? String(candidateSala) : existing?.sala,
       turno: candidateTurno ? String(candidateTurno) : existing?.turno,
       observacoes: candidate.observacoes || reg?.observacoes || existing?.observacoes,
+      ...(candTurmaId || existing?.turmaId ? { turmaId: candTurmaId || existing?.turmaId } : {}),
+      ...(candExplicitRegime || existing?.regimePedagogico
+        ? { regimePedagogico: candExplicitRegime || existing?.regimePedagogico }
+        : {}),
+      ...(candNivel || existing?.nivelEnsino ? { nivelEnsino: String(candNivel || existing?.nivelEnsino) } : {}),
     });
   };
 

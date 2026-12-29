@@ -304,6 +304,36 @@ export function parseTeacherTurmaReference(
   };
 }
 
+function resolveExplicitRegimeFor56(params: {
+  classe?: string;
+  regimePedagogico?: RegimePedagogico | string | null;
+  regime_pedagogico?: RegimePedagogico | string | null;
+  nivelEnsino?: EducationLevelId | string | null;
+}): RegimePedagogico | undefined {
+  if (!isFifthOrSixthClass(params.classe || '')) return undefined;
+  const raw = params.regimePedagogico ?? params.regime_pedagogico;
+  if (raw) return normalizeRegimePedagogico(raw, 'REGIME_REGULAR');
+  if (params.nivelEnsino === 'primario_monodocencia_assistida') {
+    return 'MONODOCENCIA_ASSISTIDA';
+  }
+  if (params.nivelEnsino === 'primario_regular') {
+    return 'REGIME_REGULAR';
+  }
+  return undefined;
+}
+
+export function resolveTurmaOwnRegime(turma: {
+  classe?: string;
+  regimePedagogico?: RegimePedagogico | string | null;
+  regime_pedagogico?: RegimePedagogico | string | null;
+  nivelEnsino?: EducationLevelId | string | null;
+}): RegimePedagogico {
+  return (
+    resolveExplicitRegimeFor56(turma) ||
+    'REGIME_REGULAR'
+  );
+}
+
 export function buildTurmaIdentityKey(params: {
   schoolId?: string;
   schoolName?: string;
@@ -313,6 +343,8 @@ export function buildTurmaIdentityKey(params: {
   curso?: string;
   designacao: string;
   turno?: string;
+  regimePedagogico?: RegimePedagogico | string | null;
+  nivelEnsino?: EducationLevelId | string | null;
 }): string {
   const schoolKey = normSlug(params.schoolId || params.schoolName || 'escola');
   const anoKey = normSlug(params.anoLectivo || DEFAULT_ANO_LECTIVO);
@@ -321,7 +353,11 @@ export function buildTurmaIdentityKey(params: {
   const cursoKey = normCompare(params.curso || '');
   const desigKey = normCompare(normalizeDesignacao(params.designacao));
   const turnoKey = normSlug(normalizeTurno(params.turno));
-  return `${schoolKey}::${anoKey}::${modKey}::${clsKey}::${cursoKey}::${desigKey}::${turnoKey}`;
+  const baseKey = `${schoolKey}::${anoKey}::${modKey}::${clsKey}::${cursoKey}::${desigKey}::${turnoKey}`;
+  const regime56 = resolveExplicitRegimeFor56(params);
+  return regime56 === 'MONODOCENCIA_ASSISTIDA'
+    ? `${baseKey}::monodocencia_assistida`
+    : baseKey;
 }
 
 export function buildDeterministicTurmaId(params: {
@@ -333,9 +369,11 @@ export function buildDeterministicTurmaId(params: {
   curso?: string;
   designacao: string;
   turno?: string;
+  regimePedagogico?: RegimePedagogico | string | null;
+  nivelEnsino?: EducationLevelId | string | null;
 }): string {
   const raw = buildTurmaIdentityKey(params).replace(/::/g, '_');
-  return `turma_${normSlug(raw).slice(0, 100)}`;
+  return `turma_${normSlug(raw).slice(0, 120)}`;
 }
 
 export function buildDeterministicRoomId(
@@ -674,26 +712,37 @@ export function resolveTurmaRegimePedagogico(params: {
   schoolName?: string;
   classe: string;
   turma?: string;
+  turmaId?: string;
+  preferredRegime?: RegimePedagogico | string | null;
   anoLectivo?: string;
   turmasPool?: RealSchoolTurma[];
   fallback?: RegimePedagogico;
 }): RegimePedagogico | undefined {
   if (!isFifthOrSixthClass(params.classe)) return undefined;
   const fallback: RegimePedagogico = params.fallback || 'REGIME_REGULAR';
+  if (params.preferredRegime) {
+    return normalizeRegimePedagogico(params.preferredRegime, fallback);
+  }
   const pool =
     params.turmasPool ??
     getCachedRealTurmas(params.schoolId, params.schoolName, params.anoLectivo || DEFAULT_ANO_LECTIVO);
   const targetClasse = normCompare(params.classe);
   const targetDesig = params.turma ? normCompare(normalizeDesignacao(params.turma)) : '';
 
-  const exactMatch = pool.find((t) => {
-    if (!t || t.status === 'Inativa') return false;
-    if (normCompare(t.classe) !== targetClasse) return false;
-    if (targetDesig && normCompare(normalizeDesignacao(t.designacao || t.nome)) !== targetDesig) {
-      return false;
-    }
-    return true;
-  });
+  const exactById = params.turmaId
+    ? pool.find((t) => t && t.status !== 'Inativa' && t.id === params.turmaId)
+    : undefined;
+
+  const exactMatch =
+    exactById ||
+    pool.find((t) => {
+      if (!t || t.status === 'Inativa') return false;
+      if (normCompare(t.classe) !== targetClasse) return false;
+      if (targetDesig && normCompare(normalizeDesignacao(t.designacao || t.nome)) !== targetDesig) {
+        return false;
+      }
+      return true;
+    });
 
   const matched =
     exactMatch ||
@@ -933,6 +982,8 @@ export function findDuplicateRealTurma(params: {
   curso?: string;
   designacao: string;
   turno: RealTurno;
+  regimePedagogico?: RegimePedagogico | string | null;
+  nivelEnsino?: EducationLevelId | string | null;
   excludeTurmaId?: string;
   turmasPool?: RealSchoolTurma[];
   roomsPool?: RealSchoolRoom[];
@@ -951,6 +1002,8 @@ export function findDuplicateRealTurma(params: {
     curso: params.curso || '',
     designacao: params.designacao,
     turno: params.turno,
+    regimePedagogico: params.regimePedagogico,
+    nivelEnsino: params.nivelEnsino,
   });
 
   const existing = pool.find((t) => {
@@ -965,6 +1018,8 @@ export function findDuplicateRealTurma(params: {
       curso: t.curso,
       designacao: t.designacao,
       turno: t.turno,
+      regimePedagogico: t.regimePedagogico || t.regime_pedagogico,
+      nivelEnsino: t.nivelEnsino,
     });
     return key === targetKey;
   });
@@ -975,9 +1030,14 @@ export function findDuplicateRealTurma(params: {
   const teacherName = existing.teacherNames[0] || '';
   const clsLabel = existing.classe;
   const desigLabel = existing.designacao;
+  const regimeSuffix = isFifthOrSixthClass(clsLabel)
+    ? resolveTurmaOwnRegime(existing) === 'MONODOCENCIA_ASSISTIDA'
+      ? ' (Monodocência Assistida)'
+      : ' (Regime Regular)'
+    : '';
   const message = teacherName
-    ? `Já existe ${clsLabel} ${desigLabel} atribuída ao Prof. ${teacherName} — abrir para confirmar a sala?`
-    : `Já existe ${clsLabel} ${desigLabel} nesta escola — abrir para editar?`;
+    ? `Já existe ${clsLabel} ${desigLabel}${regimeSuffix} atribuída ao Prof. ${teacherName} — abrir para confirmar a sala?`
+    : `Já existe ${clsLabel} ${desigLabel}${regimeSuffix} nesta escola — abrir para editar?`;
 
   return {
     hasConflict: true,
@@ -1047,6 +1107,8 @@ export function getNextLogicalTurmaDesignacao(params: {
   modalidade?: StudentModalidadeKey;
   classe: string;
   curso?: string;
+  regimePedagogico?: RegimePedagogico | string | null;
+  nivelEnsino?: EducationLevelId | string | null;
   turmasPool?: RealSchoolTurma[];
 }): {
   nextDesignacao: string;
@@ -1060,6 +1122,11 @@ export function getNextLogicalTurmaDesignacao(params: {
 
   const targetClassNorm = params.classe ? normCompare(params.classe) : '';
   const targetCursoNorm = params.curso ? normCompare(params.curso) : '';
+  const targetRegime56 = resolveExplicitRegimeFor56({
+    classe: params.classe,
+    regimePedagogico: params.regimePedagogico,
+    nivelEnsino: params.nivelEnsino,
+  });
 
   const existingForClass = allTurmas.filter((t) => {
     if (t.status === 'Inativa') return false;
@@ -1068,6 +1135,7 @@ export function getNextLogicalTurmaDesignacao(params: {
     }
     if (targetClassNorm && normCompare(t.classe) !== targetClassNorm) return false;
     if (targetCursoNorm && t.curso && normCompare(t.curso) !== targetCursoNorm) return false;
+    if (targetRegime56 && resolveTurmaOwnRegime(t) !== targetRegime56) return false;
     return true;
   });
 
@@ -1108,27 +1176,6 @@ export async function saveRealTurmaConfirmed(
   const modalidade = turmaInput.modalidade || inferModalidadeFromClasse(classe);
   const anoLectivo = turmaInput.anoLectivo || DEFAULT_ANO_LECTIVO;
 
-  const conflict = findDuplicateRealTurma({
-    schoolId: turmaInput.schoolId,
-    schoolName: turmaInput.schoolName,
-    anoLectivo,
-    modalidade,
-    classe,
-    curso: turmaInput.curso || '',
-    designacao,
-    turno,
-    excludeTurmaId: options?.allowOverwriteExistingId ? turmaInput.id : undefined,
-  });
-
-  if (conflict.hasConflict) {
-    return {
-      ok: false,
-      error: conflict.message,
-      code: 'TURMA_DUPLICADA',
-      conflict,
-    };
-  }
-
   const is5Or6 = isFifthOrSixthClass(classe);
   const resolvedRegimePedagogico: RegimePedagogico | undefined = is5Or6
     ? normalizeRegimePedagogico(
@@ -1146,6 +1193,35 @@ export async function saveRealTurmaConfirmed(
       : Array.isArray(turmaInput.disciplinas)
         ? turmaInput.disciplinas
         : undefined;
+  const resolvedNivelEnsino =
+    is5Or6 && resolvedRegimePedagogico
+      ? resolvedRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+        ? 'primario_monodocencia_assistida'
+        : turmaInput.nivelEnsino || 'primario_regular'
+      : turmaInput.nivelEnsino;
+
+  const conflict = findDuplicateRealTurma({
+    schoolId: turmaInput.schoolId,
+    schoolName: turmaInput.schoolName,
+    anoLectivo,
+    modalidade,
+    classe,
+    curso: turmaInput.curso || '',
+    designacao,
+    turno,
+    regimePedagogico: resolvedRegimePedagogico,
+    nivelEnsino: resolvedNivelEnsino,
+    excludeTurmaId: options?.allowOverwriteExistingId ? turmaInput.id : undefined,
+  });
+
+  if (conflict.hasConflict) {
+    return {
+      ok: false,
+      error: conflict.message,
+      code: 'TURMA_DUPLICADA',
+      conflict,
+    };
+  }
 
   const nowIso = new Date().toISOString();
   const nowMs = Date.now();
@@ -1153,6 +1229,7 @@ export async function saveRealTurmaConfirmed(
     ...turmaInput,
     classe,
     modalidade,
+    ...(resolvedNivelEnsino ? { nivelEnsino: resolvedNivelEnsino } : {}),
     ...(resolvedRegimePedagogico
       ? {
           regimePedagogico: resolvedRegimePedagogico,
@@ -1828,6 +1905,8 @@ export function getRealTurmasWithOccupancy(params: {
   modalidade?: StudentModalidadeKey;
   classe?: string;
   curso?: string;
+  regimePedagogico?: RegimePedagogico | string | null;
+  nivelEnsino?: EducationLevelId | string | null;
   allStudents?: Array<AdminStudent | StudentRegistrationData>;
   excludeStudentId?: string;
   turmasPool?: RealSchoolTurma[];
@@ -1840,6 +1919,13 @@ export function getRealTurmasWithOccupancy(params: {
 
   const targetClassNorm = params.classe ? normCompare(params.classe) : '';
   const targetCursoNorm = params.curso ? normCompare(params.curso) : '';
+  const targetRegime56 = params.classe
+    ? resolveExplicitRegimeFor56({
+        classe: params.classe,
+        regimePedagogico: params.regimePedagogico,
+        nivelEnsino: params.nivelEnsino,
+      })
+    : undefined;
 
   const filteredTurmas = allTurmas.filter((t) => {
     if (t.status === 'Inativa') return false;
@@ -1849,6 +1935,7 @@ export function getRealTurmasWithOccupancy(params: {
     }
     if (targetClassNorm && normCompare(t.classe) !== targetClassNorm) return false;
     if (targetCursoNorm && t.curso && normCompare(t.curso) !== targetCursoNorm) return false;
+    if (targetRegime56 && resolveTurmaOwnRegime(t) !== targetRegime56) return false;
     return true;
   });
 
@@ -1870,7 +1957,17 @@ export function getRealTurmasWithOccupancy(params: {
         }) || ({ id: params.schoolId || '', name: params.schoolName || '' } as AdminSchool)
       : null;
 
-  // Single O(S) pass to bucket counts by turmaId + legacy fallback keys
+  // Saber se a escola tem ambos os regimes na mesma (classe, designação) para evitar dupla contagem legada
+  const regimesPerBaseKey = new Map<string, Set<RegimePedagogico>>();
+  for (const t of allTurmas) {
+    if (!t || t.status === 'Inativa' || !isFifthOrSixthClass(t.classe)) continue;
+    const bk = `${normCompare(t.classe)}::${normCompare(t.designacao)}`;
+    const set = regimesPerBaseKey.get(bk) || new Set<RegimePedagogico>();
+    set.add(resolveTurmaOwnRegime(t));
+    regimesPerBaseKey.set(bk, set);
+  }
+
+  // Single O(S) pass to bucket counts by turmaId + legacy fallback keys (isolados por regime na 5.ª/6.ª)
   const countByTurmaId = new Map<string, number>();
   const countByFallbackWithTurno = new Map<string, number>();
   const countByFallbackNoTurno = new Map<string, number>();
@@ -1889,12 +1986,18 @@ export function getRealTurmasWithOccupancy(params: {
     const stDesig = normCompare(normalizeDesignacao(st.turma || st.registrationData?.turma || ''));
     if (!stCls || !stDesig) continue;
     const baseKey = `${stCls}::${stDesig}`;
+    const stRegimeToken = resolveExplicitRegimeFor56({
+      classe: st.classeEtapaModulo || st.classe || st.gradeClass || '',
+      regimePedagogico: st.regimePedagogico || st.regime_pedagogico || st.registrationData?.regimePedagogico,
+      nivelEnsino: st.nivelEnsino || st.registrationData?.nivelEnsino,
+    }) || 'ANY';
     const stTurnoRaw = st.turno || st.periodo || st.registrationData?.turno || st.registrationData?.periodo;
     if (stTurnoRaw) {
-      const tKey = `${baseKey}::${normalizeTurno(stTurnoRaw)}`;
+      const tKey = `${baseKey}::${stRegimeToken}::${normalizeTurno(stTurnoRaw)}`;
       countByFallbackWithTurno.set(tKey, (countByFallbackWithTurno.get(tKey) || 0) + 1);
     } else {
-      countByFallbackNoTurno.set(baseKey, (countByFallbackNoTurno.get(baseKey) || 0) + 1);
+      const nKey = `${baseKey}::${stRegimeToken}`;
+      countByFallbackNoTurno.set(nKey, (countByFallbackNoTurno.get(nKey) || 0) + 1);
     }
   }
 
@@ -1905,10 +2008,24 @@ export function getRealTurmasWithOccupancy(params: {
       : turma;
 
     const baseKey = `${normCompare(turma.classe)}::${normCompare(turma.designacao)}`;
-    const count =
-      (countByTurmaId.get(turma.id) || 0) +
-      (countByFallbackWithTurno.get(`${baseKey}::${turma.turno}`) || 0) +
-      (countByFallbackNoTurno.get(baseKey) || 0);
+    const turmaRegime = isFifthOrSixthClass(turma.classe) ? resolveTurmaOwnRegime(turma) : 'ANY';
+    const allowAnyFallback =
+      turmaRegime === 'ANY' ||
+      turmaRegime === 'REGIME_REGULAR' ||
+      (regimesPerBaseKey.get(baseKey)?.size || 0) <= 1;
+
+    const fallbackWithTurno =
+      (countByFallbackWithTurno.get(`${baseKey}::${turmaRegime}::${turma.turno}`) || 0) +
+      (allowAnyFallback && turmaRegime !== 'ANY'
+        ? countByFallbackWithTurno.get(`${baseKey}::ANY::${turma.turno}`) || 0
+        : 0);
+    const fallbackNoTurno =
+      (countByFallbackNoTurno.get(`${baseKey}::${turmaRegime}`) || 0) +
+      (allowAnyFallback && turmaRegime !== 'ANY'
+        ? countByFallbackNoTurno.get(`${baseKey}::ANY`) || 0
+        : 0);
+
+    const count = (countByTurmaId.get(turma.id) || 0) + fallbackWithTurno + fallbackNoTurno;
 
     const maxCapacity = Math.max(1, Number(turma.capacidadeMaxima) || DEFAULT_TURMA_CAPACITY);
     return {
@@ -2125,6 +2242,8 @@ export async function reconcileExistingTeacherTurmas(
           curso: t.curso,
           designacao: t.designacao,
           turno: t.turno,
+          regimePedagogico: t.regimePedagogico || t.regime_pedagogico,
+          nivelEnsino: t.nivelEnsino,
         }) === seed.identityKey
     );
 

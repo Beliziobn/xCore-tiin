@@ -347,6 +347,12 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
       curso: isSegundoCiclo ? curso : '',
       designacao,
       turno,
+      regimePedagogico: is5Or6Class ? regimePedagogico : undefined,
+      nivelEnsino: is5Or6Class
+        ? regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+          ? 'primario_monodocencia_assistida'
+          : 'primario_regular'
+        : nivelSelection?.levelId,
       excludeTurmaId: activeEditingTurma?.id,
       turmasPool,
       roomsPool,
@@ -359,6 +365,9 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
     classe,
     curso,
     isSegundoCiclo,
+    is5Or6Class,
+    regimePedagogico,
+    nivelSelection?.levelId,
     designacao,
     turno,
     activeEditingTurma?.id,
@@ -557,6 +566,11 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
       const normDesig = normalizeDesignacao(designacao);
       const normCls = normalizeClassForDisplay(classe);
       const resolvedCurso = isSegundoCiclo ? curso : '';
+      const resolvedNivelEnsino: EducationLevelId | undefined = is5Or6Class
+        ? regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+          ? 'primario_monodocencia_assistida'
+          : 'primario_regular'
+        : (nivelSelection?.levelId as EducationLevelId | undefined);
       const turmaId =
         activeEditingTurma?.id ||
         buildDeterministicTurmaId({
@@ -568,13 +582,10 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
           curso: resolvedCurso,
           designacao: normDesig,
           turno,
+          regimePedagogico: is5Or6Class ? regimePedagogico : undefined,
+          nivelEnsino: resolvedNivelEnsino,
         });
 
-      const resolvedNivelEnsino: EducationLevelId | undefined = is5Or6Class
-        ? regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
-          ? 'primario_monodocencia_assistida'
-          : 'primario_regular'
-        : (nivelSelection?.levelId as EducationLevelId | undefined);
       const resolvedDisciplinas = is5Or6Class
         ? getDisciplinasFor5And6ByRegime(regimePedagogico)
         : undefined;
@@ -953,12 +964,13 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                   setModalidade(mappedMod);
                   setClasse(nextClasse);
                   setCurso(nextCurso);
-                  if (isFifthOrSixthClass(nextClasse)) {
-                    setRegimePedagogico(
-                      next.levelId === 'primario_monodocencia_assistida'
-                        ? 'MONODOCENCIA_ASSISTIDA'
-                        : 'REGIME_REGULAR'
-                    );
+                  const nextRegime56 = isFifthOrSixthClass(nextClasse)
+                    ? next.levelId === 'primario_monodocencia_assistida'
+                      ? 'MONODOCENCIA_ASSISTIDA'
+                      : 'REGIME_REGULAR'
+                    : undefined;
+                  if (nextRegime56) {
+                    setRegimePedagogico(nextRegime56);
                   }
                   if (!activeEditingTurma) {
                     const nextLogical = getNextLogicalTurmaDesignacao({
@@ -968,6 +980,8 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                       modalidade: mappedMod,
                       classe: nextClasse,
                       curso: nextCurso,
+                      regimePedagogico: nextRegime56,
+                      nivelEnsino: next.levelId,
                       turmasPool,
                     });
                     setDesignacao(nextLogical.nextDesignacao);
@@ -996,6 +1010,20 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                       setNivelSelection((prev) =>
                         prev ? { ...prev, levelId: 'primario_regular' } : prev
                       );
+                      if (!activeEditingTurma) {
+                        const nextLogical = getNextLogicalTurmaDesignacao({
+                          schoolId,
+                          schoolName,
+                          anoLectivo: DEFAULT_ANO_LECTIVO,
+                          modalidade,
+                          classe,
+                          curso: isSegundoCiclo ? curso : '',
+                          regimePedagogico: 'REGIME_REGULAR',
+                          nivelEnsino: 'primario_regular',
+                          turmasPool,
+                        });
+                        setDesignacao(nextLogical.nextDesignacao);
+                      }
                     }}
                     className={`min-h-[52px] p-3 rounded-[14px] text-left transition-all cursor-pointer border ${
                       regimePedagogico === 'REGIME_REGULAR'
@@ -1029,6 +1057,20 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                       setNivelSelection((prev) =>
                         prev ? { ...prev, levelId: 'primario_monodocencia_assistida' } : prev
                       );
+                      if (!activeEditingTurma) {
+                        const nextLogical = getNextLogicalTurmaDesignacao({
+                          schoolId,
+                          schoolName,
+                          anoLectivo: DEFAULT_ANO_LECTIVO,
+                          modalidade,
+                          classe,
+                          curso: isSegundoCiclo ? curso : '',
+                          regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+                          nivelEnsino: 'primario_monodocencia_assistida',
+                          turmasPool,
+                        });
+                        setDesignacao(nextLogical.nextDesignacao);
+                      }
                     }}
                     className={`min-h-[52px] p-3 rounded-[14px] text-left transition-all cursor-pointer border ${
                       regimePedagogico === 'MONODOCENCIA_ASSISTIDA'

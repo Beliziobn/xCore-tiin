@@ -682,6 +682,9 @@ export interface TeacherMiniPautaRecord {
   turno: 'Manhã' | 'Tarde' | 'Noite';
   anoLectivo: string;
   regimeClasse: 'monodocente' | 'monodocencia_coadjuvada' | 'pluridocente';
+  regimePedagogico?: RegimePedagogico | string | null;
+  regime_pedagogico?: RegimePedagogico | string | null;
+  turmaId?: string;
   disciplina: string;
   trimestresSubmetidos: ('I' | 'II' | 'III')[];
   status: 'rascunho' | 'submetida' | 'homologada';
@@ -826,7 +829,9 @@ export function getTurmaRosterAndTeacherInfo(
   classe: string,
   turma: string,
   salaFilter?: string,
-  schoolId?: string
+  schoolId?: string,
+  regimePedagogico?: RegimePedagogico | string | null,
+  turmaId?: string
 ): TurmaRosterAndTeacherInfo {
   const normClasse = normalizeClasseName(classe || '4ª Classe');
   const normTurma = normalizeTurmaName(turma || 'Turma A');
@@ -854,6 +859,8 @@ export function getTurmaRosterAndTeacherInfo(
     schoolName: canonicalSchoolName,
     gradeClass: normClasse,
     turma: normTurma,
+    regimePedagogico,
+    turmaId,
   });
   const rawRoster: RegisteredTurmaStudent[] = (rawResult.students || []).map((st: any) => ({
     ...st,
@@ -1220,26 +1227,48 @@ export function parseMiniPautaTimestamp(record: any): number {
   return 0;
 }
 
+function extractExplicitRecordRegime56(record: any): RegimePedagogico | undefined {
+  if (!record || !isFifthOrSixthClass(normalizeClasseName(record.classe || ''))) return undefined;
+  const raw = record.regimePedagogico || record.regime_pedagogico;
+  if (raw) return normalizeRegimePedagogico(raw, 'REGIME_REGULAR');
+  if (record.nivelEnsino === 'primario_monodocencia_assistida' || record.regimeClasse === 'monodocencia_coadjuvada') {
+    return 'MONODOCENCIA_ASSISTIDA';
+  }
+  if (record.nivelEnsino === 'primario_regular') {
+    return 'REGIME_REGULAR';
+  }
+  return undefined;
+}
+
 export function buildCanonicalMiniPautaId(
   schoolName: string = '',
   classe: string = '',
   turma: string = '',
-  disciplina: string = ''
+  disciplina: string = '',
+  regimePedagogico?: RegimePedagogico | string | null
 ): string {
   const cleanSchool = (schoolName || '').trim();
   const schoolSlug =
     cleanSchool && !isPlaceholderSchoolName(cleanSchool)
       ? normalizeMiniPautaToken(cleanSchool)
       : 'escola-geral';
-  const classeSlug = normalizeMiniPautaToken(normalizeClasseName(classe || '4ª Classe'));
+  const normC = normalizeClasseName(classe || '4ª Classe');
+  const classeSlug = normalizeMiniPautaToken(normC);
   const turmaSlug = normalizeMiniPautaToken(normalizeTurmaName(turma || 'Turma A'));
   const discSlug = normalizeMiniPautaToken(disciplina || 'disciplina');
-  return `mp-${schoolSlug}-${classeSlug}-${turmaSlug}-${discSlug}`;
+  const isAssistida56 =
+    isFifthOrSixthClass(normC) &&
+    Boolean(regimePedagogico) &&
+    normalizeRegimePedagogico(regimePedagogico, 'REGIME_REGULAR') === 'MONODOCENCIA_ASSISTIDA';
+  return isAssistida56
+    ? `mp-${schoolSlug}-${classeSlug}-${turmaSlug}-${discSlug}-monodocencia-assistida`
+    : `mp-${schoolSlug}-${classeSlug}-${turmaSlug}-${discSlug}`;
 }
 
 export function buildMiniPautaCanonicalKey(record: any): string {
   if (!record || typeof record !== 'object') return '';
-  const classe = normalizeMiniPautaToken(normalizeClasseName(record.classe || record.className || ''));
+  const normC = normalizeClasseName(record.classe || record.className || '');
+  const classe = normalizeMiniPautaToken(normC);
   const turma = normalizeMiniPautaToken(normalizeTurmaName(record.turma || ''));
   const disc = normalizeMiniPautaToken(record.disciplina || record.subject || '');
   const rawSchool = String(record.schoolName || '').trim();
@@ -1248,7 +1277,10 @@ export function buildMiniPautaCanonicalKey(record: any): string {
       ? normalizeMiniPautaToken(rawSchool)
       : '';
   if (classe && turma && disc) {
-    return `${schoolPart}::${classe}::${turma}::${disc}`;
+    const reg56 = extractExplicitRecordRegime56(record);
+    return reg56 === 'MONODOCENCIA_ASSISTIDA'
+      ? `${schoolPart}::${classe}::${turma}::${disc}::monodocencia_assistida`
+      : `${schoolPart}::${classe}::${turma}::${disc}`;
   }
   return String(record.id || '').trim().toLowerCase();
 }
@@ -1258,6 +1290,12 @@ function isSameMiniPautaTarget(a: TeacherMiniPautaRecord, b: TeacherMiniPautaRec
   const sameTurma = normalizeTurmaName(a?.turma) === normalizeTurmaName(b?.turma);
   const sameDisc = safeTrim(a?.disciplina).toLowerCase() === safeTrim(b?.disciplina).toLowerCase();
   if (!sameClasse || !sameTurma || !sameDisc) return false;
+
+  const regA = extractExplicitRecordRegime56(a);
+  const regB = extractExplicitRecordRegime56(b);
+  if (regA && regB && regA !== regB) {
+    return false;
+  }
 
   const schoolA = safeTrim(a?.schoolName);
   const schoolB = safeTrim(b?.schoolName);
@@ -1554,11 +1592,13 @@ export function saveTeacherMiniPauta(
     existingRecord?.schoolName ||
     '';
 
+  const incomingRegime56 = extractExplicitRecordRegime56(normalizedIncoming) || extractExplicitRecordRegime56(existingRecord);
   const canonicalId = buildCanonicalMiniPautaId(
     resolvedSchoolForId,
     normClasse,
     normTurma,
-    normalizedIncoming.disciplina
+    normalizedIncoming.disciplina,
+    incomingRegime56
   );
 
   const nowTs = Date.now();
@@ -1572,6 +1612,12 @@ export function saveTeacherMiniPauta(
     classe: normClasse,
     turma: normTurma,
     sala: normSala,
+    ...(incomingRegime56
+      ? {
+          regimePedagogico: incomingRegime56,
+          regime_pedagogico: incomingRegime56,
+        }
+      : {}),
     trimestresSubmetidos: combinedTrimestres,
     rows: reindexedRows,
     updatedAt: nowIso,
@@ -1850,7 +1896,17 @@ export function consolidateTurmaPauta(
     );
   });
 
-  const finalRecords: TeacherMiniPautaRecord[] = matching;
+  const overrideRegime56 =
+    isFifthOrSixthClass(normClasse) && regimePedagogicoOverride
+      ? normalizeRegimePedagogico(regimePedagogicoOverride, 'REGIME_REGULAR')
+      : undefined;
+
+  const finalRecords: TeacherMiniPautaRecord[] = matching.filter((rec) => {
+    if (!overrideRegime56) return true;
+    const explicitRecRegime = extractExplicitRecordRegime56(rec);
+    if (!explicitRecRegime) return true;
+    return explicitRecRegime === overrideRegime56;
+  });
 
   // Prioridade para 5.ª/6.ª: override explícito -> regime gravado na turma -> mini-pauta existente -> REGIME_REGULAR
   const savedTurmaRegime = isFifthOrSixthClass(normClasse)
@@ -1871,9 +1927,7 @@ export function consolidateTurmaPauta(
       )
     : undefined;
   const resolvedRegimePedagogico: RegimePedagogico | undefined = isFifthOrSixthClass(normClasse)
-    ? regimePedagogicoOverride
-      ? normalizeRegimePedagogico(regimePedagogicoOverride, 'REGIME_REGULAR')
-      : savedTurmaRegime || savedRecordRegime || 'REGIME_REGULAR'
+    ? overrideRegime56 || savedTurmaRegime || savedRecordRegime || 'REGIME_REGULAR'
     : undefined;
   const officialDisciplinas = getDisciplinasForClass(normClasse, resolvedRegimePedagogico);
   const strictOfficialSet = resolvedRegimePedagogico
@@ -1886,7 +1940,8 @@ export function consolidateTurmaPauta(
     normClasse,
     normTurma,
     salaFilter,
-    targetSchoolId || undefined
+    targetSchoolId || undefined,
+    resolvedRegimePedagogico
   );
 
   const first = finalRecords[0];
@@ -1989,7 +2044,8 @@ export function consolidateTurmaPauta(
           const assigned = getAssignedDisciplinasForTeacherTurma(
             asg.subject,
             t.disciplinas,
-            normClasse
+            normClasse,
+            resolvedRegimePedagogico
           );
           assigned.forEach((d) => {
             if (!coveredDiscs.includes(d)) coveredDiscs.push(d);
@@ -2002,7 +2058,8 @@ export function consolidateTurmaPauta(
           coveredDiscs = getAssignedDisciplinasForTeacherTurma(
             t.disciplinas,
             t.disciplinas,
-            normClasse
+            normClasse,
+            resolvedRegimePedagogico
           );
         }
       }
@@ -3326,23 +3383,40 @@ export function getExistingMiniPautaRecord(
   schoolName: string,
   classe: string,
   turma: string,
-  disciplina: string
+  disciplina: string,
+  regimePedagogico?: RegimePedagogico | string | null
 ): TeacherMiniPautaRecord | undefined {
   const normC = normalizeClasseName(classe);
   const normT = normalizeTurmaName(turma);
   const normDisc = (disciplina || '').trim().toLowerCase();
   const cleanSchool = (schoolName || '').trim();
   const hasRealSchool = Boolean(cleanSchool && !isPlaceholderSchoolName(cleanSchool));
+  const targetRegime56 =
+    isFifthOrSixthClass(normC) && regimePedagogico
+      ? normalizeRegimePedagogico(regimePedagogico, 'REGIME_REGULAR')
+      : undefined;
 
-  return getStoredMiniPautas().find((r) => {
+  const candidates = getStoredMiniPautas().filter((r) => {
     if (normalizeClasseName(r.classe) !== normC) return false;
     if (normalizeTurmaName(r.turma) !== normT) return false;
     if ((r.disciplina || '').trim().toLowerCase() !== normDisc) return false;
+    if (targetRegime56) {
+      const explicitReg = extractExplicitRecordRegime56(r);
+      if (explicitReg && explicitReg !== targetRegime56) return false;
+    }
     if (!hasRealSchool) return true;
     const recSchool = (r.schoolName || '').trim();
     if (!recSchool || isPlaceholderSchoolName(recSchool)) return false;
     return areSameCanonicalSchool({ name: recSchool }, { name: cleanSchool });
   });
+
+  if (targetRegime56 && candidates.length > 1) {
+    const exactRegimeMatch = candidates.find(
+      (r) => extractExplicitRecordRegime56(r) === targetRegime56
+    );
+    if (exactRegimeMatch) return exactRegimeMatch;
+  }
+  return candidates[0];
 }
 
 export function isTeacherOwnerOfMiniPautaRecord(

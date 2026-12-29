@@ -11,10 +11,14 @@ import {
   type SingleLevelSelection,
 } from '../ui/EducationLevelPicker';
 import {
+  getDisciplinasFor5And6ByRegime,
+  getRegimePedagogicoShortLabel,
   getSuggestedEducationForAge,
   II_CICLO_COURSES,
+  isFifthOrSixthClass,
   mapEducationLevelToModalidadeKey,
   normalizeLegacyEducationLevel,
+  type RegimePedagogico,
 } from '../../data/educationStructure';
 import { showGlobalSaveSpinner, hideGlobalSaveSpinner, showGlobalSaveToast } from '../ui/SaveFeedbackProvider';
 import {
@@ -633,6 +637,17 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     );
   }, [activeStructureSchoolId, activeStructureSchoolName, structureRefreshTick, isOpen]);
 
+  const selectedRegime56 = useMemo<RegimePedagogico | undefined>(() => {
+    if (!isFifthOrSixthClass(classeEtapaModulo)) return undefined;
+    if (nivelSelection?.levelId === 'primario_monodocencia_assistida') {
+      return 'MONODOCENCIA_ASSISTIDA';
+    }
+    if ((initialData as any)?.regimePedagogico === 'MONODOCENCIA_ASSISTIDA' && !nivelSelection) {
+      return 'MONODOCENCIA_ASSISTIDA';
+    }
+    return 'REGIME_REGULAR';
+  }, [classeEtapaModulo, nivelSelection, initialData]);
+
   const realTurmaOptions = useMemo<RealTurmaWithOccupancy[]>(() => {
     if (!activeStructureSchoolName || !classeEtapaModulo) return [];
     return getRealTurmasWithOccupancy({
@@ -642,6 +657,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       modalidade: tipoEscolaModalidade,
       classe: classeEtapaModulo,
       curso: isCiclo2Modality(tipoEscolaModalidade) ? cursosCiclo2[0] || '' : '',
+      regimePedagogico: selectedRegime56,
+      nivelEnsino: nivelSelection?.levelId,
       excludeStudentId: initialData?.id,
       turmasPool: schoolTurmasPool,
       roomsPool: schoolRoomsPool,
@@ -652,6 +669,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     tipoEscolaModalidade,
     classeEtapaModulo,
     cursosCiclo2,
+    selectedRegime56,
+    nivelSelection?.levelId,
     initialData?.id,
     schoolTurmasPool,
     schoolRoomsPool,
@@ -741,6 +760,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       modalidade: tipoEscolaModalidade,
       classe: classeEtapaModulo,
       curso: isCiclo2Modality(tipoEscolaModalidade) ? cursosCiclo2[0] || '' : '',
+      regimePedagogico: selectedRegime56,
+      nivelEnsino: nivelSelection?.levelId,
       turmasPool: schoolTurmasPool,
     });
   }, [
@@ -749,6 +770,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     tipoEscolaModalidade,
     classeEtapaModulo,
     cursosCiclo2,
+    selectedRegime56,
+    nivelSelection?.levelId,
     schoolTurmasPool,
   ]);
 
@@ -862,6 +885,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         curso: effectiveCurso,
         designacao: nextLetter,
         turno: quickTurmaTurno,
+        regimePedagogico: selectedRegime56,
+        nivelEnsino: nivelSelection?.levelId,
       });
 
       const turmaRes = await saveRealTurmaConfirmed({
@@ -873,6 +898,13 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         salaNome: targetRoom.nome,
         nivelEnsino: nivelSelection?.levelId,
         opcaoNivel: nivelSelection?.optionId,
+        ...(selectedRegime56
+          ? {
+              regimePedagogico: selectedRegime56,
+              regime_pedagogico: selectedRegime56,
+              disciplinas: getDisciplinasFor5And6ByRegime(selectedRegime56),
+            }
+          : {}),
         modalidade: tipoEscolaModalidade,
         classe: classeEtapaModulo,
         curso: effectiveCurso,
@@ -1550,8 +1582,20 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
           initialData?.codigoMatricula ||
           `MAT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
         ...( {
-          nivelEnsino: nivelSelection?.levelId,
+          nivelEnsino:
+            nivelSelection?.levelId ||
+            (selectedRegime56 === 'MONODOCENCIA_ASSISTIDA'
+              ? 'primario_monodocencia_assistida'
+              : selectedRegime56 === 'REGIME_REGULAR'
+                ? 'primario_regular'
+                : undefined),
           opcaoNivel: nivelSelection?.optionId,
+          ...(selectedRegime56
+            ? {
+                regimePedagogico: selectedRegime56,
+                regime_pedagogico: selectedRegime56,
+              }
+            : {}),
           turmaId: selectedRealTurma.turma.id,
           salaId: selectedRealTurma.turma.salaId,
           estadoMatricula: 'activa',
@@ -2157,9 +2201,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                         const isOwn = Boolean(
                           initialData?.id && opt.turma.id === originalStudentTurmaId
                         );
+                        const regimeBadge = selectedRegime56
+                          ? ` (${getRegimePedagogicoShortLabel(opt.turma.regimePedagogico || selectedRegime56)})`
+                          : '';
                         const optionLabel = opt.isFull
-                          ? `${opt.turma.nome} — ${opt.turma.salaNome}, ${opt.turma.turno} (${opt.activeCount}/${opt.maxCapacity}, Lotada)`
-                          : `${opt.turma.nome} — ${opt.turma.salaNome}, ${opt.turma.turno} (${opt.activeCount}/${opt.maxCapacity})`;
+                          ? `${opt.turma.nome}${regimeBadge} — ${opt.turma.salaNome}, ${opt.turma.turno} (${opt.activeCount}/${opt.maxCapacity}, Lotada)`
+                          : `${opt.turma.nome}${regimeBadge} — ${opt.turma.salaNome}, ${opt.turma.turno} (${opt.activeCount}/${opt.maxCapacity})`;
                         return (
                           <option
                             key={opt.turma.id}
@@ -2181,7 +2228,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   <p className="text-[11.5px] text-[#6E6E73]">
                     {!classeEtapaModulo
                       ? 'Depende da escola e classe seleccionadas'
-                      : `Turmas activas de ${classeEtapaModulo} nesta escola`}
+                      : selectedRegime56
+                        ? `Turmas activas de ${classeEtapaModulo} (${getRegimePedagogicoShortLabel(selectedRegime56)}) nesta escola`
+                        : `Turmas activas de ${classeEtapaModulo} nesta escola`}
                   </p>
                 )}
               </div>
@@ -2209,7 +2258,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 <div className="flex items-center gap-2 text-xs text-[#383B42] font-medium">
                   <SigreIcon name="info" size={16} className="text-[#E05A4F] shrink-0" />
                   <span>
-                    Nenhuma turma criada para {classeEtapaModulo} — será gerada automaticamente a{' '}
+                    Nenhuma turma criada para {classeEtapaModulo}
+                    {selectedRegime56 ? ` (${getRegimePedagogicoShortLabel(selectedRegime56)})` : ''} — será gerada automaticamente a{' '}
                     <strong className="text-[#232529]">{logicalNextTurma.nextTurmaName}</strong>.
                   </span>
                 </div>
@@ -2231,7 +2281,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 <div className="flex items-center gap-2 text-xs text-[#232529] font-semibold">
                   <SigreIcon name="warning" size={16} className="text-[#E05A4F] shrink-0" />
                   <span>
-                    Todas as {realTurmaOptions.length} turmas de {classeEtapaModulo} atingiram o limite — gere a{' '}
+                    Todas as {realTurmaOptions.length} turmas de {classeEtapaModulo}
+                    {selectedRegime56 ? ` (${getRegimePedagogicoShortLabel(selectedRegime56)})` : ''} atingiram o limite — gere a{' '}
                     <span className="text-[#E05A4F]">{logicalNextTurma.nextTurmaName}</span>
                   </span>
                 </div>

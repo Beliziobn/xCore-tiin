@@ -514,6 +514,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
         curso: '',
         designacao: desig,
         turno: resolvedTurno,
+        regimePedagogico: resolvedRegime,
       }),
       schoolId: currentUser?.schoolId,
       schoolName: schoolName || currentUser?.schoolName || 'Unidade Escolar',
@@ -568,6 +569,15 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
         curso: '',
         designacao: desig,
         turno: resolvedTurno,
+        regimePedagogico: isFifthOrSixthClass(targetClsNorm)
+          ? resolveTurmaRegimePedagogico({
+              schoolId: currentUser?.schoolId,
+              schoolName,
+              classe: targetClsNorm,
+              turma: targetTurmaNorm,
+              fallback: 'REGIME_REGULAR',
+            })
+          : undefined,
       });
     setDeleteTurmaTarget({
       turmaId,
@@ -721,6 +731,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
           }
 
           const modalidade = inferModalidadeFromClasse(normClassName);
+          const fallbackRegime56 = isFifthOrSixthClass(normClassName)
+            ? newClass?.regimePedagogico ||
+              (filterCycle === 'coadjuvada' ? 'MONODOCENCIA_ASSISTIDA' : 'REGIME_REGULAR')
+            : undefined;
           const turmaId = buildDeterministicTurmaId({
             schoolId: currentUser?.schoolId,
             schoolName: schoolLabel,
@@ -730,6 +744,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
             curso: '',
             designacao,
             turno: resolvedTurno,
+            regimePedagogico: fallbackRegime56,
           });
 
           await saveRealTurmaConfirmed(
@@ -747,6 +762,16 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                   resolvedRoomName
                 ),
               salaNome: matchedRoom?.nome || resolvedRoomName,
+              ...(fallbackRegime56
+                ? {
+                    regimePedagogico: fallbackRegime56,
+                    regime_pedagogico: fallbackRegime56,
+                    nivelEnsino:
+                      fallbackRegime56 === 'MONODOCENCIA_ASSISTIDA'
+                        ? 'primario_monodocencia_assistida'
+                        : 'primario_regular',
+                  }
+                : {}),
               modalidade,
               classe: normClassName,
               curso: '',
