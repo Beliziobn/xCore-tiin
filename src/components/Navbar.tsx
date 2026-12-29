@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, ChevronDown, User, Menu, X, BookOpen, Users, LogOut, MessageSquare, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, LayoutGrid, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Zap, RefreshCw, MapPin, HelpCircle, ArrowLeft } from 'lucide-react';
+import { Bell, ChevronDown, User, Menu, X, BookOpen, Users, LogOut, MessageSquare, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, LayoutGrid, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, FolderOpen, Zap, RefreshCw, MapPin, HelpCircle, ArrowLeft } from 'lucide-react';
 import { BrandFlameIcon } from './ui/BrandFlameIcon';
 import { GroupedActionList, NativeActionButton, type GroupedActionItem } from './mobile-native';
 import { acquireModalBodyScrollLock } from './ui/SigrePrimitives';
@@ -182,10 +182,13 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       'professor-perfil': 'Meu Perfil',
       'perfil-professor': 'Meu Perfil',
       'aluno-perfil': 'Meu Perfil',
-      'cadastro-docente': 'Vagas Docentes',
+      'cadastro-docente': 'Pedido de Vaga',
       'declaracao-efectividade': 'Serviços SIGRE',
       'servicos-sigre': 'Serviços SIGRE',
       'ficha-avaliacao': 'Ficha de Avaliação',
+      'materiais-programas': 'Materiais e Programas',
+      'acervo-inide': 'Acervo Curricular INIDE',
+      'inide': 'Acervo Curricular INIDE',
       'servicos-rapidos': 'Serviços',
       'servicos-sem-login': 'Serviços',
       'servicos-cidadao': 'Serviços',
@@ -1255,39 +1258,37 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       </button>
                     )}
 
-                    {canUserAccessView(currentUser, 'cadastro-docente').allowed && (
+                    {canUserAccessView(currentUser, 'materiais-programas').allowed && (
                       <button
-                        id="dropdown-pedido-vaga-docente-btn"
+                        id="dropdown-materiais-programas-admin-btn"
                         type="button"
                         role="menuitem"
-                        {...getPrefetchHandlers('cadastro-docente')}
                         onClick={() => {
-                          onSelectPage('cadastro-docente');
+                          onSelectPage('materiais-programas');
                           setShowPagesDropdown(false);
                         }}
-                        className={pagesMenuItemClass('cadastro-docente')}
+                        className={pagesMenuItemClass('materiais-programas', 'acervo-inide', 'inide')}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
-                          <UserCheck className={pagesMenuIconClass('cadastro-docente')} strokeWidth={2} />
-                          <span className="truncate">Avaliação e Parecer de Vagas</span>
+                          <FolderOpen className={pagesMenuIconClass('materiais-programas', 'acervo-inide', 'inide')} strokeWidth={2} />
+                          <span className="truncate">Materiais e Programas</span>
                         </span>
-                        {vagasBadgeCount > 0 && (
-                          <span className="text-[11px] bg-[#E05A4F] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums shrink-0">
-                            {vagasBadgeCount}
-                          </span>
-                        )}
                       </button>
                     )}
 
                     {currentUser.role === 'admin' &&
-                      canUserAccessView(currentUser, 'declaracao-efectividade').allowed && (
+                      (canUserAccessView(currentUser, 'declaracao-efectividade').allowed ||
+                        canUserAccessView(currentUser, 'cadastro-docente').allowed) && (
                         <button
                           id="dropdown-servicos-sigre-btn"
                           type="button"
                           role="menuitem"
                           {...getPrefetchHandlers('declaracao-efectividade')}
                           onClick={() => {
-                            onSelectPage('declaracao-efectividade');
+                            const target = canUserAccessView(currentUser, 'declaracao-efectividade').allowed
+                              ? 'declaracao-efectividade'
+                              : 'cadastro-docente';
+                            onSelectPage(target);
                             setShowPagesDropdown(false);
                           }}
                           className={pagesMenuItemClass(
@@ -1295,7 +1296,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                             'servicos-sigre',
                             'declaracao-servico',
                             'guia-ferias',
-                            'guia-colocacao'
+                            'guia-colocacao',
+                            'cadastro-docente',
+                            'pedido-vaga'
                           )}
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
@@ -1305,15 +1308,17 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                                 'servicos-sigre',
                                 'declaracao-servico',
                                 'guia-ferias',
-                                'guia-colocacao'
+                                'guia-colocacao',
+                                'cadastro-docente',
+                                'pedido-vaga'
                               )}
                               strokeWidth={2}
                             />
                             <span className="truncate">Serviços SIGRE</span>
                           </span>
-                          {pendingQuickRequestsCount > 0 && (
+                          {pendingQuickRequestsCount + vagasBadgeCount > 0 && (
                             <span className="text-[11px] bg-[#E05A4F] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums shrink-0">
-                              {pendingQuickRequestsCount}
+                              {pendingQuickRequestsCount + vagasBadgeCount}
                             </span>
                           )}
                         </button>
@@ -1546,9 +1551,27 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       </button>
                     )}
 
+                    {canUserAccessView(currentUser, 'materiais-programas').allowed && (
+                      <button
+                        id="dropdown-materiais-programas-dir-btn"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onSelectPage('materiais-programas');
+                          setShowPagesDropdown(false);
+                        }}
+                        className={pagesMenuItemClass('materiais-programas', 'acervo-inide', 'inide')}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <FolderOpen className={pagesMenuIconClass('materiais-programas', 'acervo-inide', 'inide')} strokeWidth={2} />
+                          <span className="truncate">Materiais e Programas</span>
+                        </span>
+                      </button>
+                    )}
+
                     {canUserAccessView(currentUser, 'cadastro-docente').allowed && (
                       <button
-                        id="dropdown-pedido-vaga-docente-btn"
+                        id="dropdown-servicos-sigre-dir-btn"
                         type="button"
                         role="menuitem"
                         {...getPrefetchHandlers('cadastro-docente')}
@@ -1556,11 +1579,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                           onSelectPage('cadastro-docente');
                           setShowPagesDropdown(false);
                         }}
-                        className={pagesMenuItemClass('cadastro-docente')}
+                        className={pagesMenuItemClass('cadastro-docente', 'pedido-vaga', 'servicos-sigre')}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
-                          <UserCheck className={pagesMenuIconClass('cadastro-docente')} strokeWidth={2} />
-                          <span className="truncate">Triagem de Vagas Docentes</span>
+                          <FileText className={pagesMenuIconClass('cadastro-docente', 'pedido-vaga', 'servicos-sigre')} strokeWidth={2} />
+                          <span className="truncate">Serviços SIGRE</span>
                         </span>
                         {vagasBadgeCount > 0 && (
                           <span className="text-[11px] bg-[#E05A4F] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums shrink-0">
@@ -1675,9 +1698,27 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                       Processos e Serviços
                     </div>
 
+                    {canUserAccessView(currentUser, 'materiais-programas').allowed && (
+                      <button
+                        id="dropdown-materiais-programas-prof-btn"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onSelectPage('materiais-programas');
+                          setShowPagesDropdown(false);
+                        }}
+                        className={pagesMenuItemClass('materiais-programas', 'acervo-inide', 'inide')}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <FolderOpen className={pagesMenuIconClass('materiais-programas', 'acervo-inide', 'inide')} strokeWidth={2} />
+                          <span className="truncate">Materiais e Programas</span>
+                        </span>
+                      </button>
+                    )}
+
                     {canUserAccessView(currentUser, 'cadastro-docente').allowed && (
                       <button
-                        id="dropdown-pedido-vaga-docente-btn"
+                        id="dropdown-servicos-sigre-prof-btn"
                         type="button"
                         role="menuitem"
                         {...getPrefetchHandlers('cadastro-docente')}
@@ -1685,11 +1726,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                           onSelectPage('cadastro-docente');
                           setShowPagesDropdown(false);
                         }}
-                        className={pagesMenuItemClass('cadastro-docente')}
+                        className={pagesMenuItemClass('cadastro-docente', 'pedido-vaga', 'servicos-sigre')}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
-                          <UserCheck className={pagesMenuIconClass('cadastro-docente')} strokeWidth={2} />
-                          <span className="truncate">Pedido de Vaga Docente</span>
+                          <FileText className={pagesMenuIconClass('cadastro-docente', 'pedido-vaga', 'servicos-sigre')} strokeWidth={2} />
+                          <span className="truncate">Serviços SIGRE</span>
                         </span>
                         {vagasBadgeCount > 0 && (
                           <span className="text-[11px] bg-[#E05A4F] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums shrink-0">
@@ -2139,36 +2180,38 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               }
             }
 
-            if (canUserAccessView(currentUser, 'cadastro-docente').allowed && !dockPinnedViews.has('cadastro-docente')) {
+            if (canUserAccessView(currentUser, 'materiais-programas').allowed && !dockPinnedViews.has('materiais-programas')) {
               hrServicesItems.push({
-                id: 'm-cadastro-docente',
-                title:
-                  activeRole === 'professor'
-                    ? 'Pedido de Vaga'
-                    : activeRole === 'diretor'
-                    ? 'Triagem de Vagas'
-                    : 'Parecer de Vagas',
-                icon: <UserCheck className="w-5 h-5" />,
-                badge: vagasBadgeCount > 0 ? vagasBadgeCount : undefined,
-                tone: isMobileNavActive('cadastro-docente') ? 'accent' : 'default',
-                onClick: () => openMobileItem('cadastro-docente'),
+                id: 'm-materiais-programas',
+                title: 'Materiais e Programas',
+                icon: <FolderOpen className="w-5 h-5" />,
+                tone: isMobileNavActive('materiais-programas', 'acervo-inide', 'inide') ? 'accent' : 'default',
+                onClick: () => openMobileItem('materiais-programas'),
               });
             }
 
             if (
-              currentUser.role === 'admin' &&
-              activeRole === 'admin' &&
-              canUserAccessView(currentUser, 'declaracao-efectividade').allowed
+              (currentUser.role === 'admin' &&
+                activeRole === 'admin' &&
+                (canUserAccessView(currentUser, 'declaracao-efectividade').allowed ||
+                  canUserAccessView(currentUser, 'cadastro-docente').allowed)) ||
+              (activeRole !== 'admin' && canUserAccessView(currentUser, 'cadastro-docente').allowed)
             ) {
+              const targetView =
+                activeRole === 'admin' && canUserAccessView(currentUser, 'declaracao-efectividade').allowed
+                  ? 'declaracao-efectividade'
+                  : 'cadastro-docente';
+              const combinedBadge =
+                activeRole === 'admin' ? pendingQuickRequestsCount + vagasBadgeCount : vagasBadgeCount;
               hrServicesItems.push({
                 id: 'm-servicos-sigre',
                 title: 'Serviços SIGRE',
                 icon: <FileText className="w-5 h-5" />,
-                badge: pendingQuickRequestsCount > 0 ? pendingQuickRequestsCount : undefined,
-                tone: isMobileNavActive('declaracao-efectividade', 'servicos-sigre', 'declaracao-servico', 'guia-ferias', 'guia-colocacao')
+                badge: combinedBadge > 0 ? combinedBadge : undefined,
+                tone: isMobileNavActive('declaracao-efectividade', 'servicos-sigre', 'declaracao-servico', 'guia-ferias', 'guia-colocacao', 'cadastro-docente', 'pedido-vaga')
                   ? 'accent'
                   : 'default',
-                onClick: () => openMobileItem('declaracao-efectividade'),
+                onClick: () => openMobileItem(targetView),
               });
             }
 

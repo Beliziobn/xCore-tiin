@@ -15,6 +15,7 @@ import {
   saveVerifiedUploadedBinary,
   verifyExternalPackageBinary,
 } from "./server/nativePackages";
+import { registerInideMaterialsRoutes } from "./server/inideMaterialsRoutes";
 import {
   validateAngolaBI,
   validateAngolaPhone,
@@ -188,6 +189,7 @@ async function startServer() {
     attendanceNotes?: any[];
     chatChannels?: any[];
     chatMessages?: any[];
+    inideMaterials?: any[];
     kvStore?: Record<string, any>;
     tombstones?: string[];
     updatedAt: string;
@@ -404,6 +406,7 @@ async function startServer() {
       attendanceNotes: sanitizeCollectionList("attendance_notes", parsed?.attendanceNotes, tombstonesSet),
       chatChannels: sanitizeCollectionList("chat_channels", parsed?.chatChannels, tombstonesSet),
       chatMessages: sanitizeCollectionList("chat_messages", parsed?.chatMessages, tombstonesSet),
+      inideMaterials: Array.isArray(parsed?.inideMaterials) ? parsed.inideMaterials.filter(Boolean) : [],
       kvStore: parsed?.kvStore && typeof parsed.kvStore === "object" ? parsed.kvStore : {},
       tombstones,
       updatedAt: parsed?.updatedAt || new Date().toISOString(),
@@ -6796,6 +6799,26 @@ async function startServer() {
 
   // Create HTTP server for both Express and WebSocket upgrades
   const httpServer = http.createServer(app);
+
+  // Mount INIDE Curricular Materials API (upload, proxy, cache, Range streaming)
+  registerInideMaterialsRoutes(app, {
+    getMaterials: () => Array.isArray(networkStore.inideMaterials) ? networkStore.inideMaterials : [],
+    setMaterials: (next) => {
+      networkStore.inideMaterials = next;
+    },
+    persistStore: (syncImmediate = true) => {
+      persistNetworkStore(syncImmediate);
+    },
+    authenticateRequest: authenticatePrivilegedRequest,
+    resolveUserSchoolByEmail: (email: string) => {
+      const e = String(email || "").trim().toLowerCase();
+      if (!e) return "";
+      const dir = (networkStore.directors || []).find((d: any) => String(d?.email || d?.registrationData?.emailPessoal || "").trim().toLowerCase() === e);
+      if (dir?.schoolName) return String(dir.schoolName);
+      const usr = (networkStore.users || []).find((u: any) => String(u?.email || "").trim().toLowerCase() === e);
+      return String(usr?.schoolName || usr?.school || "");
+    },
+  });
 
   // Setup WebSocket signaling server for WebRTC Video & Audio calls
   setupSignalingServer(httpServer);

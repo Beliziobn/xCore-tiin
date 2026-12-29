@@ -241,6 +241,7 @@ const StudentProfilePage = lazyWithChunkRetry(loadStudentProfilePage);
 
 const DeclaracaoEfectividadePage = lazyWithChunkRetry(loadDeclaracaoEfectividadePage);
 const QuickServicesPage = lazyWithChunkRetry(loadQuickServicesPage);
+const InideMaterialsPage = lazyWithChunkRetry(() => import('./components/pages/InideMaterialsPage'));
 
 // Secondary Institutional & Legal Pages (wrapped with lazyWithChunkRetry + shared routePrefetch loaders)
 const AboutPlatformPage = lazyWithChunkRetry(loadAboutPlatformPage);
@@ -6067,7 +6068,38 @@ export default function App() {
       );
     }
 
-    // Fluxo de Solicitação e Aprovação de Vagas (Cadastro Docente & Vagas)
+    // Acervo Curricular INIDE (Materiais e Programas)
+    if (
+      currentView === 'materiais-programas' ||
+      currentView === 'acervo-inide' ||
+      currentView === 'inide'
+    ) {
+      const inideAccessCheck = canUserAccessView(currentUser ?? null, 'materiais-programas');
+      if (!isSessionStarted || !inideAccessCheck.allowed) {
+        return (
+          <AccessDeniedGuard
+            currentUser={currentUser}
+            attemptedView={currentView}
+            reason={
+              inideAccessCheck.reason ||
+              'O Acervo Curricular INIDE (Materiais e Programas) está disponível para utilizadores autenticados da rede.'
+            }
+            onNavigateToOwnProfile={() => {
+              const own = getOwnProfileViewForUser(currentUser);
+              navigateInstant(own);
+            }}
+            onBackToHome={() => {
+              navigateInstant('home', 'home');
+            }}
+            onLogout={handleLogout}
+            onNavigateToLogin={() => handleOpenAuth('login')}
+          />
+        );
+      }
+      return <InideMaterialsPage currentUser={currentUser} />;
+    }
+
+    // Fluxo de Solicitação e Aprovação de Vagas (Pedido de Vaga dentro de Serviços SIGRE)
     if (
       currentView === 'cadastro-docente' ||
       currentView === 'pedido-vaga' ||
@@ -6475,7 +6507,7 @@ export default function App() {
             { view: 'professor-presenca', label: 'Chamada Diária', icon: 'fact_check' },
             { view: 'professor-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
             { view: 'servicos-rapidos', label: 'Serviços Rápidos', icon: 'bolt' },
-            { view: 'cadastro-docente', label: 'Pedido de Vaga', icon: 'work' },
+            { view: 'cadastro-docente', label: 'Serviços SIGRE', icon: 'work' },
             { view: 'professor-perfil', label: 'Meu Perfil', icon: 'account_circle' },
           ];
 

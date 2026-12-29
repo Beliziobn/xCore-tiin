@@ -1231,5 +1231,72 @@ export interface QuickServiceRequest {
   };
 }
 
+// ============================================================================
+// MATERIAIS E PROGRAMAS (ACERVO CURRICULAR INIDE / MED)
+// ============================================================================
+export type InideMaterialKind = 'programa' | 'manual' | 'guia_metodologico';
+
+export type InideEducationCycle =
+  | 'Educação Pré-Escolar'
+  | 'Ensino Primário'
+  | 'I Ciclo do Secundário'
+  | 'II Ciclo do Secundário'
+  | 'Ensino Técnico-Profissional'
+  | 'Formação de Professores';
+
+export interface InideMaterialItem {
+  id: string;                 // ex: "inide-a1b2c3d4"
+  inideCode: string;          // ex: "INIDE / MED"
+  title: string;              // título oficial
+  kind: InideMaterialKind;
+  subjectArea: string;        // disciplina (ex: "Matemática")
+  gradeLevel: string;         // classe normalizada (ex: "1.ª Classe", "Pré-Escolar")
+  educationCycle: InideEducationCycle;
+  editionYear: string;
+  publisher: string;
+  curricularUnits: string[];  // unidades curriculares opcionais
+  attachmentName?: string;    // nome do ficheiro .pdf
+  attachmentDataUrl?: string; // URL interna: "/api/inide-materials/file/:id"
+  externalSourceUrl?: string; // URL remota para ficheiros grandes (> 45 MB)
+  coverUrl?: string;          // URL opcional da imagem de capa
+  targetSchoolName?: string;  // vazio = visível em toda a rede; preenchido = só naquela escola
+  suppliedBy: string;         // autor / direcção
+  updatedAt: string;
+  isOfficialCatalog?: boolean;
+  hasDownloadableFile?: boolean;
+  sourceUnavailableNote?: string;
+}
+
+export interface InideOfficialCatalogEntry {
+  id: string;
+  inideCode: string;
+  title: string;
+  kind: InideMaterialKind;
+  disciplina: string;
+  classe: string;
+  ciclo: InideEducationCycle;
+  editionYear: string;
+  publisher: string;
+  fileName: string;
+  sourcePdfUrl: string;
+  sourceCoverUrl?: string;
+  curricularUnits?: string[];
+}
+
+export interface InideExternalSearchResult {
+  id: string;
+  title: string;
+  source: string;
+  url: string;
+  coverUrl?: string;
+  snippet?: string;
+  suggestedKind?: InideMaterialKind;
+  suggestedSubject?: string;
+  suggestedGrade?: string;
+  suggestedCycle?: InideEducationCycle;
+  alreadyInLibrary?: boolean;
+}
+
+
 
 

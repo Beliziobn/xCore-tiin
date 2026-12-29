@@ -1008,7 +1008,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-[#1F1F1F] tracking-tight">
-              Registo Docente — Pedido de Vaga
+              Pedido de Vaga
             </h1>
           </div>
         </div>

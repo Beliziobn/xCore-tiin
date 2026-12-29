@@ -7,6 +7,7 @@ import {
   Database,
   DoorOpen,
   FileText,
+  FolderOpen,
   GraduationCap,
   HelpCircle,
   LayoutDashboard,
@@ -112,13 +113,16 @@ const VIEW_TITLES: Record<string, string> = {
   'professor-perfil': 'Meu Perfil',
   'perfil-professor': 'Meu Perfil',
   'aluno-perfil': 'Meu Perfil',
-  'cadastro-docente': 'Vagas Docentes',
+  'cadastro-docente': 'Pedido de Vaga',
   'declaracao-efectividade': 'Serviços SIGRE',
   'servicos-sigre': 'Serviços SIGRE',
   'declaracao-servico': 'Declaração de Serviço',
   'guia-ferias': 'Guia de Férias',
   'guia-colocacao': 'Guia de Colocação',
   'ficha-avaliacao': 'Ficha de Avaliação',
+  'materiais-programas': 'Materiais e Programas',
+  'acervo-inide': 'Acervo Curricular INIDE',
+  'inide': 'Acervo Curricular INIDE',
   'servicos-rapidos': 'Serviços Rápidos',
   'servicos-sem-login': 'Serviços ao Cidadão',
   'servicos-cidadao': 'Serviços ao Cidadão',
@@ -306,33 +310,38 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
           title: `Central de Homologações (${OFFICIAL_DME_ADMIN_EMAIL})`,
         });
       }
-      if (canUserAccessView(currentUser, 'cadastro-docente').allowed) {
+      if (canUserAccessView(currentUser, 'materiais-programas').allowed) {
         services.push({
-          id: 'rail-cadastro-docente',
-          viewId: 'cadastro-docente',
-          matchViews: ['cadastro-docente'],
-          label: 'Parecer de Vagas',
-          icon: UserCheck,
-          badge: badges.vagasPending > 0 ? badges.vagasPending : undefined,
+          id: 'rail-materiais-programas',
+          viewId: 'materiais-programas',
+          matchViews: ['materiais-programas', 'acervo-inide', 'inide'],
+          label: 'Materiais e Programas',
+          icon: FolderOpen,
         });
       }
       if (
         currentUser.role === 'admin' &&
-        canUserAccessView(currentUser, 'declaracao-efectividade').allowed
+        (canUserAccessView(currentUser, 'declaracao-efectividade').allowed ||
+          canUserAccessView(currentUser, 'cadastro-docente').allowed)
       ) {
+        const targetView = canUserAccessView(currentUser, 'declaracao-efectividade').allowed
+          ? 'declaracao-efectividade'
+          : 'cadastro-docente';
         services.push({
           id: 'rail-servicos-sigre',
-          viewId: 'declaracao-efectividade',
+          viewId: targetView,
           matchViews: [
             'declaracao-efectividade',
             'servicos-sigre',
             'declaracao-servico',
             'guia-ferias',
             'guia-colocacao',
+            'cadastro-docente',
+            'pedido-vaga',
           ],
           label: 'Serviços SIGRE',
           icon: FileText,
-          badge: badges.quickPending > 0 ? badges.quickPending : undefined,
+          badge: badges.quickPending + badges.vagasPending > 0 ? badges.quickPending + badges.vagasPending : undefined,
         });
       } else if (canUserAccessView(currentUser, 'ficha-avaliacao').allowed) {
         services.push({
@@ -447,13 +456,22 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
           badge: badges.directorPending > 0 ? badges.directorPending : undefined,
         });
       }
+      if (canUserAccessView(currentUser, 'materiais-programas').allowed) {
+        services.push({
+          id: 'rail-materiais-programas',
+          viewId: 'materiais-programas',
+          matchViews: ['materiais-programas', 'acervo-inide', 'inide'],
+          label: 'Materiais e Programas',
+          icon: FolderOpen,
+        });
+      }
       if (canUserAccessView(currentUser, 'cadastro-docente').allowed) {
         services.push({
-          id: 'rail-cadastro-docente',
+          id: 'rail-servicos-sigre-dir',
           viewId: 'cadastro-docente',
-          matchViews: ['cadastro-docente'],
-          label: 'Triagem de Vagas',
-          icon: UserCheck,
+          matchViews: ['cadastro-docente', 'pedido-vaga', 'servicos-sigre'],
+          label: 'Serviços SIGRE',
+          icon: FileText,
           badge: badges.vagasPending > 0 ? badges.vagasPending : undefined,
         });
       }
@@ -506,13 +524,22 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
       groups.push({ label: 'Actividade Docente', items: teaching });
 
       const services: NavItemDef[] = [];
+      if (canUserAccessView(currentUser, 'materiais-programas').allowed) {
+        services.push({
+          id: 'rail-materiais-programas',
+          viewId: 'materiais-programas',
+          matchViews: ['materiais-programas', 'acervo-inide', 'inide'],
+          label: 'Materiais e Programas',
+          icon: FolderOpen,
+        });
+      }
       if (canUserAccessView(currentUser, 'cadastro-docente').allowed) {
         services.push({
-          id: 'rail-cadastro-docente',
+          id: 'rail-servicos-sigre-prof',
           viewId: 'cadastro-docente',
-          matchViews: ['cadastro-docente'],
-          label: 'Pedido de Vaga Docente',
-          icon: UserCheck,
+          matchViews: ['cadastro-docente', 'pedido-vaga', 'servicos-sigre'],
+          label: 'Serviços SIGRE',
+          icon: FileText,
           badge: badges.vagasPending > 0 ? badges.vagasPending : undefined,
         });
       }

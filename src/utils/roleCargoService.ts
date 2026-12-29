@@ -75,6 +75,9 @@ const PUBLIC_AND_SHARED_VIEWS = [
   'mapa',
   'servicos-rapidos',
   'pedidos-rapidos',
+  'materiais-programas',
+  'acervo-inide',
+  'inide',
   '404',
   'not-found',
 ];

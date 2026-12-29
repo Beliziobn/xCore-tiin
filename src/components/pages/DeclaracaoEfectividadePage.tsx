@@ -1629,7 +1629,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
               : activeTab === 'ficha-avaliacao'
               ? 'Ficha de Avaliação de Desempenho Docente'
               : activeTab === 'cadastro-docente'
-              ? 'Registo Docente — Pedido de Vaga'
+              ? 'Pedido de Vaga'
               : activeTab === 'pedidos'
               ? 'Serviços Rápidos — Pedidos dos Utilizadores'
               : 'Registo e Declarações Oficiais'
@@ -1671,7 +1671,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     ? [{ id: 'ficha-avaliacao', label: 'Avaliação' }]
                     : []),
                   ...(canAccessCadastroDocente
-                    ? [{ id: 'cadastro-docente', label: 'Registo Docente' }]
+                    ? [{ id: 'cadastro-docente', label: 'Pedido de Vaga' }]
                     : []),
                   ...(canManageQuickRequests
                     ? [
@@ -1796,7 +1796,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       }`}
                     >
                       <UserPlus className={`w-4 h-4 shrink-0 ${activeTab === 'cadastro-docente' ? 'text-[#E05A4F]' : 'text-[#5F6368]'}`} />
-                      <span className="leading-snug">Registo Docente</span>
+                      <span className="leading-snug">Pedido de Vaga</span>
                     </button>
                   )}
 
