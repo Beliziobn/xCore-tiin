@@ -1293,6 +1293,7 @@ export interface SigreOutboxEntry {
   attempts: number;
   lastError?: string;
   failed?: boolean;
+  transientFailure?: boolean;
 }
 
 let isFlushingOutbox = false;
@@ -1714,11 +1715,18 @@ export async function flushSigrePendingOutbox(): Promise<{
       } catch (err: any) {
         const formatted = formatSupabaseError(err, item.table);
         const nextAttempts = item.attempts + 1;
-        if (isTransientNetworkError(err) && nextAttempts < MAX_OUTBOX_AUTO_ATTEMPTS) {
-          remaining.push({ ...item, attempts: nextAttempts, lastError: formatted.formatted, failed: false });
+        const isTransient = isTransientNetworkError(err);
+        if (isTransient && nextAttempts < MAX_OUTBOX_AUTO_ATTEMPTS) {
+          remaining.push({ ...item, attempts: nextAttempts, lastError: formatted.formatted, failed: false, transientFailure: true });
         } else {
-          // Zero perda silenciosa: preserva na fila com flag failed=true (pausa retries automáticos até voltar online ou reenvio manual)
-          remaining.push({ ...item, attempts: nextAttempts, lastError: formatted.formatted, failed: true });
+          // Zero perda silenciosa: preserva na fila com flag failed=true; apenas falhas transitórias podem reabrir no evento online
+          remaining.push({
+            ...item,
+            attempts: nextAttempts,
+            lastError: formatted.formatted,
+            failed: true,
+            transientFailure: isTransient,
+          });
           errors.push(`${item.table}/${item.docId}: ${formatted.formatted}`);
           logSyncWarn(`[Supabase Outbox] Registo retido para revisão (${item.table}/${item.docId}):`, {
             code: formatted.code,
@@ -1753,6 +1761,24 @@ export async function flushSigrePendingOutbox(): Promise<{
   return { flushed, remaining: remaining.length, errors };
 }
 
+function isNonRetryableOutboxErrorText(errText?: string): boolean {
+  const lower = String(errText || '').toLowerCase();
+  if (!lower) return false;
+  return (
+    /\b(42501|23505|23503|23502|23514|22p02|22001|42703|pgrst\d{3})\b/i.test(lower) ||
+    lower.includes('permission denied') ||
+    lower.includes('row-level security') ||
+    lower.includes('rls') ||
+    lower.includes('jwt') ||
+    lower.includes('unauthorized') ||
+    lower.includes('forbidden') ||
+    lower.includes('constraint') ||
+    lower.includes('violates') ||
+    lower.includes('duplicate key') ||
+    lower.includes('invalid input')
+  );
+}
+
 if (typeof window !== 'undefined') {
   const w = window as any;
   if (!w.__sigreOutboxListenerAttached) {
@@ -1762,14 +1788,19 @@ if (typeof window !== 'undefined') {
       const items = readOutbox();
       let reopened = 0;
       const next = items.map((item) => {
-        if (item.failed && item.attempts >= MAX_OUTBOX_AUTO_ATTEMPTS) {
+        const isRetryableTransient =
+          item.transientFailure === true ||
+          (item.transientFailure === undefined && isTransientNetworkError({ message: item.lastError }));
+        if (item.failed && isRetryableTransient && !isNonRetryableOutboxErrorText(item.lastError)) {
           reopened++;
           return { ...item, failed: false, attempts: 0 };
         }
         return item;
       });
       if (reopened > 0) writeOutbox(next);
-      void flushSigrePendingOutbox();
+      if (next.some((e) => !e.failed)) {
+        void flushSigrePendingOutbox();
+      }
     });
     window.addEventListener('sigre-firebase-auth-changed', (evt: Event) => {
       const uid = (evt as CustomEvent)?.detail?.uid;
@@ -3411,7 +3442,7 @@ function isRpcMissingError(error: any): boolean {
   );
 }
 
-function isRpcMarkedUnavailable(rpcName: string): boolean {
+export function isRpcMarkedUnavailable(rpcName: string): boolean {
   const now = Date.now();
   const memExp = unavailableRpcsMemory.get(rpcName);
   if (typeof memExp === 'number' && memExp > now) return true;
@@ -3429,7 +3460,7 @@ function isRpcMarkedUnavailable(rpcName: string): boolean {
   return false;
 }
 
-function markRpcUnavailable(rpcName: string): void {
+export function markRpcUnavailable(rpcName: string): void {
   const exp = Date.now() + UNAVAILABLE_RPC_TTL_MS;
   unavailableRpcsMemory.set(rpcName, exp);
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;

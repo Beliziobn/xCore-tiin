@@ -16,7 +16,9 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
 import {
   fetchAllRows,
+  isRpcMarkedUnavailable,
   markEntityCloudSynced,
+  markRpcUnavailable,
   supabaseDeleteConfirmed,
   supabaseSetDocDetailed,
 } from '../utils/supabaseSync';
@@ -2403,7 +2405,7 @@ export async function enrollStudentWithCapacityGuard(params: {
   }
 
   // 1. Tentar RPC transaccional anti-race condition no Supabase (matricular_aluno_com_limite)
-  if (isSupabaseConfigured() && !(globalThis as any).__sigreMatricularRpcMissing) {
+  if (isSupabaseConfigured() && !isRpcMarkedUnavailable('matricular_aluno_com_limite')) {
     const client = getSupabaseClient();
     if (client) {
       try {
@@ -2439,14 +2441,14 @@ export async function enrollStudentWithCapacityGuard(params: {
               code: 'TURMA_LOTADA',
             };
           }
-          // Se a RPC ainda não existe no Supabase (migração SQL ainda não aplicada), memorizar na sessão e usar escrita directa
+          // Se a RPC ainda não existe no Supabase (migração SQL ainda não aplicada), memorizar por 24h em localStorage e usar escrita directa
           const isMissingRpc =
             error.code === '42883' ||
             error.code === 'PGRST202' ||
             msg.toLowerCase().includes('could not find the function') ||
             msg.toLowerCase().includes('does not exist');
           if (isMissingRpc) {
-            (globalThis as any).__sigreMatricularRpcMissing = true;
+            markRpcUnavailable('matricular_aluno_com_limite');
           } else {
             return {
               ok: false,
