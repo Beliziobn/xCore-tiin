@@ -13,6 +13,44 @@ import { isExpressApiAvailable } from '../utils/apiAvailability';
 const LOCAL_STORAGE_KEY = 'ucore_audit_logs_v1';
 const MAX_LOCAL_LOGS = 120;
 
+// Eventos críticos sempre persistidos no Supabase (cadastro, matrícula, emissão, permissões, segurança)
+const CRITICAL_CLOUD_AUDIT_ACTIONS = new Set<AuditAction>([
+  'AUTH_REGISTER',
+  'AUTH_FAILED',
+  'ROLE_ELEVATION_ATTEMPT',
+  'USER_STATUS_CHANGE',
+  'STUDENT_CREATE',
+  'STUDENT_UPDATE',
+  'STUDENT_DELETE',
+  'TEACHER_CREATE',
+  'TEACHER_UPDATE',
+  'SCHOOL_CREATE',
+  'SCHOOL_UPDATE',
+  'GRADE_SUBMIT',
+  'PAUTA_HOMOLOGATED',
+  'ATTENDANCE_RECORDED',
+  'SECURITY_RATE_LIMIT_HIT',
+  'SECURITY_CONSTRAINT_VIOLATION',
+  'SECURITY_IDOR_VIOLATION',
+  'TRANSACTION_ROLLBACK',
+  'INTEGRITY_CHECK_FAILED',
+]);
+
+function shouldPersistAuditToSupabase(logItem: AuditLog): boolean {
+  if (logItem.severity === 'WARNING' || logItem.severity === 'CRITICAL') {
+    return true;
+  }
+  return CRITICAL_CLOUD_AUDIT_ACTIONS.has(logItem.action);
+}
+
+function isDevAuditEnv(): boolean {
+  try {
+    return Boolean(typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV);
+  } catch {
+    return false;
+  }
+}
+
 export class AuditLogger {
   private static memoryCache: AuditLog[] | null = null;
   private static persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -91,13 +129,15 @@ export class AuditLogger {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(logItem),
         }).catch((err) => {
-          console.warn('[AuditLogger] Falha ao enviar log para API local:', err);
+          if (isDevAuditEnv()) {
+            console.warn('[AuditLogger] Falha ao enviar log para API local:', err);
+          }
         });
       } catch {}
     }
 
-    // 3. Persistir no Supabase em segundo plano (sem bloquear a acção do utilizador)
-    if (typeof window !== 'undefined' && isSupabaseConfigured()) {
+    // 3. Persistir no Supabase apenas eventos críticos (cadastro, matrícula, emissão, permissões, alertas)
+    if (typeof window !== 'undefined' && isSupabaseConfigured() && shouldPersistAuditToSupabase(logItem)) {
       void supabaseSetDocDetailed(
         'audit_logs',
         id,
@@ -116,12 +156,14 @@ export class AuditLogger {
         false
       )
         .then((res) => {
-          if (!res.ok && res.error) {
+          if (!res.ok && res.error && isDevAuditEnv()) {
             console.warn('[AuditLogger] Falha ao persistir em audit_logs no Supabase:', res.error);
           }
         })
         .catch((err) => {
-          console.warn('[AuditLogger] Exceção ao persistir em audit_logs no Supabase:', err);
+          if (isDevAuditEnv()) {
+            console.warn('[AuditLogger] Exceção ao persistir em audit_logs no Supabase:', err);
+          }
         });
     }
 

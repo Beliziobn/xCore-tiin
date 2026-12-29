@@ -25,6 +25,10 @@ export interface TurmaStudentItem {
   tipoDocumento: string;
   numeroDocumento: string;
   temDocumento: boolean;
+  albinismo?: boolean;
+  classe?: string;
+  turma?: string;
+  escola?: string;
   encarregado: string;
   telefone: string;
   condicaoMatricula: 'Novo' | 'Repetente' | 'Transferido';
@@ -35,6 +39,21 @@ export interface TurmaStudentItem {
   turmaId?: string;
   regimePedagogico?: RegimePedagogico;
   nivelEnsino?: string;
+}
+
+export const ALL_FILTER_SENTINEL = 'ALL';
+
+export function isAllFilterValue(value?: string | null): boolean {
+  const clean = String(value || '').trim().toLowerCase();
+  return (
+    clean === 'all' ||
+    clean === 'todas' ||
+    clean === 'todos' ||
+    clean === 'todas as classes' ||
+    clean === 'todas as turmas' ||
+    clean === 'todas as escolas' ||
+    clean === 'todos os alunos'
+  );
 }
 
 export interface TurmaStats {
@@ -206,6 +225,8 @@ function resolveCondicaoLabel(rawCondicao?: string, transferido?: boolean, aluno
   return 'Novo';
 }
 
+export type TurmaDocFilter = 'all' | 'with-docs' | 'without-docs' | 'albino';
+
 export interface GetTurmaStudentsOptions {
   schoolId?: string;
   schoolName?: string;
@@ -213,6 +234,9 @@ export interface GetTurmaStudentsOptions {
   turma?: string;
   regimePedagogico?: RegimePedagogico | string | null;
   turmaId?: string;
+  docFilter?: TurmaDocFilter;
+  searchTerm?: string;
+  extraStudents?: any[];
   minStudents?: number;
   maxStudents?: number;
   sortByAZ?: boolean;
@@ -221,9 +245,9 @@ export interface GetTurmaStudentsOptions {
 
 /**
  * Returns dynamic class and turma options combining standard catalog options
- * with any classes/turmas present on live registered students.
+ * with any classes/turmas present on live registered students (both React state and localStorage).
  */
-export function getAvailableClassesAndTurmasFromStudents(): {
+export function getAvailableClassesAndTurmasFromStudents(extraStudents: any[] = []): {
   classes: string[];
   turmas: string[];
 } {
@@ -242,14 +266,17 @@ export function getAvailableClassesAndTurmasFromStudents(): {
     const rawTur = item.turma || item.registrationData?.turma || '';
 
     const normCls = normalizeClasseName(rawCls || rawTur);
-    if (normCls) classSet.add(normCls);
+    if (normCls && !isAllFilterValue(normCls)) classSet.add(normCls);
 
     if (rawTur) {
       const normTur = normalizeTurmaName(rawTur);
-      if (normTur) turmaSet.add(normTur);
+      if (normTur && !isAllFilterValue(normTur)) turmaSet.add(normTur);
     }
   };
 
+  if (Array.isArray(extraStudents)) {
+    extraStudents.forEach(inspectRecord);
+  }
   getStoredStudents().forEach(inspectRecord);
   safeReadLocalArray('ucore_admin_students').forEach(inspectRecord);
   safeReadLocalArray('ucore_director_students').forEach(inspectRecord);
@@ -276,12 +303,20 @@ function normalizeStudentDedupeName(name: string): string {
  * belonging to the target school, classe, and turma, organized alphabetically from A to Z.
  */
 export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): TurmaStudentListResult {
-  const normalizedClass = normalizeClasseName(options.gradeClass || '4ª Classe') || '4ª Classe';
-  const normalizedTurma = normalizeTurmaName(options.turma || 'Turma A');
+  const isAllClasses = isAllFilterValue(options.gradeClass);
+  const isAllTurmas = isAllFilterValue(options.turma);
+  const normalizedClass = isAllClasses
+    ? 'Todas as Classes'
+    : normalizeClasseName(options.gradeClass || '4ª Classe') || '4ª Classe';
+  const normalizedTurma = isAllTurmas
+    ? 'Todas as Turmas'
+    : normalizeTurmaName(options.turma || 'Turma A');
   const parsedSchools = safeReadLocalArray('ucore_admin_schools');
 
-  const rawSchoolFilter = (options.schoolName || '').trim();
-  const rawSchoolId = (options.schoolId || '').trim();
+  const rawSchoolFilter = isAllFilterValue(options.schoolName)
+    ? ''
+    : (options.schoolName || '').trim();
+  const rawSchoolId = isAllFilterValue(options.schoolId) ? '' : (options.schoolId || '').trim();
   const canonicalSchool = resolveCanonicalSchool(parsedSchools, {
     schoolId: rawSchoolId || undefined,
     schoolName: !isPlaceholderSchoolName(rawSchoolFilter) ? rawSchoolFilter : undefined,
@@ -292,36 +327,42 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
   let resolvedSchoolName =
     effectiveTargetName && !isPlaceholderSchoolName(effectiveTargetName)
       ? effectiveTargetName
+      : isAllFilterValue(options.schoolName)
+      ? 'Todas as Escolas'
       : 'Unidade Escolar';
 
   const hasExplicitSchoolFilter = Boolean(
-    effectiveTargetId ||
-      (effectiveTargetName &&
-        !isPlaceholderSchoolName(effectiveTargetName) &&
-        effectiveTargetName !== 'Unidade Escolar Municipal' &&
-        effectiveTargetName !== 'Unidade Escolar Municipal de Quêssua' &&
-        effectiveTargetName !== 'Unidade Escolar da Direção')
+    !isAllFilterValue(options.schoolName) &&
+      (effectiveTargetId ||
+        (effectiveTargetName &&
+          !isPlaceholderSchoolName(effectiveTargetName) &&
+          effectiveTargetName !== 'Unidade Escolar Municipal' &&
+          effectiveTargetName !== 'Unidade Escolar Municipal de Quêssua' &&
+          effectiveTargetName !== 'Unidade Escolar da Direção'))
   );
 
   const targetSchoolObj = hasExplicitSchoolFilter
     ? { id: effectiveTargetId || undefined, name: effectiveTargetName || undefined }
     : undefined;
 
-  // Gather exclusively real registered/synced students across live storages (zero static fixtures)
+  // Gather exclusively real registered/synced students across React props + live storages (zero static fixtures)
+  const extraStudents = Array.isArray(options.extraStudents) ? options.extraStudents : [];
   const storedDetailed = getStoredStudents();
   const localAdminStudents = safeReadLocalArray('ucore_admin_students');
   const localDirectorStudents = safeReadLocalArray('ucore_director_students');
   const localTeacherStudents = safeReadLocalArray('ucore_teacher_students');
 
   const targetRegime56: RegimePedagogico | undefined =
-    isFifthOrSixthClass(normalizedClass) && options.regimePedagogico
+    !isAllClasses && isFifthOrSixthClass(normalizedClass) && options.regimePedagogico
       ? normalizeRegimePedagogico(options.regimePedagogico, 'REGIME_REGULAR')
       : undefined;
   const targetTurmaId = String(options.turmaId || '').trim();
+  const docFilter: TurmaDocFilter = options.docFilter || 'all';
+  const searchTermLower = String(options.searchTerm || '').trim().toLowerCase();
 
   // Verificar se existem ambos os regimes registados para a mesma (Classe, Turma) nesta escola
   let hasRegularPeerForSameTurma = false;
-  if (targetRegime56 === 'MONODOCENCIA_ASSISTIDA' && typeof localStorage !== 'undefined') {
+  if (targetRegime56 === 'MONODOCENCIA_ASSISTIDA' && !isAllTurmas && typeof localStorage !== 'undefined') {
     try {
       const rawRealTurmas = localStorage.getItem('sigre_real_turmas_v1');
       if (rawRealTurmas) {
@@ -361,6 +402,7 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
 
   const collectedMap = new Map<string, TurmaStudentItem>();
   const idToKey = new Map<string, string>();
+  const docToKey = new Map<string, string>();
   let detectedTurno = '';
   let detectedSala = '';
   let detectedSchool = '';
@@ -406,7 +448,10 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
     const candClass = normalizeClasseName(rawClassField || rawTurmaField);
     const candTurma = normalizeTurmaName(rawTurmaField || 'Turma A');
 
-    if (candClass !== normalizedClass || candTurma !== normalizedTurma) {
+    if (!isAllClasses && candClass !== normalizedClass) {
+      return;
+    }
+    if (!isAllTurmas && candTurma !== normalizedTurma) {
       return;
     }
 
@@ -483,8 +528,53 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
       }
     }
 
+    const rawDocType = candidate.tipoDocumento || candidate.documentType || reg?.tipoDocumento;
+    const hasDocs =
+      candidate.hasDocuments ??
+      candidate.temDocumentos ??
+      candidate.possuiDocumento ??
+      (rawDocType ? String(rawDocType).trim().toLowerCase() !== 'sem documento' : true);
+    const isAlbino = Boolean(candidate.albinismo || reg?.albinismo);
+
+    if (docFilter === 'with-docs' && !hasDocs) return;
+    if (docFilter === 'without-docs' && hasDocs) return;
+    if (docFilter === 'albino' && !isAlbino) return;
+
+    const encarregadoVal =
+      candidate.encarregado ||
+      candidate.guardianName ||
+      candidate.guardian ||
+      reg?.encarregado ||
+      'Encarregado Institucional';
+    const enderecoVal =
+      candidate.endereco ||
+      candidate.location ||
+      reg?.endereco ||
+      'Quêssua, Malanje';
+    const rawCodigoInput = candidate.codigoMatricula || reg?.codigoMatricula || '';
+    const numDocInput = candidate.numeroDocumento || reg?.numeroDocumento || '';
+
+    if (searchTermLower) {
+      const haystack = `${rawName} ${encarregadoVal} ${candidateEscola} ${enderecoVal} ${candClass} ${candTurma} ${rawCodigoInput} ${numDocInput}`.toLowerCase();
+      if (!haystack.includes(searchTermLower)) {
+        return;
+      }
+    }
+
     const normNameKey = normalizeStudentDedupeName(rawName);
-    const dedupeKey = (rawId && idToKey.get(rawId)) || normNameKey;
+    const cleanDocKey = String(numDocInput || '')
+      .replace(/[\s./-]+/g, '')
+      .trim()
+      .toUpperCase();
+    const validDocKey =
+      cleanDocKey && cleanDocKey !== 'SEMDOCUMENTO' && cleanDocKey !== 'REGULARIZADO' && cleanDocKey !== 'EMEMISSAO'
+        ? cleanDocKey
+        : '';
+    const scopedCompositeKey = `${normNameKey}::${candClass || ''}::${candTurma || ''}::${normalizeStudentDedupeName(candidateSchoolId || candidateEscola)}`;
+    const dedupeKey =
+      (rawId && idToKey.get(rawId)) ||
+      (validDocKey && docToKey.get(`${validDocKey}::${normNameKey}`)) ||
+      (isAllClasses || isAllTurmas || !hasExplicitSchoolFilter ? scopedCompositeKey : normNameKey);
     const existing = collectedMap.get(dedupeKey);
 
     const rawGender = String(candidate.genero || candidate.gender || reg?.genero || '').trim().toLowerCase();
@@ -497,15 +587,9 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
         ? 'F'
         : 'M';
 
-    const rawDocType = candidate.tipoDocumento || candidate.documentType || reg?.tipoDocumento;
-    const hasDocs =
-      candidate.hasDocuments ??
-      candidate.temDocumentos ??
-      (rawDocType ? rawDocType !== 'sem Documento' : true);
     const tipoDoc = rawDocType || existing?.tipoDocumento || (hasDocs ? 'BI' : 'Pendente de Certidão');
     const numDoc =
-      candidate.numeroDocumento ||
-      reg?.numeroDocumento ||
+      numDocInput ||
       existing?.numeroDocumento ||
       (hasDocs ? 'Regularizado' : 'Em emissão');
 
@@ -516,7 +600,7 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
         ? numericAge
         : existing?.idade || computeAgeFromDob(dob);
 
-    const rawCodigo = candidate.codigoMatricula || reg?.codigoMatricula || existing?.codigoMatricula || '';
+    const rawCodigo = rawCodigoInput || existing?.codigoMatricula || '';
     const condicao = resolveCondicaoLabel(
       candidate.condicaoMatricula || reg?.condicaoMatricula || existing?.condicaoMatricula,
       Boolean(candidate.transferido || reg?.transferido),
@@ -535,9 +619,12 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
       detectedSchool = String(candidateEscola);
     }
 
-    const stableId = rawId || existing?.id || `st_${normNameKey.replace(/[^a-z0-9]+/g, '_')}`;
+    const stableId = rawId || existing?.id || `st_${dedupeKey.replace(/[^a-z0-9]+/g, '_')}`;
     if (rawId) {
       idToKey.set(rawId, dedupeKey);
+    }
+    if (validDocKey) {
+      docToKey.set(`${validDocKey}::${normNameKey}`, dedupeKey);
     }
 
     collectedMap.set(dedupeKey, {
@@ -551,16 +638,14 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
       tipoDocumento: tipoDoc,
       numeroDocumento: numDoc,
       temDocumento: Boolean(hasDocs),
-      encarregado:
-        candidate.encarregado ||
-        candidate.guardianName ||
-        candidate.guardian ||
-        reg?.encarregado ||
-        existing?.encarregado ||
-        'Encarregado Institucional',
+      albinismo: isAlbino || existing?.albinismo,
+      classe: candClass || existing?.classe,
+      turma: candTurma || existing?.turma,
+      escola: candidateEscola || existing?.escola,
+      encarregado: encarregadoVal || existing?.encarregado || 'Encarregado Institucional',
       telefone: candidate.telefone || candidate.phone || reg?.telefone || existing?.telefone || '',
       condicaoMatricula: condicao,
-      endereco: candidate.endereco || candidate.location || reg?.endereco || existing?.endereco || 'Quêssua, Malanje',
+      endereco: enderecoVal || existing?.endereco || 'Quêssua, Malanje',
       sala: candidateSala ? String(candidateSala) : existing?.sala,
       turno: candidateTurno ? String(candidateTurno) : existing?.turno,
       observacoes: candidate.observacoes || reg?.observacoes || existing?.observacoes,
@@ -572,6 +657,7 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
     });
   };
 
+  extraStudents.forEach(addStudentCandidate);
   localTeacherStudents.forEach(addStudentCandidate);
   localDirectorStudents.forEach(addStudentCandidate);
   localAdminStudents.forEach(addStudentCandidate);
@@ -614,12 +700,13 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
   };
 
   if (
+    !isAllFilterValue(options.schoolName) &&
     (!options.schoolName || isPlaceholderSchoolName(options.schoolName)) &&
     detectedSchool &&
     !isPlaceholderSchoolName(detectedSchool)
   ) {
     resolvedSchoolName = detectedSchool;
-  } else if (parsedSchools.length > 0) {
+  } else if (!isAllFilterValue(options.schoolName) && parsedSchools.length > 0) {
     const canonical = resolveCanonicalSchool(parsedSchools, {
       schoolId: effectiveTargetId || undefined,
       schoolName: resolvedSchoolName,
@@ -629,10 +716,13 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
     }
   }
 
-  const room = detectedSala || (normalizedTurma.includes('A') ? 'Sala 01' : 'Sala 02');
-  const shift =
-    detectedTurno ||
-    (normalizedTurma.includes('B') ? 'Tarde (13h00 - 17h30)' : 'Manhã (07h30 - 12h30)');
+  const room = isAllClasses || isAllTurmas
+    ? 'Todas'
+    : detectedSala || (normalizedTurma.includes('A') ? 'Sala 01' : 'Sala 02');
+  const shift = isAllClasses || isAllTurmas
+    ? 'Todos os turnos'
+    : detectedTurno ||
+      (normalizedTurma.includes('B') ? 'Tarde (13h00 - 17h30)' : 'Manhã (07h30 - 12h30)');
 
   // Resolve real assigned teacher for this class/turma/school if registered
   let resolvedTeacherName = '';
@@ -692,7 +782,7 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
     !options.professorTitular.toLowerCase().includes('professor(a) titular')
       ? options.professorTitular.trim()
       : '') ||
-    'Sem docente atribuído';
+    (isAllClasses || isAllTurmas ? 'Equipa Docente / Direcção' : 'Sem docente atribuído');
 
   const monthsPt = [
     'Janeiro',

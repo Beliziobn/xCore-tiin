@@ -444,24 +444,25 @@ describe('Edit & Update Persistence Flow (Express + Cloud)', () => {
     }
   });
 
-  test('Low-latency DB sync guards: immediate view/boot sync, tight cache TTLs, fast focus/outbox/stats timers', () => {
+  test('Egress-safe DB sync guards: immediate view/boot sync, healthy cache TTLs, 60s focus cooldown and 180s fallback poll', () => {
     const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
     assert.match(appSrc, /runViewSync\(\);/);
-    assert.match(appSrc, /startSupabaseKeepAlive\(45_000\);/);
+    assert.match(appSrc, /startSupabaseKeepAlive\(600_000\);/);
     assert.match(appSrc, /attachWindowFocusRevalidation\(/);
-    assert.match(appSrc, /8_000,\s*200\);/);
+    assert.match(appSrc, /60_000,\s*300\);/);
 
     const supabaseSyncSrc = fs.readFileSync(path.resolve('src/utils/supabaseSync.ts'), 'utf8');
-    assert.match(supabaseSyncSrc, /SUPABASE_FALLBACK_POLL_MS\s*=\s*30_000/);
+    assert.match(supabaseSyncSrc, /SUPABASE_FALLBACK_POLL_MS\s*=\s*180_000/);
     assert.match(supabaseSyncSrc, /let outboxRetryDelayMs\s*=\s*1_000/);
     assert.match(supabaseSyncSrc, /Math\.max\(100,\s*debounceMs\)/);
+    assert.match(supabaseSyncSrc, /MIN_KEEP_ALIVE_COOLDOWN_MS\s*=\s*10\s*\*\s*60_000/);
 
     const firestoreSyncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
-    assert.match(firestoreSyncSrc, /DEFAULT_COLLECTION_CACHE_TTL_MS\s*=\s*20_000/);
-    assert.match(firestoreSyncSrc, /LONG_COLLECTION_CACHE_TTL_MS\s*=\s*30_000/);
-    assert.match(firestoreSyncSrc, /COUNT_CACHE_TTL_MS\s*=\s*20_000/);
+    assert.match(firestoreSyncSrc, /DEFAULT_COLLECTION_CACHE_TTL_MS\s*=\s*180_000/);
+    assert.match(firestoreSyncSrc, /LONG_COLLECTION_CACHE_TTL_MS\s*=\s*600_000/);
+    assert.match(firestoreSyncSrc, /COUNT_CACHE_TTL_MS\s*=\s*120_000/);
     assert.match(firestoreSyncSrc, /STATS_FLUSH_DEBOUNCE_MS\s*=\s*500/);
-    assert.match(firestoreSyncSrc, /const effectiveTtlMs\s*=\s*Math\.min\(ttlMs,\s*20_000\)/);
+    assert.match(firestoreSyncSrc, /const effectiveTtlMs\s*=\s*Math\.max\(10_000,\s*ttlMs\)/);
 
     const schoolStorageSrc = fs.readFileSync(path.resolve('src/utils/schoolStorage.ts'), 'utf8');
     assert.match(schoolStorageSrc, /setTimeout\(\(\)\s*=>\s*initUniversalRealtimeSyncEngine\(\),\s*0\)/);
@@ -621,7 +622,7 @@ describe('Edit & Update Persistence Flow (Express + Cloud)', () => {
 
     const firestoreSyncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
     assert.match(firestoreSyncSrc, /function getMaxExistingEntityTs\(/);
-    assert.match(firestoreSyncSrc, /fetchDirectorsFromFirestore\(500\)/);
+    assert.match(firestoreSyncSrc, /fetchDirectorsFromFirestore\(150\)/);
     assert.match(firestoreSyncSrc, /keepRecentLocal/);
     assert.match(firestoreSyncSrc, /extractFlatRegistrationData\(cleanDirector\)/);
     assert.match(firestoreSyncSrc, /existingTeacherTs > itemTeacherTs/);

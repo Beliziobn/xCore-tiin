@@ -7077,6 +7077,105 @@ async function startServer() {
     });
   });
 
+  // Live OTA Version + Public Client Runtime Config (never exposes server secrets)
+  const buildPublicRuntimePayload = () => {
+    let appVersion = "2.4.0";
+    let pkgBuildId = "";
+    try {
+      const pkgPath = path.join(process.cwd(), "package.json");
+      if (fs.existsSync(pkgPath)) {
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
+        const rawVer = String(pkg?.version || "").trim();
+        if (rawVer && rawVer !== "0.0.0") appVersion = rawVer;
+      }
+    } catch {}
+
+    let fileVersionMeta: Record<string, any> = {};
+    for (const candidate of [
+      path.join(process.cwd(), "dist", "version.json"),
+      path.join(process.cwd(), "public", "version.json"),
+    ]) {
+      try {
+        if (fs.existsSync(candidate)) {
+          fileVersionMeta = JSON.parse(fs.readFileSync(candidate, "utf-8")) || {};
+          if (fileVersionMeta.buildId) {
+            pkgBuildId = String(fileVersionMeta.buildId);
+          }
+          break;
+        }
+      } catch {}
+    }
+
+    const rawSupabaseUrl = String(
+      process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || fileVersionMeta.supabaseUrl || ""
+    ).trim().replace(/\/+$/, "");
+    const rawSupabaseAnonKey = String(
+      process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || fileVersionMeta.supabaseAnonKey || ""
+    ).trim();
+    const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+
+    let safeAnonKey = "";
+    if (rawSupabaseAnonKey && rawSupabaseAnonKey !== serviceKey) {
+      let isServiceRoleJwt = false;
+      try {
+        const parts = rawSupabaseAnonKey.split(".");
+        if (parts.length >= 2) {
+          const payload = JSON.parse(Buffer.from(parts[1], "base64").toString("utf-8"));
+          if (String(payload?.role || "").toLowerCase() === "service_role") {
+            isServiceRoleJwt = true;
+          }
+        }
+      } catch {}
+      if (!isServiceRoleJwt) {
+        safeAnonKey = rawSupabaseAnonKey;
+      }
+    }
+
+    const safeUrl = /^https:\/\/[a-z0-9.-]+/i.test(rawSupabaseUrl) ? rawSupabaseUrl : "";
+
+    return {
+      ok: true,
+      version: String(fileVersionMeta.version || appVersion),
+      buildId: pkgBuildId || `${appVersion}-${process.env.K_REVISION || "live"}`,
+      builtAt: String(fileVersionMeta.builtAt || new Date().toISOString()),
+      liveOrigin: "https://sigredmedoquessua.com",
+      ...(safeUrl && safeAnonKey
+        ? {
+            supabaseUrl: safeUrl,
+            supabaseAnonKey: safeAnonKey,
+            supabaseFirebaseAuth:
+              String(process.env.VITE_SUPABASE_FIREBASE_AUTH || "").trim().toLowerCase() === "true",
+          }
+        : {}),
+    };
+  };
+
+  app.options("/version.json", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(204).end();
+  });
+
+  app.get("/version.json", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    return res.json(buildPublicRuntimePayload());
+  });
+
+  app.options("/api/runtime-config", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(204).end();
+  });
+
+  app.get("/api/runtime-config", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    return res.json(buildPublicRuntimePayload());
+  });
+
   // SEO files: robots.txt and sitemap.xml
   app.get("/robots.txt", (req, res) => {
     const pub = path.join(process.cwd(), "public", "robots.txt");

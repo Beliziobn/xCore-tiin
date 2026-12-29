@@ -816,6 +816,7 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
       if (!requestedSchool) return false;
       return target === requestedSchool;
     });
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
     return res.json({ success: true, materials: visible, count: visible.length });
   });
 

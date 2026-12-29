@@ -9,6 +9,8 @@ export interface BiometricCapabilities {
   mode: BiometricMode;
   isEnrolled: boolean;
   strongAvailable: boolean;
+  weakAvailable?: boolean;
+  legacyNativeFaceFallback?: boolean;
   status: 'ready' | 'none_enrolled' | 'hw_unavailable' | 'no_hardware' | 'error';
   source: BiometricSource;
 }
@@ -115,6 +117,8 @@ export function parseNativeBiometricCapabilities(raw: unknown): BiometricCapabil
     const hasFace = Boolean(rec.hasFace);
     const isEnrolled = Boolean(rec.isEnrolled);
     const strongAvailable = Boolean(rec.strongAvailable);
+    const hasWeakField = 'weakAvailable' in rec;
+    const weakAvailable = hasWeakField ? Boolean(rec.weakAvailable) : undefined;
     const rawStatus = String(rec.status || (isEnrolled ? 'ready' : 'no_hardware'));
     const status: BiometricCapabilities['status'] =
       rawStatus === 'ready' ||
@@ -131,6 +135,8 @@ export function parseNativeBiometricCapabilities(raw: unknown): BiometricCapabil
       mode,
       isEnrolled,
       strongAvailable,
+      weakAvailable,
+      legacyNativeFaceFallback: !hasWeakField,
       status,
       source: 'android_native',
     };
@@ -139,39 +145,63 @@ export function parseNativeBiometricCapabilities(raw: unknown): BiometricCapabil
   }
 }
 
-export async function getBiometricCapabilities(): Promise<BiometricCapabilities> {
-  const bridge = getAndroidBridge();
-  if (bridge && typeof bridge.getBiometricCapabilities === 'function') {
-    try {
-      const parsed = parseNativeBiometricCapabilities(bridge.getBiometricCapabilities());
-      if (parsed) return parsed;
-    } catch {
-      // fall through to WebAuthn check
-    }
-  }
-
+async function isPlatformWebAuthnAvailable(): Promise<boolean> {
   if (
     typeof window !== 'undefined' &&
     typeof window.PublicKeyCredential !== 'undefined' &&
     typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function'
   ) {
     try {
-      const available = await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-      if (available) {
-        return {
-          supported: true,
-          hasFingerprint: false,
-          hasFace: false,
-          mode: 'platform',
-          isEnrolled: true,
-          strongAvailable: true,
-          status: 'ready',
-          source: 'webauthn',
-        };
+      return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function getBiometricCapabilities(): Promise<BiometricCapabilities> {
+  const bridge = getAndroidBridge();
+  if (bridge && typeof bridge.getBiometricCapabilities === 'function') {
+    try {
+      const parsed = parseNativeBiometricCapabilities(bridge.getBiometricCapabilities());
+      if (parsed) {
+        // Older installed APK binaries did not expose OEM Class-2 Face ID (`weakAvailable` absent).
+        // When running over OTA / WebAuthn-capable Android WebView, unlock Face ID cleanly via platform WebAuthn.
+        if (parsed.legacyNativeFaceFallback && parsed.isEnrolled && !parsed.hasFace) {
+          const webAuthnOk = await isPlatformWebAuthnAvailable();
+          if (webAuthnOk) {
+            const nextHasFace = true;
+            return {
+              ...parsed,
+              hasFace: nextHasFace,
+              mode: resolveBiometricMode({
+                hasFingerprint: parsed.hasFingerprint,
+                hasFace: nextHasFace,
+                isEnrolled: parsed.isEnrolled,
+                status: parsed.status,
+              }),
+            };
+          }
+        }
+        return parsed;
       }
     } catch {
-      // unsupported
+      // fall through to WebAuthn check
     }
+  }
+
+  if (await isPlatformWebAuthnAvailable()) {
+    return {
+      supported: true,
+      hasFingerprint: false,
+      hasFace: false,
+      mode: 'platform',
+      isEnrolled: true,
+      strongAvailable: true,
+      status: 'ready',
+      source: 'webauthn',
+    };
   }
 
   return {
@@ -429,6 +459,148 @@ function waitForNativeBiometricResult(
   });
 }
 
+async function tryWebAuthnEnroll(
+  cleanEmail: string,
+  preferredType: BiometricPromptType,
+  userName?: string
+): Promise<BiometricActionResult | null> {
+  if (typeof window === 'undefined' || !window.PublicKeyCredential || !navigator.credentials?.create) {
+    return null;
+  }
+  try {
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+    const userIdBytes = new TextEncoder().encode(cleanEmail).slice(0, 32);
+
+    const cred = (await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'SIGRE Quêssua' },
+        user: {
+          id: userIdBytes,
+          name: cleanEmail,
+          displayName: userName || cleanEmail,
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required',
+          residentKey: 'preferred',
+        },
+        timeout: 45000,
+        attestation: 'none',
+      },
+    })) as PublicKeyCredential | null;
+
+    if (!cred) {
+      return {
+        ok: false,
+        email: cleanEmail,
+        biometricType: preferredType,
+        errorCode: 'cancelled',
+        errorMessage: 'Operação cancelada.',
+      };
+    }
+
+    const credentialId = bufferToBase64Url(cred.rawId);
+    const existing = getBiometricBindingForEmail(cleanEmail);
+    const mergedTypes = Array.from(new Set([...(existing?.types || []), preferredType]));
+    upsertBiometricBinding({
+      email: cleanEmail,
+      userName: userName || existing?.userName,
+      types: mergedTypes,
+      source: 'webauthn',
+      credentialId,
+      enrolledAt: existing?.enrolledAt || new Date().toISOString(),
+      lastUsedAt: new Date().toISOString(),
+    });
+
+    return {
+      ok: true,
+      email: cleanEmail,
+      biometricType: preferredType,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    return {
+      ok: false,
+      email: cleanEmail,
+      biometricType: preferredType,
+      errorCode: /notallowed|abort/i.test(msg) ? 'cancelled' : 'webauthn_error',
+      errorMessage: /notallowed|abort/i.test(msg)
+        ? 'Validação biométrica cancelada ou não autorizada.'
+        : 'Não foi possível vincular a biometria neste dispositivo.',
+    };
+  }
+}
+
+async function tryWebAuthnAuthenticate(
+  cleanEmail: string,
+  binding: BiometricBinding,
+  targetType: BiometricPromptType
+): Promise<BiometricActionResult | null> {
+  if (!binding.credentialId || typeof window === 'undefined' || !navigator.credentials?.get) {
+    return null;
+  }
+  try {
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+    const assertion = (await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        allowCredentials: [
+          {
+            id: base64UrlToUint8Array(binding.credentialId),
+            type: 'public-key',
+          },
+        ],
+        userVerification: 'required',
+        timeout: 45000,
+      },
+    })) as PublicKeyCredential | null;
+
+    if (!assertion) {
+      return {
+        ok: false,
+        email: cleanEmail,
+        biometricType: targetType,
+        errorCode: 'cancelled',
+        errorMessage: 'Validação cancelada.',
+      };
+    }
+
+    upsertBiometricBinding({
+      ...binding,
+      lastUsedAt: new Date().toISOString(),
+    });
+    return {
+      ok: true,
+      email: cleanEmail,
+      biometricType: targetType,
+    };
+  } catch {
+    return {
+      ok: false,
+      email: cleanEmail,
+      biometricType: targetType,
+      errorCode: 'auth_failed',
+      errorMessage: 'A biometria apresentada não corresponde à registada para esta conta.',
+    };
+  }
+}
+
+function isLegacyFaceFallbackError(errorCode?: string): boolean {
+  return (
+    errorCode === 'keystore_error' ||
+    errorCode === 'keystore_unavailable' ||
+    errorCode === 'auth_error' ||
+    errorCode === 'not_available'
+  );
+}
+
 export async function enrollBiometric(
   email: string,
   preferredType: BiometricPromptType,
@@ -447,10 +619,28 @@ export async function enrollBiometric(
 
   const bridge = getAndroidBridge();
   if (bridge && typeof bridge.enrollBiometric === 'function') {
+    const nativeCaps =
+      typeof bridge.getBiometricCapabilities === 'function'
+        ? parseNativeBiometricCapabilities(bridge.getBiometricCapabilities())
+        : null;
+
+    // On an older APK binary without native BIOMETRIC_WEAK Face ID (`legacyNativeFaceFallback`),
+    // prefer platform WebAuthn directly for 'face' when available so Android does not crash with CryptoObject.
+    if (preferredType === 'face' && nativeCaps?.legacyNativeFaceFallback && (await isPlatformWebAuthnAvailable())) {
+      const webAuthnRes = await tryWebAuthnEnroll(cleanEmail, preferredType, userName);
+      if (webAuthnRes?.ok) {
+        return webAuthnRes;
+      }
+    }
+
     const waiter = waitForNativeBiometricResult('enroll', cleanEmail, preferredType);
     try {
       bridge.enrollBiometric(cleanEmail, preferredType);
     } catch {
+      if (preferredType === 'face' && (await isPlatformWebAuthnAvailable())) {
+        const webAuthnRes = await tryWebAuthnEnroll(cleanEmail, preferredType, userName);
+        if (webAuthnRes) return webAuthnRes;
+      }
       return {
         ok: false,
         email: cleanEmail,
@@ -471,81 +661,21 @@ export async function enrollBiometric(
         enrolledAt: existing?.enrolledAt || new Date().toISOString(),
         lastUsedAt: new Date().toISOString(),
       });
+      return res;
     }
+
+    if (preferredType === 'face' && isLegacyFaceFallbackError(res.errorCode) && (await isPlatformWebAuthnAvailable())) {
+      const webAuthnRes = await tryWebAuthnEnroll(cleanEmail, preferredType, userName);
+      if (webAuthnRes?.ok) {
+        return webAuthnRes;
+      }
+    }
+
     return res;
   }
 
-  // Fallback WebAuthn platform authenticator (Windows Hello / Touch ID / Android passkey)
-  if (typeof window !== 'undefined' && window.PublicKeyCredential && navigator.credentials?.create) {
-    try {
-      const challenge = new Uint8Array(32);
-      crypto.getRandomValues(challenge);
-      const userIdBytes = new TextEncoder().encode(cleanEmail).slice(0, 32);
-
-      const cred = (await navigator.credentials.create({
-        publicKey: {
-          challenge,
-          rp: { name: 'SIGRE Quêssua' },
-          user: {
-            id: userIdBytes,
-            name: cleanEmail,
-            displayName: userName || cleanEmail,
-          },
-          pubKeyCredParams: [
-            { type: 'public-key', alg: -7 },
-            { type: 'public-key', alg: -257 },
-          ],
-          authenticatorSelection: {
-            authenticatorAttachment: 'platform',
-            userVerification: 'required',
-            residentKey: 'preferred',
-          },
-          timeout: 45000,
-          attestation: 'none',
-        },
-      })) as PublicKeyCredential | null;
-
-      if (!cred) {
-        return {
-          ok: false,
-          email: cleanEmail,
-          biometricType: preferredType,
-          errorCode: 'cancelled',
-          errorMessage: 'Operação cancelada.',
-        };
-      }
-
-      const credentialId = bufferToBase64Url(cred.rawId);
-      const existing = getBiometricBindingForEmail(cleanEmail);
-      const mergedTypes = Array.from(new Set([...(existing?.types || []), preferredType]));
-      upsertBiometricBinding({
-        email: cleanEmail,
-        userName: userName || existing?.userName,
-        types: mergedTypes,
-        source: 'webauthn',
-        credentialId,
-        enrolledAt: existing?.enrolledAt || new Date().toISOString(),
-        lastUsedAt: new Date().toISOString(),
-      });
-
-      return {
-        ok: true,
-        email: cleanEmail,
-        biometricType: preferredType,
-      };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      return {
-        ok: false,
-        email: cleanEmail,
-        biometricType: preferredType,
-        errorCode: /notallowed|abort/i.test(msg) ? 'cancelled' : 'webauthn_error',
-        errorMessage: /notallowed|abort/i.test(msg)
-          ? 'Validação biométrica cancelada ou não autorizada.'
-          : 'Não foi possível vincular a biometria neste dispositivo.',
-      };
-    }
-  }
+  const webAuthnRes = await tryWebAuthnEnroll(cleanEmail, preferredType, userName);
+  if (webAuthnRes) return webAuthnRes;
 
   return {
     ok: false,
@@ -574,6 +704,11 @@ export async function authenticateBiometric(
     };
   }
 
+  if (binding.source === 'webauthn' && binding.credentialId) {
+    const webAuthnRes = await tryWebAuthnAuthenticate(cleanEmail, binding, targetType);
+    if (webAuthnRes) return webAuthnRes;
+  }
+
   const bridge = getAndroidBridge();
   if (binding.source === 'android_native' && bridge && typeof bridge.authenticateBiometric === 'function') {
     const waiter = waitForNativeBiometricResult('authenticate', cleanEmail, targetType);
@@ -590,67 +725,28 @@ export async function authenticateBiometric(
     }
     const res = await waiter;
     if (res.ok) {
+      const mergedTypes = Array.from(new Set([...(binding.types || []), targetType]));
       upsertBiometricBinding({
         ...binding,
+        types: mergedTypes,
         lastUsedAt: new Date().toISOString(),
       });
     } else if (res.errorCode === 'key_invalidated' || res.errorCode === 'key_missing') {
       removeBiometricBindingLocal(cleanEmail);
+    } else if (
+      targetType === 'face' &&
+      isLegacyFaceFallbackError(res.errorCode) &&
+      binding.credentialId
+    ) {
+      const webAuthnRes = await tryWebAuthnAuthenticate(cleanEmail, binding, targetType);
+      if (webAuthnRes) return webAuthnRes;
     }
     return res;
   }
 
-  if (
-    binding.source === 'webauthn' &&
-    binding.credentialId &&
-    typeof window !== 'undefined' &&
-    navigator.credentials?.get
-  ) {
-    try {
-      const challenge = new Uint8Array(32);
-      crypto.getRandomValues(challenge);
-      const assertion = (await navigator.credentials.get({
-        publicKey: {
-          challenge,
-          allowCredentials: [
-            {
-              id: base64UrlToUint8Array(binding.credentialId),
-              type: 'public-key',
-            },
-          ],
-          userVerification: 'required',
-          timeout: 45000,
-        },
-      })) as PublicKeyCredential | null;
-
-      if (!assertion) {
-        return {
-          ok: false,
-          email: cleanEmail,
-          biometricType: targetType,
-          errorCode: 'cancelled',
-          errorMessage: 'Validação cancelada.',
-        };
-      }
-
-      upsertBiometricBinding({
-        ...binding,
-        lastUsedAt: new Date().toISOString(),
-      });
-      return {
-        ok: true,
-        email: cleanEmail,
-        biometricType: targetType,
-      };
-    } catch {
-      return {
-        ok: false,
-        email: cleanEmail,
-        biometricType: targetType,
-        errorCode: 'auth_failed',
-        errorMessage: 'A biometria apresentada não corresponde à registada para esta conta.',
-      };
-    }
+  if (binding.source === 'webauthn' && binding.credentialId) {
+    const webAuthnRes = await tryWebAuthnAuthenticate(cleanEmail, binding, targetType);
+    if (webAuthnRes) return webAuthnRes;
   }
 
   return {

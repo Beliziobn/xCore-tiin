@@ -79,6 +79,7 @@ export function hasAlreadyNotifiedOs(id: string): boolean {
  */
 export async function ensureNotificationServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return null;
+  if (typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV) return null;
   if (!('serviceWorker' in navigator)) return null;
   const protocol = window.location?.protocol || '';
   const host = (window.location?.hostname || '').toLowerCase();
@@ -88,7 +89,8 @@ export async function ensureNotificationServiceWorker(): Promise<ServiceWorkerRe
     win.__SIGRE_STANDALONE_PLATFORM__ ||
     protocol === 'sigre-app:' ||
     protocol === 'file:' ||
-    host === 'appassets.androidplatform.net'
+    host === 'appassets.androidplatform.net' ||
+    host.startsWith('ais-dev-')
   ) {
     return null;
   }

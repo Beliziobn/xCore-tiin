@@ -1068,9 +1068,14 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
           <TurmaStudentListPdfModal
             isOpen={isTurmaPdfModalOpen}
             onClose={() => setIsTurmaPdfModalOpen(false)}
-            initialClass="4ª Classe"
-            initialTurma="Turma A"
-            schoolName={activeStudent?.schoolName || schools[0]?.name || 'Unidade Escolar Municipal'}
+            initialClass="ALL"
+            initialTurma="ALL"
+            schoolName={schoolFilter === 'all' ? 'ALL' : schoolFilter}
+            schools={schools}
+            students={students}
+            initialDocFilter={docFilter as 'all' | 'with-docs' | 'without-docs' | 'albino'}
+            initialSearchTerm={searchTerm}
+            allowAllScope={true}
           />
         </Suspense>
       )}

@@ -152,7 +152,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
       if (!promoted && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
         pollStatus(true);
       }
-    }, 60_000);
+    }, 120_000);
 
     return () => {
       isMounted = false;

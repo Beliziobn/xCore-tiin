@@ -68,7 +68,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match('/') || caches.match(req))
+        .catch(async () => (await caches.match('/')) || (await caches.match(req)) || Response.error())
     );
     return;
   }

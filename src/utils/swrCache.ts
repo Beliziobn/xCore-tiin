@@ -194,6 +194,57 @@ export function findSwrRecordById<T extends Record<string, any>>(
 }
 
 /**
+ * Asynchronous lookup checking L1 memory, then IndexedDB `by_table` snapshots (~1-2ms),
+ * avoiding slow HTTP GET round-trips before UPDATE on freshly reloaded sessions.
+ */
+export async function findSwrRecordByIdAsync<T extends Record<string, any>>(
+  table: string,
+  recordId: string,
+  maxAgeMs: number = DEFAULT_MAX_AGE_MS
+): Promise<T | null> {
+  const syncHit = findSwrRecordById<T>(table, recordId, maxAgeMs);
+  if (syncHit) return syncHit;
+
+  const normTable = String(table || '').trim().toLowerCase();
+  const cleanId = String(recordId || '').trim();
+  if (!normTable || !cleanId) return null;
+
+  const db = await openSwrDb();
+  if (!db) return null;
+
+  return new Promise<T | null>((resolve) => {
+    try {
+      const now = Date.now();
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const index = tx.objectStore(STORE_NAME).index('by_table');
+      const req = index.getAll(IDBKeyRange.only(normTable));
+      req.onsuccess = () => {
+        const entries = Array.isArray(req.result) ? (req.result as SwrCacheEntry[]) : [];
+        for (const entry of entries) {
+          if (!entry || now - entry.updatedAt > maxAgeMs) continue;
+          memoryL1.set(entry.key, entry);
+          trackTableKey(normTable, entry.key);
+          if (Array.isArray(entry.data)) {
+            const found = entry.data.find((item: any) => String(item?.id || '').trim() === cleanId);
+            if (found && typeof found === 'object') {
+              resolve(found as T);
+              return;
+            }
+          } else if (entry.data && typeof entry.data === 'object' && String((entry.data as any).id || '').trim() === cleanId) {
+            resolve(entry.data as T);
+            return;
+          }
+        }
+        resolve(null);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+/**
  * Asynchronous read checking L1 -> IndexedDB -> sessionStorage fallback.
  */
 export async function getSwrCache<T = any>(
@@ -334,6 +385,16 @@ export function upsertSwrRecord<T extends Record<string, any>>(table: string, re
     touchedKeys.push(updatedEntry);
   }
 
+  // Always keep a zero-ms per-record L1 entry so rapid write->update sequences never hit HTTP GET even before a list query runs
+  const docKey = `${normTable}::doc::${recordId}`;
+  const existingDocEntry = memoryL1.get(docKey);
+  const mergedDoc =
+    existingDocEntry?.data && typeof existingDocEntry.data === 'object'
+      ? { ...(existingDocEntry.data as Record<string, any>), ...record }
+      : record;
+  memoryL1.set(docKey, { key: docKey, table: normTable, data: mergedDoc, updatedAt: now });
+  trackTableKey(normTable, docKey);
+
   if (touchedKeys.length > 0) {
     void openSwrDb().then((db) => {
       if (!db) return;
@@ -360,6 +421,7 @@ export function deleteSwrRecord(table: string, recordId: string): void {
   const now = Date.now();
   markScopeWriteConfirmed(normTable, now);
   idbDeleteRecord(normTable, cleanId);
+  memoryL1.delete(`${normTable}::doc::${cleanId}`);
   const touchedKeys: SwrCacheEntry[] = [];
 
   for (const [k, entry] of Array.from(memoryL1.entries())) {
@@ -438,7 +500,9 @@ export function buildSwrKey(
 /**
  * High-level Stale-While-Revalidate helper:
  * 1. Emits cached data immediately if present (0ms from L1 or ~2ms from IndexedDB).
- * 2. In parallel, runs `fetcher()` silently, persists the fresh snapshot, and emits fresh data.
+ * 2. If `freshTtlMs` is provided and the cached entry is still within that fresh window
+ *    (and not superseded by a newer local write), returns immediately with ZERO network calls.
+ * 3. Otherwise, runs `fetcher()` silently, persists the fresh snapshot, and emits fresh data.
  */
 export async function swrFetch<T>(options: {
   table: string;
@@ -446,9 +510,36 @@ export async function swrFetch<T>(options: {
   fetcher: () => Promise<T>;
   onData: (data: T, meta: { fromCache: boolean }) => void;
   maxAgeMs?: number;
+  freshTtlMs?: number;
   skipCacheIfEmptyArray?: boolean;
 }): Promise<T> {
-  const { table, key, fetcher, onData, maxAgeMs = DEFAULT_MAX_AGE_MS, skipCacheIfEmptyArray = true } = options;
+  const {
+    table,
+    key,
+    fetcher,
+    onData,
+    maxAgeMs = DEFAULT_MAX_AGE_MS,
+    freshTtlMs = 0,
+    skipCacheIfEmptyArray = true,
+  } = options;
+
+  // 0. Fresh-window fast path (L1 or sessionStorage): skip network entirely when still fresh
+  if (freshTtlMs > 0) {
+    const l1Entry = memoryL1.get(key) || readSessionFallback<T>(key);
+    if (
+      l1Entry &&
+      Date.now() - l1Entry.updatedAt <= freshTtlMs &&
+      shouldAcceptReadForScope(table, l1Entry.updatedAt) &&
+      !(skipCacheIfEmptyArray && Array.isArray(l1Entry.data) && l1Entry.data.length === 0)
+    ) {
+      if (!memoryL1.has(key)) {
+        memoryL1.set(key, l1Entry);
+        trackTableKey(l1Entry.table || table, key);
+      }
+      onData(l1Entry.data as T, { fromCache: true });
+      return l1Entry.data as T;
+    }
+  }
 
   // 1. Instant L1 sync paint
   const l1 = getSwrSync<T>(key, maxAgeMs);
@@ -457,7 +548,21 @@ export async function swrFetch<T>(options: {
     emittedCache = true;
     onData(l1, { fromCache: true });
   } else {
-    // 2. Fast IndexedDB read in parallel with network fetch
+    // 2. Fast IndexedDB read (and skip network if IDB entry is still inside freshTtlMs)
+    if (freshTtlMs > 0) {
+      const idbFresh = await getSwrCache<T>(key, freshTtlMs);
+      const hydratedL1 = memoryL1.get(key);
+      if (
+        idbFresh !== null &&
+        hydratedL1 &&
+        Date.now() - hydratedL1.updatedAt <= freshTtlMs &&
+        shouldAcceptReadForScope(table, hydratedL1.updatedAt) &&
+        !(skipCacheIfEmptyArray && Array.isArray(idbFresh) && idbFresh.length === 0)
+      ) {
+        onData(idbFresh, { fromCache: true });
+        return idbFresh;
+      }
+    }
     void getSwrCache<T>(key, maxAgeMs).then((idbData) => {
       if (!emittedCache && idbData !== null) {
         emittedCache = true;

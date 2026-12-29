@@ -921,10 +921,29 @@ func main() {
 		return map[string]any{"ok": true, "filePath": savedPath}
 	})
 
+	startupURL := resolveStartupPortalURL(targetURL)
 	applyWindowIconAndMaximize(w.Window())
 	w.SetTitle(appTitle)
 	w.SetSize(1366, 860, webview2.HintNone)
 	w.Init(buildNativeInitScript())
-	w.Navigate(targetURL)
+	w.Navigate(startupURL)
 	w.Run()
+}
+
+func resolveStartupPortalURL(fallbackURL string) string {
+	client := &http.Client{Timeout: 1800 * time.Millisecond}
+	probeURL := fmt.Sprintf("%s/version.json?t=%d", livePortalOrigin, time.Now().UnixMilli())
+	resp, err := client.Get(probeURL)
+	if err != nil {
+		return fallbackURL
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fallbackURL
+	}
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "application/json") || strings.Contains(ct, "text/json") {
+		return livePortalOrigin + "/?platform=exe"
+	}
+	return fallbackURL
 }

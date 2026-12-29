@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 const ROOT = process.cwd();
 const DIST_DIR = path.join(ROOT, 'dist');
+const PUBLIC_DIR = path.join(ROOT, 'public');
 const ANDROID_WWW_DIR = path.join(ROOT, 'apps', 'android-apk', 'app', 'src', 'main', 'assets', 'www');
 const WINDOWS_APP_DIR = path.join(ROOT, 'apps', 'windows-exe', 'app');
 const WINDOWS_GO_APP_DIR = path.join(ROOT, 'apps', 'windows-go', 'app');
@@ -48,6 +50,76 @@ function ensureBuildExists() {
   }
 }
 
+function resolvePublicSupabaseConfig() {
+  const url = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const rawKey = String(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+  const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const firebaseJwtAuth =
+    String(process.env.VITE_SUPABASE_FIREBASE_AUTH || '').trim().toLowerCase() === 'true';
+
+  let safeKey = '';
+  if (rawKey && rawKey !== serviceKey) {
+    let isServiceRole = false;
+    try {
+      const parts = rawKey.split('.');
+      if (parts.length >= 2) {
+        const decoded = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
+        if (String(decoded?.role || '').toLowerCase() === 'service_role') {
+          isServiceRole = true;
+        }
+      }
+    } catch {}
+    if (!isServiceRole) safeKey = rawKey;
+  }
+
+  const validUrl = /^https:\/\/[a-z0-9.-]+/i.test(url) ? url : '';
+  return {
+    supabaseUrl: validUrl,
+    supabaseAnonKey: safeKey,
+    firebaseJwtAuth,
+  };
+}
+
+function computeDistBuildId(appVersion) {
+  const hash = crypto.createHash('sha256');
+  try {
+    const idx = fs.readFileSync(path.join(DIST_DIR, 'index.html'), 'utf-8');
+    hash.update(idx);
+    const assetsDir = path.join(DIST_DIR, 'assets');
+    if (fs.existsSync(assetsDir)) {
+      const files = fs.readdirSync(assetsDir).sort();
+      hash.update(files.join('|'));
+    }
+  } catch {}
+  const short = hash.digest('hex').slice(0, 12);
+  return `${appVersion}-${short}`;
+}
+
+function writeVersionManifests(appVersion, buildId, builtAt, supabaseCfg) {
+  const payload = {
+    ok: true,
+    version: appVersion,
+    buildId,
+    builtAt,
+    liveOrigin: 'https://sigredmedoquessua.com',
+    ...(supabaseCfg.supabaseUrl && supabaseCfg.supabaseAnonKey
+      ? {
+          supabaseUrl: supabaseCfg.supabaseUrl,
+          supabaseAnonKey: supabaseCfg.supabaseAnonKey,
+          supabaseFirebaseAuth: supabaseCfg.firebaseJwtAuth,
+        }
+      : {}),
+  };
+
+  const json = `${JSON.stringify(payload, null, 2)}\n`;
+  fs.writeFileSync(path.join(DIST_DIR, 'version.json'), json, 'utf-8');
+  if (fs.existsSync(PUBLIC_DIR)) {
+    fs.writeFileSync(path.join(PUBLIC_DIR, 'version.json'), json, 'utf-8');
+  }
+}
+
 function copyDirectoryClean(srcDir, destDir) {
   fs.rmSync(destDir, { recursive: true, force: true });
   fs.mkdirSync(destDir, { recursive: true });
@@ -90,7 +162,7 @@ function readAppVersion() {
   }
 }
 
-function patchStandaloneIndexHtml(targetDir, platformType, hasLocalFont, appVersion) {
+function patchStandaloneIndexHtml(targetDir, platformType, hasLocalFont, appVersion, buildId, builtAt, supabaseCfg) {
   const indexPath = path.join(targetDir, 'index.html');
   let html = fs.readFileSync(indexPath, 'utf-8');
 
@@ -117,12 +189,15 @@ function patchStandaloneIndexHtml(targetDir, platformType, hasLocalFont, appVers
   const buildInfo = {
     platform: platformType,
     version: appVersion,
-    builtAt: new Date().toISOString(),
+    buildId,
+    builtAt,
+    liveOrigin: 'https://sigredmedoquessua.com',
     standalone: true,
     hasApiOrigin: Boolean(configuredApiOrigin),
+    hasSupabase: Boolean(supabaseCfg.supabaseUrl && supabaseCfg.supabaseAnonKey),
   };
 
-  // Inject synchronous native shell marker, pre-embedded API origin (if configured), & Android export bridge
+  // Inject synchronous native shell marker, pre-embedded API origin / Supabase runtime config, & Android export bridge
   const nativeTarget = platformType === 'apk' ? 'android' : 'windows';
   const injectedHead = [
     `    <script>`,
@@ -130,6 +205,13 @@ function patchStandaloneIndexHtml(targetDir, platformType, hasLocalFont, appVers
     `      window.__SIGRE_STANDALONE_PLATFORM__ = ${JSON.stringify(platformType)};`,
     `      window.__SIGRE_NATIVE_BUILD_INFO__ = ${JSON.stringify(buildInfo)};`,
     ...(configuredApiOrigin ? [`      window.__SIGRE_API_ORIGIN__ = ${JSON.stringify(configuredApiOrigin)};`] : []),
+    ...(supabaseCfg.supabaseUrl && supabaseCfg.supabaseAnonKey
+      ? [
+          `      window.__SIGRE_SUPABASE_URL__ = ${JSON.stringify(supabaseCfg.supabaseUrl)};`,
+          `      window.__SIGRE_SUPABASE_ANON_KEY__ = ${JSON.stringify(supabaseCfg.supabaseAnonKey)};`,
+          `      window.__SIGRE_SUPABASE_FIREBASE_AUTH__ = ${JSON.stringify(Boolean(supabaseCfg.firebaseJwtAuth))};`,
+        ]
+      : []),
     `      try {`,
     `        sessionStorage.setItem('sigre_native_app_mode', '1');`,
     `        sessionStorage.setItem('sigre_platform_type', ${JSON.stringify(platformType)});`,
@@ -231,23 +313,28 @@ function getDirStats(dir) {
 
 ensureBuildExists();
 const appVersion = readAppVersion();
+const builtAt = new Date().toISOString();
+const buildId = computeDistBuildId(appVersion);
+const supabaseCfg = resolvePublicSupabaseConfig();
+
+// Emit live OTA manifests for web + Cloudflare + Express + native checks
+writeVersionManifests(appVersion, buildId, builtAt, supabaseCfg);
 
 // 1. Android APK standalone bundle
 copyDirectoryClean(DIST_DIR, ANDROID_WWW_DIR);
 const androidFont = copyOfflineIconFont(ANDROID_WWW_DIR);
-patchStandaloneIndexHtml(ANDROID_WWW_DIR, 'apk', androidFont, appVersion);
+patchStandaloneIndexHtml(ANDROID_WWW_DIR, 'apk', androidFont, appVersion, buildId, builtAt, supabaseCfg);
 const aStats = getDirStats(ANDROID_WWW_DIR);
-console.log(`[native:sync] Android bundle pronto (v${appVersion}): ${aStats.files} ficheiros (${aStats.mb} MB) -> apps/android-apk/app/src/main/assets/www`);
+console.log(`[native:sync] Android bundle pronto (v${appVersion} / ${buildId}): ${aStats.files} ficheiros (${aStats.mb} MB) -> apps/android-apk/app/src/main/assets/www`);
 
 // 2. Windows EXE standalone bundle (Electron + Go native executable)
 copyDirectoryClean(DIST_DIR, WINDOWS_APP_DIR);
 const winFont = copyOfflineIconFont(WINDOWS_APP_DIR);
-patchStandaloneIndexHtml(WINDOWS_APP_DIR, 'exe', winFont, appVersion);
+patchStandaloneIndexHtml(WINDOWS_APP_DIR, 'exe', winFont, appVersion, buildId, builtAt, supabaseCfg);
 copyDirectoryClean(WINDOWS_APP_DIR, WINDOWS_GO_APP_DIR);
 const wStats = getDirStats(WINDOWS_GO_APP_DIR);
-console.log(`[native:sync] Windows bundle pronto (v${appVersion}): ${wStats.files} ficheiros (${wStats.mb} MB) -> apps/windows-exe/app & apps/windows-go/app`);
+console.log(`[native:sync] Windows bundle pronto (v${appVersion} / ${buildId}): ${wStats.files} ficheiros (${wStats.mb} MB) -> apps/windows-exe/app & apps/windows-go/app`);
 
-const hasSupabaseEnv = Boolean(process.env.VITE_SUPABASE_URL && process.env.VITE_SUPABASE_ANON_KEY);
+const hasSupabaseEnv = Boolean(supabaseCfg.supabaseUrl && supabaseCfg.supabaseAnonKey);
 const hasFirebaseCfg = fs.existsSync(path.join(ROOT, 'firebase-applet-config.json'));
-console.log(`[native:sync] Backend cloud embutido: Supabase=${hasSupabaseEnv ? 'sim' : 'padrão/env'} | Firebase=${hasFirebaseCfg ? 'sim' : 'padrão'}`);
-
+console.log(`[native:sync] Backend cloud embutido: Supabase=${hasSupabaseEnv ? 'sim' : 'runtime/OTA'} | Firebase=${hasFirebaseCfg ? 'sim' : 'padrão'}`);

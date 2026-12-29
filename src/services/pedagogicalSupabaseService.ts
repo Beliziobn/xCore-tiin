@@ -195,6 +195,7 @@ export async function fetchPeriodosFromSupabase(schoolId?: string): Promise<Supa
   const filters = schoolId ? [{ field: 'schoolId', value: schoolId }] : undefined;
   return fetchAllRows<SupabasePeriodoRecord>('periodos', {
     filters,
+    maxItems: 50,
     orderField: 'updatedAt',
     orderDirection: 'asc',
   });
@@ -252,6 +253,7 @@ export async function fetchTurmasFromSupabase(schoolId?: string): Promise<Supaba
   const filters = schoolId ? [{ field: 'schoolId', value: schoolId }] : undefined;
   return fetchAllRows<SupabaseTurmaRecord>('turmas', {
     filters,
+    maxItems: 250,
     orderField: 'updatedAt',
     orderDirection: 'desc',
   });
@@ -330,6 +332,7 @@ export async function fetchPautasFinaisFromSupabase(schoolId?: string): Promise<
   const filters = schoolId ? [{ field: 'schoolId', value: schoolId }] : undefined;
   return fetchAllRows<SupabasePautaFinalRecord>('pautas_finais', {
     filters,
+    maxItems: 150,
     orderField: 'updatedAt',
     orderDirection: 'desc',
   });
@@ -750,25 +753,29 @@ export async function hydratePedagogicalDataFromSupabase(schoolId?: string): Pro
   const filters = schoolId ? [{ field: 'schoolId', value: schoolId }] : undefined;
   const [periodos, turmas, miniPautasTrimestrais, miniPautasDisciplinas, notasAlunos, pautasFinais] =
     await Promise.all([
-      fetchAllRows<SupabasePeriodoRecord>('periodos', { filters, orderField: 'updatedAt', orderDirection: 'asc' }),
-      fetchAllRows<SupabaseTurmaRecord>('turmas', { filters, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<SupabasePeriodoRecord>('periodos', { filters, maxItems: 50, orderField: 'updatedAt', orderDirection: 'asc' }),
+      fetchAllRows<SupabaseTurmaRecord>('turmas', { filters, maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }),
       fetchAllRows<SupabaseMiniPautaTrimestralRecord>('mini_pautas_trimestrais', {
         filters,
+        maxItems: 150,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       }),
       fetchAllRows<SupabaseMiniPautaDisciplinaRecord>('mini_pautas_disciplinas', {
         filters,
+        maxItems: 200,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       }),
       fetchAllRows<SupabaseNotaAlunoRecord>('notas_alunos', {
         filters,
+        maxItems: 500,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       }),
       fetchAllRows<SupabasePautaFinalRecord>('pautas_finais', {
         filters,
+        maxItems: 150,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       }),

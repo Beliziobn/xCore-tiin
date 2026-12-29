@@ -242,12 +242,15 @@ export async function fetchBackupsList(): Promise<BackupListResponse> {
       }
     }
 
-    // 2. Cloud vault (Supabase exclusivamente)
+    // 2. Cloud vault (Supabase exclusivamente — projeção leve sem payloadJson para poupar Egress)
     if (isSupabaseConfigured()) {
+      const BACKUP_LIST_METADATA_SELECT =
+        'id, updated_at, filename:data->>filename, timestamp:data->>timestamp, isoDate:data->>isoDate, label:data->>label, actor:data->>actor, sizeBytes:data->>sizeBytes, stats:data->stats';
       const sbList = await supabaseFetchCollectionPaginated<Partial<BackupItem>>('backups', {
-        maxItems: 50,
+        maxItems: 20,
         orderField: 'timestamp',
         orderDirection: 'desc',
+        select: BACKUP_LIST_METADATA_SELECT,
       });
       sbList.forEach((d) => {
         const docId = String(d.id || '');
@@ -255,8 +258,8 @@ export async function fetchBackupsList(): Promise<BackupListResponse> {
         merged.set(docId, {
           id: docId,
           filename: d.filename || `${docId}.json`,
-          timestamp: d.timestamp || d.isoDate || new Date().toISOString(),
-          isoDate: d.isoDate || d.timestamp || new Date().toISOString(),
+          timestamp: d.timestamp || d.isoDate || (d as any).updated_at || new Date().toISOString(),
+          isoDate: d.isoDate || d.timestamp || (d as any).updated_at || new Date().toISOString(),
           label: d.label || 'snapshot',
           actor: d.actor || SUPER_ADMIN_EMAIL,
           stats: d.stats || {

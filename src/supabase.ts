@@ -2,6 +2,9 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { onIdTokenChanged } from 'firebase/auth';
 import { auth } from './firebase';
 
+const RUNTIME_SUPABASE_STORAGE_KEY = 'sigre_supabase_runtime_config_v1';
+const PRODUCTION_PORTAL_ORIGIN = 'https://sigredmedoquessua.com';
+
 const envSupabaseUrl =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL
     ? String(import.meta.env.VITE_SUPABASE_URL).trim()
@@ -24,12 +27,89 @@ const envUseFirebaseJwtForSupabase =
 export const SUPABASE_URL = envSupabaseUrl;
 export const SUPABASE_ANON_KEY = envSupabaseAnonKey;
 
+interface RuntimeSupabaseConfig {
+  url: string;
+  anonKey: string;
+  firebaseJwtAuth?: boolean;
+  updatedAt?: string;
+}
+
+function isValidSupabaseUrl(raw: string): boolean {
+  return /^https:\/\/[a-z0-9.-]+/i.test(String(raw || '').trim());
+}
+
+function readStoredRuntimeConfig(): RuntimeSupabaseConfig | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null;
+  try {
+    const raw = window.localStorage.getItem(RUNTIME_SUPABASE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const url = String(parsed?.url || '').trim();
+    const anonKey = String(parsed?.anonKey || '').trim();
+    if (isValidSupabaseUrl(url) && anonKey) {
+      return {
+        url,
+        anonKey,
+        firebaseJwtAuth: typeof parsed?.firebaseJwtAuth === 'boolean' ? parsed.firebaseJwtAuth : undefined,
+      };
+    }
+  } catch {}
+  return null;
+}
+
+function readWindowRuntimeConfig(): RuntimeSupabaseConfig | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const win = window as any;
+    const url = String(win.__SIGRE_SUPABASE_URL__ || '').trim();
+    const anonKey = String(win.__SIGRE_SUPABASE_ANON_KEY__ || '').trim();
+    if (isValidSupabaseUrl(url) && anonKey) {
+      return {
+        url,
+        anonKey,
+        firebaseJwtAuth:
+          typeof win.__SIGRE_SUPABASE_FIREBASE_AUTH__ === 'boolean'
+            ? win.__SIGRE_SUPABASE_FIREBASE_AUTH__
+            : undefined,
+      };
+    }
+  } catch {}
+  return null;
+}
+
+export function getSupabaseUrl(): string {
+  const winCfg = readWindowRuntimeConfig();
+  if (winCfg?.url) return winCfg.url;
+  if (isValidSupabaseUrl(envSupabaseUrl)) return envSupabaseUrl;
+  const stored = readStoredRuntimeConfig();
+  if (stored?.url) return stored.url;
+  return '';
+}
+
+export function getSupabaseAnonKey(): string {
+  const winCfg = readWindowRuntimeConfig();
+  if (winCfg?.anonKey) return winCfg.anonKey;
+  if (envSupabaseAnonKey) return envSupabaseAnonKey;
+  const stored = readStoredRuntimeConfig();
+  if (stored?.anonKey) return stored.anonKey;
+  return '';
+}
+
 export function isSupabaseFirebaseJwtEnabled(): boolean {
+  const winCfg = readWindowRuntimeConfig();
+  if (typeof winCfg?.firebaseJwtAuth === 'boolean') return winCfg.firebaseJwtAuth;
+  const stored = readStoredRuntimeConfig();
+  if (typeof stored?.firebaseJwtAuth === 'boolean') return stored.firebaseJwtAuth;
   return envUseFirebaseJwtForSupabase;
 }
 
 let firebaseAuthSettled = false;
 let cachedFirebaseJwt: { uid: string; token: string; expMs: number } | null = null;
+let supabaseInstance: SupabaseClient | null = null;
+let activeClientKey = '';
+let authListenerAttached = false;
+let hydratePromise: Promise<boolean> | null = null;
+export let supabase: SupabaseClient | null = null;
 
 function parseJwtExpiryMs(token: string): number {
   try {
@@ -66,14 +146,12 @@ export async function waitForFirebaseAuthReady(timeoutMs: number = 500): Promise
 }
 
 /**
- * Returns true if valid Supabase URL + Anon Key are present.
+ * Returns true if valid Supabase URL + Anon Key are present (build-time or runtime-hydrated).
  */
 export function hasSupabaseCredentials(): boolean {
-  return Boolean(
-    SUPABASE_URL &&
-      SUPABASE_ANON_KEY &&
-      /^https:\/\/[a-z0-9.-]+/i.test(SUPABASE_URL)
-  );
+  const url = getSupabaseUrl();
+  const key = getSupabaseAnonKey();
+  return Boolean(url && key && isValidSupabaseUrl(url));
 }
 
 /**
@@ -86,8 +164,7 @@ export function setSupabaseEmergencyFailover(_active: boolean): void {
 /**
  * Single Unified Cloud Database Guard:
  * Supabase is now the SOLE primary database across ALL devices whenever
- * Supabase credentials are present (never depends on per-device localStorage flags
- * or an omitted VITE_ACTIVE_DB env var).
+ * Supabase credentials are present (either baked at build time or hydrated at runtime).
  */
 export function isSupabaseConfigured(): boolean {
   if (!hasSupabaseCredentials()) return false;
@@ -114,9 +191,6 @@ function injectSupabasePreconnect(url: string): void {
     preconnectInjected = true;
   } catch {}
 }
-
-let supabaseInstance: SupabaseClient | null = null;
-let authListenerAttached = false;
 
 function attachFirebaseAuthStateBridge(): void {
   if (authListenerAttached || typeof window === 'undefined' || !auth) return;
@@ -157,12 +231,19 @@ function attachFirebaseAuthStateBridge(): void {
 }
 
 export function getSupabaseClient(): SupabaseClient | null {
-  if (!hasSupabaseCredentials()) return null;
-  if (!supabaseInstance) {
-    injectSupabasePreconnect(SUPABASE_URL);
+  const url = getSupabaseUrl();
+  const key = getSupabaseAnonKey();
+  if (!url || !key || !isValidSupabaseUrl(url)) return null;
+
+  const useFirebaseJwt = isSupabaseFirebaseJwtEnabled();
+  const cacheSignature = `${url}|${key}|${useFirebaseJwt ? 'jwt' : 'anon'}`;
+
+  if (!supabaseInstance || activeClientKey !== cacheSignature) {
+    injectSupabasePreconnect(url);
     attachFirebaseAuthStateBridge();
-    supabaseInstance = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      ...(envUseFirebaseJwtForSupabase
+    activeClientKey = cacheSignature;
+    supabaseInstance = createClient(url, key, {
+      ...(useFirebaseJwt
         ? {
             accessToken: async () => {
               try {
@@ -203,11 +284,166 @@ export function getSupabaseClient(): SupabaseClient | null {
         },
       },
     });
+    supabase = supabaseInstance;
   }
+
   return supabaseInstance;
 }
 
-export const supabase: SupabaseClient | null = getSupabaseClient();
+supabase = getSupabaseClient();
+
+/**
+ * Configura dinamicamente as credenciais públicas do Supabase (URL + Anon Key) em runtime,
+ * permitindo que pacotes offline (APK / EXE) recebam ligação ao Supabase sem recompilação.
+ */
+export function configureSupabaseRuntime(config: {
+  url?: string;
+  anonKey?: string;
+  firebaseJwtAuth?: boolean;
+}): boolean {
+  const cleanUrl = String(config?.url || '').trim().replace(/\/+$/, '');
+  const cleanKey = String(config?.anonKey || '').trim();
+  if (!isValidSupabaseUrl(cleanUrl) || !cleanKey) {
+    return false;
+  }
+
+  const prevUrl = getSupabaseUrl();
+  const prevKey = getSupabaseAnonKey();
+  const changed = prevUrl !== cleanUrl || prevKey !== cleanKey || !supabaseInstance;
+
+  if (typeof window !== 'undefined') {
+    const win = window as any;
+    win.__SIGRE_SUPABASE_URL__ = cleanUrl;
+    win.__SIGRE_SUPABASE_ANON_KEY__ = cleanKey;
+    if (typeof config?.firebaseJwtAuth === 'boolean') {
+      win.__SIGRE_SUPABASE_FIREBASE_AUTH__ = config.firebaseJwtAuth;
+    }
+    try {
+      window.localStorage?.setItem(
+        RUNTIME_SUPABASE_STORAGE_KEY,
+        JSON.stringify({
+          url: cleanUrl,
+          anonKey: cleanKey,
+          ...(typeof config?.firebaseJwtAuth === 'boolean'
+            ? { firebaseJwtAuth: config.firebaseJwtAuth }
+            : {}),
+          updatedAt: new Date().toISOString(),
+        })
+      );
+    } catch {}
+  }
+
+  const client = getSupabaseClient();
+  supabase = client;
+
+  if (changed && client && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent('sigre-supabase-ready', {
+          detail: { url: cleanUrl },
+        })
+      );
+    } catch {}
+  }
+  return Boolean(client);
+}
+
+/**
+ * Garante que o cache local de credenciais públicas fica sincronizado quando o bundle web já traz VITE_SUPABASE_*.
+ * Caso contrário, tenta descobrir as credenciais públicas a partir de `/version.json` ou `/api/runtime-config`
+ * (local ou em `https://sigredmedoquessua.com`), desbloqueando o Supabase em APK e EXE standalone.
+ */
+export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
+  if (hasSupabaseCredentials()) {
+    const url = getSupabaseUrl();
+    const key = getSupabaseAnonKey();
+    if (typeof window !== 'undefined' && window.localStorage && url && key) {
+      try {
+        const stored = readStoredRuntimeConfig();
+        if (!stored || stored.url !== url || stored.anonKey !== key) {
+          window.localStorage.setItem(
+            RUNTIME_SUPABASE_STORAGE_KEY,
+            JSON.stringify({
+              url,
+              anonKey: key,
+              firebaseJwtAuth: isSupabaseFirebaseJwtEnabled(),
+              updatedAt: new Date().toISOString(),
+            })
+          );
+        }
+      } catch {}
+    }
+    supabase = getSupabaseClient();
+    return true;
+  }
+
+  if (typeof window === 'undefined' || typeof fetch !== 'function') {
+    return false;
+  }
+
+  if (hydratePromise) return hydratePromise;
+
+  hydratePromise = (async () => {
+    const candidates: string[] = [];
+    const origin = String(window.location?.origin || '').trim();
+    const isExpressLikeHost =
+      origin.startsWith('http://localhost') ||
+      origin.startsWith('http://127.0.0.1') ||
+      origin.endsWith('.run.app');
+    const customApiOrigin = String((window as any).__SIGRE_API_ORIGIN__ || '').trim().replace(/\/+$/, '');
+
+    if (customApiOrigin) {
+      candidates.push(`${customApiOrigin}/api/runtime-config`);
+      candidates.push(`${customApiOrigin}/version.json`);
+    }
+    if (isExpressLikeHost) {
+      candidates.push('/api/runtime-config');
+    }
+    if (origin && !origin.startsWith('file:')) {
+      candidates.push('/version.json');
+    }
+    if (origin !== PRODUCTION_PORTAL_ORIGIN) {
+      candidates.push(`${PRODUCTION_PORTAL_ORIGIN}/version.json`);
+      candidates.push(`${PRODUCTION_PORTAL_ORIGIN}/api/runtime-config`);
+    }
+
+    for (const endpoint of candidates) {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
+      try {
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          cache: 'no-store',
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+        if (!res.ok) continue;
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('application/json') && !endpoint.endsWith('.json')) continue;
+        const data = await res.json();
+        const url = String(data?.supabaseUrl || data?.VITE_SUPABASE_URL || '').trim();
+        const anonKey = String(data?.supabaseAnonKey || data?.VITE_SUPABASE_ANON_KEY || '').trim();
+        if (isValidSupabaseUrl(url) && anonKey) {
+          return configureSupabaseRuntime({
+            url,
+            anonKey,
+            firebaseJwtAuth:
+              typeof data?.supabaseFirebaseAuth === 'boolean' ? data.supabaseFirebaseAuth : undefined,
+          });
+        }
+      } catch {
+        // try next source
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    return hasSupabaseCredentials();
+  })().finally(() => {
+    hydratePromise = null;
+  });
+
+  return hydratePromise;
+}
 
 export async function testSupabaseConnection(): Promise<{
   configured: boolean;
@@ -215,6 +451,9 @@ export async function testSupabaseConnection(): Promise<{
   schemaReady: boolean;
   error?: string;
 }> {
+  if (!getSupabaseClient()) {
+    await hydrateSupabaseRuntimeConfig().catch(() => false);
+  }
   const client = getSupabaseClient();
   if (!client) {
     return {

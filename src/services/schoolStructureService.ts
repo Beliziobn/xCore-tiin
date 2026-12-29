@@ -825,8 +825,8 @@ export async function fetchRealRoomsAndTurmas(
       if (!inFlightStructureFetch) {
         inFlightStructureFetch = (async () => {
           const [remoteRoomsRaw, remoteTurmasRaw] = await Promise.all([
-            fetchAllRows<any>('rooms', { orderField: 'updatedAt', orderDirection: 'desc' }),
-            fetchAllRows<any>('turmas', { orderField: 'updatedAt', orderDirection: 'desc' }),
+            fetchAllRows<any>('rooms', { maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }),
+            fetchAllRows<any>('turmas', { maxItems: 300, orderField: 'updatedAt', orderDirection: 'desc' }),
           ]);
           mergeRemoteRoomsAndTurmas(remoteRoomsRaw, remoteTurmasRaw);
         })().finally(() => {

@@ -63,6 +63,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.MessageDigest;
@@ -73,6 +75,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -81,12 +85,15 @@ public class MainActivity extends Activity {
 
     private static final String LIVE_HOST = "sigredmedoquessua.com";
     private static final String LIVE_WWW_HOST = "www.sigredmedoquessua.com";
+    private static final String LIVE_PORTAL_ENTRY_URL = "https://" + LIVE_HOST + "/?platform=apk";
+    private static final String VERSION_CHECK_URL = "https://" + LIVE_HOST + "/version.json";
     private static final String LOCAL_ASSET_HOST = "appassets.androidplatform.net";
     private static final String LOCAL_ENTRY_URL = "https://" + LOCAL_ASSET_HOST + "/www/index.html";
     private static final String OFFLINE_URL = "https://" + LOCAL_ASSET_HOST + "/offline.html";
     private static final int FILE_CHOOSER_REQ_CODE = 4201;
     private static final int PERMISSIONS_REQ_CODE = 4202;
     private static final String PERMISSIONS_PREFS_NAME = "sigre_permissions_prefs";
+    private static final String BIOMETRIC_PREFS_NAME = "sigre_biometric_prefs";
     private static final String PERMISSIONS_PROMPT_VERSION_KEY = "permissions_prompt_version";
     private static final int CURRENT_PERMISSIONS_PROMPT_VERSION = 2;
     private static final String NOTIFICATION_CHANNEL_ID = "sigre_official_alerts";
@@ -174,6 +181,7 @@ public class MainActivity extends Activity {
     private String pendingGeolocationOrigin;
     private boolean permissionRequestInFlight = false;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService probeExecutor = Executors.newSingleThreadExecutor();
     private String pendingNotifRoute;
     private String pendingNotifId;
 
@@ -430,13 +438,7 @@ public class MainActivity extends Activity {
         createNotificationChannel();
         captureNotificationIntent(getIntent());
 
-        if (hasBundledApp()) {
-            showingOffline = false;
-            webView.loadUrl(LOCAL_ENTRY_URL);
-        } else {
-            showingOffline = true;
-            webView.loadUrl(OFFLINE_URL);
-        }
+        probeLivePortalAndLoad();
 
         mainHandler.postDelayed(this::maybeRequestStartupPermissions, 900L);
     }
@@ -787,14 +789,84 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean hasFrontCamera() {
+        try {
+            return getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean hasFaceHardware() {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                return getPackageManager().hasSystemFeature(PackageManager.FEATURE_FACE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    && getPackageManager().hasSystemFeature(PackageManager.FEATURE_FACE)) {
+                return true;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                BiometricManager bm = (BiometricManager) getSystemService(Context.BIOMETRIC_SERVICE);
+                if (bm != null) {
+                    boolean weakOk = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS;
+                    return weakOk && (!hasFingerprintHardware() || hasFrontCamera());
+                }
             }
             return false;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    private String enrolledTypesPrefKey(String email) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(normalizeBiometricEmail(email).getBytes(StandardCharsets.UTF_8));
+        StringBuilder sb = new StringBuilder("enrolled_types_");
+        for (int i = 0; i < Math.min(12, digest.length); i++) {
+            sb.append(String.format(Locale.ROOT, "%02x", digest[i]));
+        }
+        return sb.toString();
+    }
+
+    private void recordEnrolledBiometricType(String email, String bioType) {
+        try {
+            SharedPreferences prefs = getSharedPreferences(BIOMETRIC_PREFS_NAME, Context.MODE_PRIVATE);
+            String key = enrolledTypesPrefKey(email);
+            String raw = prefs.getString(key, "");
+            Set<String> types = new LinkedHashSet<>();
+            if (raw != null && !raw.isEmpty()) {
+                for (String item : raw.split(",")) {
+                    String clean = item.trim().toLowerCase(Locale.ROOT);
+                    if (!clean.isEmpty()) types.add(clean);
+                }
+            }
+            types.add((bioType == null ? "platform" : bioType).trim().toLowerCase(Locale.ROOT));
+            prefs.edit().putString(key, String.join(",", types)).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean hasRecordedBiometricType(String email, String bioType) {
+        try {
+            SharedPreferences prefs = getSharedPreferences(BIOMETRIC_PREFS_NAME, Context.MODE_PRIVATE);
+            String key = enrolledTypesPrefKey(email);
+            String raw = prefs.getString(key, "");
+            if (raw == null || raw.isEmpty()) return false;
+            String needle = (bioType == null ? "platform" : bioType).trim().toLowerCase(Locale.ROOT);
+            for (String item : raw.split(",")) {
+                if (needle.equals(item.trim().toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void clearRecordedBiometricTypes(String email) {
+        try {
+            SharedPreferences prefs = getSharedPreferences(BIOMETRIC_PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().remove(enrolledTypesPrefKey(email)).apply();
+        } catch (Exception ignored) {
         }
     }
 
@@ -805,6 +877,7 @@ public class MainActivity extends Activity {
             boolean hasFace = hasFaceHardware();
             boolean isEnrolled = false;
             boolean strongAvailable = false;
+            boolean weakAvailable = false;
             String status = "no_hardware";
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -813,7 +886,8 @@ public class MainActivity extends Activity {
                     int strong = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
                     int weak = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
                     strongAvailable = strong == BiometricManager.BIOMETRIC_SUCCESS;
-                    isEnrolled = strongAvailable || weak == BiometricManager.BIOMETRIC_SUCCESS;
+                    weakAvailable = weak == BiometricManager.BIOMETRIC_SUCCESS;
+                    isEnrolled = strongAvailable || weakAvailable;
                     if (isEnrolled) {
                         status = "ready";
                     } else if (strong == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
@@ -873,6 +947,7 @@ public class MainActivity extends Activity {
             obj.put("mode", mode);
             obj.put("isEnrolled", isEnrolled);
             obj.put("strongAvailable", strongAvailable);
+            obj.put("weakAvailable", weakAvailable);
             obj.put("status", status);
             obj.put("source", "android_native");
             return obj.toString();
@@ -964,11 +1039,30 @@ public class MainActivity extends Activity {
         return "Biometria";
     }
 
+    private boolean canAuthenticateWeakOrStrong() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager bm = (BiometricManager) getSystemService(Context.BIOMETRIC_SERVICE);
+            if (bm == null) return false;
+            return bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+                    || bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS;
+        }
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P;
+    }
+
+    private boolean canAuthenticateStrong() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager bm = (BiometricManager) getSystemService(Context.BIOMETRIC_SERVICE);
+            return bm != null && bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS;
+        }
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && hasFingerprintHardware();
+    }
+
     private void enrollBiometricForUser(final String email, final String preferredType) {
         final String cleanEmail = normalizeBiometricEmail(email);
         final String bioType = (preferredType != null && !preferredType.trim().isEmpty())
                 ? preferredType.trim().toLowerCase(Locale.ROOT)
                 : "platform";
+        final boolean isFaceRequest = "face".equals(bioType);
         if (cleanEmail.isEmpty()) {
             emitBiometricResult("enroll", false, cleanEmail, bioType, "invalid_email", "Conta inválida.");
             return;
@@ -977,18 +1071,32 @@ public class MainActivity extends Activity {
             emitBiometricResult("enroll", false, cleanEmail, bioType, "unsupported_os", "Actualize o Android para usar biometria integrada.");
             return;
         }
+        if (!canAuthenticateWeakOrStrong()) {
+            emitBiometricResult("enroll", false, cleanEmail, bioType, "not_enrolled", "Nenhuma impressão digital ou Face ID configurado nas definições do telefone.");
+            return;
+        }
         try {
             String label = promptLabelForType(bioType);
-            BiometricPrompt prompt = new BiometricPrompt.Builder(this)
+            final boolean useStrongKeystore = !isFaceRequest && canAuthenticateStrong();
+            BiometricPrompt.Builder builder = new BiometricPrompt.Builder(this)
                     .setTitle("Vincular " + label)
                     .setSubtitle("SIGRE Quêssua • " + cleanEmail)
                     .setNegativeButton("Cancelar", getMainExecutor(), (dialog, which) ->
-                            emitBiometricResult("enroll", false, cleanEmail, bioType, "cancelled", "Operação cancelada."))
-                    .build();
+                            emitBiometricResult("enroll", false, cleanEmail, bioType, "cancelled", "Operação cancelada."));
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setAllowedAuthenticators(
+                        useStrongKeystore
+                                ? BiometricManager.Authenticators.BIOMETRIC_STRONG
+                                : BiometricManager.Authenticators.BIOMETRIC_WEAK
+                );
+            }
+            BiometricPrompt prompt = builder.build();
 
             BiometricPrompt.AuthenticationCallback cb = new BiometricPrompt.AuthenticationCallback() {
                 @Override
                 public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                    recordEnrolledBiometricType(cleanEmail, bioType);
                     emitBiometricResult("enroll", true, cleanEmail, bioType, "", "");
                 }
 
@@ -1005,13 +1113,15 @@ public class MainActivity extends Activity {
                 }
             };
 
-            SecretKey key = createOrReplaceBiometricKey(cleanEmail);
-            if (key != null) {
-                Cipher cipher = buildBiometricCipher(key);
-                prompt.authenticate(new BiometricPrompt.CryptoObject(cipher), new CancellationSignal(), getMainExecutor(), cb);
-            } else {
-                prompt.authenticate(new CancellationSignal(), getMainExecutor(), cb);
+            if (useStrongKeystore) {
+                SecretKey key = createOrReplaceBiometricKey(cleanEmail);
+                if (key != null) {
+                    Cipher cipher = buildBiometricCipher(key);
+                    prompt.authenticate(new BiometricPrompt.CryptoObject(cipher), new CancellationSignal(), getMainExecutor(), cb);
+                    return;
+                }
             }
+            prompt.authenticate(new CancellationSignal(), getMainExecutor(), cb);
         } catch (Exception e) {
             deleteBiometricKey(cleanEmail);
             emitBiometricResult("enroll", false, cleanEmail, bioType, "keystore_error", "Não foi possível activar a biometria neste dispositivo.");
@@ -1023,6 +1133,7 @@ public class MainActivity extends Activity {
         final String bioType = (preferredType != null && !preferredType.trim().isEmpty())
                 ? preferredType.trim().toLowerCase(Locale.ROOT)
                 : "platform";
+        final boolean isFaceRequest = "face".equals(bioType);
         if (cleanEmail.isEmpty()) {
             emitBiometricResult("authenticate", false, cleanEmail, bioType, "invalid_email", "Conta inválida.");
             return;
@@ -1031,27 +1142,27 @@ public class MainActivity extends Activity {
             emitBiometricResult("authenticate", false, cleanEmail, bioType, "unsupported_os", "Biometria indisponível nesta versão do Android.");
             return;
         }
+        if (!canAuthenticateWeakOrStrong()) {
+            emitBiometricResult("authenticate", false, cleanEmail, bioType, "not_available", "Biometria indisponível neste dispositivo.");
+            return;
+        }
         try {
-            SecretKey key = getExistingBiometricKey(cleanEmail);
-            if (key == null) {
-                emitBiometricResult(
-                        "authenticate",
-                        false,
-                        cleanEmail,
-                        bioType,
-                        "key_missing",
-                        "Inicie sessão com palavra-passe para voltar a vincular a biometria."
-                );
-                return;
-            }
-            Cipher cipher = buildBiometricCipher(key);
+            final boolean useStrongKeystore = !isFaceRequest && canAuthenticateStrong();
             String label = promptLabelForType(bioType);
-            BiometricPrompt prompt = new BiometricPrompt.Builder(this)
+            BiometricPrompt.Builder builder = new BiometricPrompt.Builder(this)
                     .setTitle("Entrar com " + label)
                     .setSubtitle("SIGRE Quêssua • " + cleanEmail)
                     .setNegativeButton("Usar palavra-passe", getMainExecutor(), (dialog, which) ->
-                            emitBiometricResult("authenticate", false, cleanEmail, bioType, "cancelled", "Operação cancelada."))
-                    .build();
+                            emitBiometricResult("authenticate", false, cleanEmail, bioType, "cancelled", "Operação cancelada."));
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setAllowedAuthenticators(
+                        useStrongKeystore
+                                ? BiometricManager.Authenticators.BIOMETRIC_STRONG
+                                : BiometricManager.Authenticators.BIOMETRIC_WEAK
+                );
+            }
+            BiometricPrompt prompt = builder.build();
 
             BiometricPrompt.AuthenticationCallback cb = new BiometricPrompt.AuthenticationCallback() {
                 @Override
@@ -1071,7 +1182,37 @@ public class MainActivity extends Activity {
                     emitBiometricResult("authenticate", false, cleanEmail, bioType, "not_recognized", "A biometria apresentada não corresponde à registada neste telefone.");
                 }
             };
-            prompt.authenticate(new BiometricPrompt.CryptoObject(cipher), new CancellationSignal(), getMainExecutor(), cb);
+
+            if (useStrongKeystore) {
+                SecretKey key = getExistingBiometricKey(cleanEmail);
+                if (key == null) {
+                    emitBiometricResult(
+                            "authenticate",
+                            false,
+                            cleanEmail,
+                            bioType,
+                            "key_missing",
+                            "Inicie sessão com palavra-passe para voltar a vincular a biometria."
+                    );
+                    return;
+                }
+                Cipher cipher = buildBiometricCipher(key);
+                prompt.authenticate(new BiometricPrompt.CryptoObject(cipher), new CancellationSignal(), getMainExecutor(), cb);
+            } else {
+                boolean hasBinding = hasRecordedBiometricType(cleanEmail, bioType) || getExistingBiometricKey(cleanEmail) != null;
+                if (!hasBinding) {
+                    emitBiometricResult(
+                            "authenticate",
+                            false,
+                            cleanEmail,
+                            bioType,
+                            "key_missing",
+                            "Inicie sessão com palavra-passe para voltar a vincular o Face ID."
+                    );
+                    return;
+                }
+                prompt.authenticate(new CancellationSignal(), getMainExecutor(), cb);
+            }
         } catch (KeyPermanentlyInvalidatedException e) {
             deleteBiometricKey(cleanEmail);
             emitBiometricResult(
@@ -1129,8 +1270,8 @@ public class MainActivity extends Activity {
         String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.ROOT) : "";
         String host = uri.getHost() != null ? uri.getHost().toLowerCase(Locale.ROOT) : "";
 
-        // Stay inside native app WebView for bundled assets and Google/Firebase OAuth flows
-        if ("https".equals(scheme) && (LOCAL_ASSET_HOST.equals(host)
+        // Stay inside native app WebView for bundled assets, live SIGRE portal, and Google/Firebase OAuth flows
+        if ("https".equals(scheme) && (isLivePortalHost(host)
                 || host.endsWith(".firebaseapp.com")
                 || host.equals("accounts.google.com")
                 || host.equals("apis.google.com")
@@ -1190,6 +1331,49 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isLivePortalReachable() {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(VERSION_CHECK_URL + "?t=" + System.currentTimeMillis());
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(1800);
+            conn.setReadTimeout(1800);
+            conn.setUseCaches(false);
+            int code = conn.getResponseCode();
+            String ct = conn.getContentType() != null ? conn.getContentType().toLowerCase(Locale.ROOT) : "";
+            return code == HttpURLConnection.HTTP_OK && (ct.contains("json") || ct.contains("text"));
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    private void probeLivePortalAndLoad() {
+        probeExecutor.execute(() -> {
+            final boolean online = isLivePortalReachable();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || webView == null) return;
+                if (online) {
+                    showingOffline = false;
+                    webView.loadUrl(LIVE_PORTAL_ENTRY_URL);
+                } else if (hasBundledApp()) {
+                    showingOffline = false;
+                    webView.loadUrl(LOCAL_ENTRY_URL);
+                } else {
+                    showingOffline = true;
+                    webView.loadUrl(OFFLINE_URL);
+                }
+            });
+        });
+    }
+
     private void registerNetworkReconnectObserver() {
         try {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -1197,14 +1381,17 @@ public class MainActivity extends Activity {
             networkCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
-                    if (showingOffline && webView != null && !hasBundledApp()) {
-                        runOnUiThread(() -> {
-                            showingOffline = false;
-                            if (webView != null) {
-                                webView.loadUrl(hasBundledApp() ? LOCAL_ENTRY_URL : OFFLINE_URL);
+                    runOnUiThread(() -> {
+                        if (webView == null) return;
+                        if (showingOffline) {
+                            probeLivePortalAndLoad();
+                        } else {
+                            String cur = webView.getUrl() != null ? webView.getUrl() : "";
+                            if (cur.startsWith("https://" + LOCAL_ASSET_HOST)) {
+                                webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('sigre-network-reconnected'));", null);
                             }
-                        });
-                    }
+                        }
+                    });
                 }
             };
             cm.registerDefaultNetworkCallback(networkCallback);
@@ -1287,6 +1474,7 @@ public class MainActivity extends Activity {
             webView.destroy();
             webView = null;
         }
+        probeExecutor.shutdownNow();
         super.onDestroy();
     }
 
@@ -1383,12 +1571,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void reloadApp() {
-            runOnUiThread(() -> {
-                if (webView != null) {
-                    showingOffline = false;
-                    webView.loadUrl(hasBundledApp() ? LOCAL_ENTRY_URL : OFFLINE_URL);
-                }
-            });
+            probeLivePortalAndLoad();
         }
 
         @JavascriptInterface
@@ -1466,7 +1649,10 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void removeBiometric(final String email) {
-            runOnUiThread(() -> deleteBiometricKey(email));
+            runOnUiThread(() -> {
+                deleteBiometricKey(email);
+                clearRecordedBiometricTypes(email);
+            });
         }
     }
 }

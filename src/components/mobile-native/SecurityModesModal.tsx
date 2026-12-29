@@ -163,9 +163,14 @@ export const SecurityModesModal: React.FC<SecurityModesModalProps> = ({
           text: `${getBiometricTypeLabel(type)} vinculado com segurança à sua conta.`,
         });
       } else if (res.errorCode !== 'cancelled') {
+        const isFaceLegacyError =
+          type === 'face' &&
+          (res.errorCode === 'keystore_error' || res.errorCode === 'auth_error');
         setFeedback({
           kind: 'error',
-          text: res.errorMessage || `Não foi possível vincular ${getBiometricTypeLabel(type)}.`,
+          text: isFaceLegacyError
+            ? 'Confirme que o reconhecimento facial está activo nas definições do telefone ou use a Impressão digital.'
+            : res.errorMessage || `Não foi possível vincular ${getBiometricTypeLabel(type)}.`,
         });
       }
     } finally {

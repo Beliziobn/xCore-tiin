@@ -14,15 +14,18 @@ import {
 } from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import {
+  ALL_FILTER_SENTINEL,
   getStudentsForTurma,
   getAvailableClassesAndTurmasFromStudents,
+  isAllFilterValue,
   normalizeClasseName,
   normalizeTurmaName,
+  TurmaDocFilter,
   TurmaStudentListResult,
 } from '../../utils/turmaStudentsService';
 import { exportTurmaStudentListToPDF } from '../../utils/turmaPdfExporter';
 import { printSinglePageA4Clean } from '../../utils/declaracaoPdfGenerator';
-import type { TeacherTurmaAssignment } from '../../types';
+import type { AdminSchool, TeacherTurmaAssignment } from '../../types';
 import { ModalShell } from '../ui/SigrePrimitives';
 
 const formatDobPt = (raw?: string): string => {
@@ -39,6 +42,12 @@ export interface TurmaStudentListPdfModalProps {
   initialClass?: string;
   initialTurma?: string;
   schoolName?: string;
+  schoolId?: string;
+  schools?: AdminSchool[];
+  students?: any[];
+  initialDocFilter?: TurmaDocFilter;
+  initialSearchTerm?: string;
+  allowAllScope?: boolean;
   teacherAssignedTurmas?: TeacherTurmaAssignment[];
   professorTitular?: string;
 }
@@ -49,19 +58,38 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
   initialClass = '4ª Classe',
   initialTurma = 'Turma A',
   schoolName = '',
+  schoolId = '',
+  schools = [],
+  students = [],
+  initialDocFilter = 'all',
+  initialSearchTerm = '',
+  allowAllScope = false,
   teacherAssignedTurmas,
   professorTitular,
 }) => {
   const hasTeacherScope = Boolean(teacherAssignedTurmas && teacherAssignedTurmas.length > 0);
+  const canSelectAllScope = allowAllScope && !hasTeacherScope;
+  const canSelectSchool = canSelectAllScope && schools.length > 0;
+
+  const resolveInitialClassState = (raw?: string) => {
+    if (canSelectAllScope && isAllFilterValue(raw)) return ALL_FILTER_SENTINEL;
+    return normalizeClasseName(raw || '4ª Classe') || '4ª Classe';
+  };
+  const resolveInitialTurmaState = (raw?: string) => {
+    if (canSelectAllScope && isAllFilterValue(raw)) return ALL_FILTER_SENTINEL;
+    return normalizeTurmaName(raw || 'Turma A');
+  };
+  const resolveInitialSchoolState = (raw?: string) => {
+    if (canSelectSchool && (!raw || isAllFilterValue(raw))) return ALL_FILTER_SENTINEL;
+    return raw || '';
+  };
 
   // 1. Hooks incondicionais
-  const [selectedClass, setSelectedClass] = useState<string>(
-    normalizeClasseName(initialClass) || '4ª Classe'
-  );
-  const [selectedTurma, setSelectedTurma] = useState<string>(
-    normalizeTurmaName(initialTurma) || 'Turma A'
-  );
-  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedSchool, setSelectedSchool] = useState<string>(() => resolveInitialSchoolState(schoolName));
+  const [selectedClass, setSelectedClass] = useState<string>(() => resolveInitialClassState(initialClass));
+  const [selectedTurma, setSelectedTurma] = useState<string>(() => resolveInitialTurmaState(initialTurma));
+  const [docFilter, setDocFilter] = useState<TurmaDocFilter>(initialDocFilter || 'all');
+  const [searchTerm, setSearchTerm] = useState(initialSearchTerm || '');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [subView, setSubView] = useState<'preview' | 'database'>('preview');
   const [isExporting, setIsExporting] = useState(false);
@@ -71,9 +99,12 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
 
   useEffect(() => {
     if (!isOpen) return;
-    if (initialClass) setSelectedClass(normalizeClasseName(initialClass) || initialClass);
-    if (initialTurma) setSelectedTurma(normalizeTurmaName(initialTurma));
-  }, [isOpen, initialClass, initialTurma]);
+    setSelectedClass(resolveInitialClassState(initialClass));
+    setSelectedTurma(resolveInitialTurmaState(initialTurma));
+    setSelectedSchool(resolveInitialSchoolState(schoolName));
+    setDocFilter(initialDocFilter || 'all');
+    setSearchTerm(initialSearchTerm || '');
+  }, [isOpen, initialClass, initialTurma, schoolName, initialDocFilter, initialSearchTerm, canSelectAllScope, canSelectSchool]);
 
   useEffect(() => {
     const handleSync = () => setSyncVersion((v) => v + 1);
@@ -109,8 +140,8 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
         turmas: scopedTurmas.length > 0 ? scopedTurmas : [normalizeTurmaName(teacherAssignedTurmas[0].turma)],
       };
     }
-    return getAvailableClassesAndTurmasFromStudents();
-  }, [isOpen, syncVersion, hasTeacherScope, teacherAssignedTurmas, selectedClass]);
+    return getAvailableClassesAndTurmasFromStudents(students);
+  }, [isOpen, syncVersion, hasTeacherScope, teacherAssignedTurmas, selectedClass, students]);
 
   useEffect(() => {
     if (!isOpen || !hasTeacherScope || !teacherAssignedTurmas || teacherAssignedTurmas.length === 0) return;
@@ -123,42 +154,51 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
     }
   }, [isOpen, hasTeacherScope, teacherAssignedTurmas, availableClasses, availableTurmas, selectedClass, selectedTurma]);
 
-  // 2. Obter lista oficial da turma (sempre atualizada quando modal abre ou alunos são cadastrados)
+  // 2. Obter lista oficial da turma/filtro (sempre atualizada quando modal abre ou alunos são cadastrados)
   const turmaData: TurmaStudentListResult = useMemo(() => {
+    const effectiveSchool = canSelectSchool ? selectedSchool : schoolName;
+    const effectiveSchoolId =
+      canSelectSchool && isAllFilterValue(selectedSchool)
+        ? ''
+        : canSelectSchool && selectedSchool
+        ? schools.find((s) => s.name === selectedSchool)?.id || schoolId
+        : schoolId;
     return getStudentsForTurma({
       gradeClass: selectedClass,
       turma: selectedTurma,
-      schoolName,
+      schoolName: effectiveSchool,
+      schoolId: effectiveSchoolId,
+      docFilter,
+      searchTerm,
+      extraStudents: students,
       professorTitular,
     });
-  }, [selectedClass, selectedTurma, schoolName, professorTitular, isOpen, syncVersion]);
+  }, [selectedClass, selectedTurma, selectedSchool, schoolName, schoolId, schools, canSelectSchool, docFilter, searchTerm, students, professorTitular, isOpen, syncVersion]);
 
-  // 3. Filtragem e ordenação (A-Z / Z-A) com numeração sequencial consistente
+  // 3. Ordenação (A-Z / Z-A) com numeração sequencial consistente
   const displayedStudents = useMemo(() => {
-    let list = [...turmaData.students];
-
-    if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase();
-      list = list.filter(
-        (s) =>
-          s.nomeCompleto.toLowerCase().includes(q) ||
-          s.condicaoMatricula.toLowerCase().includes(q) ||
-          s.codigoMatricula.toLowerCase().includes(q)
-      );
-    }
-
+    const list = [...turmaData.students];
     list.sort((a, b) => {
       const cmp = a.nomeCompleto.localeCompare(b.nomeCompleto, 'pt-PT', { sensitivity: 'base' });
       return sortDirection === 'asc' ? cmp : -cmp;
     });
+    return list.map((st, idx) => ({
+      ...st,
+      numeroOrdem: idx + 1,
+    }));
+  }, [turmaData.students, sortDirection]);
 
-    return list;
-  }, [turmaData.students, searchTerm, sortDirection]);
+  const isMultiScope =
+    isAllFilterValue(selectedClass) || isAllFilterValue(selectedTurma);
 
   const exportableData: TurmaStudentListResult = useMemo(
     () => ({
       ...turmaData,
       students: displayedStudents,
+      stats: {
+        ...turmaData.stats,
+        total: displayedStudents.length,
+      },
     }),
     [turmaData, displayedStudents]
   );
@@ -348,6 +388,30 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              {canSelectSchool && (
+                <div className="flex items-center gap-2 bg-white ring-1 ring-[#E8E8ED] rounded-full h-10 px-4 max-w-full">
+                  <label
+                    htmlFor="select-escola-modal"
+                    className="text-xs font-semibold text-[#6E6E73] whitespace-nowrap"
+                  >
+                    Escola:
+                  </label>
+                  <select
+                    id="select-escola-modal"
+                    value={selectedSchool}
+                    onChange={(e) => setSelectedSchool(e.target.value)}
+                    className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer max-w-[200px] truncate"
+                  >
+                    <option value={ALL_FILTER_SENTINEL}>Todas as Escolas</option>
+                    {schools.map((sc) => (
+                      <option key={sc.id || sc.name} value={sc.name}>
+                        {sc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="flex items-center gap-2 bg-white ring-1 ring-[#E8E8ED] rounded-full h-10 px-4">
                 <label
                   htmlFor="select-classe-modal"
@@ -361,6 +425,9 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   onChange={(e) => setSelectedClass(e.target.value)}
                   className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
                 >
+                  {canSelectAllScope && (
+                    <option value={ALL_FILTER_SENTINEL}>Todas as Classes</option>
+                  )}
                   {availableClasses.map((cls) => (
                     <option key={cls} value={cls}>
                       {cls}
@@ -382,6 +449,9 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   onChange={(e) => setSelectedTurma(e.target.value)}
                   className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
                 >
+                  {canSelectAllScope && (
+                    <option value={ALL_FILTER_SENTINEL}>Todas as Turmas</option>
+                  )}
                   {availableTurmas.map((t) => (
                     <option key={t} value={t}>
                       {t}
@@ -389,6 +459,28 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   ))}
                 </select>
               </div>
+
+              {canSelectAllScope && (
+                <div className="flex items-center gap-2 bg-white ring-1 ring-[#E8E8ED] rounded-full h-10 px-4">
+                  <label
+                    htmlFor="select-docfilter-modal"
+                    className="text-xs font-semibold text-[#6E6E73] whitespace-nowrap"
+                  >
+                    Filtro:
+                  </label>
+                  <select
+                    id="select-docfilter-modal"
+                    value={docFilter}
+                    onChange={(e) => setDocFilter(e.target.value as TurmaDocFilter)}
+                    className="text-xs sm:text-sm font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
+                  >
+                    <option value="all">Todos os Alunos</option>
+                    <option value="with-docs">Com Documentos</option>
+                    <option value="without-docs">Sem Documentos</option>
+                    <option value="albino">Com Albinismo</option>
+                  </select>
+                </div>
+              )}
 
               <div className="relative w-full sm:w-60 sm:flex-1">
                 <Search className="w-4 h-4 text-[#6E6E73] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -448,6 +540,11 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                       <th className="text-left px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73]">
                         Nome Completo
                       </th>
+                      {isMultiScope && (
+                        <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-40">
+                          Classe / Turma
+                        </th>
+                      )}
                       <th className="text-center px-3.5 py-3 border-b border-[#E8E8ED] font-semibold text-[#6E6E73] w-24">
                         Sexo
                       </th>
@@ -459,7 +556,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   <tbody className="divide-y divide-[#E8E8ED]">
                     {displayedStudents.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-4 py-8 text-center text-[#6E6E73]">
+                        <td colSpan={isMultiScope ? 5 : 4} className="px-4 py-8 text-center text-[#6E6E73]">
                           Nenhum aluno encontrado para os critérios seleccionados.
                         </td>
                       </tr>
@@ -472,6 +569,11 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                           <td className="px-3.5 py-2.5 font-semibold text-[#232529]">
                             {student.nomeCompleto}
                           </td>
+                          {isMultiScope && (
+                            <td className="px-3.5 py-2.5 text-center text-[#383B42]">
+                              {[student.classe, student.turma].filter(Boolean).join(' · ') || '—'}
+                            </td>
+                          )}
                           <td className="px-3.5 py-2.5 text-center font-semibold text-[#383B42]">
                             {student.genero}
                           </td>
@@ -693,24 +795,33 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                       <tr>
                         <th
                           className="font-bold ficha-title-10"
-                          style={{ ...cellHeaderStyle, width: '10%', textAlign: 'center' }}
+                          style={{ ...cellHeaderStyle, width: isMultiScope ? '8%' : '10%', textAlign: 'center' }}
                         >
-                          N.º                         </th>
-                        <th
-                          className="font-bold ficha-title-10"
-                          style={{ ...cellHeaderStyle, width: '52%', textAlign: 'left' }}
-                        >
-                          Nome Completo
+                          N.º
                         </th>
                         <th
                           className="font-bold ficha-title-10"
-                          style={{ ...cellHeaderStyle, width: '14%', textAlign: 'center' }}
+                          style={{ ...cellHeaderStyle, width: isMultiScope ? '42%' : '52%', textAlign: 'left' }}
+                        >
+                          Nome Completo
+                        </th>
+                        {isMultiScope && (
+                          <th
+                            className="font-bold ficha-title-10"
+                            style={{ ...cellHeaderStyle, width: '20%', textAlign: 'center' }}
+                          >
+                            Classe / Turma
+                          </th>
+                        )}
+                        <th
+                          className="font-bold ficha-title-10"
+                          style={{ ...cellHeaderStyle, width: isMultiScope ? '10%' : '14%', textAlign: 'center' }}
                         >
                           Sexo
                         </th>
                         <th
                           className="font-bold ficha-title-10"
-                          style={{ ...cellHeaderStyle, width: '24%', textAlign: 'center' }}
+                          style={{ ...cellHeaderStyle, width: isMultiScope ? '20%' : '24%', textAlign: 'center' }}
                         >
                           Data de Nascimento
                         </th>
@@ -719,7 +830,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                     <tbody>
                       {displayedStudents.length === 0 ? (
                         <tr>
-                          <td colSpan={4} style={{ ...cellNormalStyle, textAlign: 'center', padding: '16px 8px' }}>
+                          <td colSpan={isMultiScope ? 5 : 4} style={{ ...cellNormalStyle, textAlign: 'center', padding: '16px 8px' }}>
                             Nenhum aluno encontrado para os critérios selecionados.
                           </td>
                         </tr>
@@ -732,6 +843,11 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                             <td style={{ ...cellNormalStyle, textAlign: 'left' }}>
                               {student.nomeCompleto}
                             </td>
+                            {isMultiScope && (
+                              <td style={{ ...cellNormalStyle, textAlign: 'center' }}>
+                                {[student.classe, student.turma].filter(Boolean).join(' · ') || '—'}
+                              </td>
+                            )}
                             <td style={{ ...cellNormalStyle, textAlign: 'center' }}>
                               {student.genero}
                             </td>

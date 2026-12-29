@@ -67,6 +67,11 @@ export async function exportTurmaStudentListToPDF(
 
   const cleanTurma = data.metadata.turma.replace(/^Turma\s+/i, '');
   const cleanSala = data.metadata.sala.replace(/^Sala\s+/i, '');
+  const isMultiScope =
+    /todas/i.test(data.metadata.classe) ||
+    /todas/i.test(data.metadata.turma) ||
+    data.metadata.classe === 'ALL' ||
+    data.metadata.turma === 'ALL';
 
   const formatDobPt = (raw?: string): string => {
     const clean = (raw || '').trim();
@@ -82,12 +87,20 @@ export async function exportTurmaStudentListToPDF(
     title: string;
     width: number;
     align: 'left' | 'center' | 'right';
-  }[] = [
-    { key: 'ordem', title: 'Nº', width: 16, align: 'center' },
-    { key: 'nome', title: 'Nome Completo', width: 104, align: 'left' },
-    { key: 'genero', title: 'Sexo', width: 20, align: 'center' },
-    { key: 'dataNascimento', title: 'Data de Nascimento', width: 38, align: 'center' },
-  ];
+  }[] = isMultiScope
+    ? [
+        { key: 'ordem', title: 'Nº', width: 14, align: 'center' },
+        { key: 'nome', title: 'Nome Completo', width: 78, align: 'left' },
+        { key: 'classeTurma', title: 'Classe / Turma', width: 34, align: 'center' },
+        { key: 'genero', title: 'Sexo', width: 16, align: 'center' },
+        { key: 'dataNascimento', title: 'Data de Nascimento', width: 36, align: 'center' },
+      ]
+    : [
+        { key: 'ordem', title: 'Nº', width: 16, align: 'center' },
+        { key: 'nome', title: 'Nome Completo', width: 104, align: 'left' },
+        { key: 'genero', title: 'Sexo', width: 20, align: 'center' },
+        { key: 'dataNascimento', title: 'Data de Nascimento', width: 38, align: 'center' },
+      ];
 
   pdf.setDrawColor(0, 0, 0);
   pdf.setTextColor(0, 0, 0);
@@ -227,6 +240,10 @@ export async function exportTurmaStudentListToPDF(
         val = String(student.numeroOrdem).padStart(2, '0');
       } else if (col.key === 'nome') {
         val = student.nomeCompleto;
+      } else if (col.key === 'classeTurma') {
+        const c = (student.classe || '').replace(/\s*Classe/i, '');
+        const t = (student.turma || '').replace(/^Turma\s+/i, 'T.');
+        val = [c, t].filter(Boolean).join(' · ') || '—';
       } else if (col.key === 'genero') {
         val = student.genero;
       } else if (col.key === 'dataNascimento') {

@@ -3,6 +3,7 @@ import { sanitizeOversizedBase64InRecord, stripHeavyFieldsForList } from './imag
 import {
   buildSwrKey,
   findSwrRecordById,
+  findSwrRecordByIdAsync,
   getSwrSync,
   getSwrCache,
   setSwrCache,
@@ -12,6 +13,7 @@ import {
   dedupeInFlight,
   shouldAcceptReadForScope,
 } from './swrCache';
+import { postSigreBroadcast, subscribeSigreBroadcast } from './realtimeBroadcast';
 import { trackSupabaseQuery, estimateBytes } from './perfMonitor';
 
 const SUPABASE_READ_TIMEOUT_MS = 12_000;
@@ -466,16 +468,81 @@ const ALLOWED_COLUMNS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   system_health: new Set([...BASE_SYNC_COLS_NO_MS, 'active_backend', 'firestore_status', 'supabase_status', 'failover_active', 'firestore_quota_exceeded', 'last_error', 'last_firestore_check', 'last_supabase_check', 'last_failover_at', 'pending_sync_count']),
 };
 
-// Runtime cache of columns confirmed missing by PostgREST (PGRST204 / 42703) in this session
+// Persistent cache of columns confirmed missing by PostgREST (PGRST204 / 42703) so page reloads never repeat failed retries
+const MISSING_COLS_STORAGE_KEY = 'sigre_supabase_missing_cols_v1';
+const MISSING_COLS_TTL_MS = 24 * 60 * 60 * 1000;
 const MISSING_COLUMNS_BY_TABLE = new Map<string, Set<string>>();
+let missingColsHydrated = false;
 
-function getRuntimeMissingCols(table: string): Set<string> {
+function hydrateMissingColsFromStorage(): void {
+  if (missingColsHydrated) return;
+  missingColsHydrated = true;
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(MISSING_COLS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return;
+    const savedAt = Number(parsed.savedAt || 0);
+    if (savedAt > 0 && Date.now() - savedAt > MISSING_COLS_TTL_MS) {
+      localStorage.removeItem(MISSING_COLS_STORAGE_KEY);
+      return;
+    }
+    const tables = parsed.tables;
+    if (tables && typeof tables === 'object') {
+      for (const [tbl, cols] of Object.entries(tables)) {
+        if (Array.isArray(cols) && cols.length > 0) {
+          MISSING_COLUMNS_BY_TABLE.set(tbl, new Set(cols.map((c) => String(c).trim()).filter(Boolean)));
+        }
+      }
+    }
+  } catch {}
+}
+
+function persistMissingColsToStorage(): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    const tables: Record<string, string[]> = {};
+    for (const [tbl, set] of MISSING_COLUMNS_BY_TABLE.entries()) {
+      if (set.size > 0) {
+        tables[tbl] = Array.from(set);
+      }
+    }
+    localStorage.setItem(
+      MISSING_COLS_STORAGE_KEY,
+      JSON.stringify({ savedAt: Date.now(), tables })
+    );
+  } catch {}
+}
+
+export function getRuntimeMissingCols(table: string): Set<string> {
+  hydrateMissingColsFromStorage();
   let set = MISSING_COLUMNS_BY_TABLE.get(table);
   if (!set) {
     set = new Set<string>();
     MISSING_COLUMNS_BY_TABLE.set(table, set);
   }
   return set;
+}
+
+export function recordRuntimeMissingCol(table: string, col: string): void {
+  const cleanCol = String(col || '').trim();
+  if (!cleanCol) return;
+  const set = getRuntimeMissingCols(table);
+  if (!set.has(cleanCol)) {
+    set.add(cleanCol);
+    persistMissingColsToStorage();
+  }
+}
+
+export function clearRuntimeMissingCols(table?: string): void {
+  missingColsHydrated = true;
+  if (table) {
+    MISSING_COLUMNS_BY_TABLE.delete(table);
+  } else {
+    MISSING_COLUMNS_BY_TABLE.clear();
+  }
+  persistMissingColsToStorage();
 }
 
 export function sanitizeCleanDocId(rawId: unknown): string {
@@ -998,10 +1065,10 @@ export function buildSupabaseRow(
   // Filtragem estrita pela whitelist real da tabela SQL + colunas detectadas como ausentes no PostgREST.
   // Nenhum atributo é perdido: todos permanecem integralmente dentro de `row.data` (JSONB).
   const allowedCols = ALLOWED_COLUMNS_BY_TABLE[table];
-  const runtimeMissing = MISSING_COLUMNS_BY_TABLE.get(table);
+  const runtimeMissing = getRuntimeMissingCols(table);
   for (const key of Object.keys(row)) {
     if (key === 'id' || key === 'data') continue;
-    if (runtimeMissing?.has(key)) {
+    if (runtimeMissing.has(key)) {
       delete row[key];
       continue;
     }
@@ -1101,18 +1168,41 @@ function getOrderColumn(table: string, orderField?: string): string {
   return 'updated_at';
 }
 
+function isDevSyncLog(): boolean {
+  try {
+    return Boolean(typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV);
+  } catch {
+    return false;
+  }
+}
+
+function logSyncWarn(...args: unknown[]): void {
+  if (isDevSyncLog()) {
+    console.warn(...args);
+  }
+}
+
 function applySupabaseFilter(q: any, table: string, f: SupabaseFilter): any {
+  if (f.value === null || f.value === undefined) {
+    return q;
+  }
   const map = FIELD_TO_COLUMN_BY_TABLE[table];
   const col = map?.[f.field];
   if (col) {
     if (f.op === 'in' && Array.isArray(f.value)) {
-      return q.in(col, f.value);
+      const cleanValues = f.value.filter((v) => v !== null && v !== undefined && String(v).trim() !== '');
+      if (cleanValues.length === 0) return q;
+      return q.in(col, cleanValues);
     }
     if (f.op === 'ilike') {
-      return q.ilike(col, `%${String(f.value || '').trim()}%`);
+      const term = String(f.value || '').trim();
+      if (!term) return q;
+      return q.ilike(col, `%${term}%`);
     }
     if (col === 'email' || col === 'email_pessoal') {
-      return q.ilike(col, String(f.value || '').trim());
+      const cleanEmail = String(f.value || '').trim();
+      if (!cleanEmail) return q;
+      return q.ilike(col, cleanEmail);
     }
     return q.eq(col, f.value);
   }
@@ -1120,12 +1210,16 @@ function applySupabaseFilter(q: any, table: string, f: SupabaseFilter): any {
   const safeField = f.field.replace(/[^a-zA-Z0-9_]/g, '');
   if (!safeField) return q;
   if (f.op === 'in' && Array.isArray(f.value)) {
-    return q.in(`data->>${safeField}`, f.value.map(String));
+    const cleanValues = f.value.filter((v) => v !== null && v !== undefined).map(String).filter(Boolean);
+    if (cleanValues.length === 0) return q;
+    return q.in(`data->>${safeField}`, cleanValues);
   }
   if (f.op === 'ilike') {
-    return q.ilike(`data->>${safeField}`, `%${String(f.value || '').trim()}%`);
+    const term = String(f.value || '').trim();
+    if (!term) return q;
+    return q.ilike(`data->>${safeField}`, `%${term}%`);
   }
-  return q.eq(`data->>${safeField}`, String(f.value ?? ''));
+  return q.eq(`data->>${safeField}`, String(f.value));
 }
 
 export async function supabaseGetDocDetailed<T = any>(
@@ -1180,7 +1274,10 @@ export interface SupabaseWriteResult<T = any> {
 }
 
 export const OFFLINE_OUTBOX_STORAGE_KEY = 'sigre_pending_outbox';
-const RETRY_BACKOFF_MS = [150, 450, 1000] as const;
+const RETRY_BACKOFF_MS = [2_000, 5_000] as const;
+const MAX_OUTBOX_AUTO_ATTEMPTS = 3;
+const MAX_REALTIME_RECONNECT_ATTEMPTS = 3;
+const REALTIME_RECONNECT_DELAYS_MS = [2_000, 5_000, 15_000] as const;
 const AUXILIARY_TELEMETRY_TABLES = new Set(['stats', 'audit_logs', 'system_health', 'backups']);
 const TRIGGER_SCHEMA_MISMATCH_TABLES = new Set<string>();
 
@@ -1367,7 +1464,7 @@ function emitOutboxEvent(detail: {
 
 function scheduleOutboxRetry(): void {
   if (typeof window === 'undefined') return;
-  const hasRetryable = readOutbox().some((e) => !e.failed);
+  const hasRetryable = readOutbox().some((e) => !e.failed && e.attempts < MAX_OUTBOX_AUTO_ATTEMPTS);
   if (!hasRetryable) {
     outboxRetryDelayMs = 1_000;
     if (outboxRetryTimer) {
@@ -1378,13 +1475,11 @@ function scheduleOutboxRetry(): void {
   }
   if (outboxRetryTimer) return;
   const waitMs = outboxRetryDelayMs;
-  outboxRetryDelayMs = Math.min(Math.round(outboxRetryDelayMs * 1.5), 15_000);
+  outboxRetryDelayMs = Math.min(Math.round(outboxRetryDelayMs * 2), 5_000);
   outboxRetryTimer = setTimeout(() => {
     outboxRetryTimer = null;
     if (!isBrowserOffline()) {
       void flushSigrePendingOutbox();
-    } else {
-      scheduleOutboxRetry();
     }
   }, waitMs);
 }
@@ -1462,14 +1557,15 @@ async function executeRowWriteWithSchemaRecovery(
   // ACK leve: confirma gravação real + RLS no servidor devolvendo apenas colunas mínimas (~95% mais rápido em redes móveis)
   let ackSelect = AUXILIARY_TELEMETRY_TABLES.has(table) || table === 'admins' ? 'id' : 'id, updated_at';
 
-  for (let schemaAttempt = 0; schemaAttempt < 12; schemaAttempt++) {
+  for (let schemaAttempt = 0; schemaAttempt < 4; schemaAttempt++) {
     let op: PromiseLike<{ data: any; error: any }>;
     if (effectiveMode === 'update') {
       const updatePatch = { ...workingRow };
       delete updatePatch.id;
-      op = client.from(table).update(updatePatch).eq('id', cleanId).select(ackSelect).single();
+      // .maybeSingle() evita erro PostgREST/Postgres PGRST116 quando a linha ainda não existe na nuvem
+      op = client.from(table).update(updatePatch).eq('id', cleanId).select(ackSelect).maybeSingle();
     } else {
-      op = client.from(table).upsert(workingRow, { onConflict: 'id' }).select(ackSelect).single();
+      op = client.from(table).upsert(workingRow, { onConflict: 'id' }).select(ackSelect).maybeSingle();
     }
     const { data: returnedRow, error } = await withSupabaseWriteTimeout(
       op,
@@ -1483,6 +1579,10 @@ async function executeRowWriteWithSchemaRecovery(
 
     if (!result.error) {
       if (!result.data) {
+        if (effectiveMode === 'update' && options?.allowUpsertIfMissing !== false) {
+          effectiveMode = 'upsert';
+          continue;
+        }
         return {
           error: {
             code: 'NO_ROWS_CONFIRMED',
@@ -1510,9 +1610,9 @@ async function executeRowWriteWithSchemaRecovery(
       continue;
     }
     if (missingCol && missingCol !== 'id' && missingCol !== 'data' && missingCol in workingRow) {
-      getRuntimeMissingCols(table).add(missingCol);
+      recordRuntimeMissingCol(table, missingCol);
       delete workingRow[missingCol];
-      console.warn(
+      logSyncWarn(
         `[Supabase] Coluna "${missingCol}" ausente em "${table}" (${err.code || 'schema'}). Mantida em data JSONB e a reenviar.`
       );
       continue;
@@ -1538,7 +1638,7 @@ async function executeRowWriteWithSchemaRecovery(
           status: mapped,
         },
       };
-      console.warn(
+      logSyncWarn(
         `[Supabase] Política RLS antiga em "applications" rejeitou status="${originalStatus}". A reenviar com status="${mapped}" (original preservado em data.detailedStatus).`
       );
       continue;
@@ -1613,17 +1713,16 @@ export async function flushSigrePendingOutbox(): Promise<{
         }
       } catch (err: any) {
         const formatted = formatSupabaseError(err, item.table);
-        if (isTransientNetworkError(err)) {
-          remaining.push({ ...item, attempts: item.attempts + 1, lastError: formatted.formatted, failed: false });
+        const nextAttempts = item.attempts + 1;
+        if (isTransientNetworkError(err) && nextAttempts < MAX_OUTBOX_AUTO_ATTEMPTS) {
+          remaining.push({ ...item, attempts: nextAttempts, lastError: formatted.formatted, failed: false });
         } else {
-          // Zero perda silenciosa: preserva na fila com flag failed=true e avisa o utilizador
-          remaining.push({ ...item, attempts: item.attempts + 1, lastError: formatted.formatted, failed: true });
+          // Zero perda silenciosa: preserva na fila com flag failed=true (pausa retries automáticos até voltar online ou reenvio manual)
+          remaining.push({ ...item, attempts: nextAttempts, lastError: formatted.formatted, failed: true });
           errors.push(`${item.table}/${item.docId}: ${formatted.formatted}`);
-          console.error(`[Supabase Outbox] Registo retido para revisão (${item.table}/${item.docId}):`, {
+          logSyncWarn(`[Supabase Outbox] Registo retido para revisão (${item.table}/${item.docId}):`, {
             code: formatted.code,
             message: formatted.message,
-            details: formatted.details,
-            hint: formatted.hint,
           });
         }
       }
@@ -1660,20 +1759,18 @@ if (typeof window !== 'undefined') {
     w.__sigreOutboxListenerAttached = true;
     window.addEventListener('online', () => {
       outboxRetryDelayMs = 1_000;
+      const items = readOutbox();
+      let reopened = 0;
+      const next = items.map((item) => {
+        if (item.failed && item.attempts >= MAX_OUTBOX_AUTO_ATTEMPTS) {
+          reopened++;
+          return { ...item, failed: false, attempts: 0 };
+        }
+        return item;
+      });
+      if (reopened > 0) writeOutbox(next);
       void flushSigrePendingOutbox();
     });
-    window.addEventListener('focus', () => {
-      if (!isBrowserOffline() && readOutbox().some((e) => !e.failed)) {
-        void flushSigrePendingOutbox();
-      }
-    });
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && !isBrowserOffline() && readOutbox().some((e) => !e.failed)) {
-          void flushSigrePendingOutbox();
-        }
-      });
-    }
     window.addEventListener('sigre-firebase-auth-changed', (evt: Event) => {
       const uid = (evt as CustomEvent)?.detail?.uid;
       if (!uid) return;
@@ -1795,8 +1892,14 @@ export async function supabaseSetDocDetailed(
           ...(res.data?.updated_at ? { updatedAt: res.data.updated_at } : {}),
         };
         markEntityCloudSynced(table, cleanId);
+        invalidateBadgeCountsCache();
         if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
           upsertSwrRecord(table, confirmedRecord);
+          publishSigreRealtimeDelta({
+            table,
+            eventType: 'UPSERT',
+            row: confirmedRecord,
+          });
         } else {
           invalidateSwrTable(table);
         }
@@ -1806,7 +1909,7 @@ export async function supabaseSetDocDetailed(
       if (AUXILIARY_TELEMETRY_TABLES.has(table) && isUpdatedAtMsTriggerError(res.error)) {
         if (!TRIGGER_SCHEMA_MISMATCH_TABLES.has(table)) {
           TRIGGER_SCHEMA_MISMATCH_TABLES.add(table);
-          console.warn(
+          logSyncWarn(
             `[Supabase] Tabela auxiliar "${table}" aguarda atualização da trigger sigre_set_updated_at (updated_at_ms). Escrita ignorada sem impacto funcional.`
           );
         }
@@ -1889,7 +1992,8 @@ export async function supabaseUpdateDoc<T = any>(
   }
 
   const cachedExisting = !options?.existingRecord && !options?.skipRefetch
-    ? findSwrRecordById<Record<string, any>>(table, cleanId)
+    ? (findSwrRecordById<Record<string, any>>(table, cleanId) ||
+      (await findSwrRecordByIdAsync<Record<string, any>>(table, cleanId)))
     : null;
   let existing: Record<string, any> = options?.existingRecord
     ? { ...options.existingRecord }
@@ -1955,8 +2059,14 @@ export async function supabaseUpdateDoc<T = any>(
           ...(res.data?.updated_at ? { updatedAt: res.data.updated_at } : {}),
         } as T;
         markEntityCloudSynced(table, cleanId);
+        invalidateBadgeCountsCache();
         if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
           upsertSwrRecord(table, confirmedRecord as Record<string, any>);
+          publishSigreRealtimeDelta({
+            table,
+            eventType: 'UPDATE',
+            row: confirmedRecord,
+          });
         } else {
           invalidateSwrTable(table);
         }
@@ -2053,7 +2163,13 @@ export async function supabaseDeleteConfirmed(
             )
           ).catch(() => {});
         }
+        invalidateBadgeCountsCache();
         deleteSwrRecord(table, cleanId);
+        publishSigreRealtimeDelta({
+          table,
+          eventType: 'DELETE',
+          oldRow: { id: cleanId },
+        });
         return { ok: true };
       }
       lastError = error;
@@ -2171,13 +2287,13 @@ export async function supabaseBatchUpsertDetailed(
         }
         const missingCol = extractMissingColumnName(error);
         if (missingCol && missingCol !== 'id' && missingCol !== 'data') {
-          getRuntimeMissingCols(table).add(missingCol);
+          recordRuntimeMissingCol(table, missingCol);
           rows = rows.map((r) => {
             const copy = { ...r };
             delete copy[missingCol];
             return copy;
           });
-          console.warn(`[Supabase Batch] Coluna "${missingCol}" ausente em "${table}". Removida da raiz (mantida em data JSONB) e a reenviar lote.`);
+          logSyncWarn(`[Supabase Batch] Coluna "${missingCol}" ausente em "${table}". Removida da raiz (mantida em data JSONB) e a reenviar lote.`);
           continue;
         }
         batchErrorObj = error;
@@ -2226,7 +2342,19 @@ export async function supabaseBatchUpsertDetailed(
   }
 
   if (upsertedCount > 0) {
-    invalidateSwrTable(table);
+    invalidateBadgeCountsCache();
+    if (!AUXILIARY_TELEMETRY_TABLES.has(table) && uniqueEntries.length <= 25) {
+      for (const entry of uniqueEntries) {
+        upsertSwrRecord(table, { ...(entry.data || {}), id: entry.id });
+        publishSigreRealtimeDelta({
+          table,
+          eventType: 'UPSERT',
+          row: { ...(entry.data || {}), id: entry.id },
+        });
+      }
+    } else {
+      invalidateSwrTable(table);
+    }
   }
 
   return {
@@ -2416,7 +2544,7 @@ export async function supabaseFetchCollectionPage<T = any>(
       if (options?.signal?.aborted) {
         return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
       }
-      console.warn(`[Supabase] Erro ao listar ${table}:`, error.message);
+      logSyncWarn(`[Supabase] Erro ao listar ${table}:`, error.message);
       return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
     }
     const rows = Array.isArray(data) ? data : [];
@@ -2515,7 +2643,7 @@ export async function fetchAllRows<T = any>(
         const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
         if (error || !Array.isArray(data)) {
           if (error && !options?.signal?.aborted) {
-            console.warn(`[Supabase] Falha na paginação de ${table} (${from}-${to}):`, error.message);
+            logSyncWarn(`[Supabase] Falha na paginação de ${table} (${from}-${to}):`, error.message);
           }
           break;
         }
@@ -2553,7 +2681,7 @@ export async function fetchAllRows<T = any>(
       }
     } catch (err) {
       if (!options?.signal?.aborted) {
-        console.warn(`[Supabase] Erro ao paginar ${table}:`, err);
+        logSyncWarn(`[Supabase] Erro ao paginar ${table}:`, err);
       }
     }
 
@@ -2584,6 +2712,7 @@ export async function supabaseFetchCollectionPaginated<T = any>(
     filters?: SupabaseFilter[];
     orderField?: string;
     orderDirection?: 'asc' | 'desc';
+    select?: string;
   }
 ): Promise<T[]> {
   return fetchAllRows<T>(colName, {
@@ -2592,14 +2721,15 @@ export async function supabaseFetchCollectionPaginated<T = any>(
     filters: options?.filters,
     orderField: options?.orderField,
     orderDirection: options?.orderDirection,
+    select: options?.select,
   });
 }
 
 /**
- * Intervalo padrão de fallback de segurança em segundo plano (30 segundos enquanto o separador estiver visível).
- * Garante chegada rápida de dados mesmo quando o WebSocket Realtime oscila em redes móveis.
+ * Intervalo padrão de fallback de segurança em segundo plano (3 minutos enquanto o separador estiver visível).
+ * Só dispara quando o canal Realtime não está conectado (SUBSCRIBED), evitando tráfego redundante.
  */
-export const SUPABASE_FALLBACK_POLL_MS = 30_000;
+export const SUPABASE_FALLBACK_POLL_MS = 180_000;
 
 const LIGHTWEIGHT_LIST_TABLES = new Set([
   'students',
@@ -2672,6 +2802,172 @@ function attachVisibilityFallbackPolling(
   };
 }
 
+// Barramento interno + Broadcast para propagar deltas em <50ms entre vistas, separadores e dispositivos
+const tableDeltaListeners = new Map<string, Set<(payload: SigreRealtimeChangePayload) => void>>();
+const recentRealtimeFingerprints = new Map<string, number>();
+let activeBroadcastChannelSender: ((payload: SigreRealtimeChangePayload) => void) | null = null;
+
+function notifyTableDeltaListeners(payload: SigreRealtimeChangePayload): void {
+  const table = resolveSupabaseTable(payload.table || '');
+  if (!table) return;
+  const listeners = tableDeltaListeners.get(table);
+  if (!listeners || listeners.size === 0) return;
+  const normalized: SigreRealtimeChangePayload = {
+    ...payload,
+    table,
+    eventType: payload.eventType === 'UPSERT' ? 'UPDATE' : payload.eventType,
+  };
+  listeners.forEach((fn) => {
+    try {
+      fn(normalized);
+    } catch {}
+  });
+}
+
+function subscribeTableDeltaBus(
+  table: string,
+  listener: (payload: SigreRealtimeChangePayload) => void
+): () => void {
+  const norm = resolveSupabaseTable(table);
+  let set = tableDeltaListeners.get(norm);
+  if (!set) {
+    set = new Set();
+    tableDeltaListeners.set(norm, set);
+  }
+  set.add(listener);
+  return () => {
+    const current = tableDeltaListeners.get(norm);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) {
+      tableDeltaListeners.delete(norm);
+    }
+  };
+}
+
+function isDuplicateRealtimeDelta(payload: SigreRealtimeChangePayload): boolean {
+  const id = String(payload.row?.id || payload.oldRow?.id || '').trim();
+  if (!id) return false;
+  const ts = String(payload.row?._updatedAt || payload.row?.updatedAt || '');
+  const ev = payload.eventType === 'UPSERT' ? 'UPDATE' : payload.eventType;
+  const fp = `${payload.table}::${ev}::${id}::${ts}`;
+  const now = Date.now();
+  const prev = recentRealtimeFingerprints.get(fp);
+  if (prev && now - prev < 5_000) {
+    return true;
+  }
+  recentRealtimeFingerprints.set(fp, now);
+  if (recentRealtimeFingerprints.size > 400) {
+    const cutoff = now - 8_000;
+    for (const [k, v] of recentRealtimeFingerprints.entries()) {
+      if (v < cutoff) recentRealtimeFingerprints.delete(k);
+    }
+  }
+  return false;
+}
+
+let globalRealtimeActiveCount = 0;
+let isGlobalRealtimeConnected = false;
+
+const GLOBAL_REALTIME_IGNORED_TABLES = new Set<string>([
+  'audit_logs',
+  'system_health',
+  'stats',
+  'backups',
+  'meetings',
+  'meeting_participants',
+  'meeting_signals',
+  'meeting_chat',
+]);
+
+export function publishSigreRealtimeDelta(payload: {
+  table: string;
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE' | 'UPSERT';
+  row?: any;
+  oldRow?: any;
+}): void {
+  const table = resolveSupabaseTable(payload.table || '');
+  if (!table || AUXILIARY_TELEMETRY_TABLES.has(table) || table === 'tombstones') return;
+
+  const compactRow =
+    payload.row && typeof payload.row === 'object'
+      ? LIGHTWEIGHT_LIST_TABLES.has(table)
+        ? stripHeavyFieldsForList(payload.row)
+        : payload.row
+      : undefined;
+
+  const normalizedPayload: SigreRealtimeChangePayload = {
+    table,
+    eventType: payload.eventType === 'UPSERT' ? 'UPDATE' : payload.eventType,
+    row: compactRow,
+    oldRow: payload.oldRow,
+  };
+
+  // 1. Atualiza imediatamente todas as subscrições ativas na mesma instância
+  notifyTableDeltaListeners(normalizedPayload);
+
+  // 2. Propaga em <5ms para outros separadores / WebViews do mesmo dispositivo
+  postSigreBroadcast({
+    type: 'SIGRE_REALTIME_DELTA',
+    payload: normalizedPayload,
+    sentAt: Date.now(),
+  });
+
+  // 3. Evita duplicação de mensagens Realtime (WAL + Broadcast) quando o canal global já está SUBSCRIBED;
+  // utiliza WebSocket Broadcast apenas em fallback quando o canal WAL global ainda não está ligado.
+  if (!isGlobalRealtimeConnected) {
+    try {
+      activeBroadcastChannelSender?.(normalizedPayload);
+    } catch {}
+  }
+}
+
+export async function fetchIncrementalRowsSince<T = any>(
+  colName: string,
+  sinceIso: string,
+  options?: { filters?: SupabaseFilter[]; limit?: number }
+): Promise<{ ok: boolean; items: T[]; maxUpdatedAtIso: string }> {
+  const client = getSupabaseClient();
+  const table = resolveSupabaseTable(colName);
+  const parsedSinceMs = sinceIso ? Date.parse(sinceIso) : Number.NaN;
+  if (!client || !sinceIso || !Number.isFinite(parsedSinceMs)) {
+    return { ok: false, items: [], maxUpdatedAtIso: sinceIso || '' };
+  }
+  const normalizedSinceIso = new Date(parsedSinceMs).toISOString();
+  try {
+    const useLightProjection = LIGHTWEIGHT_LIST_TABLES.has(table);
+    let q = client
+      .from(table)
+      .select('id, data, updated_at')
+      .gt('updated_at', normalizedSinceIso)
+      .order('updated_at', { ascending: true })
+      .limit(Math.min(Math.max(options?.limit ?? 200, 1), 500));
+    if (options?.filters && options.filters.length > 0) {
+      for (const f of options.filters) {
+        q = applySupabaseFilter(q, table, f);
+      }
+    }
+    const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
+    if (error || !Array.isArray(data)) {
+      return { ok: false, items: [], maxUpdatedAtIso: normalizedSinceIso };
+    }
+    let maxIso = normalizedSinceIso;
+    const items: T[] = [];
+    for (const row of data) {
+      if (row?.updated_at && String(row.updated_at) > maxIso) {
+        maxIso = String(row.updated_at);
+      }
+      const parsed = extractSupabaseRecord<T>(row);
+      if (parsed) {
+        items.push(useLightProjection ? stripHeavyFieldsForList(parsed) : parsed);
+      }
+    }
+    return { ok: true, items, maxUpdatedAtIso: maxIso };
+  } catch {
+    return { ok: false, items: [], maxUpdatedAtIso: sinceIso };
+  }
+}
+
 export function supabaseSubscribeCollection<T = any>(
   colName: string,
   options: {
@@ -2702,6 +2998,7 @@ export function supabaseSubscribeCollection<T = any>(
   let active = true;
   let currentItems: T[] = [];
   let hasAuthoritativeNetworkData = false;
+  let lastPullUpdatedAtIso = '';
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectAttempts = 0;
   let wasDisconnected = false;
@@ -2731,9 +3028,75 @@ export function supabaseSubscribeCollection<T = any>(
     });
   }
 
-  const pull = async () => {
+  const updateMaxUpdatedIso = (items: any[]) => {
+    let best = lastPullUpdatedAtIso;
+    for (const it of items) {
+      const iso = typeof it?.updatedAt === 'string' ? it.updatedAt : '';
+      if (iso && (!best || iso > best)) best = iso;
+    }
+    if (best) lastPullUpdatedAtIso = best;
+  };
+
+  const mergeBatchIntoCurrent = (changedItems: T[]) => {
+    if (!active || changedItems.length === 0) return;
+    const byId = new Map<string, number>();
+    const next = [...currentItems];
+    next.forEach((it: any, idx) => {
+      const id = String(it?.id || '').trim();
+      if (id) byId.set(id, idx);
+    });
+    let changed = false;
+    for (const rawItem of changedItems) {
+      const item = normalizeForList(rawItem);
+      const id = String((item as any)?.id || '').trim();
+      if (!id) continue;
+      const matches = matchesLocalFilters(item, options?.filters);
+      const existingIdx = byId.get(id);
+      if (!matches) {
+        if (existingIdx !== undefined) {
+          next[existingIdx] = null as any;
+          changed = true;
+        }
+        continue;
+      }
+      if (existingIdx !== undefined) {
+        next[existingIdx] = item;
+        changed = true;
+      } else {
+        if (options?.orderDirection === 'asc') {
+          next.push(item);
+        } else {
+          next.unshift(item);
+        }
+        byId.set(id, options?.orderDirection === 'asc' ? next.length - 1 : 0);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    const compact = next.filter(Boolean);
+    currentItems = maxItems && compact.length > maxItems ? compact.slice(0, maxItems) : compact;
+    void setSwrCache(table, swrKey, currentItems);
+    onUpdate(currentItems);
+  };
+
+  const pull = async (forceFull: boolean = false) => {
     if (!active) return;
     try {
+      if (!forceFull && hasAuthoritativeNetworkData && lastPullUpdatedAtIso && currentItems.length > 0) {
+        const deltaRes = await fetchIncrementalRowsSince<T>(colName, lastPullUpdatedAtIso, {
+          filters: options?.filters,
+        });
+        if (deltaRes.ok) {
+          if (deltaRes.maxUpdatedAtIso) {
+            lastPullUpdatedAtIso = deltaRes.maxUpdatedAtIso;
+          }
+          if (deltaRes.items.length > 0) {
+            mergeBatchIntoCurrent(deltaRes.items);
+          }
+          return;
+        }
+      }
+
       const rawItems = await fetchAllRows<T>(colName, {
         maxItems,
         filters: options?.filters,
@@ -2743,6 +3106,7 @@ export function supabaseSubscribeCollection<T = any>(
       if (active) {
         hasAuthoritativeNetworkData = true;
         currentItems = useLightProjection ? rawItems.map(normalizeForList) : rawItems;
+        updateMaxUpdatedIso(currentItems as any[]);
         onUpdate(currentItems);
         if (currentItems.length > 0) {
           void setSwrCache(table, swrKey, currentItems);
@@ -2756,45 +3120,25 @@ export function supabaseSubscribeCollection<T = any>(
   const applyRealtimeDelta = (payload: any) => {
     if (!active) return;
     const eventType = String(payload?.eventType || '').toUpperCase();
-    if (eventType === 'INSERT') {
-      const rawInserted = extractSupabaseRecord<T>(payload?.new);
-      const inserted = rawInserted ? normalizeForList(rawInserted) : null;
-      const insertedId = String((inserted as any)?.id || payload?.new?.id || '');
-      if (!inserted || !insertedId) return;
-      if (!matchesLocalFilters(inserted, options?.filters)) return;
-      const idx = currentItems.findIndex((it: any) => String(it?.id || '') === insertedId);
-      let next: T[];
-      if (idx >= 0) {
-        next = [...currentItems];
-        next[idx] = inserted;
-      } else {
-        next = options?.orderDirection === 'asc' ? [...currentItems, inserted] : [inserted, ...currentItems];
-        if (maxItems && next.length > maxItems) {
-          next = next.slice(0, maxItems);
-        }
+    if (eventType === 'INSERT' || eventType === 'UPDATE' || eventType === 'UPSERT') {
+      const rawRecord = payload?.row || extractSupabaseRecord<T>(payload?.new);
+      const record = rawRecord ? normalizeForList(rawRecord) : null;
+      const recordId = String((record as any)?.id || payload?.new?.id || '');
+      if (!record || !recordId) return;
+      if (typeof (record as any).updatedAt === 'string' && (!lastPullUpdatedAtIso || (record as any).updatedAt > lastPullUpdatedAtIso)) {
+        lastPullUpdatedAtIso = (record as any).updatedAt;
       }
-      currentItems = next;
-      void setSwrCache(table, swrKey, next);
-      onUpdate(next);
-      return;
-    }
-
-    if (eventType === 'UPDATE') {
-      const rawUpdated = extractSupabaseRecord<T>(payload?.new);
-      const updated = rawUpdated ? normalizeForList(rawUpdated) : null;
-      const updatedId = String((updated as any)?.id || payload?.new?.id || '');
-      if (!updated || !updatedId) return;
-      const matches = matchesLocalFilters(updated, options?.filters);
-      const idx = currentItems.findIndex((it: any) => String(it?.id || '') === updatedId);
+      const matches = matchesLocalFilters(record, options?.filters);
+      const idx = currentItems.findIndex((it: any) => String(it?.id || '') === recordId);
       let next: T[];
       if (!matches) {
         if (idx < 0) return;
-        next = currentItems.filter((it: any) => String(it?.id || '') !== updatedId);
+        next = currentItems.filter((it: any) => String(it?.id || '') !== recordId);
       } else if (idx >= 0) {
         next = [...currentItems];
-        next[idx] = updated;
+        next[idx] = { ...(next[idx] as any), ...(record as any) };
       } else {
-        next = options?.orderDirection === 'asc' ? [...currentItems, updated] : [updated, ...currentItems];
+        next = options?.orderDirection === 'asc' ? [...currentItems, record] : [record, ...currentItems];
         if (maxItems && next.length > maxItems) {
           next = next.slice(0, maxItems);
         }
@@ -2806,9 +3150,9 @@ export function supabaseSubscribeCollection<T = any>(
     }
 
     if (eventType === 'DELETE') {
-      const deletedId = String(payload?.old?.id || payload?.old?.data?.id || '');
+      const deletedId = String(payload?.oldRow?.id || payload?.old?.id || payload?.old?.data?.id || '');
       if (!deletedId) {
-        void pull();
+        void pull(true);
         return;
       }
       deleteSwrRecord(table, deletedId);
@@ -2821,13 +3165,19 @@ export function supabaseSubscribeCollection<T = any>(
     }
   };
 
+  const unsubDeltaBus = subscribeTableDeltaBus(table, (delta) => {
+    applyRealtimeDelta(delta);
+  });
+
   const scheduleReconnect = () => {
     if (!active) return;
     isChannelSubscribed = false;
     wasDisconnected = true;
+    if (reconnectAttempts >= MAX_REALTIME_RECONNECT_ATTEMPTS) return;
     if (reconnectTimer) clearTimeout(reconnectTimer);
-    const delayMs = Math.min(3000 * Math.pow(2, reconnectAttempts), SUPABASE_FALLBACK_POLL_MS);
-    reconnectAttempts = Math.min(reconnectAttempts + 1, 4);
+    const delayMs =
+      REALTIME_RECONNECT_DELAYS_MS[Math.min(reconnectAttempts, REALTIME_RECONNECT_DELAYS_MS.length - 1)];
+    reconnectAttempts += 1;
     reconnectTimer = setTimeout(() => {
       if (active) connectChannel();
     }, delayMs);
@@ -2860,7 +3210,7 @@ export function supabaseSubscribeCollection<T = any>(
           reconnectAttempts = 0;
           if (wasDisconnected) {
             wasDisconnected = false;
-            void pull();
+            void pull(false);
           }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           scheduleReconnect();
@@ -2868,20 +3218,27 @@ export function supabaseSubscribeCollection<T = any>(
       });
   };
 
-  // Carga inicial sob demanda + Realtime cirúrgico + fallback 60s apenas se WebSocket estiver desconectado/bloqueado
-  void pull();
-  connectChannel();
+  // Carga inicial sob demanda + reutilização do canal global sigre-sync (evita canais duplicados por tabela)
+  const reuseGlobalChannel = globalRealtimeActiveCount > 0;
+  void pull(true);
+  if (!reuseGlobalChannel) {
+    connectChannel();
+  }
   const stopPolling = attachVisibilityFallbackPolling(
-    pull,
+    () => pull(false),
     () => active,
     SUPABASE_FALLBACK_POLL_MS,
-    () => !isChannelSubscribed
+    () => !isChannelSubscribed && !isGlobalRealtimeConnected
   );
 
   const onBrowserOnline = () => {
     if (!active) return;
     wasDisconnected = true;
-    connectChannel();
+    reconnectAttempts = 0;
+    if (!reuseGlobalChannel && globalRealtimeActiveCount === 0) {
+      connectChannel();
+    }
+    void pull(false);
   };
   if (typeof window !== 'undefined') {
     window.addEventListener('online', onBrowserOnline);
@@ -2889,6 +3246,7 @@ export function supabaseSubscribeCollection<T = any>(
 
   return () => {
     active = false;
+    unsubDeltaBus();
     if (reconnectTimer) clearTimeout(reconnectTimer);
     stopPolling();
     if (typeof window !== 'undefined') {
@@ -2934,9 +3292,11 @@ export function supabaseSubscribeSingleDoc<T = any>(
     if (!active) return;
     isChannelSubscribed = false;
     wasDisconnected = true;
+    if (reconnectAttempts >= MAX_REALTIME_RECONNECT_ATTEMPTS) return;
     if (reconnectTimer) clearTimeout(reconnectTimer);
-    const delayMs = Math.min(3000 * Math.pow(2, reconnectAttempts), SUPABASE_FALLBACK_POLL_MS);
-    reconnectAttempts = Math.min(reconnectAttempts + 1, 4);
+    const delayMs =
+      REALTIME_RECONNECT_DELAYS_MS[Math.min(reconnectAttempts, REALTIME_RECONNECT_DELAYS_MS.length - 1)];
+    reconnectAttempts += 1;
     reconnectTimer = setTimeout(() => {
       if (active) connectChannel();
     }, delayMs);
@@ -2982,19 +3342,36 @@ export function supabaseSubscribeSingleDoc<T = any>(
       });
   };
 
+  const unsubDeltaBus = subscribeTableDeltaBus(table, (delta) => {
+    if (!active) return;
+    const deltaId = String(delta.row?.id || delta.oldRow?.id || '').trim();
+    if (deltaId !== docId) return;
+    if ((delta.eventType === 'INSERT' || delta.eventType === 'UPDATE' || delta.eventType === 'UPSERT') && delta.row) {
+      onUpdate(delta.row as T);
+    }
+  });
+
+  const reuseGlobalChannel = globalRealtimeActiveCount > 0;
   void pull();
-  connectChannel();
+  if (!reuseGlobalChannel) {
+    connectChannel();
+  }
   const stopPolling = attachVisibilityFallbackPolling(
     pull,
     () => active,
     SUPABASE_FALLBACK_POLL_MS,
-    () => !isChannelSubscribed
+    () => !isChannelSubscribed && !isGlobalRealtimeConnected
   );
 
   const onBrowserOnline = () => {
     if (!active) return;
     wasDisconnected = true;
-    connectChannel();
+    reconnectAttempts = 0;
+    if (!reuseGlobalChannel && globalRealtimeActiveCount === 0) {
+      connectChannel();
+    } else {
+      void pull();
+    }
   };
   if (typeof window !== 'undefined') {
     window.addEventListener('online', onBrowserOnline);
@@ -3002,6 +3379,7 @@ export function supabaseSubscribeSingleDoc<T = any>(
 
   return () => {
     active = false;
+    unsubDeltaBus();
     if (reconnectTimer) clearTimeout(reconnectTimer);
     stopPolling();
     if (typeof window !== 'undefined') {
@@ -3017,6 +3395,52 @@ export function supabaseSubscribeSingleDoc<T = any>(
   };
 }
 
+const UNAVAILABLE_RPCS_STORAGE_KEY = 'sigre_unavailable_rpcs_v1';
+const UNAVAILABLE_RPC_TTL_MS = 24 * 60 * 60_000; // 24h
+const unavailableRpcsMemory = new Map<string, number>();
+
+function isRpcMissingError(error: any): boolean {
+  const msg = String(error?.message || '').toLowerCase();
+  const code = String(error?.code || '');
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist') ||
+    msg.includes('404')
+  );
+}
+
+function isRpcMarkedUnavailable(rpcName: string): boolean {
+  const now = Date.now();
+  const memExp = unavailableRpcsMemory.get(rpcName);
+  if (typeof memExp === 'number' && memExp > now) return true;
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(UNAVAILABLE_RPCS_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    const exp = Number(parsed?.[rpcName] || 0);
+    if (exp > now) {
+      unavailableRpcsMemory.set(rpcName, exp);
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+function markRpcUnavailable(rpcName: string): void {
+  const exp = Date.now() + UNAVAILABLE_RPC_TTL_MS;
+  unavailableRpcsMemory.set(rpcName, exp);
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(UNAVAILABLE_RPCS_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    parsed[rpcName] = exp;
+    localStorage.setItem(UNAVAILABLE_RPCS_STORAGE_KEY, JSON.stringify(parsed));
+  } catch {}
+}
+
 export async function supabaseIncrementDashboardStats(deltas: Record<string, number>): Promise<void> {
   const client = getSupabaseClient();
   if (!client || TRIGGER_SCHEMA_MISMATCH_TABLES.has('stats')) return;
@@ -3028,12 +3452,23 @@ export async function supabaseIncrementDashboardStats(deltas: Record<string, num
       }
     }
     if (Object.keys(cleanDeltas).length === 0) return;
-    const { error } = await client.rpc('sigre_increment_dashboard_stats', { deltas: cleanDeltas });
-    if (error) {
-      if (isUpdatedAtMsTriggerError(error)) {
-        TRIGGER_SCHEMA_MISMATCH_TABLES.add('stats');
-        return;
+
+    let shouldFallback = isRpcMarkedUnavailable('sigre_increment_dashboard_stats');
+    if (!shouldFallback) {
+      const { error } = await client.rpc('sigre_increment_dashboard_stats', { deltas: cleanDeltas });
+      if (error) {
+        if (isUpdatedAtMsTriggerError(error)) {
+          TRIGGER_SCHEMA_MISMATCH_TABLES.add('stats');
+          return;
+        }
+        if (isRpcMissingError(error)) {
+          markRpcUnavailable('sigre_increment_dashboard_stats');
+        }
+        shouldFallback = true;
       }
+    }
+
+    if (shouldFallback) {
       // Fallback read-modify-write if RPC isn't present yet
       const current = (await supabaseGetDoc<Record<string, any>>('stats', 'dashboard')) || {};
       const next: Record<string, any> = { ...current, updatedAt: new Date().toISOString() };
@@ -3056,7 +3491,6 @@ export interface SigreBadgeCounts {
   servicos_pendentes: number;
 }
 
-let badgeCountsRpcUnavailable = false;
 let cachedBadgeCounts: { value: SigreBadgeCounts; expiresAt: number } | null = null;
 let inFlightBadgeCounts: Promise<SigreBadgeCounts | null> | null = null;
 
@@ -3065,7 +3499,7 @@ export function invalidateBadgeCountsCache(): void {
 }
 
 export async function supabaseFetchBadgeCounts(force: boolean = false): Promise<SigreBadgeCounts | null> {
-  if (badgeCountsRpcUnavailable) return null;
+  if (isRpcMarkedUnavailable('get_sigre_badge_counts')) return null;
   if (!force && cachedBadgeCounts && cachedBadgeCounts.expiresAt > Date.now()) {
     return cachedBadgeCounts.value;
   }
@@ -3078,16 +3512,8 @@ export async function supabaseFetchBadgeCounts(force: boolean = false): Promise<
       const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const { data, error } = await client.rpc('get_sigre_badge_counts');
       if (error) {
-        const msg = String(error.message || '').toLowerCase();
-        const code = String(error.code || '');
-        if (
-          code === 'PGRST202' ||
-          code === '42883' ||
-          msg.includes('could not find the function') ||
-          msg.includes('does not exist') ||
-          msg.includes('404')
-        ) {
-          badgeCountsRpcUnavailable = true;
+        if (isRpcMissingError(error)) {
+          markRpcUnavailable('get_sigre_badge_counts');
         }
         return null;
       }
@@ -3102,7 +3528,7 @@ export async function supabaseFetchBadgeCounts(force: boolean = false): Promise<
       };
       const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
       trackSupabaseQuery('rpc:get_sigre_badge_counts', elapsed, 256);
-      cachedBadgeCounts = { value: counts, expiresAt: Date.now() + 30_000 };
+      cachedBadgeCounts = { value: counts, expiresAt: Date.now() + 60_000 };
       return counts;
     } catch {
       return null;
@@ -3120,9 +3546,14 @@ export async function supabaseLookupByEmail(
   cleanEmail: string
 ): Promise<any[]> {
   const client = getSupabaseClient();
-  if (!client || !cleanEmail) return [];
+  const safeEmail = String(cleanEmail || '')
+    .trim()
+    .replace(/[,()"'\\;]/g, '');
+  if (!client || !safeEmail || !safeEmail.includes('@')) return [];
+  const safeCols = emailCols.map((c) => c.replace(/[^a-zA-Z0-9_]/g, '')).filter(Boolean);
+  if (safeCols.length === 0) return [];
   try {
-    const orExpr = emailCols.map((col) => `${col}.ilike.${cleanEmail}`).join(',');
+    const orExpr = safeCols.map((col) => `${col}.ilike.${safeEmail}`).join(',');
     const { data, error } = await client.from(table).select('id, data, updated_at').or(orExpr).limit(5);
     if (error || !Array.isArray(data)) return [];
     return data.map((r) => extractSupabaseRecord(r)).filter(Boolean);
@@ -3159,17 +3590,53 @@ export function subscribeSigreGlobalRealtime(
   if (!client) return () => {};
 
   let active = true;
+  globalRealtimeActiveCount += 1;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectAttempts = 0;
   let wasDisconnected = false;
+  let isChannelConnected = false;
   let channel: ReturnType<typeof client.channel> | null = null;
+
+  const dispatchIncomingDelta = (rawDelta: SigreRealtimeChangePayload) => {
+    if (!active || !rawDelta?.table) return;
+    const resolvedTable = resolveSupabaseTable(rawDelta.table);
+    if (GLOBAL_REALTIME_IGNORED_TABLES.has(resolvedTable)) return;
+    if (isDuplicateRealtimeDelta(rawDelta)) return;
+
+    const table = resolvedTable;
+    const eventType = String(rawDelta.eventType || '').toUpperCase();
+    const affectedId = String(rawDelta.row?.id || rawDelta.oldRow?.id || '');
+    if (!affectedId || !wasEntityRecentlyCloudSynced(table, affectedId)) {
+      if (eventType === 'DELETE' && affectedId) {
+        deleteSwrRecord(table, affectedId);
+      } else if ((eventType === 'INSERT' || eventType === 'UPDATE' || eventType === 'UPSERT') && rawDelta.row && affectedId) {
+        upsertSwrRecord(table, rawDelta.row);
+      } else {
+        invalidateSwrTable(table);
+      }
+      invalidateBadgeCountsCache();
+    }
+
+    const normalized: SigreRealtimeChangePayload = {
+      ...rawDelta,
+      table,
+      eventType: eventType === 'UPSERT' ? 'UPDATE' : eventType,
+    };
+    notifyTableDeltaListeners(normalized);
+    onChange(normalized);
+  };
 
   const scheduleReconnect = () => {
     if (!active) return;
     wasDisconnected = true;
+    isChannelConnected = false;
+    isGlobalRealtimeConnected = false;
+    activeBroadcastChannelSender = null;
+    if (reconnectAttempts >= MAX_REALTIME_RECONNECT_ATTEMPTS) return;
     if (retryTimer) clearTimeout(retryTimer);
-    const delayMs = Math.min(3000 * Math.pow(2, reconnectAttempts), SUPABASE_FALLBACK_POLL_MS);
-    reconnectAttempts = Math.min(reconnectAttempts + 1, 4);
+    const delayMs =
+      REALTIME_RECONNECT_DELAYS_MS[Math.min(reconnectAttempts, REALTIME_RECONNECT_DELAYS_MS.length - 1)];
+    reconnectAttempts += 1;
     retryTimer = setTimeout(() => {
       if (active) connect();
     }, delayMs);
@@ -3180,13 +3647,14 @@ export function subscribeSigreGlobalRealtime(
     if (channel) {
       const oldChannel = channel;
       channel = null;
+      activeBroadcastChannelSender = null;
       try {
         void client.removeChannel(oldChannel);
       } catch {}
     }
 
-    channel = client
-      .channel('sigre-sync')
+    const nextChannel = client
+      .channel('sigre-sync', { config: { broadcast: { self: false } } })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public' },
@@ -3194,7 +3662,7 @@ export function subscribeSigreGlobalRealtime(
           if (!active) return;
           const table = String(payload?.table || '');
           const eventType = String(payload?.eventType || '').toUpperCase();
-          if (!table) return;
+          if (!table || GLOBAL_REALTIME_IGNORED_TABLES.has(resolveSupabaseTable(table))) return;
           const newRecord = payload?.new ? extractSupabaseRecord(payload.new) : undefined;
           const oldRecord = payload?.old
             ? {
@@ -3202,17 +3670,7 @@ export function subscribeSigreGlobalRealtime(
                 id: payload.old.id ?? payload.old?.data?.id,
               }
             : undefined;
-          const affectedId = String(newRecord?.id || oldRecord?.id || '');
-          if (!affectedId || !wasEntityRecentlyCloudSynced(table, affectedId)) {
-            if (eventType === 'DELETE' && affectedId) {
-              deleteSwrRecord(table, affectedId);
-            } else if ((eventType === 'INSERT' || eventType === 'UPDATE') && newRecord && affectedId) {
-              upsertSwrRecord(table, newRecord);
-            } else {
-              invalidateSwrTable(table);
-            }
-          }
-          onChange({
+          dispatchIncomingDelta({
             table,
             eventType,
             row: newRecord,
@@ -3220,22 +3678,55 @@ export function subscribeSigreGlobalRealtime(
           });
         }
       )
+      .on(
+        'broadcast',
+        { event: 'sigre_delta' },
+        (envelope: any) => {
+          if (!active) return;
+          const delta = envelope?.payload as SigreRealtimeChangePayload | undefined;
+          if (delta?.table) {
+            dispatchIncomingDelta(delta);
+          }
+        }
+      )
       .subscribe((status) => {
         if (!active) return;
         options?.onStatusChange?.(status);
         if (status === 'SUBSCRIBED') {
           reconnectAttempts = 0;
+          isChannelConnected = true;
+          isGlobalRealtimeConnected = true;
+          activeBroadcastChannelSender = (deltaPayload) => {
+            try {
+              void nextChannel.send({
+                type: 'broadcast',
+                event: 'sigre_delta',
+                payload: deltaPayload,
+              });
+            } catch {}
+          };
           if (wasDisconnected) {
             wasDisconnected = false;
             options?.onReconnect?.();
           }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          isChannelConnected = false;
+          isGlobalRealtimeConnected = false;
           scheduleReconnect();
         }
       });
+
+    channel = nextChannel;
   };
 
   connect();
+
+  const unsubLocalBroadcast = subscribeSigreBroadcast((ev) => {
+    if (!active) return;
+    if (ev?.data?.type === 'SIGRE_REALTIME_DELTA' && ev.data?.payload?.table) {
+      dispatchIncomingDelta(ev.data.payload);
+    }
+  });
 
   const stopPolling = options?.onBackgroundPoll
     ? attachVisibilityFallbackPolling(
@@ -3243,13 +3734,17 @@ export function subscribeSigreGlobalRealtime(
           options.onBackgroundPoll?.();
         },
         () => active,
-        options.pollIntervalMs ?? SUPABASE_FALLBACK_POLL_MS
+        options.pollIntervalMs ?? SUPABASE_FALLBACK_POLL_MS,
+        () => !isChannelConnected
       )
     : null;
 
   const onBrowserOnline = () => {
     if (!active) return;
     wasDisconnected = true;
+    isChannelConnected = false;
+    isGlobalRealtimeConnected = false;
+    reconnectAttempts = 0;
     connect();
     options?.onReconnect?.();
   };
@@ -3259,6 +3754,12 @@ export function subscribeSigreGlobalRealtime(
 
   return () => {
     active = false;
+    globalRealtimeActiveCount = Math.max(0, globalRealtimeActiveCount - 1);
+    if (globalRealtimeActiveCount === 0) {
+      isGlobalRealtimeConnected = false;
+    }
+    activeBroadcastChannelSender = null;
+    unsubLocalBroadcast();
     if (retryTimer) clearTimeout(retryTimer);
     if (stopPolling) stopPolling();
     if (typeof window !== 'undefined') {
@@ -3322,84 +3823,45 @@ export function attachWindowFocusRevalidation(
   };
 }
 
+const MIN_KEEP_ALIVE_COOLDOWN_MS = 10 * 60_000; // 10 minutos mínimos entre aquecimentos sob demanda
+let lastKeepAliveWarmAt = 0;
+
 /**
- * Mantém a ligação TCP/TLS e o canal Realtime do Supabase sempre "quentes" (Keep-Alive)
- * enquanto o separador está visível, eliminando o atraso de handshake SSL (~1-2s) em redes
- * móveis após ~1 minuto de inactividade.
+ * Aquecimento leve sob demanda da ligação TCP/TLS com o Supabase (cooldown >= 10 min).
+ * Sem pings periódicos em setInterval e sem force em focus/visibilitychange, protegendo Egress e Log Ingestion.
  */
-export function startSupabaseKeepAlive(intervalMs: number = 45_000): () => void {
+export function startSupabaseKeepAlive(intervalMs: number = MIN_KEEP_ALIVE_COOLDOWN_MS): () => void {
   const client = getSupabaseClient();
   if (!client || typeof window === 'undefined') return () => {};
 
   let active = true;
-  let lastPingAt = 0;
-  let timer: ReturnType<typeof setInterval> | null = null;
-  let keepAliveChannel: ReturnType<typeof client.channel> | null = null;
+  const cooldownMs = Math.max(MIN_KEEP_ALIVE_COOLDOWN_MS, intervalMs);
 
-  const warmRestConnection = async (force: boolean = false) => {
+  const warmRestConnection = async () => {
     if (!active) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const now = Date.now();
-    if (!force && now - lastPingAt < Math.max(20_000, intervalMs - 5_000)) return;
-    lastPingAt = now;
+    if (lastKeepAliveWarmAt > 0 && now - lastKeepAliveWarmAt < cooldownMs) return;
+    lastKeepAliveWarmAt = now;
     try {
       await client.from('stats').select('id', { count: 'estimated', head: true }).limit(1);
     } catch {
-      // Best-effort keep-alive ping
+      // Best-effort on-demand warm-up
     }
   };
 
-  const attachHeartbeatChannel = () => {
+  // Apenas aquecimento sob demanda ao recuperar rede (respeitando cooldown >= 10 min; sem focus/visibilitychange)
+  const onOnline = () => {
     if (!active) return;
-    if (keepAliveChannel) {
-      const old = keepAliveChannel;
-      keepAliveChannel = null;
-      try {
-        void client.removeChannel(old);
-      } catch {}
-    }
-    try {
-      keepAliveChannel = client
-        .channel('sigre-keepalive', { config: { broadcast: { self: false } } })
-        .subscribe();
-    } catch {}
+    void warmRestConnection();
   };
 
-  void warmRestConnection(true);
-  timer = setInterval(() => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-    void warmRestConnection(false);
-  }, Math.max(60_000, intervalMs));
-
-  const onWake = () => {
-    if (!active) return;
-    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-      void warmRestConnection(true);
-    }
-  };
-
-  window.addEventListener('online', onWake);
-  window.addEventListener('focus', onWake);
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', onWake);
-  }
+  window.addEventListener('online', onOnline);
 
   return () => {
     active = false;
-    if (timer) clearInterval(timer);
-    window.removeEventListener('online', onWake);
-    window.removeEventListener('focus', onWake);
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onWake);
-    }
-    if (keepAliveChannel) {
-      const current = keepAliveChannel;
-      keepAliveChannel = null;
-      try {
-        void client.removeChannel(current);
-      } catch {}
-    }
+    window.removeEventListener('online', onOnline);
   };
 }
 

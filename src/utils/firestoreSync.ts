@@ -390,27 +390,55 @@ function extractRecordUpdatedTs(rec: any): number {
   return Number.isFinite(parsed) && parsed > 1_000_000_000_000 ? parsed : 0;
 }
 
+const entityLatestTsMemory = new Map<string, number>();
+const parsedStorageTsIndexCache = new Map<string, { rawLen: number; rawPrefix: string; rawSuffix: string; byId: Map<string, number> }>();
+
 function getMaxExistingEntityTs(storageKeys: string[], entityId: string, incoming?: any): number {
   let maxTs = extractRecordUpdatedTs(incoming);
   const normId = String(entityId || '').trim().toLowerCase();
-  if (!normId || typeof window === 'undefined' || typeof localStorage === 'undefined') {
+  if (!normId) return maxTs;
+
+  const memTs = entityLatestTsMemory.get(normId) || 0;
+  if (memTs > maxTs) maxTs = memTs;
+
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return maxTs;
   }
   for (const key of storageKeys) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
-      const arr = JSON.parse(raw);
-      if (!Array.isArray(arr)) continue;
-      for (const item of arr) {
-        if (!item || typeof item !== 'object') continue;
-        const itemId = String(item.id || '').trim().toLowerCase();
-        if (itemId === normId) {
-          const ts = extractRecordUpdatedTs(item);
-          if (ts > maxTs) maxTs = ts;
+      const rawLen = raw.length;
+      const rawPrefix = raw.slice(0, 48);
+      const rawSuffix = raw.slice(-48);
+      let cached = parsedStorageTsIndexCache.get(key);
+      if (!cached || cached.rawLen !== rawLen || cached.rawPrefix !== rawPrefix || cached.rawSuffix !== rawSuffix) {
+        const arr = JSON.parse(raw);
+        const byId = new Map<string, number>();
+        if (Array.isArray(arr)) {
+          for (const item of arr) {
+            if (!item || typeof item !== 'object') continue;
+            const itemId = String(item.id || '').trim().toLowerCase();
+            if (!itemId) continue;
+            const ts = extractRecordUpdatedTs(item);
+            if (ts > (byId.get(itemId) || 0)) {
+              byId.set(itemId, ts);
+            }
+          }
         }
+        cached = { rawLen, rawPrefix, rawSuffix, byId };
+        parsedStorageTsIndexCache.set(key, cached);
       }
+      const hitTs = cached.byId.get(normId) || 0;
+      if (hitTs > maxTs) maxTs = hitTs;
     } catch {}
+  }
+  if (maxTs > memTs) {
+    entityLatestTsMemory.set(normId, maxTs);
+    if (entityLatestTsMemory.size > 4000) {
+      const firstKey = entityLatestTsMemory.keys().next().value;
+      if (firstKey) entityLatestTsMemory.delete(firstKey);
+    }
   }
   return maxTs;
 }
@@ -654,9 +682,9 @@ const firestoreReadTtlCache = new Map<string, { value: any; expiresAt: number }>
 const firestoreInFlightReads = new Map<string, Promise<any>>();
 const lastWrittenDocFingerprint = new Map<string, string>();
 const SESSION_COUNT_CACHE_PREFIX = 'sigre_fs_cnt_v1::';
-const DEFAULT_COLLECTION_CACHE_TTL_MS = 20_000; // 20s
-const LONG_COLLECTION_CACHE_TTL_MS = 30_000; // 30s
-const COUNT_CACHE_TTL_MS = 20_000; // 20s
+const DEFAULT_COLLECTION_CACHE_TTL_MS = 180_000; // 3 min (invalidado imediatamente após escrita local)
+const LONG_COLLECTION_CACHE_TTL_MS = 600_000; // 10 min (escolas, tombstones, catálogos)
+const COUNT_CACHE_TTL_MS = 120_000; // 2 min (contadores agregados leves)
 
 function fnv1aHash(str: string): string {
   let hash = 2166136261;
@@ -705,11 +733,19 @@ function markWrittenDocFingerprint(colName: string, docId: string, payload: Reco
 export function invalidateFirestoreReadCache(colPrefix?: string): void {
   if (!colPrefix) {
     firestoreReadTtlCache.clear();
+    hydratedCollectionAt.clear();
+    lastStatsServerRefreshAt = 0;
     clearAllSwrCache();
     return;
   }
   invalidateSwrTable(resolveSupabaseTable(colPrefix));
+  lastStatsServerRefreshAt = 0;
   const needle = `${colPrefix}::`;
+  for (const k of Array.from(hydratedCollectionAt.keys())) {
+    if (k.startsWith(needle) || k === colPrefix) {
+      hydratedCollectionAt.delete(k);
+    }
+  }
   for (const k of Array.from(firestoreReadTtlCache.keys())) {
     if (k.startsWith(needle) || k.startsWith(`count::${colPrefix}`) || k === colPrefix) {
       firestoreReadTtlCache.delete(k);
@@ -731,6 +767,8 @@ export function invalidateFirestoreReadCache(colPrefix?: string): void {
 export function clearFirestoreQuotaCaches(): void {
   firestoreReadTtlCache.clear();
   firestoreInFlightReads.clear();
+  hydratedCollectionAt.clear();
+  lastStatsServerRefreshAt = 0;
   lastWrittenDocFingerprint.clear();
   clearAllSwrCache();
   if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
@@ -994,8 +1032,10 @@ export async function fetchSchoolCountsFromServer(schoolId: string): Promise<Sch
 }
 
 let lastStatsServerRefreshAt = 0;
+let lastSecondaryStatsFetchAt = 0;
 let refreshStatsInFlight: Promise<DashboardStats | null> | null = null;
-const MIN_FORCE_STATS_REFRESH_MS = 25_000;
+const MIN_FORCE_STATS_REFRESH_MS = 15_000;
+const MIN_SECONDARY_STATS_REFRESH_MS = 60_000;
 
 export async function refreshDashboardStatsFromServerCounts(force: boolean = false): Promise<DashboardStats | null> {
   const now = Date.now();
@@ -1016,9 +1056,13 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
     const rpcCounts = isSupabaseConfigured() ? await supabaseFetchBadgeCounts(force) : null;
     const prevCached = cachedStats?.value as DashboardStats | undefined;
 
-    // Quando o RPC único get_sigre_badge_counts() responde e já temos contadores secundários recentes,
-    // evitamos 8 consultas HTTP adicionais desnecessárias a cada evento Realtime.
-    const shouldFetchSecondary = force || !prevCached;
+    // Só refaz as 8 consultas secundárias HEAD count=exact quando não há cache ou após >= 60s
+    const shouldFetchSecondary =
+      !prevCached ||
+      (force && Date.now() - lastSecondaryStatsFetchAt >= MIN_SECONDARY_STATS_REFRESH_MS);
+    if (shouldFetchSecondary) {
+      lastSecondaryStatsFetchAt = Date.now();
+    }
     const [
       totalStaff,
       totalUsers,
@@ -4153,9 +4197,11 @@ export async function deleteClassFromFirestore(id: string): Promise<void> {
     const docId = sanitizeDocId(id);
     if (!docId) return;
     if (isSupabaseConfigured()) {
-      await strictSupabaseDeleteDoc(CLASSES_COL, docId, { recordTombstone: true });
+      await Promise.all([
+        strictSupabaseDeleteDoc(CLASSES_COL, docId, { recordTombstone: true }),
+        deleteTurmaFromSupabase(docId),
+      ]);
       addEntityTombstone(CLASSES_COL, docId, true);
-      await deleteTurmaFromSupabase(docId);
       if (isExpressApiAvailable()) {
         void deleteEntityFromExpressApi(CLASSES_COL, docId).catch(() => {});
       }
@@ -4698,7 +4744,7 @@ function hydrateOnceWithTtl<T>(
   onData: (data: T) => void
 ): void {
   const cacheKey = `${colKey}::${scopeTag}`;
-  const effectiveTtlMs = Math.min(ttlMs, 20_000);
+  const effectiveTtlMs = Math.max(10_000, ttlMs);
   const lastAt = hydratedCollectionAt.get(cacheKey) || 0;
   if (lastAt > 0 && Date.now() - lastAt < effectiveTtlMs) return;
   hydratedCollectionAt.set(cacheKey, Date.now());
@@ -4708,6 +4754,7 @@ function hydrateOnceWithTtl<T>(
     table,
     key: swrKey,
     fetcher,
+    freshTtlMs: effectiveTtlMs,
     onData: (data) => {
       if (data !== undefined && data !== null) {
         onData(data);
@@ -5571,8 +5618,8 @@ export function initViewScopedRealtimeSync(
           }
         },
         scopedSchoolId || scopedSchoolName
-          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 500 }
-          : { limitCount: 500 }
+          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 150 }
+          : { limitCount: 300 }
       )
     );
   }
@@ -5893,8 +5940,8 @@ export function initViewScopedRealtimeSync(
           }
         },
         scopedSchoolId || scopedSchoolName
-          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 1000 }
-          : { limitCount: 1000 }
+          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 600 }
+          : { limitCount: 500 }
       )
     );
   }
@@ -5933,7 +5980,7 @@ export function initViewScopedRealtimeSync(
       'directors',
       'global',
       5 * 60_000,
-      () => fetchDirectorsFromFirestore(500),
+      () => fetchDirectorsFromFirestore(150),
       (cloudDirs) => {
         try {
           const localReg = safeReadJsonArray<DirectorRegistrationData>('ucore_registered_directors_v2');
@@ -7052,6 +7099,12 @@ export async function forceCloudFullSync(scope?: {
     hydratedCollectionAt.clear();
     lastStatsServerRefreshAt = 0;
 
+    const roleLower = String(scope?.role || '').toLowerCase();
+    const isSchoolScoped =
+      roleLower === 'director' || roleLower === 'diretor' || roleLower === 'teacher' || roleLower === 'professor';
+    const schoolIdFilter =
+      isSchoolScoped && scope?.schoolId ? [{ field: 'schoolId', value: scope.schoolId }] : undefined;
+
     const [
       schools,
       teachers,
@@ -7078,35 +7131,31 @@ export async function forceCloudFullSync(scope?: {
       _homologacoes,
       counts,
     ] = await Promise.all([
-      fetchAllRows<AdminSchool>(SCHOOLS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(TEACHERS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(STUDENTS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(DIRECTORS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(DME_STAFF_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(STAFF_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(USERS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<PendingApplication>(APPLICATIONS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<QuickServiceRequest>(QUICK_REQUESTS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(EFECTIVIDADE_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(DECLARACAO_SERVICO_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(GUIAS_FERIAS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(GUIAS_COLOCACAO_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(FICHAS_AVALIACAO_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(CADASTRO_DOCENTE_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<DirectorRoom>(ROOMS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<DirectorClass>(CLASSES_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>(GRADES_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<SchoolAnnouncement>(ANNOUNCEMENTS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>('periodos', { orderField: 'updatedAt', orderDirection: 'asc' }),
-      fetchAllRows<any>('turmas', { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>('pautas_finais', { orderField: 'updatedAt', orderDirection: 'desc' }),
-      fetchAllRows<any>('homologacoes', { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<AdminSchool>(SCHOOLS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(TEACHERS_COL, { filters: schoolIdFilter, maxItems: 400, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(STUDENTS_COL, { filters: schoolIdFilter, maxItems: 800, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(DIRECTORS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(DME_STAFF_COL, { maxItems: 100, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(STAFF_COL, { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(USERS_COL, { maxItems: 300, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<PendingApplication>(APPLICATIONS_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<QuickServiceRequest>(QUICK_REQUESTS_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(EFECTIVIDADE_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(DECLARACAO_SERVICO_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(GUIAS_FERIAS_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(GUIAS_COLOCACAO_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(FICHAS_AVALIACAO_COL, { maxItems: 150, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(CADASTRO_DOCENTE_COL, { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<DirectorRoom>(ROOMS_COL, { filters: schoolIdFilter, maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<DirectorClass>(CLASSES_COL, { filters: schoolIdFilter, maxItems: 250, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(GRADES_COL, { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<SchoolAnnouncement>(ANNOUNCEMENTS_COL, { maxItems: 50, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>('periodos', { filters: schoolIdFilter, maxItems: 50, orderField: 'updatedAt', orderDirection: 'asc' }),
+      fetchAllRows<any>('turmas', { filters: schoolIdFilter, maxItems: 300, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>('pautas_finais', { filters: schoolIdFilter, maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>('homologacoes', { maxItems: 200, orderField: 'updatedAt', orderDirection: 'desc' }),
       refreshDashboardStatsFromServerCounts(true),
     ]);
-
-    const roleLower = String(scope?.role || '').toLowerCase();
-    const isSchoolScoped =
-      roleLower === 'director' || roleLower === 'diretor' || roleLower === 'teacher' || roleLower === 'professor';
 
     const cleanSchools = deduplicateSchoolsCanonical(
       schools.filter((s) => s && s.name && !isBannedSchoolOrEntity(s) && !isPlaceholderSchoolName(s.name)),

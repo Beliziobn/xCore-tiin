@@ -79,8 +79,8 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
   const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTurmaPdfModalOpen, setIsTurmaPdfModalOpen] = useState(false);
-  const [turmaPdfClass, setTurmaPdfClass] = useState('4ª Classe');
-  const [turmaPdfTurma, setTurmaPdfTurma] = useState('Turma A');
+  const [turmaPdfClass, setTurmaPdfClass] = useState('ALL');
+  const [turmaPdfTurma, setTurmaPdfTurma] = useState('ALL');
 
   // New detailed modals state
   const [isMatrixModalOpen, setIsMatrixModalOpen] = useState(false);
@@ -571,8 +571,6 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
       return [formatted, ...prev];
     });
     setSelectedStudentId(formatted.id);
-    setTurmaPdfClass(normalizeClasseName(savedReg.classeEtapaModulo || formatted.gradeClass) || '4ª Classe');
-    setTurmaPdfTurma(normalizeTurmaName(formatted.turma) || 'Turma A');
     setSyncTick((t) => t + 1);
 
     if (onAddStudentGlobal) {
@@ -1175,6 +1173,11 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
             initialClass={turmaPdfClass}
             initialTurma={turmaPdfTurma}
             schoolName={directorSchoolQuota.schoolName || 'Unidade Escolar Municipal'}
+            schoolId={activeDirectorSchool?.id || currentUser?.schoolId}
+            students={schoolScopedStudents}
+            initialDocFilter={docFilter}
+            initialSearchTerm={searchQuery}
+            allowAllScope={true}
           />
         </Suspense>
       )}

@@ -164,16 +164,20 @@ export async function fetchCanonicalStudentsCountFromSupabase(
     if (filters?.status) query = query.eq('status', filters.status.trim());
     const { count, error } = await query;
     if (error) {
-      console.error('[networkCounts] Falha ao contar alunos no Supabase:', {
-        code: error.code,
-        message: error.message,
-        details: error.details,
-      });
+      if (typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV) {
+        console.error('[networkCounts] Falha ao contar alunos no Supabase:', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+      }
       return null;
     }
     return Number(count ?? 0);
   } catch (err: any) {
-    console.error('[networkCounts] Erro inesperado ao contar alunos no Supabase:', err?.message || err);
+    if (typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV) {
+      console.error('[networkCounts] Erro inesperado ao contar alunos no Supabase:', err?.message || err);
+    }
     return null;
   }
 }

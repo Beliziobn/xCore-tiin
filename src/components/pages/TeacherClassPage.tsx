@@ -4564,6 +4564,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             initialClass={selectedMiniPautaClasse}
             initialTurma={selectedMiniPautaTurma}
             schoolName={effectiveSchoolName || 'Unidade Escolar'}
+            schoolId={effectiveSchoolId}
+            students={activeTurmaStudents}
             teacherAssignedTurmas={isTeacherUser ? teacherAssignedTurmas : undefined}
             professorTitular={activeTeacherName}
           />

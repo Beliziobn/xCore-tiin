@@ -229,6 +229,7 @@ export async function syncMiniPautaWorkflowsFromSupabase(
   try {
     const remoteRows = safeArray<any>(
       await fetchAllRows<any>('mini_pautas_trimestrais', {
+        maxItems: 150,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       })
@@ -285,6 +286,7 @@ export async function syncOperationalNotificationsFromSupabase(): Promise<Operat
 
   try {
     const remote = await fetchAllRows<any>('notificacoes_operacionais', {
+      maxItems: 80,
       orderField: 'updatedAt',
       orderDirection: 'desc',
     });

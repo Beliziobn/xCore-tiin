@@ -11,7 +11,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -32,6 +36,7 @@ import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -55,10 +60,13 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -76,6 +84,25 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
     private val localAppHost = "appassets.androidplatform.net"
+    private val livePortalOrigin = "https://sigredmedoquessua.com"
+    private val livePortalEntryUrl = "$livePortalOrigin/?platform=apk"
+    private val versionCheckUrl = "$livePortalOrigin/version.json"
+    private val biometricPrefsName = "sigre_biometric_prefs"
+    private val probeExecutor = Executors.newSingleThreadExecutor()
+    private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val nativeInjectJs =
+        "(function(){try{" +
+            "window.__SIGRE_NATIVE__='android';" +
+            "window.__SIGRE_STANDALONE_PLATFORM__='apk';" +
+            "if(document.documentElement){document.documentElement.classList.add('sigre-native-app');}" +
+            "if(!document.getElementById('sigre-native-hide-preview')){" +
+            "var st=document.createElement('style');" +
+            "st.id='sigre-native-hide-preview';" +
+            "st.textContent='#preview-env-switcher,#preview-env-switcher-expand,#navbar-admin-aplicativos-btn,#rail-admin-aplicativos,#m-admin-aplicativos{display:none!important;}';" +
+            "(document.head||document.documentElement).appendChild(st);" +
+            "}" +
+            "}catch(e){}})();"
 
     private val allowedWebViewHosts = setOf(
         localAppHost,
@@ -165,22 +192,23 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         retryButton.setOnClickListener {
-            loadLocalBundle()
+            probeLivePortalAndLoad()
         }
 
         configureWebView()
         createNotificationChannel()
         captureNotificationIntent(intent)
         setupBackNavigation()
+        registerNetworkReconnectObserver()
 
         // Failsafe para nunca prender o utilizador no ecrã de arranque
-        handler.postDelayed(hideSplashRunnable, 2200L)
+        handler.postDelayed(hideSplashRunnable, 2600L)
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
             hideSplashOverlay()
         } else {
-            loadLocalBundle()
+            probeLivePortalAndLoad()
         }
 
         // Ao abrir pela primeira vez (ou após atualização para esta versão com permissões),
@@ -418,18 +446,34 @@ class MainActivity : AppCompatActivity() {
                 return false
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                view?.evaluateJavascript(nativeInjectJs, null)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                view?.evaluateJavascript(
-                    "window.__SIGRE_NATIVE__='android';window.__SIGRE_STANDALONE_PLATFORM__='apk';",
-                    null
-                )
+                view?.evaluateJavascript(nativeInjectJs, null)
                 CookieManager.getInstance().flush()
                 errorContainer.visibility = View.GONE
                 webView.visibility = View.VISIBLE
                 hideSplashOverlay()
                 notifyWebPermissionsUpdated()
                 flushPendingNotificationRoute()
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    val host = request.url?.host?.lowercase(Locale.ROOT) ?: ""
+                    if (host == "sigredmedoquessua.com" || host == "www.sigredmedoquessua.com") {
+                        loadLocalBundle()
+                    }
+                }
             }
         }
     }
@@ -452,6 +496,71 @@ class MainActivity : AppCompatActivity() {
             assets.open("www/index.html").use { true }
         } catch (_: IOException) {
             false
+        }
+    }
+
+    private fun isLivePortalReachable(): Boolean {
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("$versionCheckUrl?t=${System.currentTimeMillis()}")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 1800
+                readTimeout = 1800
+                useCaches = false
+            }
+            val code = conn.responseCode
+            val ct = (conn.contentType ?: "").lowercase(Locale.ROOT)
+            code == HttpURLConnection.HTTP_OK && (ct.contains("json") || ct.contains("text"))
+        } catch (_: Exception) {
+            false
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    internal fun probeLivePortalAndLoad() {
+        probeExecutor.execute {
+            val online = isLivePortalReachable()
+            runOnUiThread {
+                if (isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
+                if (online) {
+                    errorContainer.visibility = View.GONE
+                    webView.visibility = View.VISIBLE
+                    webView.loadUrl(livePortalEntryUrl)
+                } else {
+                    loadLocalBundle()
+                }
+            }
+        }
+    }
+
+    private fun registerNetworkReconnectObserver() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    runOnUiThread {
+                        if (!::webView.isInitialized) return@runOnUiThread
+                        val currentUrl = webView.url ?: ""
+                        val onOfflineUi = errorContainer.visibility == View.VISIBLE || currentUrl.isBlank()
+                        if (onOfflineUi) {
+                            probeLivePortalAndLoad()
+                        } else if (currentUrl.startsWith("https://$localAppHost")) {
+                            webView.evaluateJavascript(
+                                "window.dispatchEvent(new CustomEvent('sigre-network-reconnected'));",
+                                null
+                            )
+                        }
+                    }
+                }
+            }
+            connectivityCallback = cb
+            cm.registerDefaultNetworkCallback(cb)
+        } catch (_: Exception) {
         }
     }
 
@@ -900,15 +1009,70 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun hasFaceHardware(): Boolean {
+    private fun hasFrontCamera(): Boolean {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                packageManager.hasSystemFeature(PackageManager.FEATURE_FACE)
-            } else {
-                false
-            }
+            packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private fun hasFaceHardware(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                packageManager.hasSystemFeature(PackageManager.FEATURE_FACE)
+            ) {
+                return true
+            }
+            val manager = BiometricManager.from(this)
+            val weakOk = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+            val hasFp = hasFingerprintHardware()
+            weakOk && (!hasFp || hasFrontCamera())
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun enrolledTypesPrefKey(email: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(normalizeBiometricEmail(email).toByteArray(StandardCharsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }
+        return "enrolled_types_${hex.take(24)}"
+    }
+
+    private fun recordEnrolledBiometricType(email: String, bioType: String) {
+        try {
+            val prefs = getSharedPreferences(biometricPrefsName, Context.MODE_PRIVATE)
+            val key = enrolledTypesPrefKey(email)
+            val current = (prefs.getString(key, "") ?: "")
+                .split(',')
+                .map { it.trim().lowercase(Locale.ROOT) }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            current.add(bioType.lowercase(Locale.ROOT))
+            prefs.edit().putString(key, current.joinToString(",")).apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun hasRecordedBiometricType(email: String, bioType: String): Boolean {
+        return try {
+            val prefs = getSharedPreferences(biometricPrefsName, Context.MODE_PRIVATE)
+            val current = (prefs.getString(enrolledTypesPrefKey(email), "") ?: "")
+                .split(',')
+                .map { it.trim().lowercase(Locale.ROOT) }
+                .filter { it.isNotEmpty() }
+            current.contains(bioType.lowercase(Locale.ROOT))
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun clearRecordedBiometricTypes(email: String) {
+        try {
+            val prefs = getSharedPreferences(biometricPrefsName, Context.MODE_PRIVATE)
+            prefs.edit().remove(enrolledTypesPrefKey(email)).apply()
+        } catch (_: Exception) {
         }
     }
 
@@ -944,6 +1108,7 @@ class MainActivity : AppCompatActivity() {
             put("mode", mode)
             put("isEnrolled", isEnrolled)
             put("strongAvailable", canStrong)
+            put("weakAvailable", canWeak)
             put("status", statusCode)
             put("source", "android_native")
         }.toString()
@@ -1034,6 +1199,7 @@ class MainActivity : AppCompatActivity() {
     internal fun enrollBiometricForUser(email: String, preferredType: String) {
         val cleanEmail = normalizeBiometricEmail(email)
         val bioType = preferredType.lowercase(Locale.ROOT).trim().ifEmpty { "platform" }
+        val isFaceRequest = bioType == "face"
         if (cleanEmail.isEmpty()) {
             emitBiometricResult("enroll", false, cleanEmail, bioType, "invalid_email", "Conta inválida.")
             return
@@ -1053,20 +1219,27 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        // Face ID na maioria dos Android OEM usa BIOMETRIC_WEAK (Classe 2) sem CryptoObject;
+        // Impressão digital usa BIOMETRIC_STRONG (Classe 3) + chave dedicada no AndroidKeyStore.
+        val useStrongKeystore = !isFaceRequest && strongOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+        val allowedAuth = if (useStrongKeystore) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        }
+
         val executor = ContextCompat.getMainExecutor(this)
         val label = promptLabelForType(bioType)
         val promptInfoBuilder = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Vincular $label")
             .setSubtitle("SIGRE Quêssua • $cleanEmail")
             .setNegativeButtonText("Cancelar")
-            .setAllowedAuthenticators(
-                if (strongOk) BiometricManager.Authenticators.BIOMETRIC_STRONG
-                else BiometricManager.Authenticators.BIOMETRIC_WEAK
-            )
+            .setAllowedAuthenticators(allowedAuth)
 
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 super.onAuthenticationSucceeded(result)
+                recordEnrolledBiometricType(cleanEmail, bioType)
                 emitBiometricResult("enroll", true, cleanEmail, bioType)
             }
 
@@ -1087,7 +1260,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val biometricPrompt = BiometricPrompt(this, executor, callback)
-        if (strongOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (useStrongKeystore) {
             try {
                 val key = createOrReplaceBiometricKey(cleanEmail)
                 if (key == null) {
@@ -1108,6 +1281,7 @@ class MainActivity : AppCompatActivity() {
     internal fun authenticateBiometricForUser(email: String, preferredType: String) {
         val cleanEmail = normalizeBiometricEmail(email)
         val bioType = preferredType.lowercase(Locale.ROOT).trim().ifEmpty { "platform" }
+        val isFaceRequest = bioType == "face"
         if (cleanEmail.isEmpty()) {
             emitBiometricResult("authenticate", false, cleanEmail, bioType, "invalid_email", "Conta inválida.")
             return
@@ -1120,16 +1294,20 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        val useStrongKeystore = !isFaceRequest && strongOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+        val allowedAuth = if (useStrongKeystore) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        }
+
         val executor = ContextCompat.getMainExecutor(this)
         val label = promptLabelForType(bioType)
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Entrar com $label")
             .setSubtitle("SIGRE Quêssua • $cleanEmail")
             .setNegativeButtonText("Usar palavra-passe")
-            .setAllowedAuthenticators(
-                if (strongOk) BiometricManager.Authenticators.BIOMETRIC_STRONG
-                else BiometricManager.Authenticators.BIOMETRIC_WEAK
-            )
+            .setAllowedAuthenticators(allowedAuth)
             .build()
 
         val callback = object : BiometricPrompt.AuthenticationCallback() {
@@ -1155,7 +1333,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val biometricPrompt = BiometricPrompt(this, executor, callback)
-        if (strongOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (useStrongKeystore) {
             try {
                 val existingKey = getExistingBiometricKey(cleanEmail)
                 if (existingKey == null) {
@@ -1192,12 +1370,25 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         } else {
+            val hasFaceBinding = hasRecordedBiometricType(cleanEmail, bioType) || getExistingBiometricKey(cleanEmail) != null
+            if (!hasFaceBinding) {
+                emitBiometricResult(
+                    "authenticate",
+                    false,
+                    cleanEmail,
+                    bioType,
+                    "key_missing",
+                    "Inicie sessão com palavra-passe para voltar a vincular o Face ID."
+                )
+                return
+            }
             biometricPrompt.authenticate(promptInfo)
         }
     }
 
     internal fun removeBiometricForUser(email: String) {
         deleteBiometricKey(email)
+        clearRecordedBiometricTypes(email)
     }
 
     internal fun openSystemAppSettings() {
@@ -1213,6 +1404,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        try {
+            connectivityCallback?.let { cb ->
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                cm?.unregisterNetworkCallback(cb)
+            }
+            connectivityCallback = null
+        } catch (_: Exception) {
+        }
+        probeExecutor.shutdownNow()
         handler.removeCallbacks(hideSplashRunnable)
         pendingWebPermissionRequest?.deny()
         pendingWebPermissionRequest = null
@@ -1279,7 +1479,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun reloadApp() {
             activity.runOnUiThread {
-                activity.loadLocalBundle()
+                activity.probeLivePortalAndLoad()
             }
         }
 

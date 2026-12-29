@@ -1383,7 +1383,7 @@ export function initUniversalRealtimeSyncEngine(): void {
     });
   }
 
-  if (!interceptorInstalled) {
+  if (!interceptorInstalled && typeof Storage !== 'undefined' && Storage.prototype) {
     interceptorInstalled = true;
     const rawSetItem = Storage.prototype.setItem;
     const rawGetItem = Storage.prototype.getItem;

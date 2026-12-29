@@ -19,9 +19,10 @@ export async function listActiveSupabaseMeetingRooms(): Promise<MeetingRoomSumma
   try {
     const { data, error } = await client
       .from('meetings')
-      .select('id, title, host_name, school_name, participant_count, status, created_at, updated_at, data')
+      .select('id, title, host_name, school_name, participant_count, status, created_at, updated_at')
+      .neq('status', 'ended')
       .order('updated_at', { ascending: false })
-      .limit(30);
+      .limit(20);
     if (error || !Array.isArray(data)) return [];
 
     const now = Date.now();
@@ -29,20 +30,19 @@ export async function listActiveSupabaseMeetingRooms(): Promise<MeetingRoomSumma
     const rooms: MeetingRoomSummary[] = [];
 
     for (const row of data) {
-      const d = (row.data && typeof row.data === 'object' ? row.data : row) as any;
-      if ((d.status || row.status) === 'ended') continue;
-      const updatedMs = Date.parse(d.updatedAt || row.updated_at || '') || 0;
-      const createdMs = Date.parse(d.createdAt || row.created_at || '') || 0;
+      if (row.status === 'ended') continue;
+      const updatedMs = Date.parse(row.updated_at || '') || 0;
+      const createdMs = Date.parse(row.created_at || '') || 0;
       const refMs = Math.max(updatedMs, createdMs);
       if (refMs > 0 && now - refMs > sixHoursMs) continue;
 
       rooms.push({
-        id: d.id || row.id,
-        title: d.title || row.title || `Sala ${String(row.id).toUpperCase()}`,
-        hostName: d.hostName || row.host_name || 'Direção Escolar',
-        schoolName: d.schoolName || row.school_name || 'Rede Municipal de Quêssua',
-        createdAt: d.createdAt || row.created_at || new Date().toISOString(),
-        participantCount: Math.max(0, Number(d.participantCount ?? row.participant_count ?? 0)),
+        id: row.id,
+        title: row.title || `Sala ${String(row.id).toUpperCase()}`,
+        hostName: row.host_name || 'Direção Escolar',
+        schoolName: row.school_name || 'Rede Municipal de Quêssua',
+        createdAt: row.created_at || new Date().toISOString(),
+        participantCount: Math.max(0, Number(row.participant_count ?? 0)),
       });
     }
 
@@ -209,7 +209,6 @@ export async function sendSupabaseSignal(
       id: signalId,
       fromPeerId: safeFrom,
       toPeerId: safeTo,
-      payload: serializedPayload,
       createdAt,
     },
   });
@@ -228,9 +227,9 @@ export function subscribeSupabaseParticipants(
     if (!active) return;
     const { data } = await client
       .from('meeting_participants')
-      .select('id, room_id, socket_id, last_seen, data')
+      .select('id, socket_id, last_seen, data')
       .eq('room_id', safeRoomId)
-      .limit(50);
+      .limit(40);
     if (!active || !Array.isArray(data)) return;
     const now = Date.now();
     const staleThresholdMs = 95_000;
@@ -259,8 +258,11 @@ export function subscribeSupabaseParticipants(
   void pull();
 
   let wasDisconnected = false;
+  let isConnected = false;
+  let reconnectAttempts = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let channel: ReturnType<typeof client.channel> | null = null;
+  const RECONNECT_DELAYS = [2_000, 5_000, 10_000];
 
   const connect = () => {
     if (!active) return;
@@ -283,23 +285,28 @@ export function subscribeSupabaseParticipants(
       .subscribe((status) => {
         if (!active) return;
         if (status === 'SUBSCRIBED') {
+          isConnected = true;
+          reconnectAttempts = 0;
           if (wasDisconnected) {
             wasDisconnected = false;
             void pull();
           }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          isConnected = false;
           wasDisconnected = true;
+          if (reconnectAttempts >= RECONNECT_DELAYS.length) return;
+          const wait = RECONNECT_DELAYS[reconnectAttempts++];
           if (reconnectTimer) clearTimeout(reconnectTimer);
           reconnectTimer = setTimeout(() => {
             if (active) connect();
-          }, 5000);
+          }, wait);
         }
       });
   };
 
   connect();
   const pollTimer = setInterval(() => {
-    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+    if (active && !isConnected && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
       void pull();
     }
   }, 20_000);
@@ -349,10 +356,10 @@ export function subscribeSupabaseSignals(
     try {
       const { data } = await client
         .from('meeting_signals')
-        .select('id, from_peer_id, to_peer_id, payload, created_at_ms, data')
+        .select('id, from_peer_id, to_peer_id, payload, created_at_ms')
         .eq('room_id', safeRoomId)
         .eq('to_peer_id', safeMyPeer)
-        .limit(50);
+        .limit(30);
       if (Array.isArray(data)) data.forEach(consumeRow);
     } catch {}
   };
@@ -360,8 +367,11 @@ export function subscribeSupabaseSignals(
   void pullSignals();
 
   let wasDisconnected = false;
+  let isConnected = false;
+  let reconnectAttempts = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let channel: ReturnType<typeof client.channel> | null = null;
+  const RECONNECT_DELAYS = [2_000, 5_000, 10_000];
 
   const connect = () => {
     if (!active) return;
@@ -384,23 +394,28 @@ export function subscribeSupabaseSignals(
       .subscribe((status) => {
         if (!active) return;
         if (status === 'SUBSCRIBED') {
+          isConnected = true;
+          reconnectAttempts = 0;
           if (wasDisconnected) {
             wasDisconnected = false;
             void pullSignals();
           }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          isConnected = false;
           wasDisconnected = true;
+          if (reconnectAttempts >= RECONNECT_DELAYS.length) return;
+          const wait = RECONNECT_DELAYS[reconnectAttempts++];
           if (reconnectTimer) clearTimeout(reconnectTimer);
           reconnectTimer = setTimeout(() => {
             if (active) connect();
-          }, 3000);
+          }, wait);
         }
       });
   };
 
   connect();
   const pollTimer = setInterval(() => {
-    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+    if (active && !isConnected && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
       void pullSignals();
     }
   }, 5000);
@@ -472,8 +487,11 @@ export function subscribeSupabaseMeetingChat(
   void pull();
 
   let wasDisconnected = false;
+  let isConnected = false;
+  let reconnectAttempts = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let channel: ReturnType<typeof client.channel> | null = null;
+  const RECONNECT_DELAYS = [2_000, 5_000, 10_000];
 
   const connect = () => {
     if (!active) return;
@@ -496,23 +514,28 @@ export function subscribeSupabaseMeetingChat(
       .subscribe((status) => {
         if (!active) return;
         if (status === 'SUBSCRIBED') {
+          isConnected = true;
+          reconnectAttempts = 0;
           if (wasDisconnected) {
             wasDisconnected = false;
             void pull();
           }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          isConnected = false;
           wasDisconnected = true;
+          if (reconnectAttempts >= RECONNECT_DELAYS.length) return;
+          const wait = RECONNECT_DELAYS[reconnectAttempts++];
           if (reconnectTimer) clearTimeout(reconnectTimer);
           reconnectTimer = setTimeout(() => {
             if (active) connect();
-          }, 5000);
+          }, wait);
         }
       });
   };
 
   connect();
   const pollTimer = setInterval(() => {
-    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+    if (active && !isConnected && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
       void pull();
     }
   }, 20_000);
@@ -553,8 +576,11 @@ export function subscribeSupabaseRoomMeta(
   void pullMeta();
 
   let wasDisconnected = false;
+  let isConnected = false;
+  let reconnectAttempts = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let channel: ReturnType<typeof client.channel> | null = null;
+  const RECONNECT_DELAYS = [2_000, 5_000, 10_000];
 
   const connect = () => {
     if (!active) return;
@@ -577,23 +603,28 @@ export function subscribeSupabaseRoomMeta(
       .subscribe((status) => {
         if (!active) return;
         if (status === 'SUBSCRIBED') {
+          isConnected = true;
+          reconnectAttempts = 0;
           if (wasDisconnected) {
             wasDisconnected = false;
             void pullMeta();
           }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          isConnected = false;
           wasDisconnected = true;
+          if (reconnectAttempts >= RECONNECT_DELAYS.length) return;
+          const wait = RECONNECT_DELAYS[reconnectAttempts++];
           if (reconnectTimer) clearTimeout(reconnectTimer);
           reconnectTimer = setTimeout(() => {
             if (active) connect();
-          }, 5000);
+          }, wait);
         }
       });
   };
 
   connect();
   const pollTimer = setInterval(() => {
-    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+    if (active && !isConnected && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
       void pullMeta();
     }
   }, 20_000);

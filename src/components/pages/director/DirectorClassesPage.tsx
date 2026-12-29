@@ -1532,6 +1532,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
             initialClass={pdfModalClass}
             initialTurma={pdfModalTurma}
             schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
+            schoolId={currentUser?.schoolId}
           />
         )}
       </Suspense>

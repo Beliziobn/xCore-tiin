@@ -8,6 +8,10 @@ const APP_SCHEME = 'sigre-app';
 const APP_HOST = 'app';
 const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
 const APP_ENTRY_URL = `${APP_ORIGIN}/index.html`;
+const LIVE_PORTAL_ORIGIN = 'https://sigredmedoquessua.com';
+const LIVE_PORTAL_WWW_ORIGIN = 'https://www.sigredmedoquessua.com';
+const LIVE_PORTAL_ENTRY_URL = `${LIVE_PORTAL_ORIGIN}/?platform=exe`;
+const LIVE_VERSION_URL = `${LIVE_PORTAL_ORIGIN}/version.json`;
 const APP_PARTITION = 'persist:sigre-desktop';
 const APP_DIR = path.join(__dirname, 'app');
 
@@ -31,6 +35,8 @@ const MIME_TYPES = {
 };
 
 const ALLOWED_APP_WEB_HOSTS = [
+  'sigredmedoquessua.com',
+  'www.sigredmedoquessua.com',
   'accounts.google.com',
   'apis.google.com',
   'oauth2.googleapis.com',
@@ -69,6 +75,16 @@ function isAllowedHost(rawUrl, allowList) {
   } catch {
     return false;
   }
+}
+
+function isInternalAppUrl(rawUrl) {
+  const url = String(rawUrl || '');
+  return (
+    url.startsWith(APP_ORIGIN) ||
+    url.startsWith(LIVE_PORTAL_ORIGIN) ||
+    url.startsWith(LIVE_PORTAL_WWW_ORIGIN) ||
+    url.startsWith('file://')
+  );
 }
 
 function isSafeExternalUrl(rawUrl) {
@@ -207,7 +223,7 @@ function buildAppMenu() {
           accelerator: 'Alt+Home',
           click: () => {
             if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.loadURL(APP_ENTRY_URL);
+              void loadBestAvailableEntry(mainWindow);
             }
           },
         },
@@ -271,14 +287,12 @@ function configurePermissions(desktopSession) {
   ]);
   desktopSession.setPermissionRequestHandler((webContents, permission, callback) => {
     const url = webContents?.getURL() || '';
-    const isLocalOrigin = url.startsWith(APP_ORIGIN);
-    callback(isLocalOrigin && allowedPermissions.has(permission));
+    callback(isInternalAppUrl(url) && allowedPermissions.has(permission));
   });
   if (typeof desktopSession.setPermissionCheckHandler === 'function') {
     desktopSession.setPermissionCheckHandler((webContents, permission) => {
       const url = webContents?.getURL() || '';
-      const isLocalOrigin = url.startsWith(APP_ORIGIN);
-      return isLocalOrigin && allowedPermissions.has(permission);
+      return isInternalAppUrl(url) && allowedPermissions.has(permission);
     });
   }
 }
@@ -333,6 +347,11 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(APP_ORIGIN) || url.startsWith(LIVE_PORTAL_ORIGIN) || url.startsWith(LIVE_PORTAL_WWW_ORIGIN)) {
+      mainWindow.loadURL(url);
+      return { action: 'deny' };
+    }
+
     if (isAllowedHost(url, ALLOWED_APP_WEB_HOSTS)) {
       return {
         action: 'allow',
@@ -352,11 +371,6 @@ function createMainWindow() {
           },
         },
       };
-    }
-
-    if (url.startsWith(APP_ORIGIN)) {
-      mainWindow.loadURL(url);
-      return { action: 'deny' };
     }
 
     if (isSafeExternalUrl(url)) {
@@ -379,9 +393,19 @@ function createMainWindow() {
     closeSplashSafely();
   });
 
-  mainWindow.webContents.on('did-fail-load', (_event, _errCode, _errDesc, validatedUrl) => {
+  mainWindow.webContents.on('did-fail-load', (_event, errCode, _errDesc, validatedUrl, isMainFrame) => {
     closeSplashSafely();
-    if (mainWindow && !mainWindow.isDestroyed() && String(validatedUrl || '').startsWith(APP_ORIGIN)) {
+    if (!mainWindow || mainWindow.isDestroyed() || errCode === -3 || isMainFrame === false) return;
+    const failedUrl = String(validatedUrl || '');
+    if (failedUrl.startsWith(LIVE_PORTAL_ORIGIN) || failedUrl.startsWith(LIVE_PORTAL_WWW_ORIGIN)) {
+      if (fs.existsSync(path.join(APP_DIR, 'index.html'))) {
+        mainWindow.loadURL(APP_ENTRY_URL);
+      } else {
+        mainWindow.loadFile(path.join(__dirname, 'offline.html'));
+      }
+      return;
+    }
+    if (failedUrl.startsWith(APP_ORIGIN)) {
       mainWindow.loadFile(path.join(__dirname, 'offline.html'));
     }
   });
@@ -431,16 +455,46 @@ function createMainWindow() {
     mainWindow = null;
   });
 
+  void loadBestAvailableEntry(mainWindow);
+}
+
+async function isLivePortalReachable(timeoutMs = 1800) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(`${LIVE_VERSION_URL}?t=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store',
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!res.ok) return false;
+    const ct = String(res.headers.get('content-type') || '').toLowerCase();
+    return ct.includes('application/json') || ct.includes('text/json');
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function loadBestAvailableEntry(win) {
+  if (!win || win.isDestroyed()) return;
+  const liveOk = await isLivePortalReachable(1800);
+  if (!win || win.isDestroyed()) return;
+  if (liveOk) {
+    win.loadURL(LIVE_PORTAL_ENTRY_URL);
+    return;
+  }
   if (fs.existsSync(path.join(APP_DIR, 'index.html'))) {
-    mainWindow.loadURL(APP_ENTRY_URL);
+    win.loadURL(APP_ENTRY_URL);
   } else {
-    mainWindow.loadFile(path.join(__dirname, 'offline.html'));
+    win.loadFile(path.join(__dirname, 'offline.html'));
   }
 }
 
 function isTrustedSender(event) {
   const url = event?.senderFrame?.url || '';
-  return url.startsWith(APP_ORIGIN) || url.startsWith('file://');
+  return isInternalAppUrl(url);
 }
 
 ipcMain.handle('sigre:get-info', (event) => {
@@ -485,11 +539,7 @@ ipcMain.handle('sigre:save-base64-file', async (event, payload) => {
 ipcMain.on('sigre:reload', (event) => {
   if (!isTrustedSender(event)) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
-    if (fs.existsSync(path.join(APP_DIR, 'index.html'))) {
-      mainWindow.loadURL(APP_ENTRY_URL);
-    } else {
-      mainWindow.loadFile(path.join(__dirname, 'offline.html'));
-    }
+    void loadBestAvailableEntry(mainWindow);
   }
 });
 

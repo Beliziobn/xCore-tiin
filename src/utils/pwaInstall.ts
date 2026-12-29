@@ -64,6 +64,7 @@ export function initPwaInstallCapture(): void {
 
 export function registerSigreServiceWorker(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+  if (typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV) return;
   const hostname = window.location?.hostname || '';
   const protocol = window.location?.protocol || '';
 
@@ -73,6 +74,7 @@ export function registerSigreServiceWorker(): void {
     win.__SIGRE_NATIVE__ ||
     win.__SIGRE_STANDALONE_PLATFORM__ ||
     hostname === 'appassets.androidplatform.net' ||
+    hostname.startsWith('ais-dev-') ||
     protocol === 'sigre-app:' ||
     protocol === 'file:'
   ) {
