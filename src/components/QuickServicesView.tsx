@@ -29,6 +29,12 @@ import {
   validateDeclarationForm,
   type FieldErrorMap,
 } from '../utils/formValidation';
+import {
+  buildOfficialActIdempotencyKey,
+  deleteScopedDraftIdb,
+  loadScopedDraftIdb,
+  saveScopedDraftIdb,
+} from '../services/localWriteBehindStore';
 import { ANGOLA_BANCOS_SERVICO } from '../utils/declaracaoServicoStorage';
 import { getAngolaEmblemPngDataUrl } from '../utils/angolaEmblem';
 
@@ -299,9 +305,21 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
 
   // Persiste rascunho automaticamente enquanto preenche
   useEffect(() => {
+    let active = true;
+    void loadScopedDraftIdb<Partial<WizardFormState>>(DRAFT_KEY).then((idbDraft) => {
+      if (!active || !idbDraft || typeof idbDraft !== 'object') return;
+      setForm((prev) => ({ ...prev, ...idbDraft }));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (submittedItem) return;
+    void saveScopedDraftIdb(DRAFT_KEY, form);
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(form));
+      localStorage.removeItem(DRAFT_KEY);
     } catch {
       // ignore storage errors
     }
@@ -390,12 +408,20 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
 
     setSubmitting(true);
     try {
+      const submissionPayload = {
+        serviceType: activeService,
+        ...form,
+      };
+      const idempotencyKey = buildOfficialActIdempotencyKey('public-declaration', submissionPayload);
       const resp = await fetch('/api/public/declarations', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': idempotencyKey,
+        },
         body: JSON.stringify({
-          serviceType: activeService,
-          ...form,
+          ...submissionPayload,
+          idempotencyKey,
         }),
       });
       const data = await resp.json().catch(() => ({}));
@@ -409,6 +435,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
 
       setSubmittedItem(data.item as PublicDeclarationItem);
       setFieldErrors({});
+      void deleteScopedDraftIdb(DRAFT_KEY);
       try {
         localStorage.removeItem(DRAFT_KEY);
       } catch {

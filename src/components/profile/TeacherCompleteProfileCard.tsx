@@ -212,7 +212,7 @@ export const TeacherCompleteProfileCard: React.FC<TeacherCompleteProfileCardProp
       const nowTs = Date.now();
       const nowIso = new Date(nowTs).toISOString();
       const stampedMerged = { ...merged, _updatedAt: nowTs, updatedAt: nowIso };
-      saveTeacher(stampedMerged, actorName);
+      saveTeacher(stampedMerged, actorName, { skipRemoteSync: true });
       const cloudRes = await saveTeacherToFirestore(stampedMerged);
       if (!cloudRes.ok) {
         setFeedback({

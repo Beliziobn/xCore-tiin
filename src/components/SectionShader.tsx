@@ -30,11 +30,22 @@ export const SectionShader: React.FC<SectionShaderProps> = React.memo(({
     let rafId: number | null = null;
     let lastX = 0;
     let lastY = 0;
+    let cachedRect: DOMRect | null = null;
+
+    const invalidateRect = () => {
+      cachedRect = null;
+    };
+
+    const handlePointerEnter = () => {
+      cachedRect = parentSection.getBoundingClientRect();
+    };
 
     const handlePointerMove = (e: PointerEvent) => {
-      const rect = parentSection.getBoundingClientRect();
-      lastX = e.clientX - rect.left;
-      lastY = e.clientY - rect.top;
+      if (!cachedRect) {
+        cachedRect = parentSection.getBoundingClientRect();
+      }
+      lastX = e.clientX - cachedRect.left;
+      lastY = e.clientY - cachedRect.top;
       if (rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
@@ -46,6 +57,7 @@ export const SectionShader: React.FC<SectionShaderProps> = React.memo(({
     };
 
     const handlePointerLeave = () => {
+      cachedRect = null;
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
         rafId = null;
@@ -55,13 +67,19 @@ export const SectionShader: React.FC<SectionShaderProps> = React.memo(({
       }
     };
 
+    parentSection.addEventListener('pointerenter', handlePointerEnter, { passive: true });
     parentSection.addEventListener('pointermove', handlePointerMove, { passive: true });
     parentSection.addEventListener('pointerleave', handlePointerLeave, { passive: true });
+    window.addEventListener('resize', invalidateRect, { passive: true });
+    window.addEventListener('scroll', invalidateRect, { passive: true });
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
+      parentSection.removeEventListener('pointerenter', handlePointerEnter);
       parentSection.removeEventListener('pointermove', handlePointerMove);
       parentSection.removeEventListener('pointerleave', handlePointerLeave);
+      window.removeEventListener('resize', invalidateRect);
+      window.removeEventListener('scroll', invalidateRect);
     };
   }, [variant]);
 

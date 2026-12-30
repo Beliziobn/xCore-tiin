@@ -36,7 +36,6 @@ import {
   deleteDmeStaffMemberAsync,
 } from '../../../utils/authApprovalStorage';
 import {
-  fetchDmeStaffFromFirestore,
   subscribeToDmeStaff,
 } from '../../../utils/firestoreSync';
 import {
@@ -251,10 +250,6 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
         return merged;
       });
     };
-
-    fetchDmeStaffFromFirestore()
-      .then((list) => mergeDmeList(list))
-      .catch(() => {});
 
     const unsub = subscribeToDmeStaff((list) => {
       mergeDmeList(list);

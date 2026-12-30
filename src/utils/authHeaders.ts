@@ -23,8 +23,9 @@ export async function buildSigreAuthHeaders(
   try {
     if (!auth?.currentUser && auth && typeof (auth as any).authStateReady === 'function') {
       let timer: ReturnType<typeof setTimeout> | null = null;
+      const safeReady = Promise.resolve((auth as any).authStateReady()).catch(() => undefined);
       await Promise.race([
-        (auth as any).authStateReady(),
+        safeReady,
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, 1500);
         }),
@@ -33,7 +34,11 @@ export async function buildSigreAuthHeaders(
       });
     }
     const currentUser = auth?.currentUser;
-    if (currentUser && typeof currentUser.getIdToken === 'function') {
+    if (
+      currentUser &&
+      typeof currentUser.getIdToken === 'function' &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
+    ) {
       const idToken = await currentUser.getIdToken(false);
       if (idToken) {
         headers['Authorization'] = `Bearer ${idToken}`;

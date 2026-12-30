@@ -4,6 +4,12 @@ import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { ModalShell } from '../ui/SigrePrimitives';
 import { normalizeMunicipioName } from '../../data/angolaLocations';
+import { buildScopedStorageKey } from '../../utils/cacheScope';
+import {
+  deleteScopedDraftIdb,
+  loadScopedDraftIdb,
+  saveScopedDraftIdb,
+} from '../../services/localWriteBehindStore';
 import {
   FileText,
   Printer,
@@ -283,7 +289,7 @@ function getFreshFormState(): CadastroDocenteFormState {
 
 function getInitialFormState(): CadastroDocenteFormState {
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = localStorage.getItem(buildScopedStorageKey(DRAFT_KEY));
     if (raw) {
       const parsed = JSON.parse(raw);
       const destText =
@@ -393,8 +399,21 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
   };
 
   useEffect(() => {
+    let active = true;
+    void loadScopedDraftIdb<Partial<CadastroDocenteFormState>>(DRAFT_KEY).then((idbDraft) => {
+      if (!active || !idbDraft || typeof idbDraft !== 'object') return;
+      setFormData((prev) => ({ ...prev, ...idbDraft }));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    void saveScopedDraftIdb(DRAFT_KEY, formData);
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(formData));
+      localStorage.removeItem(buildScopedStorageKey(DRAFT_KEY));
+      localStorage.removeItem(DRAFT_KEY);
     } catch {
       // ignore
     }
@@ -620,7 +639,9 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
   const handleResetForm = () => {
     const fresh = getFreshFormState();
     setFormData(fresh);
+    void deleteScopedDraftIdb(DRAFT_KEY);
     try {
+      localStorage.removeItem(buildScopedStorageKey(DRAFT_KEY));
       localStorage.removeItem(DRAFT_KEY);
     } catch {}
     setErrors({});

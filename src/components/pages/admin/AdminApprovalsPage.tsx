@@ -34,6 +34,12 @@ import { ModalShell } from '../../ui/SigrePrimitives';
 import { formatAngolaPhoneDisplay, formatDateTimeNoSeconds } from '../../ui/ValidatedField';
 import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
+import { AdminAbsenceReportsPanel } from '../../attendance/AdminAbsenceReportsPanel';
+import {
+  ABSENCE_REPORTS_UPDATED_EVENT,
+  getStoredAbsenceReports,
+  syncAbsenceReportsFromCloud,
+} from '../../../utils/absenceReportStorage';
 
 interface AdminApprovalsPageProps {
   onOpenGetStarted?: () => void;
@@ -56,9 +62,27 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   onAddTeacherGlobal,
   showToast,
 }) => {
+  const [activeAdminSection, setActiveAdminSection] = useState<'approvals' | 'absence_reports'>('approvals');
+  const [pendingAbsenceReportsCount, setPendingAbsenceReportsCount] = useState<number>(
+    () => getStoredAbsenceReports().filter((r) => r.status === 'submetido').length
+  );
   const [applications, setApplications] = useState<PendingApplication[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todos' | 'pendente' | 'indefinido' | 'aprovado' | 'rejeitado'>('pendente');
+
+  useEffect(() => {
+    const refreshCount = () => {
+      setPendingAbsenceReportsCount(
+        getStoredAbsenceReports().filter((r) => r.status === 'submetido').length
+      );
+    };
+    refreshCount();
+    void syncAbsenceReportsFromCloud().then((list) => {
+      setPendingAbsenceReportsCount(list.filter((r) => r.status === 'submetido').length);
+    });
+    window.addEventListener(ABSENCE_REPORTS_UPDATED_EVENT, refreshCount);
+    return () => window.removeEventListener(ABSENCE_REPORTS_UPDATED_EVENT, refreshCount);
+  }, []);
   const [roleScopeFilter, setRoleScopeFilter] = useState<'todos' | 'diretor' | 'membro_dme' | 'funcionario' | 'professor'>('todos');
   const [selectedSchoolFilter, setSelectedSchoolFilter] = useState<string>('todas');
   const [selectedClasseFilter, setSelectedClasseFilter] = useState<string>('todas');
@@ -797,6 +821,44 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10 space-y-5">
+        {/* Top Segmented Switcher: Homologações de Contas/Cargos vs Relatórios de Faltas */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#F3F5F8] rounded-xl w-fit tabular-nums">
+            <button
+              type="button"
+              onClick={() => setActiveAdminSection('approvals')}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-2 ${
+                activeAdminSection === 'approvals'
+                  ? 'bg-white text-[#1E2024] shadow-xs'
+                  : 'text-[#6E6E73] hover:text-[#1E2024]'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Homologações &amp; Cargos ({counts.pendentes})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveAdminSection('absence_reports')}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-2 ${
+                activeAdminSection === 'absence_reports'
+                  ? 'bg-white text-[#1E2024] shadow-xs'
+                  : 'text-[#6E6E73] hover:text-[#1E2024]'
+              }`}
+            >
+              <FileCheck className="w-4 h-4" />
+              Relatórios de Faltas ({pendingAbsenceReportsCount})
+            </button>
+          </div>
+        </div>
+
+        {activeAdminSection === 'absence_reports' ? (
+          <AdminAbsenceReportsPanel
+            adminName={adminName}
+            showToast={showToast}
+            onPendingCountChange={setPendingAbsenceReportsCount}
+          />
+        ) : (
+          <>
         {/* Bento Row 1 (8/4): Unified Controls + Distribution Chart */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <section className="lg:col-span-8 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 space-y-4 flex flex-col justify-between">
@@ -1557,6 +1619,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               </span>
             </button>
           </div>
+        )}
+          </>
         )}
 
       </main>

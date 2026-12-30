@@ -390,9 +390,31 @@ export const SystemNotificationBridge: React.FC<SystemNotificationBridgeProps> =
       }
     };
 
+    let lastScanFingerprint = '';
+    const computeStorageFingerprint = () => {
+      try {
+        return [
+          localStorage.getItem('ucore_pending_applications')?.length ?? 0,
+          localStorage.getItem('sigre_quick_services_local_cache')?.length ?? 0,
+          localStorage.getItem('cadastro-docente-registos')?.length ?? 0,
+          localStorage.getItem('sigre_operational_notifications_v1')?.length ?? 0,
+          localStorage.getItem('ucore_pending_applications')?.slice(-64) ?? '',
+          localStorage.getItem('sigre_quick_services_local_cache')?.slice(-64) ?? '',
+          localStorage.getItem('cadastro-docente-registos')?.slice(-64) ?? '',
+        ].join('|');
+      } catch {
+        return String(Date.now());
+      }
+    };
+
+    let seedTimer: number | null = null;
     if (initializedForUserRef.current !== userKey) {
       initializedForUserRef.current = userKey;
-      scanRealEvents(true);
+      seedTimer = window.setTimeout(() => {
+        seedTimer = null;
+        lastScanFingerprint = computeStorageFingerprint();
+        scanRealEvents(true);
+      }, 350);
     }
 
     let debounceTimer: number | null = null;
@@ -400,8 +422,11 @@ export const SystemNotificationBridge: React.FC<SystemNotificationBridgeProps> =
       if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(() => {
         debounceTimer = null;
+        const nextFp = computeStorageFingerprint();
+        if (nextFp === lastScanFingerprint) return;
+        lastScanFingerprint = nextFp;
         scanRealEvents(false);
-      }, 300);
+      }, 450);
     };
 
     window.addEventListener('sigre-data-synced', triggerScan);
@@ -409,6 +434,7 @@ export const SystemNotificationBridge: React.FC<SystemNotificationBridgeProps> =
     window.addEventListener('sigre-vagas-docentes-updated', triggerScan);
 
     return () => {
+      if (seedTimer !== null) window.clearTimeout(seedTimer);
       if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       window.removeEventListener('sigre-data-synced', triggerScan);
       window.removeEventListener('sigre_quick_request_created', triggerScan);

@@ -19,6 +19,7 @@ import {
   idbDeleteRecord,
   clearPrivateIdbCache,
 } from '../services/idbCache';
+import { getActiveCacheUid, onCacheUidChange } from './cacheScope';
 
 const DB_NAME = 'sigre_swr_cache_v1';
 const DB_VERSION = 1;
@@ -38,6 +39,17 @@ const tableKeysIndex = new Map<string, Set<string>>();
 const inFlightReads = new Map<string, Promise<any>>();
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let idbUnavailable = false;
+
+onCacheUidChange(() => {
+  memoryL1.clear();
+  tableKeysIndex.clear();
+  inFlightReads.clear();
+});
+
+function getScopedTableTag(table: string): string {
+  const norm = String(table || '').trim().toLowerCase();
+  return `${getActiveCacheUid()}::${norm}`;
+}
 
 export { shouldAcceptReadForScope };
 
@@ -123,12 +135,12 @@ function writeSessionFallback<T>(entry: SwrCacheEntry<T>): void {
   } catch {}
 }
 
-function removeSessionFallbackByTable(normTable: string): void {
+function removeSessionFallbackByTable(scopedTableTag: string): void {
   if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
   try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
       const k = sessionStorage.key(i);
-      if (k && k.startsWith(`${SESSION_FALLBACK_PREFIX}${normTable}::`)) {
+      if (k && k.startsWith(`${SESSION_FALLBACK_PREFIX}${scopedTableTag}::`)) {
         sessionStorage.removeItem(k);
       }
     }
@@ -165,8 +177,9 @@ export function findSwrRecordById<T extends Record<string, any>>(
   const cleanId = String(recordId || '').trim();
   if (!normTable || !cleanId) return null;
 
+  const scopedTag = getScopedTableTag(normTable);
   const now = Date.now();
-  const keys = tableKeysIndex.get(normTable);
+  const keys = tableKeysIndex.get(scopedTag);
   const checkEntry = (entry: SwrCacheEntry | undefined): T | null => {
     if (!entry || now - entry.updatedAt > maxAgeMs) return null;
     if (Array.isArray(entry.data)) {
@@ -185,7 +198,7 @@ export function findSwrRecordById<T extends Record<string, any>>(
     }
   }
   for (const [k, entry] of memoryL1.entries()) {
-    if (entry.table === normTable || k.startsWith(`${normTable}::`)) {
+    if (entry.table === scopedTag || k.startsWith(`${scopedTag}::`)) {
       const match = checkEntry(entry);
       if (match) return match;
     }
@@ -209,6 +222,7 @@ export async function findSwrRecordByIdAsync<T extends Record<string, any>>(
   const cleanId = String(recordId || '').trim();
   if (!normTable || !cleanId) return null;
 
+  const scopedTag = getScopedTableTag(normTable);
   const db = await openSwrDb();
   if (!db) return null;
 
@@ -217,13 +231,13 @@ export async function findSwrRecordByIdAsync<T extends Record<string, any>>(
       const now = Date.now();
       const tx = db.transaction(STORE_NAME, 'readonly');
       const index = tx.objectStore(STORE_NAME).index('by_table');
-      const req = index.getAll(IDBKeyRange.only(normTable));
+      const req = index.getAll(IDBKeyRange.only(scopedTag));
       req.onsuccess = () => {
         const entries = Array.isArray(req.result) ? (req.result as SwrCacheEntry[]) : [];
         for (const entry of entries) {
           if (!entry || now - entry.updatedAt > maxAgeMs) continue;
           memoryL1.set(entry.key, entry);
-          trackTableKey(normTable, entry.key);
+          trackTableKey(scopedTag, entry.key);
           if (Array.isArray(entry.data)) {
             const found = entry.data.find((item: any) => String(item?.id || '').trim() === cleanId);
             if (found && typeof found === 'object') {
@@ -283,16 +297,16 @@ export async function getSwrCache<T = any>(
  * Persists fresh snapshot to L1 Map, IndexedDB, and (if compact) sessionStorage fallback.
  */
 export async function setSwrCache<T = any>(table: string, key: string, data: T): Promise<void> {
-  const normTable = table.trim().toLowerCase();
+  const scopedTag = getScopedTableTag(table);
   const entry: SwrCacheEntry<T> = {
     key,
-    table: normTable,
+    table: scopedTag,
     data,
     updatedAt: Date.now(),
   };
 
   memoryL1.set(key, entry);
-  trackTableKey(normTable, key);
+  trackTableKey(scopedTag, key);
   writeSessionFallback(entry);
 
   const db = await openSwrDb();
@@ -313,24 +327,25 @@ export async function setSwrCache<T = any>(table: string, key: string, data: T):
 }
 
 /**
- * Immediately invalidates ALL cached entries belonging to `table` in L1, IndexedDB,
- * and sessionStorage. Called automatically on every INSERT, UPDATE, DELETE, and Realtime event.
+ * Immediately invalidates ALL cached entries belonging to `table` for the active UID
+ * in L1, IndexedDB, and sessionStorage.
  */
 export function invalidateSwrTable(table: string): void {
   const normTable = String(table || '').trim().toLowerCase();
   if (!normTable) return;
+  const scopedTag = getScopedTableTag(normTable);
 
-  const keys = tableKeysIndex.get(normTable);
+  const keys = tableKeysIndex.get(scopedTag);
   if (keys) {
     keys.forEach((k) => memoryL1.delete(k));
     keys.clear();
   }
   for (const [k, v] of Array.from(memoryL1.entries())) {
-    if (v.table === normTable || k.startsWith(`${normTable}::`)) {
+    if (v.table === scopedTag || k.startsWith(`${scopedTag}::`)) {
       memoryL1.delete(k);
     }
   }
-  removeSessionFallbackByTable(normTable);
+  removeSessionFallbackByTable(scopedTag);
 
   void openSwrDb().then((db) => {
     if (!db) return;
@@ -338,7 +353,7 @@ export function invalidateSwrTable(table: string): void {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       const index = store.index('by_table');
-      const range = IDBKeyRange.only(normTable);
+      const range = IDBKeyRange.only(scopedTag);
       const cursorReq = index.openKeyCursor(range);
       cursorReq.onsuccess = () => {
         const cursor = cursorReq.result;
@@ -352,22 +367,22 @@ export function invalidateSwrTable(table: string): void {
 }
 
 /**
- * Patches all in-memory L1 and IndexedDB L2 list caches for `table` with the exact
- * row returned by Supabase (`.select().single()`), so edits survive reload (F5)
- * without forcing a full-table wipe or stale snapshot overwrite.
+ * Patches all in-memory L1 and IndexedDB L2 list caches for `table` (active UID scope)
+ * with the exact row returned by Supabase, so edits survive reload (F5).
  */
 export function upsertSwrRecord<T extends Record<string, any>>(table: string, record: T): void {
   const normTable = String(table || '').trim().toLowerCase();
   const recordId = String(record?.id || '').trim();
   if (!normTable || !recordId) return;
 
+  const scopedTag = getScopedTableTag(normTable);
   const now = Date.now();
   markScopeWriteConfirmed(normTable, now);
   idbUpsertRecord(normTable, record);
   const touchedKeys: SwrCacheEntry[] = [];
 
   for (const [k, entry] of Array.from(memoryL1.entries())) {
-    if (entry.table !== normTable && !k.startsWith(`${normTable}::`)) continue;
+    if (entry.table !== scopedTag && !k.startsWith(`${scopedTag}::`)) continue;
     if (!Array.isArray(entry.data)) continue;
     const idx = entry.data.findIndex((item: any) => String(item?.id || '').trim() === recordId);
     const nextList =
@@ -380,20 +395,20 @@ export function upsertSwrRecord<T extends Record<string, any>>(table: string, re
       updatedAt: now,
     };
     memoryL1.set(k, updatedEntry);
-    trackTableKey(normTable, k);
+    trackTableKey(scopedTag, k);
     writeSessionFallback(updatedEntry);
     touchedKeys.push(updatedEntry);
   }
 
-  // Always keep a zero-ms per-record L1 entry so rapid write->update sequences never hit HTTP GET even before a list query runs
-  const docKey = `${normTable}::doc::${recordId}`;
+  // Always keep a zero-ms per-record L1 entry scoped by UID so rapid write->update sequences never hit HTTP GET
+  const docKey = `${scopedTag}::doc::${recordId}`;
   const existingDocEntry = memoryL1.get(docKey);
   const mergedDoc =
     existingDocEntry?.data && typeof existingDocEntry.data === 'object'
       ? { ...(existingDocEntry.data as Record<string, any>), ...record }
       : record;
-  memoryL1.set(docKey, { key: docKey, table: normTable, data: mergedDoc, updatedAt: now });
-  trackTableKey(normTable, docKey);
+  memoryL1.set(docKey, { key: docKey, table: scopedTag, data: mergedDoc, updatedAt: now });
+  trackTableKey(scopedTag, docKey);
 
   if (touchedKeys.length > 0) {
     void openSwrDb().then((db) => {
@@ -418,14 +433,15 @@ export function deleteSwrRecord(table: string, recordId: string): void {
   const cleanId = String(recordId || '').trim();
   if (!normTable || !cleanId) return;
 
+  const scopedTag = getScopedTableTag(normTable);
   const now = Date.now();
   markScopeWriteConfirmed(normTable, now);
   idbDeleteRecord(normTable, cleanId);
-  memoryL1.delete(`${normTable}::doc::${cleanId}`);
+  memoryL1.delete(`${scopedTag}::doc::${cleanId}`);
   const touchedKeys: SwrCacheEntry[] = [];
 
   for (const [k, entry] of Array.from(memoryL1.entries())) {
-    if (entry.table !== normTable && !k.startsWith(`${normTable}::`)) continue;
+    if (entry.table !== scopedTag && !k.startsWith(`${scopedTag}::`)) continue;
     if (!Array.isArray(entry.data)) continue;
     const nextList = entry.data.filter((item: any) => String(item?.id || '').trim() !== cleanId);
     if (nextList.length === entry.data.length) continue;
@@ -475,14 +491,15 @@ export function clearAllSwrCache(): void {
 }
 
 /**
- * Builds a deterministic SWR cache key for a table + filter/order/limit combination.
+ * Builds a deterministic UID-scoped SWR cache key for a table + filter/order/limit combination.
+ * Uses `guest` fallback for public / unauthenticated flows.
  */
 export function buildSwrKey(
   table: string,
   params?: Record<string, unknown>
 ): string {
-  const normTable = String(table || '').trim().toLowerCase();
-  if (!params) return `${normTable}::all`;
+  const scopedTag = getScopedTableTag(table);
+  if (!params) return `${scopedTag}::all`;
   try {
     const stable = Object.keys(params)
       .sort()
@@ -491,9 +508,9 @@ export function buildSwrKey(
         if (val !== undefined && val !== null) acc[k] = val;
         return acc;
       }, {});
-    return `${normTable}::${JSON.stringify(stable)}`;
+    return `${scopedTag}::${JSON.stringify(stable)}`;
   } catch {
-    return `${normTable}::default`;
+    return `${scopedTag}::default`;
   }
 }
 

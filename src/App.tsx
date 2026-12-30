@@ -82,6 +82,13 @@ import {
   fetchIncrementalRowsSince,
   SUPABASE_FALLBACK_POLL_MS,
 } from './utils/supabaseSync';
+import {
+  computeCollectionReceiptEtag,
+  extractMaxUpdatedAtIso,
+  isSyncReceiptFresh,
+  notifySyncReceiptRealtimeEvent,
+  recordSyncReceipt,
+} from './utils/syncReceiptStore';
 import { ActionProgressDock } from './components/common/ActionProgressDock';
 import {
   loadAuthPage,
@@ -138,6 +145,7 @@ import {
   scheduleRoleIdlePrefetch,
 } from './utils/routePrefetch';
 import { clearAllSwrCache } from './utils/swrCache';
+import { setActiveCacheUid } from './utils/cacheScope';
 import { trackRouteSwitch } from './utils/perfMonitor';
 import { isExpressApiAvailable } from './utils/apiAvailability';
 import { saveStudent, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
@@ -857,8 +865,31 @@ export default function App() {
     });
   }, [needsUnifiedDataset, adminSchools, adminTeachers, adminDirectors, adminStudents]);
 
-  // Track last synced raw JSON per collection (ZERO synchronous localStorage.getItem inside render!)
-  const lastRawSyncRef = useRef<Record<string, string | null>>({});
+  // Track last synced raw JSON per collection (seeded once on mount to avoid boot echo ping-pong)
+  const lastRawSyncRef = useRef<Record<string, string | null>>(
+    (() => {
+      if (typeof window === 'undefined' || typeof localStorage === 'undefined') return {};
+      try {
+        return {
+          schools: localStorage.getItem('ucore_admin_schools'),
+          teachers: localStorage.getItem('ucore_admin_teachers'),
+          students: localStorage.getItem('ucore_admin_students'),
+          directors: localStorage.getItem('ucore_admin_directors'),
+          regTeachers: localStorage.getItem('ucore_registered_teachers_v2'),
+          dirTeachers: localStorage.getItem('ucore_director_teachers_v1'),
+          registeredUsers: localStorage.getItem('ucore_registered_users'),
+          activeUser: localStorage.getItem('ucore_active_user'),
+          teacherStudents: localStorage.getItem('ucore_teacher_students'),
+          directorStudents: localStorage.getItem('ucore_director_students'),
+          chatMessages: localStorage.getItem('ucore_chat_messages'),
+          chatChannels: localStorage.getItem('ucore_chat_channels_v3'),
+          miniPautas: localStorage.getItem('sigre_teacher_mini_pautas_v5_blank'),
+        };
+      } catch {
+        return {};
+      }
+    })()
+  );
 
   // Initialize theme mode, hydrate runtime Supabase credentials & enable real-time OTA portal sync
   useEffect(() => {
@@ -1013,6 +1044,10 @@ export default function App() {
     };
 
     const bumpMiniPautas = () => {
+      try {
+        lastRawSyncRef.current.miniPautas = localStorage.getItem('sigre_teacher_mini_pautas_v5_blank');
+        lastRawSyncRef.current.directorStudents = localStorage.getItem('ucore_director_students');
+      } catch {}
       setMiniPautaSyncTick((v) => v + 1);
     };
 
@@ -1021,7 +1056,24 @@ export default function App() {
       syncTimer = setTimeout(() => {
         syncTimer = null;
         if (includeMiniPautas) {
-          bumpMiniPautas();
+          let mpChanged = false;
+          try {
+            const rawMp = localStorage.getItem('sigre_teacher_mini_pautas_v5_blank');
+            const rawDirStu = localStorage.getItem('ucore_director_students');
+            if (
+              rawMp !== lastRawSyncRef.current.miniPautas ||
+              rawDirStu !== lastRawSyncRef.current.directorStudents
+            ) {
+              lastRawSyncRef.current.miniPautas = rawMp;
+              lastRawSyncRef.current.directorStudents = rawDirStu;
+              mpChanged = true;
+            }
+          } catch {
+            mpChanged = true;
+          }
+          if (mpChanged) {
+            setMiniPautaSyncTick((v) => v + 1);
+          }
         }
         runSyncNow();
       }, 16);
@@ -1072,13 +1124,15 @@ export default function App() {
       });
 
     // Quota Shield: Only hydrate schools from Firestore on startup if local cache is empty
-    // or last Firestore hydration was > 10 minutes ago (avoids ~60 reads on every reload).
+    // Classe 1 (Catálogo): só consulta escolas no arranque se não houver cache local ou se o recibo leve UID expirou (30 min).
     const shouldHydrateSchoolsFromFirestore = (() => {
       try {
         const cachedSchoolsRaw = localStorage.getItem('ucore_admin_schools');
         const hasCachedSchools = Boolean(cachedSchoolsRaw && JSON.parse(cachedSchoolsRaw).length > 0);
-        const lastHydratedAt = Number(sessionStorage.getItem('sigre_schools_fs_hydrated_at') || '0');
-        return !hasCachedSchools || Date.now() - lastHydratedAt > 10 * 60_000;
+        if (hasCachedSchools && isSyncReceiptFresh('schools', 'all')) {
+          return false;
+        }
+        return true;
       } catch {
         return true;
       }
@@ -1087,10 +1141,14 @@ export default function App() {
     if (shouldHydrateSchoolsFromFirestore) {
       fetchSchoolsFromFirestore()
         .then((cloudSchools) => {
-          try {
-            sessionStorage.setItem('sigre_schools_fs_hydrated_at', String(Date.now()));
-          } catch {}
           if (Array.isArray(cloudSchools) && cloudSchools.length > 0) {
+            const cursorIso = extractMaxUpdatedAtIso(cloudSchools as any[]) || new Date().toISOString();
+            recordSyncReceipt('schools', {
+              scopeId: 'all',
+              cursorUpdatedAt: cursorIso,
+              etag: computeCollectionReceiptEtag(cloudSchools as any[], cursorIso),
+              count: cloudSchools.length,
+            });
             setAdminSchools((prev) => {
               const merged = deduplicateSchoolsCanonical([...prev, ...cloudSchools]);
               if (merged.length > 0) {
@@ -1289,6 +1347,17 @@ export default function App() {
 
   const currentUserRef = useRef<UserAccount | null>(currentUser);
   currentUserRef.current = currentUser;
+
+  // Guardrail 2: sincroniza o namespace de cache/rascunhos pelo UID activo (fallback 'guest') sem tocar no Firebase Auth
+  useEffect(() => {
+    const uid =
+      (currentUser as any)?.uid ||
+      (currentUser as any)?.firebaseUid ||
+      currentUser?.id ||
+      currentUser?.email ||
+      null;
+    setActiveCacheUid(uid);
+  }, [currentUser?.id, currentUser?.email]);
 
   // Self-heal active session if currentUser.schoolId and currentUser.schoolName were previously out of sync
   useEffect(() => {
@@ -1527,20 +1596,46 @@ export default function App() {
       checkActiveAccountStatus();
     };
 
+    let lastStatusUsersRaw: string | null = null;
+    let lastStatusAppsRaw: string | null = null;
+    let statusCheckTimer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      lastStatusUsersRaw = localStorage.getItem('ucore_registered_users');
+      lastStatusAppsRaw = localStorage.getItem('ucore_pending_applications');
+    } catch {}
+
+    const handleSyncedStatusCheck = () => {
+      if (statusCheckTimer) clearTimeout(statusCheckTimer);
+      statusCheckTimer = setTimeout(() => {
+        statusCheckTimer = null;
+        try {
+          const nextUsers = localStorage.getItem('ucore_registered_users');
+          const nextApps = localStorage.getItem('ucore_pending_applications');
+          if (nextUsers === lastStatusUsersRaw && nextApps === lastStatusAppsRaw) {
+            return;
+          }
+          lastStatusUsersRaw = nextUsers;
+          lastStatusAppsRaw = nextApps;
+        } catch {}
+        checkActiveAccountStatus();
+      }, 250);
+    };
+
     const handleCargoStorage = (e: StorageEvent) => {
       if (e.key === 'ucore_active_user' || e.key === 'ucore_registered_users' || e.key === 'ucore_pending_applications') {
-        checkActiveAccountStatus();
+        handleSyncedStatusCheck();
       }
     };
 
     checkActiveAccountStatus();
     window.addEventListener('sigre-account-revoked', checkActiveAccountStatus);
-    window.addEventListener('sigre-data-synced', checkActiveAccountStatus);
+    window.addEventListener('sigre-data-synced', handleSyncedStatusCheck);
     window.addEventListener('sigre-user-cargo-updated', handleCargoEvent);
     window.addEventListener('storage', handleCargoStorage);
     return () => {
+      if (statusCheckTimer) clearTimeout(statusCheckTimer);
       window.removeEventListener('sigre-account-revoked', checkActiveAccountStatus);
-      window.removeEventListener('sigre-data-synced', checkActiveAccountStatus);
+      window.removeEventListener('sigre-data-synced', handleSyncedStatusCheck);
       window.removeEventListener('sigre-user-cargo-updated', handleCargoEvent);
       window.removeEventListener('storage', handleCargoStorage);
     };
@@ -1826,7 +1921,6 @@ export default function App() {
         refreshLightweightCounts('startup-head-counts'),
       ]);
     }, 0);
-    const keepAliveTimer = setTimeout(() => {}, 0);
 
     // 2. Atualização cirúrgica direta em memória (INSERT, UPDATE, DELETE) — ZERO fetchAllRows em massa!
     const upsertById = <T extends { id: string }>(prev: T[], incoming: T): T[] => {
@@ -1902,6 +1996,9 @@ export default function App() {
       guias_colocacao: ['sigre_guias_colocacao_records_v1'],
       fichas_avaliacao: ['sigre_fichas_avaliacao_records_v1'],
       cadastro_docente: ['cadastro-docente-registos'],
+      student_attendance: ['ucore_student_attendance_records_v2'],
+      teacher_attendance: ['ucore_teacher_attendance_records_v2'],
+      attendance_notes: ['ucore_attendance_diary_notes'],
       chat_messages: ['ucore_chat_messages'],
       chat_channels: ['ucore_chat_channels_v3'],
     };
@@ -1912,6 +2009,10 @@ export default function App() {
       'announcements',
       'chat_messages',
       'chat_channels',
+      'attendance',
+      'student_attendance',
+      'teacher_attendance',
+      'attendance_notes',
     ]);
 
     let syncDispatchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1933,7 +2034,14 @@ export default function App() {
       row?: any,
       oldRow?: any
     ) => {
-      const keys = TABLE_LOCAL_STORAGE_MIRRORS[table];
+      const keys =
+        table === 'attendance'
+          ? [
+              row?.attendanceKind === 'teacher' || row?.teacherId || oldRow?.teacherId
+                ? 'ucore_teacher_attendance_records_v2'
+                : 'ucore_student_attendance_records_v2',
+            ]
+          : TABLE_LOCAL_STORAGE_MIRRORS[table];
       if (!keys || typeof localStorage === 'undefined') return;
       const prevFlag = Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE);
       (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
@@ -1987,6 +2095,10 @@ export default function App() {
           scheduleMirrorEventDispatch('sigre-efectividade-updated');
         } else if (table === 'declaracao_servico') {
           scheduleMirrorEventDispatch('sigre-declaracao-servico-updated');
+        } else if (table === 'attendance' || table === 'student_attendance' || table === 'teacher_attendance') {
+          scheduleMirrorEventDispatch('sigre-attendance-updated', { table });
+        } else if (table === 'attendance_notes') {
+          scheduleMirrorEventDispatch('sigre-absence-reports-updated', normalizedRow);
         }
         scheduleMirrorEventDispatch('sigre-data-synced');
       } catch {
@@ -1998,6 +2110,9 @@ export default function App() {
 
     const resolveActiveViewReconnectTables = (viewName: string): string[] => {
       const v = String(viewName || '').toLowerCase();
+      if (v.includes('presenca') || v.includes('attendance') || v.includes('ponto')) {
+        return ['attendance', 'teachers', 'students'];
+      }
       if (v.includes('student') || v.includes('aluno') || v.includes('matricula') || v.includes('lista')) {
         return ['students', 'turmas'];
       }
@@ -2031,6 +2146,10 @@ export default function App() {
         }
         if (payload.table === 'tombstones' && payload.row?.col && payload.row?.entityId) {
           addEntityTombstone(String(payload.row.col), String(payload.row.entityId), true);
+          notifySyncReceiptRealtimeEvent(String(payload.row.col), {
+            updatedAtIso: rowUpdatedIso,
+            appliedLocally: false,
+          });
         }
 
         if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE' || payload.eventType === 'UPSERT') && payload.row?.id) {
@@ -2061,6 +2180,12 @@ export default function App() {
         const isSelfEcho = Boolean(affectedId && wasEntityRecentlyCloudSynced(payload.table, affectedId));
         if (!isSelfEcho) {
           patchLocalStorageMirrorSurgically(payload.table, payload.eventType, payload.row, payload.oldRow);
+          // Marca o recibo leve da tabela afectada (ou avança cursor se o delta foi aplicado cirurgicamente)
+          notifySyncReceiptRealtimeEvent(payload.table, {
+            updatedAtIso: rowUpdatedIso,
+            appliedLocally: Boolean(TABLE_LOCAL_STORAGE_MIRRORS[payload.table]),
+          });
+          notifySyncReceiptRealtimeEvent('stats', { appliedLocally: false });
           // Atualiza contadores leves (sem force) com debounce de 3s para evitar tempestade de COUNT(*)
           scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 3_000);
         } else {
@@ -2087,6 +2212,12 @@ export default function App() {
               if (cancelled || !delta.ok) return;
               if (delta.maxUpdatedAtIso && delta.maxUpdatedAtIso > lastRealtimeEventIsoRef.current) {
                 lastRealtimeEventIsoRef.current = delta.maxUpdatedAtIso;
+              }
+              if (delta.maxUpdatedAtIso) {
+                recordSyncReceipt(table, {
+                  scopeId: 'all',
+                  cursorUpdatedAt: delta.maxUpdatedAtIso,
+                });
               }
               for (const item of delta.items) {
                 if (!item?.id) continue;
@@ -2127,7 +2258,6 @@ export default function App() {
     return () => {
       cancelled = true;
       clearTimeout(startupCountTimer);
-      clearTimeout(keepAliveTimer);
       if (syncDispatchTimer) {
         clearTimeout(syncDispatchTimer);
         syncDispatchTimer = null;
@@ -3130,9 +3260,11 @@ export default function App() {
 
     const defaults = buildDefaultChatChannels(currentUser);
     const defaultIds = defaults.map((d) => d.id);
-    realtimeChat.connectUser(userCtx, defaultIds);
 
     let cancelled = false;
+    let bootStarted = false;
+    let bootTimer: ReturnType<typeof setTimeout> | null = null;
+
     const syncFromServer = async () => {
       const state = await realtimeChat.fetchChatState(userCtx);
       if (cancelled) return;
@@ -3168,7 +3300,15 @@ export default function App() {
       }
     };
 
-    void syncFromServer();
+    const startChatBoot = () => {
+      if (cancelled || bootStarted) return;
+      bootStarted = true;
+      realtimeChat.connectUser(userCtx, defaultIds);
+      void syncFromServer();
+    };
+
+    // Defer chat socket + initial sync slightly so login/first-paint renders instantly
+    bootTimer = setTimeout(startChatBoot, 650);
 
     const unsubConn = realtimeChat.subscribeConnection(setIsChatConnected);
     const unsubResync = realtimeChat.subscribeResync(() => {
@@ -3196,6 +3336,7 @@ export default function App() {
 
     return () => {
       cancelled = true;
+      if (bootTimer) clearTimeout(bootTimer);
       unsubConn();
       unsubResync();
       unsubMsg();
@@ -3814,6 +3955,7 @@ export default function App() {
       // ignore
     }
     clearAllSwrCache();
+    setActiveCacheUid(null);
     logoutGoogle().catch(() => {});
     const toastMessage =
       typeof customToast === 'string' && customToast.trim()
@@ -5646,6 +5788,7 @@ export default function App() {
           />
           <DirectorAttendancePage
             schoolName={attendanceSchoolName}
+            schoolId={activeDirectorSchool?.id || currentUser?.schoolId}
             directorName={resolveSchoolDirectorName(activeDirectorSchool, attendanceSchoolName)}
             currentUser={currentUser}
             onBackToTeachers={() => {
@@ -5999,6 +6142,8 @@ export default function App() {
             students={scopedTeacherStudents}
             teacherName={teacherProfile.name}
             turmaName={teacherProfile.turma}
+            schoolName={teacherProfile.escola || currentUser?.schoolName}
+            schoolId={currentUser?.schoolId}
           />
         </div>
       );
@@ -6492,15 +6637,15 @@ export default function App() {
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Sobre o SIGRE"
             breadcrumbs={[
-              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'auto' }); } },
               { label: 'Sobre' },
             ]}
             isLoggedIn={isSessionStarted}
           />
           <AboutPlatformPage
-            onNavigateTerms={() => { setCurrentView('termos'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigatePrivacy={() => { setCurrentView('privacidade'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigateSecurity={() => { setCurrentView('seguranca'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            onNavigateTerms={() => { setCurrentView('termos'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigatePrivacy={() => { setCurrentView('privacidade'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigateSecurity={() => { setCurrentView('seguranca'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
           />
         </div>
       );
@@ -6513,16 +6658,16 @@ export default function App() {
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Termos de Utilização"
             breadcrumbs={[
-              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'auto' }); } },
               { label: 'Termos de Utilização' },
             ]}
             isLoggedIn={isSessionStarted}
           />
           <TermsOfUsePage
-            onNavigateHome={() => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigateAbout={() => { setCurrentView('sobre'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigatePrivacy={() => { setCurrentView('privacidade'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigateSecurity={() => { setCurrentView('seguranca'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            onNavigateHome={() => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigateAbout={() => { setCurrentView('sobre'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigatePrivacy={() => { setCurrentView('privacidade'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigateSecurity={() => { setCurrentView('seguranca'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
             onOpenSupport={() => setInfoModalType('support')}
           />
         </div>
@@ -6536,16 +6681,16 @@ export default function App() {
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Política de Privacidade"
             breadcrumbs={[
-              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'auto' }); } },
               { label: 'Política de Privacidade' },
             ]}
             isLoggedIn={isSessionStarted}
           />
           <PrivacyPolicyPage
-            onNavigateHome={() => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigateAbout={() => { setCurrentView('sobre'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigateTerms={() => { setCurrentView('termos'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigateSecurity={() => { setCurrentView('seguranca'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            onNavigateHome={() => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigateAbout={() => { setCurrentView('sobre'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigateTerms={() => { setCurrentView('termos'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigateSecurity={() => { setCurrentView('seguranca'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
             onOpenSupport={() => setInfoModalType('support')}
           />
         </div>
@@ -6559,16 +6704,16 @@ export default function App() {
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Segurança e Protecção de Dados"
             breadcrumbs={[
-              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
+              { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'auto' }); } },
               { label: 'Segurança' },
             ]}
             isLoggedIn={isSessionStarted}
           />
           <SecurityDataProtectionPage
-            onNavigateHome={() => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigateAbout={() => { setCurrentView('sobre'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigateTerms={() => { setCurrentView('termos'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onNavigatePrivacy={() => { setCurrentView('privacidade'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            onNavigateHome={() => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigateAbout={() => { setCurrentView('sobre'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigateTerms={() => { setCurrentView('termos'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
+            onNavigatePrivacy={() => { setCurrentView('privacidade'); window.scrollTo({ top: 0, behavior: 'auto' }); }}
             onOpenSupport={() => setInfoModalType('support')}
             currentUserRole={currentUser?.role || 'convidado'}
           />

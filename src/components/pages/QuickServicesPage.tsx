@@ -6,6 +6,8 @@ import { ModalShell } from '../ui/SigrePrimitives';
 import { GroupedActionList, MobileFilterChips } from '../mobile-native';
 import { safeArray } from '../../utils/gradeDataSanitizer';
 import { normalizeProvinceName, normalizeMunicipioName } from '../../data/angolaLocations';
+import { buildScopedStorageKey } from '../../utils/cacheScope';
+import { loadScopedDraftIdb, saveScopedDraftIdb } from '../../services/localWriteBehindStore';
 import { ArrowLeft, GraduationCap, ArrowRightLeft, Building2, Landmark, CheckCircle2, Search, Send, Printer, Copy, Check, AlertCircle, Loader2, FileCheck, MessageCircle, X, Edit3, Trash2, CalendarRange, MapPin, FileDown } from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import type { QuickServiceType, QuickServiceRequest } from '../../types';
@@ -341,10 +343,10 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
   const [activeCategory, setActiveCategory] = useState<'all' | ServiceCategory>('all');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Saved Drafts (localStorage `sigre-quessua-requests-v2`)
+  // Saved Drafts (UID-scoped IndexedDB with `guest` fallback; transparent migration from legacy localStorage)
   const [drafts, setDrafts] = useState<SavedDraftRequest[]>(() => {
     try {
-      const raw = localStorage.getItem(DRAFTS_STORAGE_KEY);
+      const raw = localStorage.getItem(buildScopedStorageKey(DRAFTS_STORAGE_KEY));
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch {
@@ -352,10 +354,24 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     }
   });
 
+  useEffect(() => {
+    let active = true;
+    void loadScopedDraftIdb<SavedDraftRequest[]>(DRAFTS_STORAGE_KEY).then((idbDrafts) => {
+      if (!active || !Array.isArray(idbDrafts)) return;
+      if (idbDrafts.length > 0) {
+        setDrafts(idbDrafts);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const saveDraftsToStorage = (nextDrafts: SavedDraftRequest[]) => {
     setDrafts(nextDrafts);
+    void saveScopedDraftIdb(DRAFTS_STORAGE_KEY, nextDrafts);
     try {
-      localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(nextDrafts));
+      localStorage.removeItem(buildScopedStorageKey(DRAFTS_STORAGE_KEY));
     } catch {
       // ignore
     }

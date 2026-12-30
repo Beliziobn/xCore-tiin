@@ -181,21 +181,39 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
     const handleBadges = (ev: Event) => {
       const detail = (ev as CustomEvent<Partial<DesktopAppShellNavBadges>>).detail;
       if (!detail) return;
-      setBadges((prev) => ({
-        unreadNotifs: typeof detail.unreadNotifs === 'number' ? detail.unreadNotifs : prev.unreadNotifs,
-        adminPending: typeof detail.adminPending === 'number' ? detail.adminPending : prev.adminPending,
-        directorPending: typeof detail.directorPending === 'number' ? detail.directorPending : prev.directorPending,
-        quickPending: typeof detail.quickPending === 'number' ? detail.quickPending : prev.quickPending,
-        vagasPending: typeof detail.vagasPending === 'number' ? detail.vagasPending : prev.vagasPending,
-      }));
+      setBadges((prev) => {
+        const unreadNotifs = typeof detail.unreadNotifs === 'number' ? detail.unreadNotifs : prev.unreadNotifs;
+        const adminPending = typeof detail.adminPending === 'number' ? detail.adminPending : prev.adminPending;
+        const directorPending = typeof detail.directorPending === 'number' ? detail.directorPending : prev.directorPending;
+        const quickPending = typeof detail.quickPending === 'number' ? detail.quickPending : prev.quickPending;
+        const vagasPending = typeof detail.vagasPending === 'number' ? detail.vagasPending : prev.vagasPending;
+        if (
+          unreadNotifs === prev.unreadNotifs &&
+          adminPending === prev.adminPending &&
+          directorPending === prev.directorPending &&
+          quickPending === prev.quickPending &&
+          vagasPending === prev.vagasPending
+        ) {
+          return prev;
+        }
+        return { unreadNotifs, adminPending, directorPending, quickPending, vagasPending };
+      });
     };
-    const bumpVerify = () => setVerificationTick((t) => t + 1);
+    let verifyTimer: ReturnType<typeof setTimeout> | null = null;
+    const bumpVerify = () => {
+      if (verifyTimer) clearTimeout(verifyTimer);
+      verifyTimer = setTimeout(() => {
+        verifyTimer = null;
+        setVerificationTick((t) => t + 1);
+      }, 250);
+    };
     window.addEventListener('sigre-nav-badges-updated', handleBadges);
     window.addEventListener('ucore-teachers-updated', bumpVerify);
     window.addEventListener('sigre-data-synced', bumpVerify);
     // Request current snapshot from Navbar on mount
     window.dispatchEvent(new CustomEvent('sigre-request-nav-badges'));
     return () => {
+      if (verifyTimer) clearTimeout(verifyTimer);
       window.removeEventListener('sigre-nav-badges-updated', handleBadges);
       window.removeEventListener('ucore-teachers-updated', bumpVerify);
       window.removeEventListener('sigre-data-synced', bumpVerify);

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { SigreIcon } from './SigreIcon';
 
 export type SaveToastVariant = 'success' | 'error' | 'info';
@@ -215,19 +215,22 @@ export const SaveFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const isSaving = savingCount > 0;
 
+  const contextValue = useMemo<SaveFeedbackContextValue>(
+    () => ({
+      isSaving,
+      savingLabel,
+      startSaving,
+      stopSaving,
+      notifySuccess,
+      notifyError,
+      notifyInfo,
+      runWithFeedback,
+    }),
+    [isSaving, savingLabel, startSaving, stopSaving, notifySuccess, notifyError, notifyInfo, runWithFeedback]
+  );
+
   return (
-    <SaveFeedbackContext.Provider
-      value={{
-        isSaving,
-        savingLabel,
-        startSaving,
-        stopSaving,
-        notifySuccess,
-        notifyError,
-        notifyInfo,
-        runWithFeedback,
-      }}
-    >
+    <SaveFeedbackContext.Provider value={contextValue}>
       {children}
 
       {/* Minimal frameless centered single-line spinner (zero white card, zero inner pulse) */}

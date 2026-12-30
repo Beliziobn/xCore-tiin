@@ -4,6 +4,8 @@ import { StudentProfile } from '../../data/teacherData';
 import { Textarea } from '@/components/ui/textarea';
 import {
   StudentAttendanceRecord,
+  STUDENT_ATTENDANCE_STORAGE_KEY,
+  formatLocalDateYMD,
   getStoredStudentAttendance,
   saveStudentAttendanceRecord,
   saveBatchStudentAttendance,
@@ -18,6 +20,8 @@ interface TeacherAttendancePageProps {
   students: StudentProfile[];
   teacherName?: string;
   turmaName?: string;
+  schoolName?: string;
+  schoolId?: string;
 }
 
 export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
@@ -26,8 +30,10 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
   students,
   teacherName = 'Professor(a)',
   turmaName = 'Turma Atribuída',
+  schoolName,
+  schoolId,
 }) => {
-  const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState<string>(() => formatLocalDateYMD());
   const [records, setRecords] = useState<StudentAttendanceRecord[]>(() => getStoredStudentAttendance());
   const [pendingMarks, setPendingMarks] = useState<Record<string, { status: 'presente' | 'falta'; observacao?: string }>>({});
   const [searchQuery, setSearchQuery] = useState('');
@@ -37,10 +43,27 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
   const [tempObservation, setTempObservation] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Sync records from localStorage
+  // Sync records from localStorage & live cloud hydration events
   useEffect(() => {
-    setRecords(getStoredStudentAttendance());
+    const refresh = () => setRecords(getStoredStudentAttendance());
+    refresh();
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === STUDENT_ATTENDANCE_STORAGE_KEY) refresh();
+    };
+    window.addEventListener('sigre-attendance-updated', refresh);
+    window.addEventListener('sigre-data-synced', refresh);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('sigre-attendance-updated', refresh);
+      window.removeEventListener('sigre-data-synced', refresh);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
+
+  // Clear uncommitted temporary marks when switching date so Day A marks never leak into Day B
+  useEffect(() => {
+    setPendingMarks({});
+  }, [selectedDate]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -169,6 +192,8 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
       studentId: student.id,
       studentName: student.name,
       turma: turmaName,
+      ...(schoolId ? { schoolId } : {}),
+      ...(schoolName ? { schoolName } : {}),
       date: selectedDate,
       status: mark.status,
       observacao: mark.observacao,
@@ -204,6 +229,8 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
         studentId: student.id,
         studentName: student.name,
         turma: turmaName,
+        ...(schoolId ? { schoolId } : {}),
+        ...(schoolName ? { schoolName } : {}),
         date: selectedDate,
         status: mark.status,
         observacao: mark.observacao,

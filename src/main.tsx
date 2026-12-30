@@ -20,7 +20,12 @@ if (typeof window !== 'undefined') {
       msg.includes("on 'Storage'") ||
       msg.includes('firestore_') ||
       msg.includes('localStorage');
-    if (!isStorageQuotaError && (msg.includes('OverQuotaMapError') || msg.includes('Maps'))) {
+    const isMapsQuotaErr =
+      msg.includes('OverQuotaMapError') ||
+      msg.includes('Google Maps JavaScript API error: OverQuota') ||
+      msg.includes('Google Maps JavaScript API warning: NoApiKeys') ||
+      (msg.includes('Google Maps') && msg.includes('Quota'));
+    if (!isStorageQuotaError && isMapsQuotaErr) {
       window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
     }
   };

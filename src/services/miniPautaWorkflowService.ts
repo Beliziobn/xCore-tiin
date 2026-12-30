@@ -15,9 +15,21 @@
  */
 
 import { isSupabaseConfigured } from '../supabase';
-import { fetchAllRows, supabaseSetDocDetailed } from '../utils/supabaseSync';
+import {
+  fetchAllRows,
+  fetchIncrementalRowsSince,
+  supabaseSetDocDetailed,
+} from '../utils/supabaseSync';
 import { markScopeWriteConfirmed, idbUpsertRecord } from './idbCache';
 import { upsertSwrRecord } from '../utils/swrCache';
+import {
+  computeCollectionReceiptEtag,
+  extractMaxUpdatedAtIso,
+  getSyncReceipt,
+  isSyncReceiptFresh,
+  markSyncReceiptAfterWrite,
+  recordSyncReceipt,
+} from '../utils/syncReceiptStore';
 import { canManageSchoolStructureAndPautas } from '../utils/roleCargoService';
 import {
   getStoredMiniPautas,
@@ -88,12 +100,15 @@ export type OperationalNotificationType =
   | 'mini_pauta_submetida'
   | 'mini_pauta_devolvida'
   | 'mini_pauta_reenviada'
-  | 'mini_pauta_aprovada';
+  | 'mini_pauta_aprovada'
+  | 'relatorio_faltas_submetido'
+  | 'relatorio_faltas_homologado'
+  | 'relatorio_faltas_devolvido';
 
 export interface OperationalNotificationRecord {
   id: string;
   userId?: string;
-  roleDestino: 'diretor' | 'professor';
+  roleDestino: 'admin' | 'diretor' | 'professor';
   schoolId?: string;
   schoolName: string;
   tipo: OperationalNotificationType;
@@ -221,19 +236,42 @@ export function getMiniPautaWorkflow(
 }
 
 export async function syncMiniPautaWorkflowsFromSupabase(
-  schoolName?: string
+  schoolName?: string,
+  force: boolean = false
 ): Promise<MiniPautaWorkflowMeta[]> {
   const local = getAllMiniPautaWorkflows();
-  if (!isSupabaseConfigured()) return local;
+  const filterBySchool = (list: MiniPautaWorkflowMeta[]) =>
+    !schoolName ? list : list.filter((w) => areSameCanonicalSchool({ name: w.schoolName }, { name: schoolName }));
+
+  if (!isSupabaseConfigured()) return filterBySchool(local);
+
+  const scopeId = 'workflow_meta';
+  // F5 dentro do TTL com cache local válido: 0 requests ao Supabase
+  if (!force && local.length > 0 && isSyncReceiptFresh('mini_pautas_trimestrais', scopeId)) {
+    return filterBySchool(local);
+  }
 
   try {
-    const remoteRows = safeArray<any>(
-      await fetchAllRows<any>('mini_pautas_trimestrais', {
-        maxItems: 150,
-        orderField: 'updatedAt',
-        orderDirection: 'desc',
-      })
-    );
+    const existingReceipt = getSyncReceipt('mini_pautas_trimestrais', scopeId);
+    let remoteRows: any[] = [];
+    let cursorIso = existingReceipt?.cursorUpdatedAt || '';
+
+    if (local.length > 0 && cursorIso) {
+      const delta = await fetchIncrementalRowsSince<any>('mini_pautas_trimestrais', cursorIso, { limit: 150 });
+      if (!delta.ok) return filterBySchool(local);
+      remoteRows = delta.items;
+      if (delta.maxUpdatedAtIso) cursorIso = delta.maxUpdatedAtIso;
+    } else {
+      remoteRows = safeArray<any>(
+        await fetchAllRows<any>('mini_pautas_trimestrais', {
+          maxItems: 150,
+          orderField: 'updatedAt',
+          orderDirection: 'desc',
+        })
+      );
+      cursorIso = extractMaxUpdatedAtIso(remoteRows, cursorIso) || new Date().toISOString();
+    }
+
     const map = new Map<string, MiniPautaWorkflowMeta>();
     local.forEach((w) => {
       if (w?.id) map.set(w.id, w);
@@ -243,6 +281,10 @@ export async function syncMiniPautaWorkflowsFromSupabase(
       const rawWf = row?.workflowMeta || (row?.estado && row?.miniPautaId ? row : undefined);
       const wf = normalizeWorkflowMeta(rawWf);
       if (!wf || !wf.id) return;
+      if (row?.deleted_at || row?.deletedAt) {
+        map.delete(wf.id);
+        return;
+      }
       const prev = map.get(wf.id);
       if (!prev || Number(wf._updatedAt || 0) >= Number(prev._updatedAt || 0)) {
         map.set(wf.id, wf);
@@ -251,11 +293,16 @@ export async function syncMiniPautaWorkflowsFromSupabase(
 
     const merged = Array.from(map.values());
     writeAllWorkflowsLocal(merged);
-    if (!schoolName) return merged;
-    return merged.filter((w) => areSameCanonicalSchool({ name: w.schoolName }, { name: schoolName }));
+    recordSyncReceipt('mini_pautas_trimestrais', {
+      scopeId,
+      cursorUpdatedAt: cursorIso || extractMaxUpdatedAtIso(merged as any[]) || new Date().toISOString(),
+      etag: computeCollectionReceiptEtag(merged as any[], cursorIso),
+      count: merged.length,
+    });
+    return filterBySchool(merged);
   } catch (err) {
     console.warn('[MiniPautaWorkflow] Falha ao sincronizar estados de mini-pautas:', err);
-    return local;
+    return filterBySchool(local);
   }
 }
 
@@ -280,24 +327,50 @@ function writeOperationalNotificationsLocal(items: OperationalNotificationRecord
   } catch {}
 }
 
-export async function syncOperationalNotificationsFromSupabase(): Promise<OperationalNotificationRecord[]> {
+export async function syncOperationalNotificationsFromSupabase(
+  force: boolean = false
+): Promise<OperationalNotificationRecord[]> {
   const local = getOperationalNotifications();
   if (!isSupabaseConfigured()) return local;
 
+  const scopeId = 'all';
+  if (!force && local.length > 0 && isSyncReceiptFresh('notificacoes_operacionais', scopeId)) {
+    return local;
+  }
+
   try {
-    const remote = await fetchAllRows<any>('notificacoes_operacionais', {
-      maxItems: 80,
-      orderField: 'updatedAt',
-      orderDirection: 'desc',
-    });
+    const existingReceipt = getSyncReceipt('notificacoes_operacionais', scopeId);
+    let remote: any[] = [];
+    let cursorIso = existingReceipt?.cursorUpdatedAt || '';
+
+    if (local.length > 0 && cursorIso) {
+      const delta = await fetchIncrementalRowsSince<any>('notificacoes_operacionais', cursorIso, { limit: 80 });
+      if (!delta.ok) return local;
+      remote = delta.items;
+      if (delta.maxUpdatedAtIso) cursorIso = delta.maxUpdatedAtIso;
+    } else {
+      remote = await fetchAllRows<any>('notificacoes_operacionais', {
+        maxItems: 80,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      });
+      cursorIso = extractMaxUpdatedAtIso(remote, cursorIso) || new Date().toISOString();
+    }
+
     const map = new Map<string, OperationalNotificationRecord>();
     local.forEach((n) => map.set(n.id, n));
     remote.forEach((r) => {
-      if (!r || !r.id || !r.tipo) return;
+      if (!r || !r.id) return;
+      if (r.deleted_at || r.deletedAt) {
+        map.delete(String(r.id));
+        return;
+      }
+      if (!r.tipo) return;
+      const rawRole = r.roleDestino || r.role_destino;
       const item: OperationalNotificationRecord = {
         id: String(r.id),
         userId: r.userId || r.user_id,
-        roleDestino: r.roleDestino === 'professor' || r.role_destino === 'professor' ? 'professor' : 'diretor',
+        roleDestino: rawRole === 'admin' ? 'admin' : rawRole === 'professor' ? 'professor' : 'diretor',
         schoolId: r.schoolId || r.school_id,
         schoolName: String(r.schoolName || r.school_name || ''),
         tipo: r.tipo as OperationalNotificationType,
@@ -320,6 +393,12 @@ export async function syncOperationalNotificationsFromSupabase(): Promise<Operat
     });
     const merged = Array.from(map.values()).sort((a, b) => b._updatedAt - a._updatedAt);
     writeOperationalNotificationsLocal(merged);
+    recordSyncReceipt('notificacoes_operacionais', {
+      scopeId,
+      cursorUpdatedAt: cursorIso || extractMaxUpdatedAtIso(merged as any[]) || new Date().toISOString(),
+      etag: computeCollectionReceiptEtag(merged as any[], cursorIso),
+      count: merged.length,
+    });
     return merged;
   } catch {
     // Tabela notificacoes_operacionais pode ainda não ter sido criada pela migração SQL
@@ -351,6 +430,10 @@ export async function createOperationalNotificationConfirmed(
         markScopeWriteConfirmed('notificacoes_operacionais');
         upsertSwrRecord('notificacoes_operacionais', record);
         idbUpsertRecord('notificacoes_operacionais', record);
+        markSyncReceiptAfterWrite('notificacoes_operacionais', {
+          updatedAtIso: record.updatedAt,
+          docId: record.id,
+        });
       }
     } catch {
       // Fallback local preservado caso a migração SQL ainda não tenha sido aplicada
@@ -398,6 +481,9 @@ export function getOperationalNotificationsForUser(
         (user.schoolId && n.schoolId && user.schoolId === n.schoolId) ||
         areSameCanonicalSchool({ name: n.schoolName }, { name: user.schoolName });
       if (!sameSchool && user.role !== 'admin') return false;
+    }
+    if (n.roleDestino === 'admin') {
+      return user.role === 'admin';
     }
     if (n.roleDestino === 'diretor') {
       return isLeadership;

@@ -362,48 +362,75 @@ export function getPrefetchHandlers(
 const warmedRoles = new Set<string>();
 
 /**
- * Silently preloads the top primary routes & modals for the active role during browser idle time.
- * Excludes multi-hundred-KB document exporters (`vendor-pdf`, `vendor-excel`) to stay light on mobile data.
+ * Silently preloads primary routes for the active role during browser idle time so menu clicks render instantly.
+ * Excludes multi-hundred-KB document exporters (`vendor-pdf`, `vendor-excel`) and respects Save-Data mode.
  */
 export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean): () => void {
   if (typeof window === 'undefined') return () => {};
   const cacheKey = `${role}::${isSessionStarted ? '1' : '0'}`;
   if (warmedRoles.has(cacheKey)) return () => {};
 
-  const targets: string[] = !isSessionStarted
-    ? ['auth', 'servicos-rapidos']
+  const conn = (navigator as any)?.connection;
+  const isSaveData = Boolean(conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g');
+
+  const fullTargets: string[] = !isSessionStarted
+    ? ['auth', 'servicos-rapidos', 'materiais-programas', 'sobre', 'faq']
     : role === 'admin'
       ? [
+          'admin-estatisticas',
           'admin-escolas',
           'admin-alunos',
           'admin-professores',
           'admin-directores',
+          'admin-aprovacoes',
+          'admin-anuncios',
+          'admin-perfil',
+          'declaracao-efectividade',
+          'servicos-rapidos',
+          'materiais-programas',
+          'reunioes',
         ]
       : role === 'diretor'
         ? [
+            'diretor-estatisticas',
             'diretor-professores',
             'diretor-alunos',
             'diretor-pautas',
             'diretor-classes',
+            'diretor-salas',
+            'diretor-presenca',
+            'diretor-aprovacoes',
+            'diretor-perfil',
+            'declaracao-efectividade',
+            'servicos-rapidos',
+            'materiais-programas',
           ]
         : [
             'professor-turma',
             'professor-presenca',
             'professor-estatisticas',
+            'professor-perfil',
+            'declaracao-efectividade',
             'servicos-rapidos',
+            'materiais-programas',
           ];
+
+  const targets = isSaveData ? fullTargets.slice(0, 3) : fullTargets;
 
   let cancelled = false;
   let timerId: ReturnType<typeof setTimeout> | null = null;
   let idleId: number | null = null;
+  const childTimers: Array<ReturnType<typeof setTimeout>> = [];
 
   const runBatch = () => {
     if (cancelled) return;
     warmedRoles.add(cacheKey);
+    const staggerMs = isSaveData ? 250 : 90;
     targets.forEach((target, idx) => {
-      setTimeout(() => {
+      const child = setTimeout(() => {
         if (!cancelled) prefetchRoute(target);
-      }, idx * 240);
+      }, idx * staggerMs);
+      childTimers.push(child);
     });
   };
 
@@ -412,14 +439,15 @@ export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean
     | undefined;
 
   if (typeof ric === 'function') {
-    idleId = ric(runBatch, { timeout: 2200 });
+    idleId = ric(runBatch, { timeout: isSaveData ? 2200 : 900 });
   } else {
-    timerId = setTimeout(runBatch, 1400);
+    timerId = setTimeout(runBatch, isSaveData ? 1400 : 400);
   }
 
   return () => {
     cancelled = true;
     if (timerId !== null) clearTimeout(timerId);
+    for (const child of childTimers) clearTimeout(child);
     if (idleId !== null && typeof (window as any).cancelIdleCallback === 'function') {
       (window as any).cancelIdleCallback(idleId);
     }

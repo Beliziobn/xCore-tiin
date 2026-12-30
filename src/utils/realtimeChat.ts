@@ -253,7 +253,7 @@ class RealtimeChatManager {
           });
         },
         (err) => {
-          console.error('[RealtimeChat] Cloud subscription error:', err);
+          console.warn('[RealtimeChat] Cloud subscription fallback:', err);
         }
       );
     } catch (err) {

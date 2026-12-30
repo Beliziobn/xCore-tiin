@@ -22,6 +22,7 @@ import {
 } from '../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
 import { subscribeSigreBroadcast } from '../../utils/realtimeBroadcast';
+import { computeStudentAttendanceStats } from '../../utils/attendanceStorage';
 import {
   buildCanonicalMiniPautaId,
   calculateTrimesterAverage,
@@ -158,6 +159,23 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
   const [isSavedRecently, setIsSavedRecently] = useState(false);
   const [isSavingGrades, setIsSavingGrades] = useState(false);
+  const [attendanceSyncTick, setAttendanceSyncTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setAttendanceSyncTick((t) => t + 1);
+    window.addEventListener('sigre-attendance-updated', bump);
+    window.addEventListener('sigre-data-synced', bump);
+    return () => {
+      window.removeEventListener('sigre-attendance-updated', bump);
+      window.removeEventListener('sigre-data-synced', bump);
+    };
+  }, []);
+
+  const liveAttendanceStats = useMemo(
+    () => computeStudentAttendanceStats(currentStudent.id, currentStudent.name),
+    [currentStudent.id, currentStudent.name, attendanceSyncTick]
+  );
+  const liveAttendancePercent = liveAttendanceStats.rate ?? currentStudent.presencaPercent ?? 94;
   const [gradeSaveError, setGradeSaveError] = useState<string | null>(null);
   const [isMuralExpanded, setIsMuralExpanded] = useState(false);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<SchoolAnnouncement | null>(null);
@@ -892,7 +910,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         albinismo: studentAlbinismo,
         temNecessidadesEspeciais: studentTemNEE,
         tiposDeficiencia: studentTiposDeficiencia,
-        attendancePercent: currentStudent.presencaPercent,
+        attendancePercent: liveAttendancePercent,
       });
     } finally {
       setIsExportingBoletim(false);
@@ -1001,7 +1019,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             </div>
             <div className="rounded-[12px] bg-[#F8F9FA] py-2 px-1">
               <span className="block text-[11px] text-[#5F6368]">Frequência</span>
-              <strong className="text-[14px] font-semibold text-[#1F1F1F] tabular-nums">{currentStudent.presencaPercent ?? 94}%</strong>
+              <strong className="text-[14px] font-semibold text-[#1F1F1F] tabular-nums">{liveAttendancePercent}%</strong>
             </div>
             <div className="rounded-[12px] bg-[#F8F9FA] py-2 px-1">
               <span className="block text-[11px] text-[#5F6368]">Sala</span>
@@ -1224,7 +1242,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         {/* 3. Frequência */}
         <div className="metric-card">
           <div className="label">Frequência</div>
-          <div className="value">{currentStudent.presencaPercent ?? 94}%</div>
+          <div className="value">{liveAttendancePercent}%</div>
+          {liveAttendanceStats.total > 0 && (
+            <div className="text-[11px] text-[#6E6E73] mt-0.5 tabular-nums">
+              {liveAttendanceStats.presentes}/{liveAttendanceStats.total} chamadas ({liveAttendanceStats.faltas} falta{liveAttendanceStats.faltas === 1 ? '' : 's'})
+            </div>
+          )}
         </div>
 
         {/* 4. Situação Académica */}

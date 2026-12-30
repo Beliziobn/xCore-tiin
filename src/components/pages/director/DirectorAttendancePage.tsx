@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Calendar as CalendarIcon, Search, CheckCircle2, XCircle, Lock, AlertTriangle, Users, ShieldCheck, CheckCheck, Clock, Briefcase, ChevronDown } from 'lucide-react';
-import { type DateRange } from 'react-day-picker';
+import { Calendar as CalendarIcon, Search, CheckCircle2, XCircle, Lock, AlertTriangle, Users, ShieldCheck, CheckCheck, Clock, Briefcase, ChevronDown, FileText } from 'lucide-react';
 import { ptBR } from 'date-fns/locale';
 import { Calendar as CalendarPicker } from '@/components/ui/calendar-range-select-utils/calendar';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,6 +9,8 @@ import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 import { directorTeachersData } from '../../../data/directorData';
 import {
   TeacherAttendanceRecord,
+  TEACHER_ATTENDANCE_STORAGE_KEY,
+  formatLocalDateYMD,
   getStoredTeacherAttendance,
   saveTeacherAttendanceRecord,
   saveBatchTeacherAttendance,
@@ -19,6 +20,7 @@ import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/
 import { ModalShell } from '../../ui/SigrePrimitives';
 import { MobileFilterChips, NativeBottomSheet } from '../../mobile-native';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
+import { AbsenceReportDirectorModal } from '../../attendance/AbsenceReportDirectorModal';
 
 interface DirectorAttendancePageProps {
   onBackToTeachers?: () => void;
@@ -26,6 +28,7 @@ interface DirectorAttendancePageProps {
   teachers?: DirectorTeacher[];
   directorName?: string;
   schoolName?: string;
+  schoolId?: string;
   currentUser?: UserAccount | null;
 }
 
@@ -35,6 +38,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
   teachers: propTeachers,
   directorName = '',
   schoolName = '',
+  schoolId,
   currentUser = null,
 }) => {
   const canManageAttendance = !currentUser || hasSchoolCargoCapability(currentUser, 'canManageAttendance');
@@ -94,23 +98,16 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       return areSameCanonicalSchool({ name: tSchool }, { name: targetSchoolName });
     });
   }, [propTeachers, schoolName]);
-  const formatYMD = (d: Date) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-  const [selectedDate, setSelectedDate] = useState<string>(() => formatYMD(new Date()));
+  const [selectedDate, setSelectedDate] = useState<string>(() => formatLocalDateYMD());
   const [calendarOpen, setCalendarOpen] = useState(false);
   const calendarContainerRef = useRef<HTMLDivElement>(null);
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(() => {
+  const selectedDateObj = useMemo(() => {
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    if (y && m && d) return new Date(y, m - 1, d);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    return {
-      from: today,
-      to: today,
-    };
-  });
+    return today;
+  }, [selectedDate]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -133,14 +130,32 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'presente' | 'falta'>('all');
   const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+  const [absenceReportModalOpen, setAbsenceReportModalOpen] = useState(false);
   const [justificationModalTeacher, setJustificationModalTeacher] = useState<DirectorTeacher | null>(null);
   const [tempObservation, setTempObservation] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Sync records on load
+  // Sync records on load and whenever cloud hydration or cross-tab writes update attendance
   useEffect(() => {
-    setRecords(getStoredTeacherAttendance());
+    const refresh = () => setRecords(getStoredTeacherAttendance());
+    refresh();
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key === TEACHER_ATTENDANCE_STORAGE_KEY) refresh();
+    };
+    window.addEventListener('sigre-attendance-updated', refresh);
+    window.addEventListener('sigre-data-synced', refresh);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('sigre-attendance-updated', refresh);
+      window.removeEventListener('sigre-data-synced', refresh);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
+
+  // Clear uncommitted pending marks when changing date
+  useEffect(() => {
+    setPendingMarks({});
+  }, [selectedDate]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -273,6 +288,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       id: `att-tch-${teacher.id}-${selectedDate}`,
       teacherId: teacher.id,
       teacherName: teacher.name,
+      ...(schoolId ? { schoolId } : {}),
       schoolName: schoolName,
       shift: teacher.shift,
       date: selectedDate,
@@ -296,6 +312,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
   // Confirm and permanently lock all pending filled records
   const handleBatchLockAll = () => {
+    if (!canManageAttendance) return;
     const newRecordsToSave: TeacherAttendanceRecord[] = [];
 
     Object.entries(pendingMarks).forEach(([teacherId, markVal]) => {
@@ -309,6 +326,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
         id: `att-tch-${teacher.id}-${selectedDate}`,
         teacherId: teacher.id,
         teacherName: teacher.name,
+        ...(schoolId ? { schoolId } : {}),
         schoolName: schoolName,
         shift: teacher.shift,
         date: selectedDate,
@@ -359,7 +377,17 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       )}
 
       {/* Top Breadcrumb & Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-4 mb-6 pb-4 border-b border-[#E8E8ED]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-[#E8E8ED]">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setAbsenceReportModalOpen(true)}
+            className="h-10 px-4 rounded-full bg-[#232529] hover:bg-[#111214] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+          >
+            <FileText className="w-4 h-4" />
+            Relatório de Faltas → DME
+          </button>
+        </div>
 
         {/* Date Selector */}
         <div ref={calendarContainerRef} className="relative w-full sm:w-auto">
@@ -373,33 +401,26 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                 <CalendarIcon className="w-4 h-4 text-[#E05A4F] shrink-0" />
                 <span className="shrink-0">Data Lectiva:</span>
                 <span className="text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] px-3 py-1 rounded-full font-semibold transition-colors truncate">
-                  {dateRange?.from
-                    ? dateRange.from.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
-                    : selectedDate}
-                  {dateRange?.to && dateRange.to.getTime() !== dateRange.from?.getTime()
-                    ? ` – ${dateRange.to.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })}`
-                    : ''}
+                  {selectedDateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })}
                 </span>
               </span>
               <ChevronDown className={`w-3.5 h-3.5 text-[#6E6E73] shrink-0 transition-transform duration-200 ${calendarOpen ? 'rotate-180' : ''}`} />
             </button>
           </div>
 
-          {/* Popover with Custom Range Select Calendar styled as reference */}
+          {/* Popover with Single-Day Calendar matching the locked attendance sheet */}
           {calendarOpen && (
             <div className="absolute right-0 top-full mt-2 z-50 bg-white rounded-[24px] ring-1 ring-[#232529]/[0.06] shadow-[0_18px_48px_rgba(35,37,41,0.16)] p-4 w-[330px] sm:w-[350px] max-w-[calc(100vw-2rem)] select-none">
               <div className="flex items-center justify-between pb-2.5 mb-1.5 border-b border-[#E8E8ED]">
                 <div className="flex items-center gap-1.5">
                   <CalendarIcon className="w-3.5 h-3.5 text-[#E05A4F]" />
-                  <span className="text-xs font-bold text-[#232529]">Período Lectivo / Frequência</span>
+                  <span className="text-xs font-bold text-[#232529]">Data Lectiva do Livro de Ponto</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    const d = new Date();
-                    d.setHours(0, 0, 0, 0);
-                    setDateRange({ from: d, to: d });
-                    setSelectedDate(formatYMD(d));
+                    setSelectedDate(formatLocalDateYMD(new Date()));
+                    setCalendarOpen(false);
                   }}
                   className="text-[11px] font-semibold text-[#232529] hover:text-[#E05A4F] transition-colors cursor-pointer px-2 py-0.5 rounded-full hover:bg-[#F3F5F8]"
                 >
@@ -409,48 +430,36 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
               <div className="w-full flex justify-center">
                 <CalendarPicker
-                  mode="range"
+                  mode="single"
                   locale={ptBR}
-                  defaultMonth={dateRange?.from || new Date()}
-                  selected={dateRange}
-                  onSelect={(range) => {
-                    setDateRange(range);
-                    if (range?.from) {
-                      setSelectedDate(formatYMD(range.from));
+                  defaultMonth={selectedDateObj}
+                  selected={selectedDateObj}
+                  onSelect={(day) => {
+                    if (day) {
+                      setSelectedDate(formatLocalDateYMD(day));
+                      setCalendarOpen(false);
                     }
                   }}
                   className="w-full p-0"
                   classNames={{
-                    range_start: "bg-[#F3F5F8] rounded-l-full",
-                    range_end: "bg-[#F3F5F8] rounded-r-full",
                     day_button:
-                      "data-[range-end=true]:rounded-full! data-[range-start=true]:rounded-full! data-[range-start=true]:bg-[#E05A4F]! data-[range-start=true]:text-white! data-[range-start=true]:group-data-[focused=true]/day:ring-[#E05A4F]/25 data-[range-end=true]:bg-[#E05A4F]! data-[range-end=true]:text-white! data-[range-end=true]:group-data-[focused=true]/day:ring-[#E05A4F]/25 data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-[#F3F5F8] hover:rounded-full",
+                      "data-[selected-single=true]:rounded-full! data-[selected-single=true]:bg-[#E05A4F]! data-[selected-single=true]:text-white! hover:rounded-full",
                     today:
-                      "data-[selected=true]:rounded-l-none! rounded-full bg-accent! data-[selected=true]:bg-[#F3F5F8]! [&_button[data-range-middle=true]]:bg-transparent!",
+                      "rounded-full bg-[#F3F5F8] font-bold",
                   }}
                 />
               </div>
 
               <div className="mt-2.5 pt-2.5 border-t border-[#E8E8ED] flex items-center justify-between gap-2">
                 <div className="text-[11px] text-[#6E6E73] font-medium truncate">
-                  {dateRange?.from ? (
-                    <span>
-                      {dateRange.from.toLocaleDateString('pt-BR')}
-                      {dateRange?.to && dateRange.to.getTime() !== dateRange.from.getTime()
-                        ? ` – ${dateRange.to.toLocaleDateString('pt-BR')}`
-                        : ''}
-                    </span>
-                  ) : (
-                    <span>Período</span>
-                  )}
+                  <span>{selectedDateObj.toLocaleDateString('pt-BR')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
-                      const today = new Date();
-                      setDateRange({ from: today, to: today });
-                      setSelectedDate(formatYMD(today));
+                      setSelectedDate(formatLocalDateYMD(new Date()));
+                      setCalendarOpen(false);
                     }}
                     className="px-3 py-1 text-[11px] font-semibold text-[#383B42] hover:text-[#232529] bg-[#F3F5F8] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
                   >
@@ -461,7 +470,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                     onClick={() => setCalendarOpen(false)}
                     className="px-3.5 py-1 bg-[#E05A4F] hover:brightness-95 text-white rounded-full text-xs font-semibold transition-all cursor-pointer"
                   >
-                    Confirmar
+                    Fechar
                   </button>
                 </div>
               </div>
@@ -717,7 +726,16 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                   )}
                 </div>
 
-                {!isLocked && (
+                {!isLocked && !canManageAttendance && (
+                  <div className="pt-2 border-t border-[#E1E3E8]/70">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5F5F7] text-[#6E6E73] text-xs font-medium">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Aguardando registo</span>
+                    </span>
+                  </div>
+                )}
+
+                {!isLocked && canManageAttendance && (
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E1E3E8]/70">
                     <button
                       type="button"
@@ -1048,6 +1066,18 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
           </div>
         </div>
       </NativeBottomSheet>
+
+      <AbsenceReportDirectorModal
+        isOpen={absenceReportModalOpen}
+        onClose={() => setAbsenceReportModalOpen(false)}
+        schoolId={schoolId}
+        schoolName={schoolName}
+        directorName={directorName}
+        currentUser={currentUser}
+        teachers={teachers}
+        canManageAttendance={canManageAttendance}
+        onToast={showToast}
+      />
     </div>
   );
 };

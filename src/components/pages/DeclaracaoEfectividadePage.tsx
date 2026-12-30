@@ -12,6 +12,7 @@ import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 import { canUserAccessView } from '../../utils/authGuard';
 import { MobileFilterChips, NativeActionButton, NativeActionButtons } from '../mobile-native';
 import { safeArray } from '../../utils/gradeDataSanitizer';
+import { computeTeacherAttendanceStats } from '../../utils/attendanceStorage';
 
 import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
 import {
@@ -3421,6 +3422,15 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <p className="text-xs text-[#5F6368]">
                         B.I.: {selectedRecordForView.bi}, Agente: {selectedRecordForView.agente}
                       </p>
+                      {(() => {
+                        const att = computeTeacherAttendanceStats(undefined, selectedRecordForView.nome);
+                        if (att.total === 0 || att.rate === null) return null;
+                        return (
+                          <p className="text-[11px] font-semibold text-[#232529] mt-0.5 tabular-nums">
+                            Livro de Ponto: <span className="text-[#E05A4F]">{att.rate}%</span> ({att.presentes} presença{att.presentes === 1 ? '' : 's'} · {att.faltas} falta{att.faltas === 1 ? '' : 's'})
+                          </p>
+                        );
+                      })()}
                     </div>
                   </div>
 

@@ -28,17 +28,35 @@ import {
 } from '../../../utils/networkCounts';
 import { canonicalDisplayClass, normalizeScoreTo20, resolveStudentHasDocs } from '../../../utils/statisticsFilter';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+import { buildStudentAttendanceStatsMap } from '../../../utils/attendanceStorage';
+import { computeRealMonthlyAttendanceSeries } from '../../../utils/academicCalendar';
 
 const SigeOfficialViewerModal = lazyWithChunkRetry(() =>
   import('../../sige/SigeOfficialViewerModal').then((m) => ({ default: m.SigeOfficialViewerModal }))
 );
 
-function mapAdminStudentToProfile(st: AdminStudent, idx: number): StudentProfile {
+function mapAdminStudentToProfile(
+  st: AdminStudent,
+  idx: number,
+  attMap?: ReturnType<typeof buildStudentAttendanceStatsMap>
+): StudentProfile {
   const gRaw = (st.gender || '').toUpperCase();
   const genero: 'F' | 'M' = gRaw.startsWith('F') ? 'F' : 'M';
   const hasDocs = resolveStudentHasDocs(st);
   const media20 = normalizeScoreTo20(st.performanceScore ?? (st as any).averageGrade ?? 15);
-  const presenca = Number(st.presenceRate ?? (st as any).attendanceRate ?? 95);
+  const nk = String(st.name || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+  const realAtt =
+    (attMap && st.id ? attMap.byId.get(st.id) : undefined) ||
+    (attMap && nk ? attMap.byName.get(nk) : undefined);
+  const presenca =
+    realAtt && realAtt.rate !== null
+      ? realAtt.rate
+      : Number(st.presenceRate ?? (st as any).attendanceRate ?? 95);
   const cl = canonicalDisplayClass(st.gradeClass || st.registrationData?.classe || '1ª Classe');
   const tu = st.turma || st.registrationData?.turma || 'Turma A';
   const scName = st.schoolName || st.registrationData?.escola || 'Rede Municipal';
@@ -66,7 +84,10 @@ function mapAdminStudentToProfile(st: AdminStudent, idx: number): StudentProfile
     encarregado: `${st.guardianName || regAny.encarregado || regAny.encarregadoNome || 'Encarregado'} (${scName}, ${cl} - ${tu})`,
     telefone: (st as any).guardianPhone || regAny.telefone || '—',
     presencaPercent: presenca,
-    faltas: Math.max(0, Math.round(((100 - presenca) / 100) * 180)),
+    faltas:
+      realAtt && realAtt.total > 0
+        ? realAtt.faltas
+        : Math.max(0, Math.round(((100 - presenca) / 100) * 180)),
     disciplinas: ['Língua Portuguesa', 'Matemática', 'Estudo do Meio'],
     grades: [
       {
@@ -183,10 +204,21 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
     0
   );
 
-  const drillDownStudentProfiles = useMemo(
-    () => schoolDataset.students.map((st, idx) => mapAdminStudentToProfile(st, idx)),
-    [schoolDataset.students]
-  );
+  const [attendanceTick, setAttendanceTick] = useState(0);
+  React.useEffect(() => {
+    const bump = () => setAttendanceTick((t) => t + 1);
+    window.addEventListener('sigre-attendance-updated', bump);
+    window.addEventListener('sigre-data-synced', bump);
+    return () => {
+      window.removeEventListener('sigre-attendance-updated', bump);
+      window.removeEventListener('sigre-data-synced', bump);
+    };
+  }, []);
+
+  const drillDownStudentProfiles = useMemo(() => {
+    const attMap = buildStudentAttendanceStatsMap();
+    return schoolDataset.students.map((st, idx) => mapAdminStudentToProfile(st, idx, attMap));
+  }, [schoolDataset.students, attendanceTick]);
 
   const schoolApprovalRate = useMemo(() => {
     return computeRealApprovalRate(schoolDataset.students, schoolDataset.schools);
@@ -194,7 +226,23 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
 
   const schoolAttendanceRate = useMemo(() => {
     return computeRealAttendanceRate(schoolDataset.students, schoolDataset.schools);
-  }, [schoolDataset.students, schoolDataset.schools]);
+  }, [schoolDataset.students, schoolDataset.schools, attendanceTick]);
+
+  const monthlyAttendanceSeries = useMemo(() => {
+    const series = computeRealMonthlyAttendanceSeries({ students: schoolDataset.students });
+    const hasRealCalls = series.some((p) => p.totalPresentes > 0 || p.totalFaltas > 0);
+    if (hasRealCalls) return series;
+    return [
+      {
+        year: '2026/2027',
+        presencial: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0,
+        ead: 0,
+        totalPresentes: drillDownStudentProfiles.filter((s) => (s.presencaPercent ?? 100) >= 75).length,
+        totalFaltas: drillDownStudentProfiles.filter((s) => (s.presencaPercent ?? 100) < 75).length,
+        detalhe: `${totalStudentsCount} alunos activos · Sem chamadas diárias registadas ainda`,
+      },
+    ];
+  }, [schoolDataset.students, totalStudentsCount, schoolAttendanceRate, drillDownStudentProfiles, attendanceTick]);
 
   const genderBreakdown = useMemo(() => {
     let female = 0;
@@ -494,9 +542,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
 
             <div className="lg:col-span-7">
               <AttendanceAreaChart
-                data={[
-                  { year: '2026/2027', presencial: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos · Sem dados de anos anteriores` },
-                ]}
+                data={monthlyAttendanceSeries}
                 title="Presença e Assiduidade"
                 badgeText="Presença"
                 subtitle={`Presença média: ${totalStudentsCount > 0 ? schoolAttendanceRate : 0}% (${resolvedSchoolName})`}

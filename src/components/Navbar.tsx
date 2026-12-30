@@ -127,10 +127,18 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   const [vagasBadgeCount, setVagasBadgeCount] = useState(0);
   const [verificationTick, setVerificationTick] = useState(0);
   useEffect(() => {
-    const bump = () => setVerificationTick((t) => t + 1);
+    let verifyTimer: ReturnType<typeof setTimeout> | null = null;
+    const bump = () => {
+      if (verifyTimer) clearTimeout(verifyTimer);
+      verifyTimer = setTimeout(() => {
+        verifyTimer = null;
+        setVerificationTick((t) => t + 1);
+      }, 250);
+    };
     window.addEventListener('ucore-teachers-updated', bump);
     window.addEventListener('sigre-data-synced', bump);
     return () => {
+      if (verifyTimer) clearTimeout(verifyTimer);
       window.removeEventListener('ucore-teachers-updated', bump);
       window.removeEventListener('sigre-data-synced', bump);
     };
@@ -449,7 +457,21 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             read: Boolean(n.read || readIds.has(n.id)),
           }));
 
-        setNotifications(merged);
+        setNotifications((prev) => {
+          if (
+            prev.length === merged.length &&
+            prev.every(
+              (item, idx) =>
+                item.id === merged[idx].id &&
+                item.read === merged[idx].read &&
+                item.message === merged[idx].message &&
+                item.title === merged[idx].title
+            )
+          ) {
+            return prev;
+          }
+          return merged;
+        });
       } catch {}
     };
 
@@ -523,9 +545,15 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         : 0;
       if (typeof stats.pendingApplications === 'number' && !isFreshLive) {
         latestAppsCount = stats.pendingApplications;
-        setPendingAppsCount({ director: dirPending, admin: stats.pendingApplications });
+        setPendingAppsCount((prev) =>
+          prev.director === dirPending && prev.admin === stats.pendingApplications
+            ? prev
+            : { director: dirPending, admin: stats.pendingApplications! }
+        );
       } else {
-        setPendingAppsCount((prev) => ({ ...prev, director: dirPending }));
+        setPendingAppsCount((prev) =>
+          prev.director === dirPending ? prev : { ...prev, director: dirPending }
+        );
       }
       if (
         (activeRole === 'admin' || currentUser?.role === 'admin') &&
@@ -542,9 +570,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         latestQuickCount = 0;
         latestAppsCount = 0;
         setPendingQuickRequestsCount(0);
-        setPendingAppsCount({ director: 0, admin: 0 });
+        setPendingAppsCount((prev) =>
+          prev.director === 0 && prev.admin === 0 ? prev : { director: 0, admin: 0 }
+        );
         setVagasBadgeCount(0);
-        setNotifications([]);
+        setNotifications((prev) => (prev.length === 0 ? prev : emptyNotifications));
         return;
       }
       latestQuickCount = getQuickPendingCount();
@@ -554,10 +584,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         const admPending = all.filter((a) => String(a.status || 'pendente').toLowerCase() === 'pendente').length;
         const dirPending = computeDirectorPendingCount(all);
         latestAppsCount = admPending;
-        setPendingAppsCount({
-          director: dirPending,
-          admin: admPending,
-        });
+        setPendingAppsCount((prev) =>
+          prev.director === dirPending && prev.admin === admPending
+            ? prev
+            : { director: dirPending, admin: admPending }
+        );
       } catch {}
       scheduleNotifRebuild();
     };
@@ -573,7 +604,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         if (currentUser.role === 'admin') {
           fetchDashboardStats()
             .then((stats) => applyDashboardStats(stats))
-            .catch((err) => console.error('[Navbar] Erro ao obter estatísticas do dashboard:', err));
+            .catch(() => undefined);
         }
       }
     };

@@ -17,6 +17,13 @@ import {
 import { registerInideMaterialsRoutes } from "./server/inideMaterialsRoutes";
 import { registerDemandsAndPortalRoutes } from "./server/demandsAndPortalRoutes";
 import {
+  CACHE_CONTROL,
+  SingleFlightCoalescer,
+  appendVaryHeader,
+  computeWeakEtag,
+  isIfNoneMatchFresh,
+} from "./server/httpCacheUtils";
+import {
   validateAngolaBI,
   validateAngolaPhone,
   validateEmail,
@@ -89,8 +96,10 @@ async function startServer() {
     next();
   });
 
+  // Safe default for all /api/* responses: private, no-store (public catalog routes override explicitly)
   // Lightweight built-in non-blocking gzip compression for large /api/* JSON responses (> 16KB)
   app.use("/api", (req, res, next) => {
+    res.setHeader("Cache-Control", CACHE_CONTROL.PRIVATE_NO_STORE);
     const acceptEncoding = String(req.headers["accept-encoding"] || "");
     if (!acceptEncoding.includes("gzip")) return next();
     const origJson = res.json.bind(res);
@@ -109,7 +118,7 @@ async function startServer() {
               return;
             }
             res.setHeader("Content-Encoding", "gzip");
-            res.setHeader("Vary", "Accept-Encoding");
+            appendVaryHeader(res, "Accept-Encoding");
             res.setHeader("Content-Length", gz.length);
             res.end(gz);
           });
@@ -2372,6 +2381,7 @@ async function startServer() {
   let cachedSyncPayloadKey = "";
   let cachedSyncJsonBuf: Buffer | null = null;
   let cachedSyncGzipBuf: Buffer | null = null;
+  const syncGzipSingleFlight = new SingleFlightCoalescer<Buffer | null>();
   let pendingDiskSerialized: string | null = null;
   let diskWriteInFlight = false;
   let diskWriteSeq = 0;
@@ -2391,8 +2401,8 @@ async function startServer() {
   function sendCachedNetworkSyncResponse(req: express.Request, res: express.Response) {
     const etag = getNetworkSyncEtag();
     res.setHeader("ETag", etag);
-    res.setHeader("Cache-Control", "no-cache");
-    if (req.method === "GET" && req.headers["if-none-match"] === etag) {
+    res.setHeader("Cache-Control", CACHE_CONTROL.PRIVATE_NO_CACHE);
+    if (req.method === "GET" && isIfNoneMatchFresh(req.headers["if-none-match"], etag)) {
       return res.status(304).end();
     }
     const cacheKey = etag;
@@ -2413,26 +2423,35 @@ async function startServer() {
       if (cachedSyncGzipBuf) {
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         res.setHeader("Content-Encoding", "gzip");
-        res.setHeader("Vary", "Accept-Encoding");
+        appendVaryHeader(res, "Accept-Encoding");
         res.setHeader("Content-Length", cachedSyncGzipBuf.length);
         return res.end(cachedSyncGzipBuf);
       }
-      zlib.gzip(jsonBuf, { level: 4 }, (gzErr, gz) => {
-        if (res.headersSent) return;
-        res.setHeader("Content-Type", "application/json; charset=utf-8");
-        if (gzErr || !gz) {
-          res.setHeader("Content-Length", jsonBuf.length);
-          res.end(jsonBuf);
-          return;
-        }
-        if (cachedSyncPayloadKey === cacheKey) {
-          cachedSyncGzipBuf = gz;
-        }
-        res.setHeader("Content-Encoding", "gzip");
-        res.setHeader("Vary", "Accept-Encoding");
-        res.setHeader("Content-Length", gz.length);
-        res.end(gz);
-      });
+      void syncGzipSingleFlight
+        .run(cacheKey, () =>
+          new Promise<Buffer | null>((resolve) => {
+            zlib.gzip(jsonBuf, { level: 4 }, (gzErr, gz) => {
+              if (gzErr || !gz) return resolve(null);
+              if (cachedSyncPayloadKey === cacheKey) {
+                cachedSyncGzipBuf = gz;
+              }
+              resolve(gz);
+            });
+          })
+        )
+        .then((gz) => {
+          if (res.headersSent) return;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          if (!gz) {
+            res.setHeader("Content-Length", jsonBuf.length);
+            res.end(jsonBuf);
+            return;
+          }
+          res.setHeader("Content-Encoding", "gzip");
+          appendVaryHeader(res, "Accept-Encoding");
+          res.setHeader("Content-Length", gz.length);
+          res.end(gz);
+        });
       return;
     }
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -3487,7 +3506,7 @@ async function startServer() {
 
   // API routes FIRST
   app.get("/api/health", (req, res) => {
-    res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=60");
+    res.setHeader("Cache-Control", CACHE_CONTROL.PUBLIC_HEALTH);
     res.json({
       status: "ok",
       timestamp: new Date().toISOString(),
@@ -3534,7 +3553,7 @@ async function startServer() {
   ]);
 
   app.get("/api/network/state", (req, res) => {
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", CACHE_CONTROL.PRIVATE_NO_STORE);
     const rawFilter = String(req.query.collections || req.query.keys || "").trim();
     if (!rawFilter) {
       return res.json({
@@ -3567,7 +3586,7 @@ async function startServer() {
   });
 
   app.get("/api/network/schools", (req, res) => {
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", CACHE_CONTROL.PRIVATE_NO_STORE);
     res.json({
       success: true,
       schools: networkStore.schools,
@@ -3578,7 +3597,7 @@ async function startServer() {
 
   // Safe alias for legacy callers (prevents SPA HTML fallback from triggering static-only mode)
   app.get("/api/schools", (req, res) => {
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", CACHE_CONTROL.PRIVATE_NO_STORE);
     res.json({
       success: true,
       data: networkStore.schools,
@@ -3591,7 +3610,7 @@ async function startServer() {
   // SCHOOL STRUCTURE API (REAL ROOMS & LOGICAL TURMAS — PERSISTED TO DISK)
   // ============================================================================
   app.get("/api/structure/rooms-turmas", (req, res) => {
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Cache-Control", CACHE_CONTROL.PRIVATE_NO_STORE);
     const schoolIdFilter = String(req.query.schoolId || "").trim().toLowerCase();
     const schoolNameFilter = normalizeAscii(req.query.schoolName || "");
 
@@ -4677,6 +4696,7 @@ async function startServer() {
       users: { storeKey: "users", tombstonePrefix: "users" },
       quickRequests: { storeKey: "quickRequests", tombstonePrefix: "quickRequests" },
       announcements: { storeKey: "announcements", tombstonePrefix: "announcements" },
+      attendance: { storeKey: "studentAttendance", tombstonePrefix: "attendance" },
       student_attendance: { storeKey: "studentAttendance", tombstonePrefix: "student_attendance" },
       studentAttendance: { storeKey: "studentAttendance", tombstonePrefix: "student_attendance" },
       teacher_attendance: { storeKey: "teacherAttendance", tombstonePrefix: "teacher_attendance" },
@@ -4838,7 +4858,7 @@ async function startServer() {
   app.get("/api/network/sync", (req, res) => {
     const since = String(req.query.since || "").trim();
     if (since && networkStore.updatedAt && since === networkStore.updatedAt) {
-      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Cache-Control", CACHE_CONTROL.PRIVATE_NO_CACHE);
       return res.json({
         success: true,
         unchanged: true,
@@ -5401,7 +5421,7 @@ async function startServer() {
     const compactAck = Boolean(req.body?.compact) || String(req.query.compact || "") === "1";
     if (compactAck) {
       res.setHeader("ETag", getNetworkSyncEtag());
-      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Cache-Control", CACHE_CONTROL.PRIVATE_NO_STORE);
       return res.json({
         success: true,
         compact: true,
@@ -7150,30 +7170,59 @@ async function startServer() {
     };
   };
 
+  let memoPublicRuntime: {
+    payload: ReturnType<typeof buildPublicRuntimePayload>;
+    etag: string;
+    expiresAt: number;
+  } | null = null;
+  const RUNTIME_MEMO_TTL_MS = 30_000;
+
+  const getCachedPublicRuntime = () => {
+    const now = Date.now();
+    if (!memoPublicRuntime || now >= memoPublicRuntime.expiresAt) {
+      const payload = buildPublicRuntimePayload();
+      const etag = computeWeakEtag(JSON.stringify(payload));
+      memoPublicRuntime = { payload, etag, expiresAt: now + RUNTIME_MEMO_TTL_MS };
+    }
+    return memoPublicRuntime;
+  };
+
   app.options("/version.json", (_req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Cache-Control", CACHE_CONTROL.PUBLIC_RUNTIME_VERSION);
     return res.status(204).end();
   });
 
-  app.get("/version.json", (_req, res) => {
+  app.get("/version.json", (req, res) => {
+    const { payload, etag } = getCachedPublicRuntime();
     res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-    return res.json(buildPublicRuntimePayload());
+    res.setHeader("Cache-Control", CACHE_CONTROL.PUBLIC_RUNTIME_VERSION);
+    res.setHeader("ETag", etag);
+    appendVaryHeader(res, "Accept-Encoding");
+    if (isIfNoneMatchFresh(req.headers["if-none-match"], etag)) {
+      return res.status(304).end();
+    }
+    return res.json(payload);
   });
 
   app.options("/api/runtime-config", (_req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Cache-Control", CACHE_CONTROL.PUBLIC_RUNTIME_VERSION);
     return res.status(204).end();
   });
 
-  app.get("/api/runtime-config", (_req, res) => {
+  app.get("/api/runtime-config", (req, res) => {
+    const { payload, etag } = getCachedPublicRuntime();
     res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-    return res.json(buildPublicRuntimePayload());
+    res.setHeader("Cache-Control", CACHE_CONTROL.PUBLIC_RUNTIME_VERSION);
+    res.setHeader("ETag", etag);
+    appendVaryHeader(res, "Accept-Encoding");
+    if (isIfNoneMatchFresh(req.headers["if-none-match"], etag)) {
+      return res.status(304).end();
+    }
+    return res.json(payload);
   });
 
   // SEO files: robots.txt and sitemap.xml

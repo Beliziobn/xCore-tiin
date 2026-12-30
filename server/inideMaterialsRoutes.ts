@@ -22,6 +22,14 @@ import {
   normalizeGradeLevel,
   normalizeInideText,
 } from '../src/data/inideOfficialCatalog';
+import {
+  CACHE_CONTROL,
+  SingleFlightCoalescer,
+  appendVaryHeader,
+  computeFileWeakEtag,
+  computeWeakEtag,
+  isIfNoneMatchFresh,
+} from './httpCacheUtils';
 
 const MAX_OFFICIAL_CACHE_BYTES = 35 * 1024 * 1024; // 35 MB
 const MAX_IMPORT_DISK_BYTES = 45 * 1024 * 1024; // 45 MB
@@ -355,12 +363,22 @@ function sendFileWithRangeSupport(
 ) {
   const stat = fs.statSync(filePath);
   const totalSize = stat.size;
+  const fileEtag = computeFileWeakEtag(totalSize, stat.mtimeMs);
 
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Content-Type', contentType);
   res.setHeader('Content-Disposition', buildContentDisposition(downloadName, forceAttachment));
-  res.setHeader('Cache-Control', contentType.startsWith('image/') ? 'public, max-age=86400' : 'public, max-age=3600');
+  res.setHeader(
+    'Cache-Control',
+    contentType.startsWith('image/') ? CACHE_CONTROL.PUBLIC_INIDE_COVER : CACHE_CONTROL.PUBLIC_INIDE_PDF
+  );
+  res.setHeader('ETag', fileEtag);
   res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  const rangeHeader = req.headers.range;
+  if (!rangeHeader && isIfNoneMatchFresh(req.headers['if-none-match'], fileEtag)) {
+    return res.status(304).end();
+  }
 
   if (req.method === 'HEAD') {
     res.setHeader('Content-Length', String(totalSize));
@@ -377,7 +395,6 @@ function sendFileWithRangeSupport(
     });
   };
 
-  const rangeHeader = req.headers.range;
   if (rangeHeader && typeof rangeHeader === 'string' && contentType === 'application/pdf') {
     const match = rangeHeader.match(/bytes=(\d*)-(\d*)/i);
     if (match) {
@@ -479,6 +496,10 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
 
   const inFlightTasks = new Map<string, Promise<string | null>>();
   const coverErrorCooldown = new Map<string, number>();
+  const coverSingleFlight = new SingleFlightCoalescer<{ path: string; mime: string; etag: string } | null>();
+  const headProbeSingleFlight = new SingleFlightCoalescer<{ acceptRanges: string; contentLength?: string }>();
+  const headProbeCache = new Map<string, { acceptRanges: string; contentLength?: string; expiresAt: number }>();
+  const HEAD_PROBE_TTL_MS = 10 * 60 * 1000; // 10 min
 
   function getCachedFileIfValidPdf(cacheKey: string): string | null {
     try {
@@ -601,59 +622,85 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
     if (req.method === 'HEAD') {
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', buildContentDisposition(fileName, forceAttachment));
+      res.setHeader('Cache-Control', CACHE_CONTROL.PUBLIC_INIDE_PDF);
       res.setHeader('X-Content-Type-Options', 'nosniff');
 
-      // 1. Tenta HEAD com 1 retry curto
-      try {
-        const headResp = await fetchSafeWithRetry(
-          resolvedUrl,
-          { method: 'HEAD', headers: { Accept: 'application/pdf,*/*' } },
-          8_000,
-          1
-        );
-        if (headResp.ok) {
-          const len = headResp.headers.get('content-length');
-          const acceptRanges = (headResp.headers.get('accept-ranges') || '').toLowerCase();
-          res.setHeader('Accept-Ranges', acceptRanges === 'bytes' || len ? 'bytes' : 'none');
-          if (len && /^\d+$/.test(len)) res.setHeader('Content-Length', len);
-          return res.status(200).end();
-        }
-      } catch {
-        // Fallback para sonda Range GET abaixo (alguns portais falham em HEAD mas servem GET)
+      const cachedHead = headProbeCache.get(cacheKey);
+      if (cachedHead && Date.now() < cachedHead.expiresAt) {
+        res.setHeader('Accept-Ranges', cachedHead.acceptRanges);
+        if (cachedHead.contentLength) res.setHeader('Content-Length', cachedHead.contentLength);
+        return res.status(200).end();
       }
 
-      // 2. Fallback: sonda leve GET Range: bytes=0-0
-      try {
-        const probeResp = await fetchSafeWithRetry(
-          resolvedUrl,
-          { method: 'GET', headers: { Range: 'bytes=0-0', Accept: 'application/pdf,*/*' } },
-          10_000,
-          1
-        );
-        if (probeResp.status === 206) {
-          const cr = probeResp.headers.get('content-range') || '';
-          const totalMatch = cr.match(/\/(\d+)$/);
-          try {
-            await probeResp.body?.cancel();
-          } catch {}
-          res.setHeader('Accept-Ranges', 'bytes');
-          if (totalMatch?.[1]) res.setHeader('Content-Length', totalMatch[1]);
-          return res.status(200).end();
+      const probeMeta = await headProbeSingleFlight.run(`head:${cacheKey}`, async () => {
+        // 1. Tenta HEAD com 1 retry curto
+        try {
+          const headResp = await fetchSafeWithRetry(
+            resolvedUrl,
+            { method: 'HEAD', headers: { Accept: 'application/pdf,*/*' } },
+            8_000,
+            1
+          );
+          if (headResp.ok) {
+            const len = headResp.headers.get('content-length');
+            const acceptRanges = (headResp.headers.get('accept-ranges') || '').toLowerCase();
+            return {
+              acceptRanges: acceptRanges === 'bytes' || len ? 'bytes' : 'none',
+              contentLength: len && /^\d+$/.test(len) ? len : undefined,
+            };
+          }
+        } catch {
+          // Fallback para sonda Range GET abaixo (alguns portais falham em HEAD mas servem GET)
         }
-        if (probeResp.ok) {
-          const len = probeResp.headers.get('content-length');
-          try {
-            await probeResp.body?.cancel();
-          } catch {}
-          res.setHeader('Accept-Ranges', 'none');
-          if (len && /^\d+$/.test(len)) res.setHeader('Content-Length', len);
-          return res.status(200).end();
-        }
-      } catch {
-        // Não aborta com 502: deixa o pdf.js avançar para GET onde o cache/retry completo corre
-      }
 
-      res.setHeader('Accept-Ranges', 'none');
+        // 2. Fallback: sonda leve GET Range: bytes=0-0
+        try {
+          const probeResp = await fetchSafeWithRetry(
+            resolvedUrl,
+            { method: 'GET', headers: { Range: 'bytes=0-0', Accept: 'application/pdf,*/*' } },
+            10_000,
+            1
+          );
+          if (probeResp.status === 206) {
+            const cr = probeResp.headers.get('content-range') || '';
+            const totalMatch = cr.match(/\/(\d+)$/);
+            try {
+              await probeResp.body?.cancel();
+            } catch {}
+            return {
+              acceptRanges: 'bytes',
+              contentLength: totalMatch?.[1] || undefined,
+            };
+          }
+          if (probeResp.ok) {
+            const len = probeResp.headers.get('content-length');
+            try {
+              await probeResp.body?.cancel();
+            } catch {}
+            return {
+              acceptRanges: 'none',
+              contentLength: len && /^\d+$/.test(len) ? len : undefined,
+            };
+          }
+        } catch {
+          // Não aborta com 502: deixa o pdf.js avançar para GET onde o cache/retry completo corre
+        }
+
+        return { acceptRanges: 'none' };
+      });
+
+      if (probeMeta.contentLength || probeMeta.acceptRanges === 'bytes') {
+        headProbeCache.set(cacheKey, {
+          ...probeMeta,
+          expiresAt: Date.now() + HEAD_PROBE_TTL_MS,
+        });
+      }
+      if (probeMeta.acceptRanges === 'bytes') {
+        res.setHeader('Accept-Ranges', 'bytes');
+      } else {
+        res.setHeader('Accept-Ranges', 'none');
+      }
+      if (probeMeta.contentLength) res.setHeader('Content-Length', probeMeta.contentLength);
       return res.status(200).end();
     }
 
@@ -713,7 +760,7 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', buildContentDisposition(fileName, forceAttachment));
       res.setHeader('Accept-Ranges', upstream.status === 206 ? 'bytes' : (upstream.headers.get('accept-ranges') || 'bytes'));
-      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Cache-Control', CACHE_CONTROL.PUBLIC_INIDE_PDF);
       res.setHeader('X-Content-Type-Options', 'nosniff');
       const contentRange = upstream.headers.get('content-range');
       const contentLen = upstream.headers.get('content-length');
@@ -736,79 +783,125 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
     }
   }
 
-  async function serveCachedCover(res: express.Response, cacheKey: string, coverUrl?: string) {
+  async function serveCachedCover(
+    req: express.Request,
+    res: express.Response,
+    cacheKey: string,
+    coverUrl?: string
+  ) {
     if (!coverUrl) {
       return res.status(404).end();
     }
+    const safeKey = sanitizeInideId(cacheKey);
+    const exts: Array<'jpg' | 'png' | 'webp'> = ['jpg', 'png', 'webp'];
+    const findDiskCover = (): { path: string; mime: string; etag: string } | null => {
+      for (const ext of exts) {
+        try {
+          const candidate = resolveConfinedPath(cacheDir, `cover-${safeKey}.${ext}`);
+          if (fs.existsSync(candidate)) {
+            const stat = fs.statSync(candidate);
+            const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+            return {
+              path: candidate,
+              mime,
+              etag: computeFileWeakEtag(stat.size, stat.mtimeMs),
+            };
+          }
+        } catch {}
+      }
+      return null;
+    };
+
+    const sendCoverRecord = (hit: { path: string; mime: string; etag: string }) => {
+      res.setHeader('Content-Type', hit.mime);
+      res.setHeader('Cache-Control', CACHE_CONTROL.PUBLIC_INIDE_COVER);
+      res.setHeader('ETag', hit.etag);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (isIfNoneMatchFresh(req.headers['if-none-match'], hit.etag)) {
+        return res.status(304).end();
+      }
+      return fs.createReadStream(hit.path).pipe(res);
+    };
+
+    const diskHit = findDiskCover();
+    if (diskHit) {
+      return sendCoverRecord(diskHit);
+    }
+
     const lastErrTs = coverErrorCooldown.get(cacheKey);
     if (lastErrTs && Date.now() - lastErrTs < COVER_ERROR_COOLDOWN_MS) {
       return res.status(404).end();
     }
-    const safeKey = sanitizeInideId(cacheKey);
-    const exts = ['jpg', 'png', 'webp'];
-    for (const ext of exts) {
-      try {
-        const candidate = resolveConfinedPath(cacheDir, `cover-${safeKey}.${ext}`);
-        if (fs.existsSync(candidate)) {
-          const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
-          res.setHeader('Content-Type', mime);
-          res.setHeader('Cache-Control', 'public, max-age=86400');
-          return fs.createReadStream(candidate).pipe(res);
-        }
-      } catch {}
-    }
 
-    try {
-      const resp = await fetchSafeWithRetry(coverUrl, { method: 'GET' }, 18_000, 1);
-      if (!resp.ok) {
+    const fetched = await coverSingleFlight.run(`cover:${safeKey}`, async () => {
+      const recheck = findDiskCover();
+      if (recheck) return recheck;
+      try {
+        const resp = await fetchSafeWithRetry(coverUrl, { method: 'GET' }, 18_000, 1);
+        if (!resp.ok) {
+          coverErrorCooldown.set(cacheKey, Date.now());
+          return null;
+        }
+        const rawCtype = String(resp.headers.get('content-type') || '').toLowerCase().split(';')[0].trim();
+        const buf = Buffer.from(await resp.arrayBuffer());
+        if (buf.length < 16 || buf.length > 6 * 1024 * 1024) {
+          coverErrorCooldown.set(cacheKey, Date.now());
+          return null;
+        }
+        // Detecção por assinatura mágica (Xilonga devolve content-type null para ficheiros .webp)
+        let ext: 'jpg' | 'png' | 'webp' | null = null;
+        let mime = rawCtype;
+        if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+          ext = 'png';
+          mime = 'image/png';
+        } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+          ext = 'jpg';
+          mime = 'image/jpeg';
+        } else if (
+          buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+          buf.subarray(8, 12).toString('ascii') === 'WEBP'
+        ) {
+          ext = 'webp';
+          mime = 'image/webp';
+        } else if (rawCtype.startsWith('image/')) {
+          ext = rawCtype.includes('png') ? 'png' : rawCtype.includes('webp') ? 'webp' : 'jpg';
+          mime = rawCtype;
+        }
+        if (!ext) {
+          coverErrorCooldown.set(cacheKey, Date.now());
+          return null;
+        }
+        const outPath = resolveConfinedPath(cacheDir, `cover-${safeKey}.${ext}`);
+        const tmpPath = `${outPath}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+        fs.writeFileSync(tmpPath, buf);
+        fs.renameSync(tmpPath, outPath);
+        const stat = fs.statSync(outPath);
+        return {
+          path: outPath,
+          mime,
+          etag: computeFileWeakEtag(stat.size, stat.mtimeMs),
+        };
+      } catch {
         coverErrorCooldown.set(cacheKey, Date.now());
-        return res.status(404).end();
+        return null;
       }
-      const rawCtype = String(resp.headers.get('content-type') || '').toLowerCase().split(';')[0].trim();
-      const buf = Buffer.from(await resp.arrayBuffer());
-      if (buf.length < 16 || buf.length > 6 * 1024 * 1024) {
-        coverErrorCooldown.set(cacheKey, Date.now());
-        return res.status(404).end();
-      }
-      // Detecção por assinatura mágica (Xilonga devolve content-type null para ficheiros .webp)
-      let ext: 'jpg' | 'png' | 'webp' | null = null;
-      let mime = rawCtype;
-      if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-        ext = 'png';
-        mime = 'image/png';
-      } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-        ext = 'jpg';
-        mime = 'image/jpeg';
-      } else if (
-        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-        buf.subarray(8, 12).toString('ascii') === 'WEBP'
-      ) {
-        ext = 'webp';
-        mime = 'image/webp';
-      } else if (rawCtype.startsWith('image/')) {
-        ext = rawCtype.includes('png') ? 'png' : rawCtype.includes('webp') ? 'webp' : 'jpg';
-        mime = rawCtype;
-      }
-      if (!ext) {
-        coverErrorCooldown.set(cacheKey, Date.now());
-        return res.status(404).end();
-      }
-      const outPath = resolveConfinedPath(cacheDir, `cover-${safeKey}.${ext}`);
-      fs.promises.writeFile(outPath, buf).catch(() => {});
-      res.setHeader('Content-Type', mime);
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      return res.send(buf);
-    } catch {
-      coverErrorCooldown.set(cacheKey, Date.now());
+    });
+
+    if (!fetched) {
       return res.status(404).end();
     }
+    return sendCoverRecord(fetched);
   }
 
   // ------------------------------------------------------------------
   // 1. Leitura e Listagem Pública/Autenticada (escopo global + escola)
+  // Guardrail 1: canonizar schoolName via query; header legado sem query -> private, no-store
   // ------------------------------------------------------------------
   app.get('/api/inide-materials', (req, res) => {
-    const requestedSchool = normalizeInideText(String(req.query.schoolName || req.headers['x-sigre-school-name'] || ''));
+    const rawQuerySchool = String(req.query.schoolName || '').trim();
+    const rawHeaderSchool = String(req.headers['x-sigre-school-name'] || '').trim();
+    const usedLegacyHeaderOnly = !rawQuerySchool && Boolean(rawHeaderSchool);
+    const requestedSchool = normalizeInideText(rawQuerySchool || rawHeaderSchool);
     const all = options.getMaterials();
     const visible = all.filter((item) => {
       const target = normalizeInideText(item.targetSchoolName || '');
@@ -816,8 +909,21 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
       if (!requestedSchool) return false;
       return target === requestedSchool;
     });
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300, stale-while-revalidate=600');
-    return res.json({ success: true, materials: visible, count: visible.length });
+
+    const payload = { success: true, materials: visible, count: visible.length };
+    if (usedLegacyHeaderOnly) {
+      res.setHeader('Cache-Control', CACHE_CONTROL.PRIVATE_NO_STORE);
+      return res.json(payload);
+    }
+
+    const etag = computeWeakEtag(`${requestedSchool || 'global'}::${visible.length}::${visible.map((m) => `${m.id}:${m.updatedAt || ''}`).join('|')}`);
+    res.setHeader('Cache-Control', CACHE_CONTROL.PUBLIC_INIDE_LIST);
+    res.setHeader('ETag', etag);
+    appendVaryHeader(res, 'Accept-Encoding');
+    if (isIfNoneMatchFresh(req.headers['if-none-match'], etag)) {
+      return res.status(304).end();
+    }
+    return res.json(payload);
   });
 
   // ------------------------------------------------------------------
@@ -865,7 +971,7 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
   app.get('/api/inide-official/:id/cover', async (req, res) => {
     const id = sanitizeInideId(req.params.id);
     const entry = INIDE_OFFICIAL_CATALOG.find((c) => c.id === id);
-    await serveCachedCover(res, `official-${id}`, entry?.sourceCoverUrl);
+    await serveCachedCover(req, res, `official-${id}`, entry?.sourceCoverUrl);
   });
 
   const handleMaterialFile = async (req: express.Request, res: express.Response) => {
@@ -906,7 +1012,7 @@ export function registerInideMaterialsRoutes(app: express.Express, options: Regi
   app.get('/api/inide-materials/cover/:id', async (req, res) => {
     const id = sanitizeInideId(req.params.id);
     const item = options.getMaterials().find((m) => m.id === id);
-    await serveCachedCover(res, `mat-${id}`, item?.coverUrl);
+    await serveCachedCover(req, res, `mat-${id}`, item?.coverUrl);
   });
 
   const readOnlyCatalogGuard = (_req: express.Request, res: express.Response) =>

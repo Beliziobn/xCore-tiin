@@ -72,6 +72,7 @@ import { SearchIndexer } from '../../utils/searchIndexer';
 import { DualValidationService } from '../../services/dualValidationService';
 import { RollbackManager } from '../../services/rollbackManager';
 import { deduplicateSchoolsCanonical, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
+import { buildScopedStorageKey } from '../../utils/cacheScope';
 
 const TEACHER_DRAFT_STORAGE_KEY = 'ucore_teacher_draft_v1';
 
@@ -378,7 +379,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         lockedSchoolObj || defaultSchoolId || (defaultSchoolName.trim() && !isPlaceholderSchoolName(defaultSchoolName))
       );
       try {
-        const rawDraft = localStorage.getItem(TEACHER_DRAFT_STORAGE_KEY);
+        const rawDraft = localStorage.getItem(buildScopedStorageKey(TEACHER_DRAFT_STORAGE_KEY));
         if (rawDraft) {
           const d = JSON.parse(rawDraft);
           if (d && typeof d === 'object') {
@@ -797,6 +798,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       }
 
       try {
+        localStorage.removeItem(buildScopedStorageKey(TEACHER_DRAFT_STORAGE_KEY));
         localStorage.removeItem(TEACHER_DRAFT_STORAGE_KEY);
       } catch {}
 

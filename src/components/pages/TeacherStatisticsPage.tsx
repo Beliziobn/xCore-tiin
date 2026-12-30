@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowRight, Users } from 'lucide-react';
 import { StudentProfile, TeacherData, computeClassStats } from '../../data/teacherData';
 import type { TeacherTurmaAssignment } from '../../types';
@@ -10,6 +10,7 @@ import { DocumentStatusChart } from '../charts/DocumentStatusChart';
 import { ChartDrillDownModal, DrillDownFilter } from '../charts/ChartDrillDownModal';
 import { SchoolAnnouncementsBanner } from '../announcements/SchoolAnnouncementsBanner';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
+import { buildStudentAttendanceStatsMap } from '../../utils/attendanceStorage';
 
 interface TeacherStatisticsPageProps {
   onNavigateToClass: () => void;
@@ -30,8 +31,39 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
 }) => {
   const [drillDownFilter, setDrillDownFilter] = useState<DrillDownFilter | null>(null);
   const [isDrillDownOpen, setIsDrillDownOpen] = useState(false);
+  const [attendanceTick, setAttendanceTick] = useState(0);
 
-  const effectiveStudents = Array.isArray(students) ? students : [];
+  useEffect(() => {
+    const bump = () => setAttendanceTick((t) => t + 1);
+    window.addEventListener('sigre-attendance-updated', bump);
+    window.addEventListener('sigre-data-synced', bump);
+    return () => {
+      window.removeEventListener('sigre-attendance-updated', bump);
+      window.removeEventListener('sigre-data-synced', bump);
+    };
+  }, []);
+
+  const effectiveStudents = useMemo(() => {
+    const base = Array.isArray(students) ? students : [];
+    const attMap = buildStudentAttendanceStatsMap();
+    return base.map((s) => {
+      const byId = s.id ? attMap.byId.get(s.id) : undefined;
+      const nk = String(s.name || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ');
+      const stat = (byId && byId.rate !== null ? byId : undefined) || (nk ? attMap.byName.get(nk) : undefined);
+      if (!stat || stat.rate === null) return s;
+      return {
+        ...s,
+        presencaPercent: stat.rate,
+        faltas: stat.faltas,
+      };
+    });
+  }, [students, attendanceTick]);
+
   const classStats = computeClassStats(effectiveStudents);
 
   const openFilter = (filter: DrillDownFilter) => {

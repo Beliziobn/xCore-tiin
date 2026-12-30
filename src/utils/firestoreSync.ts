@@ -65,10 +65,19 @@ import {
 import {
   buildSwrKey,
   findSwrRecordById,
+  getSwrCache,
+  setSwrCache,
   swrFetch,
   invalidateSwrTable,
   clearAllSwrCache,
 } from './swrCache';
+import {
+  computeCollectionReceiptEtag,
+  extractMaxUpdatedAtIso,
+  getTableSyncPolicy,
+  isSyncReceiptFresh,
+  recordSyncReceipt,
+} from './syncReceiptStore';
 import { MAX_INLINE_DATA_URL_CHARS, sanitizeOversizedBase64InRecord } from './imageCompressor';
 import {
   syncMiniPautaBundleToSupabase,
@@ -888,13 +897,29 @@ export interface SchoolServerCounts {
 }
 
 export async function fetchDashboardStats(): Promise<DashboardStats | null> {
-  const cached = firestoreReadTtlCache.get(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`);
+  const memKey = `${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`;
+  const cached = firestoreReadTtlCache.get(memKey);
   if (cached && cached.expiresAt > Date.now() && cached.value) {
     return cached.value as DashboardStats;
   }
+
+  // Recibo Classe 1 no localStorage + snapshot no IndexedDB (0 requests no F5 dentro do TTL)
+  const swrStatsKey = buildSwrKey(STATS_COL, { doc: DASHBOARD_STATS_DOC_ID });
+  if (isSyncReceiptFresh(STATS_COL, DASHBOARD_STATS_DOC_ID)) {
+    const idbStats = await getSwrCache<DashboardStats>(swrStatsKey, getTableSyncPolicy(STATS_COL).ttlMs);
+    if (idbStats) {
+      firestoreReadTtlCache.set(memKey, {
+        value: idbStats,
+        expiresAt: Date.now() + 60_000,
+      });
+      return idbStats;
+    }
+  }
+
   if (isSupabaseConfigured()) {
     const rpcCounts = await supabaseFetchBadgeCounts();
     if (rpcCounts) {
+      const nowIso = new Date().toISOString();
       const rpcStats: DashboardStats = {
         totalSchools: rpcCounts.escolas,
         totalDirectors: rpcCounts.directores,
@@ -910,15 +935,29 @@ export async function fetchDashboardStats(): Promise<DashboardStats | null> {
         pendingQuickRequests: rpcCounts.servicos_pendentes,
         totalEfectividade: 0,
         totalDeclaracaoServico: 0,
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       };
-      firestoreReadTtlCache.set(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`, {
+      firestoreReadTtlCache.set(memKey, {
         value: rpcStats,
-        expiresAt: Date.now() + 30_000,
+        expiresAt: Date.now() + 60_000,
+      });
+      void setSwrCache(STATS_COL, swrStatsKey, rpcStats);
+      recordSyncReceipt(STATS_COL, {
+        scopeId: DASHBOARD_STATS_DOC_ID,
+        cursorUpdatedAt: nowIso,
+        count: rpcStats.totalSchools + rpcStats.totalTeachers + rpcStats.totalStudents,
       });
       return rpcStats;
     }
-    return supabaseGetDoc<DashboardStats>(STATS_COL, DASHBOARD_STATS_DOC_ID);
+    const docStats = await supabaseGetDoc<DashboardStats>(STATS_COL, DASHBOARD_STATS_DOC_ID);
+    if (docStats) {
+      void setSwrCache(STATS_COL, swrStatsKey, docStats);
+      recordSyncReceipt(STATS_COL, {
+        scopeId: DASHBOARD_STATS_DOC_ID,
+        cursorUpdatedAt: docStats.updatedAt || new Date().toISOString(),
+      });
+    }
+    return docStats;
   }
   return null;
 }
@@ -991,12 +1030,15 @@ export async function incrementDashboardStats(
 export async function fetchCollectionCount(
   colName: string,
   filters?: Array<{ field: string; op?: '==' | 'in'; value: any }>,
-  options?: { forceServer?: boolean; estimated?: boolean }
+  options?: { forceServer?: boolean; estimated?: boolean; returnNegativeOnError?: boolean }
 ): Promise<number> {
   if (isSupabaseConfigured()) {
-    return supabaseFetchCollectionCount(colName, filters, { estimated: options?.estimated });
+    return supabaseFetchCollectionCount(colName, filters, {
+      estimated: options?.estimated,
+      returnNegativeOnError: options?.returnNegativeOnError,
+    });
   }
-  return 0;
+  return options?.returnNegativeOnError ? -1 : 0;
 }
 
 /**
@@ -1052,9 +1094,20 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
   refreshStatsInFlight = (async (): Promise<DashboardStats | null> => {
   try {
     lastStatsServerRefreshAt = Date.now();
-    const estOpts = force ? { forceServer: true } : { estimated: true };
+    const estOpts = force
+      ? { forceServer: true, returnNegativeOnError: true }
+      : { estimated: true, returnNegativeOnError: true };
     const rpcCounts = isSupabaseConfigured() ? await supabaseFetchBadgeCounts(force) : null;
     const prevCached = cachedStats?.value as DashboardStats | undefined;
+
+    const resolveSafeCount = (incoming: number, prevVal?: number): number => {
+      if (incoming < 0) return typeof prevVal === 'number' && prevVal >= 0 ? prevVal : 0;
+      // Em modo `estimated`, `reltuples` pode devolver 0 temporariamente antes de ANALYZE: preservar valor anterior válido
+      if (!force && incoming === 0 && typeof prevVal === 'number' && prevVal > 0) {
+        return prevVal;
+      }
+      return incoming;
+    };
 
     // Só refaz as 8 consultas secundárias HEAD count=exact quando não há cache ou após >= 60s
     const shouldFetchSecondary =
@@ -1064,14 +1117,14 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
       lastSecondaryStatsFetchAt = Date.now();
     }
     const [
-      totalStaff,
-      totalUsers,
-      totalApplications,
-      approvedApplications,
-      rejectedApplications,
-      totalQuickRequests,
-      totalEfectividade,
-      totalDeclaracaoServico,
+      rawTotalStaff,
+      rawTotalUsers,
+      rawTotalApplications,
+      rawApprovedApplications,
+      rawRejectedApplications,
+      rawTotalQuickRequests,
+      rawTotalEfectividade,
+      rawTotalDeclaracaoServico,
     ] = shouldFetchSecondary
       ? await Promise.all([
           fetchCollectionCount(STAFF_COL, undefined, estOpts),
@@ -1095,12 +1148,12 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
         ];
 
     const [
-      totalSchools,
-      totalTeachers,
-      totalStudents,
-      totalDirectors,
-      pendingApplications,
-      pendingQuickRequests,
+      rawTotalSchools,
+      rawTotalTeachers,
+      rawTotalStudents,
+      rawTotalDirectors,
+      rawPendingApplications,
+      rawPendingQuickRequests,
     ] = rpcCounts
       ? [
           rpcCounts.escolas,
@@ -1124,20 +1177,20 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
         ]);
 
     const payload: DashboardStats = {
-      totalSchools,
-      totalTeachers,
-      totalStudents,
-      totalDirectors,
-      totalStaff,
-      totalUsers,
-      totalApplications,
-      pendingApplications,
-      approvedApplications,
-      rejectedApplications,
-      totalQuickRequests,
-      pendingQuickRequests,
-      totalEfectividade,
-      totalDeclaracaoServico,
+      totalSchools: resolveSafeCount(rawTotalSchools, prevCached?.totalSchools),
+      totalTeachers: resolveSafeCount(rawTotalTeachers, prevCached?.totalTeachers),
+      totalStudents: resolveSafeCount(rawTotalStudents, prevCached?.totalStudents),
+      totalDirectors: resolveSafeCount(rawTotalDirectors, prevCached?.totalDirectors),
+      totalStaff: resolveSafeCount(rawTotalStaff, prevCached?.totalStaff),
+      totalUsers: resolveSafeCount(rawTotalUsers, prevCached?.totalUsers),
+      totalApplications: resolveSafeCount(rawTotalApplications, prevCached?.totalApplications),
+      pendingApplications: resolveSafeCount(rawPendingApplications, prevCached?.pendingApplications),
+      approvedApplications: resolveSafeCount(rawApprovedApplications, prevCached?.approvedApplications),
+      rejectedApplications: resolveSafeCount(rawRejectedApplications, prevCached?.rejectedApplications),
+      totalQuickRequests: resolveSafeCount(rawTotalQuickRequests, prevCached?.totalQuickRequests),
+      pendingQuickRequests: resolveSafeCount(rawPendingQuickRequests, prevCached?.pendingQuickRequests),
+      totalEfectividade: resolveSafeCount(rawTotalEfectividade, prevCached?.totalEfectividade),
+      totalDeclaracaoServico: resolveSafeCount(rawTotalDeclaracaoServico, prevCached?.totalDeclaracaoServico),
       updatedAt: new Date().toISOString(),
     };
 
@@ -3948,10 +4001,10 @@ export async function saveBatchAttendanceToFirestore(
   }
 }
 
-export async function fetchAttendanceFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+export async function fetchAttendanceFromFirestore(limitCount: number = 500): Promise<any[]> {
   if (isSupabaseConfigured()) {
     return supabaseFetchCollectionPaginated<any>(ATTENDANCE_COL, {
-      maxItems: Math.min(Math.max(limitCount, 1), 500),
+      maxItems: Math.min(Math.max(limitCount, 1), 1000),
       orderField: 'updatedAt',
       orderDirection: 'desc',
     });
@@ -4744,17 +4797,33 @@ function hydrateOnceWithTtl<T>(
   onData: (data: T) => void
 ): void {
   const cacheKey = `${colKey}::${scopeTag}`;
+  const table = resolveSupabaseTable(colKey);
+  const policyTtl = getTableSyncPolicy(table).ttlMs;
   const effectiveTtlMs = Math.max(10_000, ttlMs);
+  const receiptTtlMs = Math.max(effectiveTtlMs, policyTtl);
   const lastAt = hydratedCollectionAt.get(cacheKey) || 0;
   if (lastAt > 0 && Date.now() - lastAt < effectiveTtlMs) return;
   hydratedCollectionAt.set(cacheKey, Date.now());
-  const table = resolveSupabaseTable(colKey);
   const swrKey = buildSwrKey(table, { scopeTag, hydrate: true });
+
+  // Verifica recibo leve no localStorage: se fresco após F5 e há cache em IndexedDB, evita GET ao Supabase
+  const receiptFresh = isSyncReceiptFresh(table, scopeTag, receiptTtlMs);
   swrFetch<T>({
     table,
     key: swrKey,
-    fetcher,
-    freshTtlMs: effectiveTtlMs,
+    fetcher: async () => {
+      const freshData = await fetcher();
+      const itemsArr = Array.isArray(freshData) ? (freshData as Array<Record<string, any>>) : [];
+      const cursorIso = extractMaxUpdatedAtIso(itemsArr) || new Date().toISOString();
+      recordSyncReceipt(table, {
+        scopeId: scopeTag,
+        cursorUpdatedAt: cursorIso,
+        etag: computeCollectionReceiptEtag(itemsArr, cursorIso),
+        count: itemsArr.length,
+      });
+      return freshData;
+    },
+    freshTtlMs: receiptFresh ? effectiveTtlMs : 0,
     onData: (data) => {
       if (data !== undefined && data !== null) {
         onData(data);
@@ -6312,13 +6381,13 @@ export function initViewScopedRealtimeSync(
     ensureLiveSubscription('grades', scopeTag, () => subscribeToMiniPautas(mergeAndPersistMiniPautas));
   }
 
-  // 7. ONE-TIME TTL ATTENDANCE (3-min TTL, limit 25)
+  // 7. ONE-TIME TTL ATTENDANCE (3-min TTL, up to 500 recent records, non-destructive merge)
   if (enabledCols.has('attendance')) {
     hydrateOnceWithTtl(
       'attendance',
       scopeTag,
       3 * 60_000,
-      () => fetchAttendanceFromFirestore(PAGINATION_PAGE_SIZE),
+      () => fetchAttendanceFromFirestore(500),
       (cloudAttendance) => {
         try {
           const localStudentsAtt = safeReadJsonArray<any>('ucore_student_attendance_records_v2');
@@ -6326,29 +6395,37 @@ export function initViewScopedRealtimeSync(
           const stuMap = new Map<string, any>();
           const teaMap = new Map<string, any>();
 
-          if (!isSupabaseConfigured()) {
-            localStudentsAtt.forEach((r) => {
-              if (!r || !r.studentId || !r.date || isBannedSchoolOrEntity(r)) return;
-              stuMap.set(`${r.studentId}_${r.date}`, r);
-            });
-            localTeachersAtt.forEach((r) => {
-              if (!r || !r.teacherId || !r.date || isBannedSchoolOrEntity(r)) return;
-              teaMap.set(`${r.teacherId}_${r.date}`, r);
-            });
-          }
+          // Always preserve existing local attendance records so partial cloud windows NEVER erase older days/classes
+          localStudentsAtt.forEach((r) => {
+            if (!r || !r.studentId || !r.date || isBannedSchoolOrEntity(r)) return;
+            stuMap.set(`${r.studentId}_${r.date}`, r);
+          });
+          localTeachersAtt.forEach((r) => {
+            if (!r || !r.teacherId || !r.date || isBannedSchoolOrEntity(r)) return;
+            teaMap.set(`${r.teacherId}_${r.date}`, r);
+          });
+
           cloudAttendance.forEach((ca) => {
             if (!ca || isBannedSchoolOrEntity(ca)) return;
             if (ca.attendanceKind === 'student' || ca.studentId) {
+              if (!ca.studentId || !ca.date) return;
               const k = `${ca.studentId}_${ca.date}`;
-              stuMap.set(k, mergeByRealtimeTimestamp(stuMap.get(k), ca));
+              const existing = stuMap.get(k);
+              // Never overwrite an already-locked record with an unlocked cloud row
+              if (existing?.isLocked && !ca.isLocked) return;
+              stuMap.set(k, mergeByRealtimeTimestamp(existing, ca));
             } else if (ca.attendanceKind === 'teacher' || ca.teacherId) {
+              if (!ca.teacherId || !ca.date) return;
               const k = `${ca.teacherId}_${ca.date}`;
-              teaMap.set(k, mergeByRealtimeTimestamp(teaMap.get(k), ca));
+              const existing = teaMap.get(k);
+              if (existing?.isLocked && !ca.isLocked) return;
+              teaMap.set(k, mergeByRealtimeTimestamp(existing, ca));
             }
           });
           const c1 = safeWriteJsonIfChanged('ucore_student_attendance_records_v2', Array.from(stuMap.values()));
           const c2 = safeWriteJsonIfChanged('ucore_teacher_attendance_records_v2', Array.from(teaMap.values()));
           if (c1 || c2) {
+            window.dispatchEvent(new CustomEvent('sigre-attendance-updated', { detail: { kind: 'sync' } }));
             window.dispatchEvent(new CustomEvent('sigre-data-synced'));
           }
         } catch (e) {
@@ -7223,6 +7300,38 @@ export async function forceCloudFullSync(scope?: {
         window.dispatchEvent(new CustomEvent('sigre-dashboard-stats-updated', { detail: counts }));
       }
       window.dispatchEvent(new CustomEvent('sigre-data-synced', { detail: { forced: true, counts } }));
+    }
+
+    const syncedReceiptEntries: Array<[string, Array<Record<string, any>>]> = [
+      [SCHOOLS_COL, cleanSchools as any[]],
+      [TEACHERS_COL, cleanTeachers as any[]],
+      [STUDENTS_COL, cleanStudents as any[]],
+      [DIRECTORS_COL, cleanDirectors as any[]],
+      [DME_STAFF_COL, cleanDmeStaff as any[]],
+      [STAFF_COL, cleanStaff as any[]],
+      [USERS_COL, cleanUsers as any[]],
+      [APPLICATIONS_COL, cleanApps as any[]],
+      [QUICK_REQUESTS_COL, cleanQuick as any[]],
+      [EFECTIVIDADE_COL, cleanEfec as any[]],
+      [DECLARACAO_SERVICO_COL, cleanDecl as any[]],
+      [GUIAS_FERIAS_COL, cleanGuiasFerias as any[]],
+      [GUIAS_COLOCACAO_COL, cleanGuiasColocacao as any[]],
+      [FICHAS_AVALIACAO_COL, cleanFichas as any[]],
+      [CADASTRO_DOCENTE_COL, cleanCadastro as any[]],
+      [ROOMS_COL, cleanRooms as any[]],
+      [CLASSES_COL, cleanClasses as any[]],
+      [GRADES_COL, cleanGrades as any[]],
+      [ANNOUNCEMENTS_COL, cleanAnnouncements as any[]],
+    ];
+    for (const [colName, rows] of syncedReceiptEntries) {
+      const resolvedTbl = resolveSupabaseTable(colName);
+      const maxIso = extractMaxUpdatedAtIso(rows) || new Date().toISOString();
+      recordSyncReceipt(resolvedTbl, {
+        scopeId: 'all',
+        cursorUpdatedAt: maxIso,
+        etag: computeCollectionReceiptEtag(rows, maxIso),
+        count: rows.length,
+      });
     }
 
     return {

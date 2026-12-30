@@ -45,19 +45,26 @@ export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
 ) => {
-  return onAuthStateChanged(auth, async (user: User | null) => {
-    if (user) {
-      if (cachedAccessToken) {
-        onAuthSuccess?.(user, cachedAccessToken);
-      } else if (!isSigningIn) {
+  return onAuthStateChanged(
+    auth,
+    async (user: User | null) => {
+      if (user) {
+        if (cachedAccessToken) {
+          onAuthSuccess?.(user, cachedAccessToken);
+        } else if (!isSigningIn) {
+          cachedAccessToken = null;
+          onAuthFailure?.();
+        }
+      } else {
         cachedAccessToken = null;
         onAuthFailure?.();
       }
-    } else {
+    },
+    () => {
       cachedAccessToken = null;
       onAuthFailure?.();
     }
-  });
+  );
 };
 
 export interface GoogleSignInResult {
@@ -145,6 +152,19 @@ export const googleSignIn = async (): Promise<GoogleSignInResult | null> => {
         accessToken: '',
         popupBlocked: true,
         error: 'auth/popup-blocked',
+      };
+    }
+
+    const isNetworkError =
+      errorCode === 'auth/network-request-failed' ||
+      errorMsg.includes('auth/network-request-failed');
+
+    if (isNetworkError) {
+      return {
+        user: null,
+        accessToken: '',
+        error:
+          'Falha de ligação ao serviço de autenticação Google. Verifique a sua internet ou entre com o seu e-mail e palavra-passe institucionais.',
       };
     }
 

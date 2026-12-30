@@ -131,8 +131,10 @@ export async function waitForFirebaseAuthReady(timeoutMs: number = 500): Promise
   if (firebaseAuthSettled || !auth || typeof (auth as any).authStateReady !== 'function') return;
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
+    // Attach .catch() directly to authStateReady() so a late rejection after timeoutMs never becomes unhandled
+    const safeReadyPromise = Promise.resolve((auth as any).authStateReady()).catch(() => undefined);
     await Promise.race([
-      (auth as any).authStateReady(),
+      safeReadyPromise,
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, timeoutMs);
       }),
@@ -197,34 +199,42 @@ function attachFirebaseAuthStateBridge(): void {
   authListenerAttached = true;
   try {
     let lastDispatchedUid: string | null | undefined = undefined;
-    onIdTokenChanged(auth, async (user) => {
-      firebaseAuthSettled = true;
-      const uid = user?.uid || null;
-      if (!user) {
-        cachedFirebaseJwt = null;
-      } else {
-        try {
-          const token = await user.getIdToken(false);
-          cachedFirebaseJwt = {
-            uid: user.uid,
-            token,
-            expMs: parseJwtExpiryMs(token) || Date.now() + 45 * 60 * 1000,
-          };
-        } catch {
+    onIdTokenChanged(
+      auth,
+      async (user) => {
+        firebaseAuthSettled = true;
+        const uid = user?.uid || null;
+        if (!user) {
           cachedFirebaseJwt = null;
+        } else if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+          try {
+            const token = await user.getIdToken(false);
+            cachedFirebaseJwt = {
+              uid: user.uid,
+              token,
+              expMs: parseJwtExpiryMs(token) || Date.now() + 45 * 60 * 1000,
+            };
+          } catch {
+            cachedFirebaseJwt = null;
+          }
         }
+        if (uid !== lastDispatchedUid) {
+          lastDispatchedUid = uid;
+          try {
+            window.dispatchEvent(
+              new CustomEvent('sigre-firebase-auth-changed', {
+                detail: { uid, email: user?.email || null },
+              })
+            );
+          } catch {}
+        }
+      },
+      () => {
+        // Silencia falhas transitórias de rede do listener Firebase Auth (ex.: auth/network-request-failed)
+        firebaseAuthSettled = true;
+        cachedFirebaseJwt = null;
       }
-      if (uid !== lastDispatchedUid) {
-        lastDispatchedUid = uid;
-        try {
-          window.dispatchEvent(
-            new CustomEvent('sigre-firebase-auth-changed', {
-              detail: { uid, email: user?.email || null },
-            })
-          );
-        } catch {}
-      }
-    });
+    );
   } catch {
     // Ignora em ambientes sem suporte a auth listener
   }
@@ -258,6 +268,9 @@ export function getSupabaseClient(): SupabaseClient | null {
                   cachedFirebaseJwt.expMs > Date.now() + 60_000
                 ) {
                   return cachedFirebaseJwt.token;
+                }
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                  return cachedFirebaseJwt && cachedFirebaseJwt.uid === user.uid ? cachedFirebaseJwt.token : null;
                 }
                 if (typeof user.getIdToken === 'function') {
                   const fresh = await user.getIdToken(false);

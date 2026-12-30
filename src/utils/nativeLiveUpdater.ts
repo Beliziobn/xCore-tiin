@@ -62,7 +62,12 @@ function isLocalDevPreviewHost(): boolean {
   if (typeof window === 'undefined' || !window.location) return false;
   if (isLocalStandaloneOrigin()) return false;
   const host = (window.location.hostname || '').toLowerCase();
-  return host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0';
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '0.0.0.0' ||
+    host.endsWith('.run.app')
+  );
 }
 
 function getRunningBuildId(): string {
@@ -194,15 +199,17 @@ export function startNativeLiveUpdater(options?: {
 }): () => void {
   if (typeof window === 'undefined') return () => {};
 
-  const intervalMs = Math.max(30_000, options?.intervalMs ?? 90_000);
+  const intervalMs = Math.max(5 * 60_000, options?.intervalMs ?? 15 * 60_000);
+  const MIN_CHECK_COOLDOWN_MS = 5 * 60_000;
   let lastCheckAt = 0;
   let stopped = false;
 
   const runCheck = () => {
     if (stopped) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const now = Date.now();
-    if (now - lastCheckAt < 15_000) return;
+    if (now - lastCheckAt < MIN_CHECK_COOLDOWN_MS) return;
     lastCheckAt = now;
     void checkForLivePortalUpdate({
       reloadIfChanged: true,
@@ -210,7 +217,8 @@ export function startNativeLiveUpdater(options?: {
     });
   };
 
-  const bootTimer = window.setTimeout(runCheck, 1500);
+  // Adiado 8s após o arranque para nunca competir com o primeiro carregamento/hidratação
+  const bootTimer = window.setTimeout(runCheck, 8_000);
   const pollTimer = window.setInterval(runCheck, intervalMs);
 
   const onVisibility = () => {
@@ -219,13 +227,11 @@ export function startNativeLiveUpdater(options?: {
     }
   };
   const onOnline = () => runCheck();
-  const onFocus = () => runCheck();
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibility);
   }
   window.addEventListener('online', onOnline);
-  window.addEventListener('focus', onFocus);
 
   return () => {
     stopped = true;
@@ -235,6 +241,5 @@ export function startNativeLiveUpdater(options?: {
       document.removeEventListener('visibilitychange', onVisibility);
     }
     window.removeEventListener('online', onOnline);
-    window.removeEventListener('focus', onFocus);
   };
 }

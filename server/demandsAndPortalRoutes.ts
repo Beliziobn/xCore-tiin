@@ -16,6 +16,12 @@ import {
   validateDeclarationForm,
   validateIsoDate,
 } from '../src/utils/formValidation';
+import {
+  CACHE_CONTROL,
+  appendVaryHeader,
+  computeWeakEtag,
+  isIfNoneMatchFresh,
+} from './httpCacheUtils';
 
 export interface DemandsAuthResult {
   ok: boolean;
@@ -198,41 +204,85 @@ export function registerDemandsAndPortalRoutes(
   const defaultIssuePlace = options.defaultIssuePlace || 'Quêssua, Malanje';
   const declarationPrefix = options.declarationPrefix || 'DECL-2026';
 
+  const PORTAL_CONFIG_MEMO_TTL_MS = 30_000;
+  let memoPortalConfig: {
+    signature: string;
+    expiresAt: number;
+    config: PublicPortalConfig;
+    etag: string;
+  } | null = null;
+
   // --------------------------------------------------------------------------
-  // 1. PUBLIC PORTAL CONFIG (NO LOGIN, NO SELO DIGITAL)
+  // 1. PUBLIC PORTAL CONFIG (NO LOGIN, NO SELO DIGITAL — CLOUDFLARE CACHEABLE)
   // --------------------------------------------------------------------------
-  app.get('/api/public/portal-config', (_req, res) => {
+  app.get('/api/public/portal-config', (req, res) => {
     const rawSchools = Array.isArray(options.getSchools()) ? options.getSchools() : [];
-    const units = rawSchools
-      .filter((s) => s && (s.name || s.nomeOficial))
-      .map((s) => ({
-        id: String(s.id || ''),
-        name: String(s.name || s.nomeOficial || '').trim(),
-        municipality: String(s.municipality || s.registrationData?.endereco?.municipio || 'Quêssua').trim(),
-        province: String(s.province || s.registrationData?.endereco?.provincia || 'Malanje').trim(),
-        directorName: String(s.directorName || s.registrationData?.director?.nome || '').trim() || undefined,
-        location: String(s.location || '').trim() || undefined,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-AO'));
+    const signature = `${rawSchools.length}:${rawSchools
+      .slice(0, 5)
+      .map((s) => `${s?.id || ''}:${s?.updatedAt || s?.name || ''}`)
+      .join('|')}:${defaultIssuePlace}:${declarationPrefix}`;
 
-    const config: PublicPortalConfig = {
-      allowPublicQuickServices: true,
-      enableEfectividade: true,
-      enableServico: true,
-      defaultIssuePlace,
-      declarationPrefix,
-      units,
-    };
+    const now = Date.now();
+    if (!memoPortalConfig || memoPortalConfig.signature !== signature || now >= memoPortalConfig.expiresAt) {
+      const units = rawSchools
+        .filter((s) => s && (s.name || s.nomeOficial))
+        .map((s) => ({
+          id: String(s.id || ''),
+          name: String(s.name || s.nomeOficial || '').trim(),
+          municipality: String(s.municipality || s.registrationData?.endereco?.municipio || 'Quêssua').trim(),
+          province: String(s.province || s.registrationData?.endereco?.provincia || 'Malanje').trim(),
+          directorName: String(s.directorName || s.registrationData?.director?.nome || '').trim() || undefined,
+          location: String(s.location || '').trim() || undefined,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-AO'));
 
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(config);
+      const config: PublicPortalConfig = {
+        allowPublicQuickServices: true,
+        enableEfectividade: true,
+        enableServico: true,
+        defaultIssuePlace,
+        declarationPrefix,
+        units,
+      };
+      const etag = computeWeakEtag(JSON.stringify(config));
+      memoPortalConfig = {
+        signature,
+        expiresAt: now + PORTAL_CONFIG_MEMO_TTL_MS,
+        config,
+        etag,
+      };
+    }
+
+    res.setHeader('Cache-Control', CACHE_CONTROL.PUBLIC_PORTAL_CONFIG);
+    res.setHeader('ETag', memoPortalConfig.etag);
+    appendVaryHeader(res, 'Accept-Encoding');
+    if (isIfNoneMatchFresh(req.headers['if-none-match'], memoPortalConfig.etag)) {
+      return res.status(304).end();
+    }
+    return res.json(memoPortalConfig.config);
   });
+
+  // Bounded idempotency registry for immediate official public declarations (5 min TTL)
+  const PUBLIC_DECL_IDEMPOTENCY_TTL_MS = 5 * 60_000;
+  const publicDeclIdempotencyMap = new Map<string, { item: PublicDeclarationItem; expiresAt: number }>();
 
   // --------------------------------------------------------------------------
   // 2. PUBLIC DECLARATIONS SUBMISSION (NO LOGIN, NO SELO DIGITAL / NO QR)
+  // Immediate official act with idempotency key support
   // --------------------------------------------------------------------------
   app.post('/api/public/declarations', (req, res) => {
     const body = req.body || {};
+    const rawIdemKey = String(req.headers['x-idempotency-key'] || body.idempotencyKey || '').trim().slice(0, 128);
+    if (rawIdemKey) {
+      const cached = publicDeclIdempotencyMap.get(rawIdemKey);
+      if (cached && Date.now() < cached.expiresAt) {
+        return res.status(200).json({
+          success: true,
+          idempotent: true,
+          item: cached.item,
+        });
+      }
+    }
     const rawType = String(body.serviceType || '').trim().toLowerCase();
     const serviceType: QuickDeclarationServiceType | null =
       rawType === 'efectividade' || rawType === 'servico' ? rawType : null;
@@ -311,6 +361,17 @@ export function registerDemandsAndPortalRoutes(
       ipAddress: options.getClientIp ? options.getClientIp(req) : undefined,
     });
 
+    if (rawIdemKey) {
+      if (publicDeclIdempotencyMap.size >= 1000) {
+        const firstKey = publicDeclIdempotencyMap.keys().next().value;
+        if (firstKey) publicDeclIdempotencyMap.delete(firstKey);
+      }
+      publicDeclIdempotencyMap.set(rawIdemKey, {
+        item,
+        expiresAt: Date.now() + PUBLIC_DECL_IDEMPOTENCY_TTL_MS,
+      });
+    }
+
     return res.status(201).json({
       success: true,
       item,
@@ -334,7 +395,7 @@ export function registerDemandsAndPortalRoutes(
       schoolName: actor.actorSchoolName,
     }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cache-Control', CACHE_CONTROL.PRIVATE_NO_STORE);
     return res.json({
       success: true,
       items: filtered,

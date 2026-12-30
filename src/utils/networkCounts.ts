@@ -2,6 +2,7 @@ import type { AdminSchool, AdminStudent, AdminTeacher } from '../types';
 import { getSupabaseClient } from '../supabase';
 import { getSubdirectorRoleProfile } from './teacherStorage';
 import { doesStudentBelongToSchool, doesTeacherBelongToSchool, resolveCanonicalSchool } from './schoolMatcher';
+import { buildStudentAttendanceStatsMap } from './attendanceStorage';
 
 /**
  * Checks whether a turma or grade-class string is a placeholder or administrative role
@@ -460,16 +461,33 @@ export function computeRealAttendanceRate(
   schools: AdminSchool[] = []
 ): number {
   if (students && students.length > 0) {
-    const withAtt = students.filter((s) => {
-      const val = Number(s.presenceRate ?? (s as any).attendanceRate ?? 0);
-      return Number.isFinite(val) && val > 0;
-    });
-    if (withAtt.length > 0) {
-      const sum = withAtt.reduce(
-        (acc, s) => acc + Number(s.presenceRate ?? (s as any).attendanceRate ?? 0),
-        0
-      );
-      return Number((sum / withAtt.length).toFixed(1));
+    const attMap = buildStudentAttendanceStatsMap();
+    const resolveRate = (s: AdminStudent): number | null => {
+      const byId = s.id ? attMap.byId.get(s.id) : undefined;
+      if (byId && byId.rate !== null) return byId.rate;
+      const nk = String(s.name || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ');
+      const byName = nk ? attMap.byName.get(nk) : undefined;
+      if (byName && byName.rate !== null) return byName.rate;
+      const fallback = Number(s.presenceRate ?? (s as any).attendanceRate ?? 0);
+      return Number.isFinite(fallback) && fallback > 0 ? fallback : null;
+    };
+
+    let sum = 0;
+    let count = 0;
+    for (const s of students) {
+      const r = resolveRate(s);
+      if (r !== null) {
+        sum += r;
+        count++;
+      }
+    }
+    if (count > 0) {
+      return Number((sum / count).toFixed(1));
     }
     return 0;
   }

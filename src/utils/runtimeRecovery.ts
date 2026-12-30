@@ -60,32 +60,40 @@ export async function cleanupStaleServiceWorkersAndCaches(forceAll: boolean = fa
   if (typeof window === 'undefined') return;
 
   try {
-    // 1. Desregistar qualquer Service Worker ativo ou em espera no domínio
+    // 1. Desregistar Service Workers obsoletos (sem matar o /sw.js ativo em arranque normal)
     if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistrations === 'function') {
       const registrations = await navigator.serviceWorker.getRegistrations();
-      if (registrations.length > 0) {
+      const staleRegistrations = forceAll
+        ? registrations
+        : registrations.filter((reg) => {
+            const scriptUrl =
+              reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || '';
+            return Boolean(scriptUrl && !scriptUrl.endsWith('/sw.js'));
+          });
+      if (staleRegistrations.length > 0) {
         await Promise.allSettled(
-          registrations.map(async (reg) => {
+          staleRegistrations.map(async (reg) => {
             try {
               await reg.unregister();
-              console.info('[SIGRE Recovery] Service Worker obsoleto desregistado:', reg.scope);
             } catch {}
           })
         );
       }
     }
 
-    // 2. Limpar buckets da Cache Storage API (Workbox / PWA / Vite caches antigos)
+    // 2. Limpar buckets legados da Cache Storage API (mantendo o cache ativo em arranque normal)
     if ('caches' in window && typeof window.caches?.keys === 'function') {
       const alreadyCleaned = !forceAll && sessionStorage.getItem(SW_CLEANUP_DONE_KEY) === '1';
       if (!alreadyCleaned) {
         const keys = await window.caches.keys();
-        if (keys.length > 0) {
+        const staleKeys = forceAll
+          ? keys
+          : keys.filter((k) => /workbox|legacy|old|v1$/i.test(k) && !k.includes('sigre-pwa'));
+        if (staleKeys.length > 0) {
           await Promise.allSettled(
-            keys.map(async (key) => {
+            staleKeys.map(async (key) => {
               try {
                 await window.caches.delete(key);
-                console.info('[SIGRE Recovery] Cache Storage antigo removido:', key);
               } catch {}
             })
           );
@@ -95,8 +103,8 @@ export async function cleanupStaleServiceWorkersAndCaches(forceAll: boolean = fa
         } catch {}
       }
     }
-  } catch (err) {
-    console.warn('[SIGRE Recovery] Aviso durante limpeza preventiva de Service Workers/Caches:', err);
+  } catch {
+    // Ignora silenciosamente em sandboxes restritos
   }
 }
 
@@ -173,15 +181,32 @@ export function scheduleIdleLocalStorageWrite(
   let cancelled = false;
   let idleId: number | null = null;
   let timerId: ReturnType<typeof setTimeout> | null = null;
+  let baselineRaw: string | null = null;
+  try {
+    baselineRaw = localStorage.getItem(key);
+  } catch {
+    baselineRaw = null;
+  }
 
   const commit = () => {
     if (cancelled) return;
     try {
+      const currentRaw = localStorage.getItem(key);
+      // Se outro sincronizador (ex.: Supabase Realtime/SWR) já atualizou esta chave enquanto
+      // esta escrita ociosa aguardava na fila, NÃO sobrescrever dados mais recentes com estado React antigo!
+      if (currentRaw !== baselineRaw) {
+        if (currentRaw !== null) {
+          lastIdleWrittenValues.set(key, currentRaw);
+          onWritten?.(currentRaw);
+        }
+        return;
+      }
       const serialized = JSON.stringify(getValue());
       if (serialized.length > MAX_SAFE_LOCAL_STORAGE_CHARS) {
         return;
       }
-      if (lastIdleWrittenValues.get(key) === serialized) {
+      if (currentRaw === serialized || lastIdleWrittenValues.get(key) === serialized) {
+        lastIdleWrittenValues.set(key, serialized);
         onWritten?.(serialized);
         return;
       }
@@ -379,14 +404,27 @@ export function installChunkLoadErrorRecovery(): void {
     true
   );
 
-  // 4. Listener global para Promises rejeitadas em import() dinâmicos (React.lazy)
+  // 4. Listener global para Promises rejeitadas em import() dinâmicos (React.lazy) e falhas transitórias de rede do iframe interno do Firebase Auth
   window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
-    if (isChunkOrModuleLoadError(event.reason)) {
+    const reason = event.reason;
+    const reasonCode = String((reason as any)?.code || '');
+    const reasonMsg =
+      reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : String(reason || '');
+
+    if (
+      reasonCode === 'auth/network-request-failed' ||
+      reasonMsg.includes('auth/network-request-failed')
+    ) {
       try {
         event.preventDefault();
       } catch {}
-      const reasonMsg =
-        event.reason instanceof Error ? event.reason.message : String(event.reason);
+      return;
+    }
+
+    if (isChunkOrModuleLoadError(reason)) {
+      try {
+        event.preventDefault();
+      } catch {}
       triggerControlledCacheBustingReload(reasonMsg);
     }
   });
