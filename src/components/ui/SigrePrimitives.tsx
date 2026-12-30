@@ -478,7 +478,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       id={id}
       data-modal-shell="true"
       data-no-sheet="true"
-      className={`fixed inset-0 ${resolvedZIndex} flex items-center justify-center bg-[#232529]/50 backdrop-blur-[2px] p-4 sm:p-5 overflow-hidden sigre-modal-backdrop-in${
+      className={`fixed inset-0 ${resolvedZIndex} flex items-center justify-center bg-[#232529]/55 p-4 sm:p-5 overflow-hidden sigre-modal-backdrop-in${
         printClean ? ' print:static print:inset-auto print:p-0 print:bg-white print:overflow-visible print:block' : ''
       }`}
       style={{

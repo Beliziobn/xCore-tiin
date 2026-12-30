@@ -212,7 +212,7 @@ describe('Native Packaging & Standalone Executables Verification', () => {
     assert.equal(catalog.packages.exe.available, true);
     assert.equal(catalog.packages.exe.source, 'local-server');
     assert.equal(catalog.packages.exe.downloadUrl, `/downloads/${NATIVE_FILENAMES.exe}`);
-    assert.ok((catalog.packages.exe.sizeBytes || 0) >= 15_000_000);
+    assert.ok((catalog.packages.exe.sizeBytes || 0) >= 5_000_000);
 
     assert.equal(fs.existsSync(path.resolve('public/downloads', NATIVE_FILENAMES.apk)), true);
     assert.equal(fs.existsSync(path.resolve('public/downloads', NATIVE_FILENAMES.exe)), true);

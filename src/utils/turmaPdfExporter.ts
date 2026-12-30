@@ -4,6 +4,11 @@ import {
 } from './angolaEmblem';
 import type { TurmaStudentListResult, TurmaStudentItem } from './turmaStudentsService';
 import { runWithActionProgress } from './actionProgress';
+import {
+  drawSignatureInPdf,
+  resolveSchoolSubdirectorSignature,
+  resolveTeacherSignature,
+} from './signatureRegistry';
 
 /**
  * Carrega e obtém o construtor jsPDF sob demanda.
@@ -329,6 +334,19 @@ export async function exportTurmaStudentListToPDF(
   pdf.setFontSize(10);
   pdf.text('O(A) Professor(a) da Turma', colCenter1, y, { align: 'center' });
   pdf.text('O(A) Subdirector(a) Pedagógico(a)', colCenter2, y, { align: 'center' });
+  {
+    const profSig = resolveTeacherSignature({
+      name: data.metadata.professorTitular,
+      schoolName: data.metadata.escola,
+    });
+    if (profSig.shouldRender) {
+      drawSignatureInPdf(pdf, profSig.dataUrl, colCenter1 - 28, y + 1.5, 56, 12);
+    }
+    const subSig = resolveSchoolSubdirectorSignature(data.metadata.escola);
+    if (subSig.shouldRender) {
+      drawSignatureInPdf(pdf, subSig.dataUrl, colCenter2 - 28, y + 1.5, 56, 12);
+    }
+  }
   y += 14.5;
 
   pdf.setLineWidth(0.45);

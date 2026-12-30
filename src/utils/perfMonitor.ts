@@ -31,9 +31,6 @@ const entries: PerfEntry[] = [];
 
 export function isPerfDebugEnabled(): boolean {
   try {
-    if (typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV) {
-      return true;
-    }
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
       return localStorage.getItem('sigre_perf_debug') === '1';
     }

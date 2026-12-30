@@ -106,6 +106,7 @@ interface DirectorPautasPageProps {
   directorName?: string;
   initialClasse?: string;
   initialTurma?: string;
+  initialRegimePedagogico?: RegimePedagogico;
   currentUser?: UserAccount | null;
 }
 
@@ -116,6 +117,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
   directorName = '',
   initialClasse = '4ª Classe',
   initialTurma = 'Turma A',
+  initialRegimePedagogico,
   currentUser = null,
 }) => {
   const [allMiniPautas, setAllMiniPautas] = useState<TeacherMiniPautaRecord[]>(() =>
@@ -124,8 +126,22 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
   const [studentsSyncTick, setStudentsSyncTick] = useState(0);
   const [selectedClasse, setSelectedClasse] = useState<string>(() => normalizeClasseName(initialClasse));
   const [selectedTurma, setSelectedTurma] = useState<string>(() => normalizeTurmaName(initialTurma));
-  const [manualRegime56, setManualRegime56] = useState<RegimePedagogico | null>(null);
+  const [manualRegime56, setManualRegime56] = useState<RegimePedagogico | null>(() =>
+    isFifthOrSixthClass(normalizeClasseName(initialClasse)) && initialRegimePedagogico
+      ? initialRegimePedagogico
+      : null
+  );
   const [isGradeLaunchOpen, setIsGradeLaunchOpen] = useState(false);
+
+  useEffect(() => {
+    const nextC = normalizeClasseName(initialClasse);
+    const nextT = normalizeTurmaName(initialTurma);
+    setSelectedClasse(nextC);
+    setSelectedTurma(nextT);
+    setManualRegime56(
+      isFifthOrSixthClass(nextC) && initialRegimePedagogico ? initialRegimePedagogico : null
+    );
+  }, [initialClasse, initialTurma, initialRegimePedagogico]);
 
   // Independent Period Selector: 'I' | 'II' | 'III' | 'FINAL'
   const [selectedPeriodo, setSelectedPeriodo] = useState<'I' | 'II' | 'III' | 'FINAL'>('I');
@@ -189,7 +205,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     areSameCanonicalSchool({ name: row.schoolName }, { name: refSchoolName }))
               );
         if (matchesSchool) {
-          map[`${normalizeClasseName(row.classe)}::${normalizeTurmaName(row.turma)}`] = true;
+          const normRowC = normalizeClasseName(row.classe);
+          const normRowT = normalizeTurmaName(row.turma);
+          const rowReg56: RegimePedagogico | undefined = isFifthOrSixthClass(normRowC)
+            ? row.regimePedagogico === 'MONODOCENCIA_ASSISTIDA' ||
+              row.regime_pedagogico === 'MONODOCENCIA_ASSISTIDA' ||
+              row.nivelEnsino === 'primario_monodocencia_assistida' ||
+              String(row.id || '').toLowerCase().includes('monodocencia-assistida')
+              ? 'MONODOCENCIA_ASSISTIDA'
+              : 'REGIME_REGULAR'
+            : undefined;
+          const hKey = rowReg56 ? `${normRowC}::${normRowT}::${rowReg56}` : `${normRowC}::${normRowT}`;
+          map[hKey] = true;
         }
       });
       setHomologatedTurmas(map);
@@ -229,10 +256,31 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
     const applyDeepLinkIfAny = () => {
       const target = consumePendingMiniPautaDeepLink();
       if (!target) return;
-      if (target.classe) setSelectedClasse(normalizeClasseName(target.classe));
+      const nextC = target.classe ? normalizeClasseName(target.classe) : '';
+      if (nextC) setSelectedClasse(nextC);
       if (target.turma) setSelectedTurma(normalizeTurmaName(target.turma));
       if (target.disciplina) setSelectedDisciplinaFilter(target.disciplina);
       if (target.trimestre) setSelectedPeriodo(target.trimestre);
+      if (nextC && isFifthOrSixthClass(nextC)) {
+        const rawTargetReg = (target as any).regimePedagogico || (target as any).regime_pedagogico;
+        if (rawTargetReg === 'MONODOCENCIA_ASSISTIDA' || rawTargetReg === 'monodocencia_coadjuvada') {
+          setManualRegime56('MONODOCENCIA_ASSISTIDA');
+        } else if (rawTargetReg === 'REGIME_REGULAR') {
+          setManualRegime56('REGIME_REGULAR');
+        } else if (
+          target.disciplina &&
+          MONODOCENCIA_ASSISTIDA_DISCIPLINAS.includes(target.disciplina as any) &&
+          !PRIMARIO_5_6_REGULAR_DISCIPLINAS.includes(target.disciplina as any)
+        ) {
+          setManualRegime56('MONODOCENCIA_ASSISTIDA');
+        } else if (
+          target.disciplina &&
+          PRIMARIO_5_6_REGULAR_DISCIPLINAS.includes(target.disciplina as any) &&
+          !MONODOCENCIA_ASSISTIDA_DISCIPLINAS.includes(target.disciplina as any)
+        ) {
+          setManualRegime56('REGIME_REGULAR');
+        }
+      }
       setWorkflowTick((v) => v + 1);
     };
 
@@ -609,9 +657,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
     }
   };
 
-  const isCurrentTurmaHomologated = Boolean(
-    homologatedTurmas[`${selectedClasse}::${selectedTurma}`]
-  );
+  const currentHomologationKey = activeRegimePedagogico
+    ? `${selectedClasse}::${selectedTurma}::${activeRegimePedagogico}`
+    : `${selectedClasse}::${selectedTurma}`;
+
+  const isCurrentTurmaHomologated = Boolean(homologatedTurmas[currentHomologationKey]);
 
   const activeResponsibleTeacher = isSingleDisciplineSelected
     ? consolidated?.teachersByDiscipline?.[selectedDisciplinaFilter] ||
@@ -904,7 +954,12 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                               </StatusPill>
                             </div>
                             <p className="text-[12px] md:text-[11px] text-[#5F6368] md:text-[#6E6E73] mt-0.5">
-                              {normalizeClasseName(mp.classe)}, {normalizeTurmaName(mp.turma)} — {trim}º Trimestre · Prof. {mp.teacherName}
+                              {normalizeClasseName(mp.classe)}, {normalizeTurmaName(mp.turma)}
+                              {(() => {
+                                const mpReg56 = inferRecordRegime56(mp);
+                                return mpReg56 ? ` · ${getRegimePedagogicoShortLabel(mpReg56)}` : '';
+                              })()}{' '}
+                              — {trim}º Trimestre · Prof. {mp.teacherName}
                             </p>
                           </div>
 
@@ -1151,7 +1206,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                             effectiveSchoolName || schoolName || currentUser?.schoolName || 'escola',
                             selectedClasse,
                             selectedTurma,
-                            consolidated.anoLectivo || '2026/2027'
+                            consolidated.anoLectivo || '2026/2027',
+                            activeRegimePedagogico
                           ),
                           schoolId: currentUser?.schoolId,
                           schoolName: effectiveSchoolName || schoolName || currentUser?.schoolName || undefined,
@@ -1159,6 +1215,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           turma: selectedTurma,
                           periodo: consolidated.turno || undefined,
                           anoLectivo: consolidated.anoLectivo || '2026/2027',
+                          regimePedagogico: activeRegimePedagogico || undefined,
+                          regime_pedagogico: activeRegimePedagogico || undefined,
+                          nivelEnsino:
+                            activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+                              ? 'primario_monodocencia_assistida'
+                              : activeRegimePedagogico === 'REGIME_REGULAR'
+                                ? 'primario_regular'
+                                : undefined,
                           status: nextStatus,
                           homologadaPor:
                             nextStatus === 'homologada'
@@ -1171,15 +1235,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           showQuickNotification(res.error || 'Erro ao gravar homologação no Supabase.');
                           return;
                         }
-                        const key = `${selectedClasse}::${selectedTurma}`;
+                        const key = currentHomologationKey;
                         setHomologatedTurmas((prev) => ({
                           ...prev,
                           [key]: nextStatus === 'homologada',
                         }));
+                        const regLabelSuffix = activeRegimePedagogico
+                          ? ` (${getRegimePedagogicoShortLabel(activeRegimePedagogico)})`
+                          : '';
                         showQuickNotification(
                           nextStatus === 'homologada'
-                            ? `Pauta Final de ${selectedClasse}, ${selectedTurma} homologada no Supabase!`
-                            : `Homologação de ${selectedClasse}, ${selectedTurma} reaberta no Supabase.`
+                            ? `Pauta Final de ${selectedClasse}, ${selectedTurma}${regLabelSuffix} homologada no Supabase!`
+                            : `Homologação de ${selectedClasse}, ${selectedTurma}${regLabelSuffix} reaberta no Supabase.`
                         );
                       } finally {
                         setIsHomologating(false);
@@ -1402,7 +1469,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           effectiveSchoolName || schoolName || currentUser?.schoolName || 'escola',
                           selectedClasse,
                           selectedTurma,
-                          consolidated.anoLectivo || '2026/2027'
+                          consolidated.anoLectivo || '2026/2027',
+                          activeRegimePedagogico
                         ),
                         schoolId: currentUser?.schoolId,
                         schoolName: effectiveSchoolName || schoolName || currentUser?.schoolName || undefined,
@@ -1410,6 +1478,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         turma: selectedTurma,
                         periodo: consolidated.turno || undefined,
                         anoLectivo: consolidated.anoLectivo || '2026/2027',
+                        regimePedagogico: activeRegimePedagogico || undefined,
+                        regime_pedagogico: activeRegimePedagogico || undefined,
+                        nivelEnsino:
+                          activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+                            ? 'primario_monodocencia_assistida'
+                            : activeRegimePedagogico === 'REGIME_REGULAR'
+                              ? 'primario_regular'
+                              : undefined,
                         status: nextStatus,
                         homologadaPor:
                           nextStatus === 'homologada'
@@ -1422,15 +1498,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                         showQuickNotification(res.error || 'Erro ao gravar homologação no Supabase.');
                         return;
                       }
-                      const key = `${selectedClasse}::${selectedTurma}`;
+                      const key = currentHomologationKey;
                       setHomologatedTurmas((prev) => ({
                         ...prev,
                         [key]: nextStatus === 'homologada',
                       }));
+                      const regLabelSuffix = activeRegimePedagogico
+                        ? ` (${getRegimePedagogicoShortLabel(activeRegimePedagogico)})`
+                        : '';
                       showQuickNotification(
                         nextStatus === 'homologada'
-                          ? `Pauta Final de ${selectedClasse}, ${selectedTurma} homologada no Supabase!`
-                          : `Homologação de ${selectedClasse}, ${selectedTurma} reaberta no Supabase.`
+                          ? `Pauta Final de ${selectedClasse}, ${selectedTurma}${regLabelSuffix} homologada no Supabase!`
+                          : `Homologação de ${selectedClasse}, ${selectedTurma}${regLabelSuffix} reaberta no Supabase.`
                       );
                     } finally {
                       setIsHomologating(false);
@@ -1565,7 +1644,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 <div className="grid grid-cols-2 sm:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-neutral-900">
                   <div className="px-2.5 py-1.5">
                     <span className="font-bold uppercase">Classe: </span>
-                    <span>{consolidated.classe}</span>
+                    <span>
+                      {consolidated.classe}
+                      {isFifthOrSixthClass(consolidated.classe) &&
+                      consolidated.regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+                        ? ' (Monodocência Assistida)'
+                        : ''}
+                    </span>
                   </div>
                   <div className="px-2.5 py-1.5">
                     <span className="font-bold uppercase">Turma: </span>

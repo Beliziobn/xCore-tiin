@@ -22,6 +22,7 @@ import {
   saveRegisteredSchoolAsync,
   syncSchoolsFromServer,
   flushPendingSyncNow,
+  hasPendingDirtySync,
 } from './utils/schoolStorage';
 import { subscribeSigreBroadcast } from './utils/realtimeBroadcast';
 import {
@@ -68,6 +69,7 @@ import {
   addEntityTombstone,
   isEntityTombstoned,
   invalidateFirestoreReadCache,
+  readCachedDashboardStatsSync,
 } from './utils/firestoreSync';
 import { hydrateSupabaseRuntimeConfig } from './supabase';
 import { startNativeLiveUpdater } from './utils/nativeLiveUpdater';
@@ -139,12 +141,30 @@ import {
   loadInfoModal,
   loadSessionSettingsModal,
   loadAdminRegistrationModal,
-  loadSupportChatModal,
+  loadChatHub,
   loadDemoRequestModal,
   loadZoomMeetingModal,
+  loadSchoolSecretariatHub,
+  loadScopedAuditPanel,
   scheduleRoleIdlePrefetch,
 } from './utils/routePrefetch';
-import { clearAllSwrCache } from './utils/swrCache';
+import {
+  CHAT_REALTIME_CONVERSATIONS_EVENT,
+  CHAT_REALTIME_MESSAGE_EVENT,
+  CHAT_REALTIME_NOTES_EVENT,
+  CHAT_UNREAD_EVENT,
+  type ChatCallKind,
+  type ChatCallSignalPayload,
+  fetchConversationsForUser,
+  getCachedLocalConversations,
+  readLightweightChatUnreadMeta,
+  sendInstitutionalMessage,
+  subscribeInstitutionalChatRealtime,
+  userAccountToChatActor,
+} from './services/institutionalChatService';
+import { getActorCargoLabel } from './utils/chatHierarchy';
+import type { ActiveCallSession } from './components/chat/CallOverlayModal';
+import { clearAllSwrCache, getLatestSwrTableSnapshot } from './utils/swrCache';
 import { setActiveCacheUid } from './utils/cacheScope';
 import { trackRouteSwitch } from './utils/perfMonitor';
 import { isExpressApiAvailable } from './utils/apiAvailability';
@@ -177,12 +197,6 @@ import {
   computeRealApprovalRate,
 } from './utils/networkCounts';
 import { initialStudentsData, initialTeacherData, StudentProfile, TeacherData } from './data/teacherData';
-import { initialChatChannels, initialChatMessages } from './data/chatData';
-import {
-  realtimeChat,
-  getSupportChannelId,
-  slugifySchoolChannelId,
-} from './utils/realtimeChat';
 import { setActiveNotificationUserId } from './utils/notificationsCenter';
 import { initSmoothScroll, scrollToTop, refreshScrollReveals } from './utils/scrollManager';
 import type { SchoolMember } from './components/ui/school-team-section';
@@ -246,6 +260,8 @@ const DirectorProfilePage = lazyWithChunkRetry(loadDirectorProfilePage);
 const DirectorAttendancePage = lazyWithChunkRetry(loadDirectorAttendancePage);
 const DirectorApprovalsPage = lazyWithChunkRetry(loadDirectorApprovalsPage);
 const DirectorPautasPage = lazyWithChunkRetry(loadDirectorPautasPage);
+const SchoolSecretariatHub = lazyWithChunkRetry(loadSchoolSecretariatHub);
+const ScopedAuditPanel = lazyWithChunkRetry(loadScopedAuditPanel);
 
 const AdminStatisticsPage = lazyWithChunkRetry(loadAdminStatisticsPage);
 const AdminSchoolsPage = lazyWithChunkRetry(loadAdminSchoolsPage);
@@ -289,7 +305,12 @@ const SessionSettingsModal = lazyWithChunkRetry(loadSessionSettingsModal);
 const AdminRegistrationModal = lazyWithChunkRetry(loadAdminRegistrationModal);
 const AdminAuditLogsModal = lazyWithChunkRetry(loadAdminAuditLogsModal);
 const ExcelExportModal = lazyWithChunkRetry(loadExcelExportModal);
-const SupportChatModal = lazyWithChunkRetry(loadSupportChatModal);
+const ChatHub = lazyWithChunkRetry(loadChatHub);
+const GlobalCallOverlayModal = lazyWithChunkRetry(() =>
+  import('./components/chat/CallOverlayModal').then((m) => ({
+    default: m.CallOverlayModal,
+  }))
+);
 const DemoRequestModal = lazyWithChunkRetry(loadDemoRequestModal);
 const ZoomMeetingModal = lazyWithChunkRetry(loadZoomMeetingModal);
 const BackupManagerModal = lazyWithChunkRetry(loadBackupManagerModal);
@@ -486,23 +507,17 @@ export default function App() {
       return 'home';
     }
   });
-  // Instant optimistic nav highlight updated synchronously (< 16ms) before React.startTransition renders the target page
-  const [navHighlightView, setNavHighlightView] = useState<string>(currentView);
-  useEffect(() => {
-    setNavHighlightView(currentView);
-  }, [currentView]);
-
-  // Navegação imediata: atualiza estado da página diretamente sem startTransition nem operações síncronas bloqueantes
-  // para que o <PageRouteSkeleton /> surja no frame seguinte (<16ms) em qualquer rota não aquecida.
+  // Navegação imediata: atualiza estado da página diretamente sem operações síncronas bloqueantes
   const navigateInstant = useCallback(
     (nextView: string, nextPage: 'home' | 'login' | 'register' = 'home') => {
       closeAllOverlays();
       const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      setNavHighlightView(nextView);
       setCurrentPage(nextPage);
       setCurrentView(nextView);
       if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'auto' });
+        if (window.scrollY > 0) {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
         requestAnimationFrame(() => {
           const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
           trackRouteSwitch(`${nextPage}:${nextView}`, end - start);
@@ -824,12 +839,18 @@ export default function App() {
   });
 
   const isInitialSyncCompleteRef = useRef(false);
-  const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
+  const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(() =>
+    readCachedDashboardStatsSync()
+  );
 
   const [adminModalType, setAdminModalType] = useState<AdminModalType>(null);
   const [isExcelExportModalOpen, setIsExcelExportModalOpen] = useState(false);
   const [isAuditLogsModalOpen, setIsAuditLogsModalOpen] = useState(false);
-  const [directorPautaTarget, setDirectorPautaTarget] = useState<{ classe: string; turma: string }>({
+  const [directorPautaTarget, setDirectorPautaTarget] = useState<{
+    classe: string;
+    turma: string;
+    regimePedagogico?: 'REGIME_REGULAR' | 'MONODOCENCIA_ASSISTIDA';
+  }>({
     classe: '4ª Classe',
     turma: 'Turma A',
   });
@@ -881,8 +902,6 @@ export default function App() {
           activeUser: localStorage.getItem('ucore_active_user'),
           teacherStudents: localStorage.getItem('ucore_teacher_students'),
           directorStudents: localStorage.getItem('ucore_director_students'),
-          chatMessages: localStorage.getItem('ucore_chat_messages'),
-          chatChannels: localStorage.getItem('ucore_chat_channels_v3'),
           miniPautas: localStorage.getItem('sigre_teacher_mini_pautas_v5_blank'),
         };
       } catch {
@@ -898,8 +917,15 @@ export default function App() {
     return startNativeLiveUpdater();
   }, []);
 
+  // Skip initial-mount re-serialization of data just hydrated from localStorage (prevents 8 simultaneous JSON.stringify bursts on boot)
+  const hydratedPersistKeysRef = useRef<Set<string>>(new Set());
+
   // Persist admin entities via requestIdleCallback with size cap so JSON.stringify NEVER freezes navigation
   useEffect(() => {
+    if (!hydratedPersistKeysRef.current.has('ucore_admin_schools')) {
+      hydratedPersistKeysRef.current.add('ucore_admin_schools');
+      return;
+    }
     return scheduleIdleLocalStorageWrite(
       'ucore_admin_schools',
       () => adminSchools,
@@ -911,6 +937,10 @@ export default function App() {
   }, [adminSchools]);
 
   useEffect(() => {
+    if (!hydratedPersistKeysRef.current.has('ucore_admin_teachers')) {
+      hydratedPersistKeysRef.current.add('ucore_admin_teachers');
+      return;
+    }
     return scheduleIdleLocalStorageWrite(
       'ucore_admin_teachers',
       () => adminTeachers,
@@ -922,6 +952,10 @@ export default function App() {
   }, [adminTeachers]);
 
   useEffect(() => {
+    if (!hydratedPersistKeysRef.current.has('ucore_admin_directors')) {
+      hydratedPersistKeysRef.current.add('ucore_admin_directors');
+      return;
+    }
     return scheduleIdleLocalStorageWrite(
       'ucore_admin_directors',
       () => adminDirectors,
@@ -933,6 +967,10 @@ export default function App() {
   }, [adminDirectors]);
 
   useEffect(() => {
+    if (!hydratedPersistKeysRef.current.has('ucore_admin_students')) {
+      hydratedPersistKeysRef.current.add('ucore_admin_students');
+      return;
+    }
     return scheduleIdleLocalStorageWrite(
       'ucore_admin_students',
       () => adminStudents,
@@ -1029,18 +1067,6 @@ export default function App() {
         const parsed = parseArrayFromRaw<any>(savedTeacherStudents);
         if (parsed.length > 0 || savedTeacherStudents.trim() === '[]') setTeacherStudents(parsed);
       }
-      const savedChatMessages = localStorage.getItem('ucore_chat_messages');
-      if (savedChatMessages && savedChatMessages !== lastRawSyncRef.current.chatMessages) {
-        lastRawSyncRef.current.chatMessages = savedChatMessages;
-        const parsed = parseArrayFromRaw<ChatMessage>(savedChatMessages);
-        if (parsed.length > 0) setChatMessages(parsed);
-      }
-      const savedChatChannels = localStorage.getItem('ucore_chat_channels_v3');
-      if (savedChatChannels && savedChatChannels !== lastRawSyncRef.current.chatChannels) {
-        lastRawSyncRef.current.chatChannels = savedChatChannels;
-        const parsed = parseArrayFromRaw<any>(savedChatChannels);
-        if (parsed.length > 0) setChatChannels(parsed);
-      }
     };
 
     const bumpMiniPautas = () => {
@@ -1055,28 +1081,30 @@ export default function App() {
       if (syncTimer) clearTimeout(syncTimer);
       syncTimer = setTimeout(() => {
         syncTimer = null;
-        if (includeMiniPautas) {
-          let mpChanged = false;
-          try {
-            const rawMp = localStorage.getItem('sigre_teacher_mini_pautas_v5_blank');
-            const rawDirStu = localStorage.getItem('ucore_director_students');
-            if (
-              rawMp !== lastRawSyncRef.current.miniPautas ||
-              rawDirStu !== lastRawSyncRef.current.directorStudents
-            ) {
-              lastRawSyncRef.current.miniPautas = rawMp;
-              lastRawSyncRef.current.directorStudents = rawDirStu;
+        React.startTransition(() => {
+          if (includeMiniPautas) {
+            let mpChanged = false;
+            try {
+              const rawMp = localStorage.getItem('sigre_teacher_mini_pautas_v5_blank');
+              const rawDirStu = localStorage.getItem('ucore_director_students');
+              if (
+                rawMp !== lastRawSyncRef.current.miniPautas ||
+                rawDirStu !== lastRawSyncRef.current.directorStudents
+              ) {
+                lastRawSyncRef.current.miniPautas = rawMp;
+                lastRawSyncRef.current.directorStudents = rawDirStu;
+                mpChanged = true;
+              }
+            } catch {
               mpChanged = true;
             }
-          } catch {
-            mpChanged = true;
+            if (mpChanged) {
+              setMiniPautaSyncTick((v) => v + 1);
+            }
           }
-          if (mpChanged) {
-            setMiniPautaSyncTick((v) => v + 1);
-          }
-        }
-        runSyncNow();
-      }, 16);
+          runSyncNow();
+        });
+      }, 48);
     };
 
     const handleSync = () => {
@@ -1109,27 +1137,105 @@ export default function App() {
       }
     };
 
-    syncSchoolsFromServer({ force: true })
-      .then((syncedSchools) => {
-        isInitialSyncCompleteRef.current = true;
-        if (Array.isArray(syncedSchools) && syncedSchools.length > 0) {
-          lastRawSyncRef.current.schools = JSON.stringify(syncedSchools);
-          setAdminSchools(syncedSchools);
+    const hasLocalSchoolsBoot = Boolean(
+      lastRawSyncRef.current.schools &&
+      lastRawSyncRef.current.schools.trim().length > 2 &&
+      lastRawSyncRef.current.schools.trim() !== '[]'
+    );
+
+    // Se localStorage estiver vazio (ex.: primeira aba ou limpeza de quota), hidrata imediatamente do IndexedDB (~2ms)
+    // para que o ecrã mostre logo os últimos dados gravados em cache antes de consultar a rede.
+    const hydrateCoreFromIndexedDbIfEmpty = async () => {
+      const checkEmpty = (raw: string | null | undefined) => !raw || raw.trim().length <= 2 || raw.trim() === '[]';
+      try {
+        if (checkEmpty(localStorage.getItem('ucore_admin_schools'))) {
+          const cachedSchools = await getLatestSwrTableSnapshot<AdminSchool>('schools');
+          if (Array.isArray(cachedSchools) && cachedSchools.length > 0) {
+            const clean = deduplicateSchoolsCanonical(cachedSchools.filter((s) => s && !isModeloCentralSchool(s.name)));
+            if (clean.length > 0) {
+              try {
+                const json = JSON.stringify(clean);
+                lastRawSyncRef.current.schools = json;
+                localStorage.setItem('ucore_admin_schools', json);
+              } catch {}
+              React.startTransition(() => setAdminSchools((prev) => (prev.length > 0 ? prev : clean)));
+            }
+          }
         }
-        runSyncNow();
-      })
-      .catch((err) => {
-        console.error('[App] Erro ao sincronizar escolas na inicialização:', err);
-        isInitialSyncCompleteRef.current = true;
-      });
+        if (checkEmpty(localStorage.getItem('ucore_admin_teachers'))) {
+          const cachedTeachers = await getLatestSwrTableSnapshot<AdminTeacher>('teachers');
+          if (Array.isArray(cachedTeachers) && cachedTeachers.length > 0) {
+            const clean = cachedTeachers.filter((t) => t && !isModeloCentralSchool(t.schoolName));
+            if (clean.length > 0) {
+              try {
+                const json = JSON.stringify(clean);
+                lastRawSyncRef.current.teachers = json;
+                localStorage.setItem('ucore_admin_teachers', json);
+              } catch {}
+              React.startTransition(() => setAdminTeachers((prev) => (prev.length > 0 ? prev : clean)));
+            }
+          }
+        }
+        if (checkEmpty(localStorage.getItem('ucore_admin_students'))) {
+          const cachedStudents = await getLatestSwrTableSnapshot<AdminStudent>('students');
+          if (Array.isArray(cachedStudents) && cachedStudents.length > 0) {
+            const clean = cachedStudents.filter(
+              (st) => st && !isBannedSchoolOrEntity(st) && !isModeloCentralSchool(st.schoolName)
+            );
+            if (clean.length > 0) {
+              try {
+                const json = JSON.stringify(clean);
+                lastRawSyncRef.current.students = json;
+                localStorage.setItem('ucore_admin_students', json);
+              } catch {}
+              React.startTransition(() => setAdminStudents((prev) => (prev.length > 0 ? prev : clean)));
+            }
+          }
+        }
+        if (checkEmpty(localStorage.getItem('ucore_admin_directors'))) {
+          const cachedDirectors = await getLatestSwrTableSnapshot<AdminDirector>('directors');
+          if (Array.isArray(cachedDirectors) && cachedDirectors.length > 0) {
+            const clean = cachedDirectors.filter((d) => d && !isModeloCentralSchool(d.schoolName));
+            if (clean.length > 0) {
+              try {
+                const json = JSON.stringify(clean);
+                lastRawSyncRef.current.directors = json;
+                localStorage.setItem('ucore_admin_directors', json);
+              } catch {}
+              React.startTransition(() => setAdminDirectors((prev) => (prev.length > 0 ? prev : clean)));
+            }
+          }
+        }
+      } catch {}
+    };
+    void hydrateCoreFromIndexedDbIfEmpty();
+
+    const shouldSkipExpressSchoolsBoot = hasLocalSchoolsBoot && isSyncReceiptFresh('schools', 'all');
+    if (isExpressApiAvailable() && !shouldSkipExpressSchoolsBoot) {
+      const bootSchoolsSync = hasLocalSchoolsBoot
+        ? syncSchoolsFromServer({ force: false })
+        : syncSchoolsFromServer({ force: true });
+      bootSchoolsSync
+        .then((syncedSchools) => {
+          isInitialSyncCompleteRef.current = true;
+          if (Array.isArray(syncedSchools) && syncedSchools.length > 0) {
+            lastRawSyncRef.current.schools = JSON.stringify(syncedSchools);
+            React.startTransition(() => setAdminSchools(syncedSchools));
+          }
+          React.startTransition(() => runSyncNow());
+        })
+        .catch(() => {
+          isInitialSyncCompleteRef.current = true;
+        });
+    } else {
+      isInitialSyncCompleteRef.current = true;
+    }
 
     // Quota Shield: Only hydrate schools from Firestore on startup if local cache is empty
     // Classe 1 (Catálogo): só consulta escolas no arranque se não houver cache local ou se o recibo leve UID expirou (30 min).
     const shouldHydrateSchoolsFromFirestore = (() => {
       try {
-        const cachedSchoolsRaw = localStorage.getItem('ucore_admin_schools');
-        const hasCachedSchools = Boolean(cachedSchoolsRaw && JSON.parse(cachedSchoolsRaw).length > 0);
-        if (hasCachedSchools && isSyncReceiptFresh('schools', 'all')) {
+        if (hasLocalSchoolsBoot && isSyncReceiptFresh('schools', 'all')) {
           return false;
         }
         return true;
@@ -1283,6 +1389,10 @@ export default function App() {
   });
 
   useEffect(() => {
+    if (!hydratedPersistKeysRef.current.has('ucore_teacher_students')) {
+      hydratedPersistKeysRef.current.add('ucore_teacher_students');
+      return;
+    }
     return scheduleIdleLocalStorageWrite(
       'ucore_teacher_students',
       () => teacherStudents,
@@ -1294,6 +1404,10 @@ export default function App() {
   }, [teacherStudents]);
 
   useEffect(() => {
+    if (!hydratedPersistKeysRef.current.has('ucore_teacher_profile')) {
+      hydratedPersistKeysRef.current.add('ucore_teacher_profile');
+      return;
+    }
     return scheduleIdleLocalStorageWrite(
       'ucore_teacher_profile',
       () => teacherProfile,
@@ -1815,7 +1929,7 @@ export default function App() {
         });
         if (typeof unsubQuick === 'function') cleanups.push(unsubQuick);
       }
-    }, 32);
+    }, 220);
 
     return () => {
       cancelled = true;
@@ -1860,11 +1974,31 @@ export default function App() {
       );
     };
 
-    // Inicia a sincronização Supabase da vista imediatamente ao abrir ou navegar para a página
-    runViewSync();
+    // Deixa a nova página montar, pintar e responder a cliques antes de sincronizar em segundo plano
+    let idleId: number | null = null;
+    let syncDelayTimer: ReturnType<typeof setTimeout> | null = null;
+    const ric =
+      typeof window !== 'undefined'
+        ? ((window as any).requestIdleCallback as
+            | ((cb: () => void, opts?: { timeout?: number }) => number)
+            | undefined)
+        : undefined;
+    if (typeof ric === 'function') {
+      idleId = ric(() => {
+        runViewSync();
+      }, { timeout: 320 });
+    } else {
+      syncDelayTimer = setTimeout(() => {
+        runViewSync();
+      }, 220);
+    }
 
     return () => {
       cancelled = true;
+      if (idleId !== null && typeof window !== 'undefined' && typeof (window as any).cancelIdleCallback === 'function') {
+        (window as any).cancelIdleCallback(idleId);
+      }
+      if (syncDelayTimer !== null) clearTimeout(syncDelayTimer);
     };
   }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, currentView, activeRole, firestoreReinitTick, autoSyncEnabled]);
 
@@ -2067,7 +2201,7 @@ export default function App() {
           }
         }
         if (!wroteAny && (eventType === 'INSERT' || eventType === 'UPDATE' || eventType === 'DELETE')) {
-          invalidateFirestoreReadCache(table);
+          notifySyncReceiptRealtimeEvent(table, { appliedLocally: false });
         }
         if (table === 'grades' || table === 'mini_pautas_trimestrais' || table === 'mini_pautas_disciplinas') {
           scheduleMirrorEventDispatch('sigre-minipautas-updated', normalizedRow);
@@ -2274,18 +2408,25 @@ export default function App() {
 
 
 
-  // Persist currentView across tab/app restarts while the 2-hour session is active
+  // Persist currentView asynchronously after navigation paint so clicks never block on storage I/O
   useEffect(() => {
-    try {
-      if (currentUser) {
-        persistSessionView(currentView);
-      } else {
-        sessionStorage.removeItem('ucore_session_view');
-        localStorage.removeItem('ucore_session_view');
+    const timer = setTimeout(() => {
+      try {
+        if (currentUser) {
+          persistSessionView(currentView);
+        } else {
+          if (sessionStorage.getItem('ucore_session_view') !== null) {
+            sessionStorage.removeItem('ucore_session_view');
+          }
+          if (localStorage.getItem('ucore_session_view') !== null) {
+            localStorage.removeItem('ucore_session_view');
+          }
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [currentView, currentUser]);
 
   // 2-hour idle session memory tracker (Web, APK, EXE) — no passwords stored
@@ -3009,7 +3150,22 @@ export default function App() {
     initialAudio: true,
   });
 
+  const hasAnyAppOverlayOpenRef = useRef(false);
+  hasAnyAppOverlayOpenRef.current = Boolean(
+    isDemoModalOpen ||
+      selectedCard !== null ||
+      settingsModalOpen ||
+      adminModalType !== null ||
+      infoModalType !== null ||
+      isExcelExportModalOpen ||
+      isAuditLogsModalOpen ||
+      isChatOpen ||
+      isGlobalBackupModalOpen ||
+      activeMeeting.isOpen
+  );
+
   const closeAllAppOverlayStates = useCallback(() => {
+    if (!hasAnyAppOverlayOpenRef.current) return;
     setIsDemoModalOpen(false);
     setSelectedCard(null);
     setSettingsModalOpen(false);
@@ -3120,240 +3276,23 @@ export default function App() {
       // ignore
     }
   }, []);
-  const [chatChannels, setChatChannels] = useState<ChatChannel[]>(() => {
-    try {
-      const saved = localStorage.getItem('ucore_chat_channels_v3');
-      if (saved) return JSON.parse(saved);
-
-      const oldSaved = localStorage.getItem('ucore_chat_channels');
-      if (oldSaved) {
-        const parsed = JSON.parse(oldSaved);
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((c: ChatChannel) => typeof c.schoolName === 'string' && c.schoolName.length > 0)) {
-          return parsed;
-        }
-      }
-      return initialChatChannels;
-    } catch {
-      return initialChatChannels;
-    }
-  });
-
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => {
-    try {
-      const saved = localStorage.getItem('ucore_chat_messages');
-      return saved ? JSON.parse(saved) : initialChatMessages;
-    } catch {
-      return initialChatMessages;
-    }
-  });
-
-  useEffect(() => {
-    return scheduleIdleLocalStorageWrite(
-      'ucore_chat_messages',
-      () => chatMessages,
-      (json) => {
-        lastRawSyncRef.current.chatMessages = json;
-      },
-      1200
-    );
-  }, [chatMessages]);
-
-  useEffect(() => {
-    return scheduleIdleLocalStorageWrite(
-      'ucore_chat_channels_v3',
-      () => chatChannels,
-      (json) => {
-        lastRawSyncRef.current.chatChannels = json;
-      },
-      1200
-    );
-  }, [chatChannels]);
-
-  const [isChatConnected, setIsChatConnected] = useState(false);
-
-  const upsertChatChannel = useCallback((incoming: ChatChannel) => {
-    if (!incoming || !incoming.id) return;
-    setChatChannels((prev) => {
-      const idx = prev.findIndex((c) => c.id === incoming.id);
-      if (idx < 0) return [incoming, ...prev];
-      const next = [...prev];
-      next[idx] = { ...prev[idx], ...incoming };
-      return next.sort(
-        (a, b) => Number(b.lastMessageAt || b._updatedAt || 0) - Number(a.lastMessageAt || a._updatedAt || 0)
-      );
-    });
-  }, []);
-
-  const buildDefaultChatChannels = useCallback(
-    (user: UserAccount): ChatChannel[] => {
-      const isAdmin = user.role === 'admin';
-      const userSchoolName =
-        user.schoolName ||
-        (isAdmin ? 'Direcção Municipal da Educação de Quêssua' : 'Unidade Escolar Municipal');
-      const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email || 'Utilizador';
-      const schoolChannelId = slugifySchoolChannelId(userSchoolName);
-      const schoolChannel: ChatChannel = {
-        id: schoolChannelId,
-        schoolId: user.schoolId,
-        schoolName: userSchoolName,
-        name: isAdmin ? 'Gabinete Municipal DME' : `Mural — ${userSchoolName}`,
-        category: 'Canal da Escola',
-        description: `Comunicação interna isolada de ${userSchoolName}.`,
-        kind: 'school',
-        status: 'open',
-        iconType: isAdmin ? 'shield' : 'school',
-        targetAudience: isAdmin ? 'Direcção Municipal' : 'Equipa Escolar',
-        unreadCount: 0,
-        unreadCountByUser: {},
-        members: [{ id: user.id, name: fullName, role: user.role, online: true }],
-      };
-      if (isAdmin) {
-        return [schoolChannel];
-      }
-      const supportChannel: ChatChannel = {
-        id: getSupportChannelId(user.id),
-        schoolId: user.schoolId,
-        schoolName: userSchoolName,
-        name: 'Suporte DME / Ajuda Técnica',
-        category: 'Suporte Técnico',
-        description: 'Fale directamente com a Direcção Municipal e o Suporte SIGRE.',
-        kind: 'support',
-        ownerUserId: user.id,
-        ownerUserName: fullName,
-        ownerRole: user.role,
-        status: 'open',
-        iconType: 'support',
-        targetAudience: 'Suporte DME',
-        unreadCount: 0,
-        unreadCountByUser: {},
-        members: [{ id: user.id, name: fullName, role: user.role, online: true }],
-      };
-      return [supportChannel, schoolChannel];
-    },
-    []
-  );
-
-  // Session-gated real-time chat synchronization (Server-authoritative REST + Socket.IO)
-  useEffect(() => {
-    if (!currentUser || currentUser.status !== 'ativo') {
-      realtimeChat.disconnect();
-      setIsChatConnected(false);
-      return;
-    }
-
-    const userSchoolName =
-      currentUser.schoolName ||
-      (currentUser.role === 'admin'
-        ? 'Direcção Municipal da Educação de Quêssua'
-        : 'Unidade Escolar Municipal');
-    const fullName =
-      `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() ||
-      currentUser.email ||
-      'Utilizador';
-    const userCtx = {
-      userId: currentUser.id,
-      name: fullName,
-      role: currentUser.role,
-      schoolName: userSchoolName,
-      schoolId: currentUser.schoolId,
-    };
-
-    const defaults = buildDefaultChatChannels(currentUser);
-    const defaultIds = defaults.map((d) => d.id);
-
-    let cancelled = false;
-    let bootStarted = false;
-    let bootTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const syncFromServer = async () => {
-      const state = await realtimeChat.fetchChatState(userCtx);
-      if (cancelled) return;
-      if (state) {
-        setChatMessages((prev) => {
-          const map = new Map<string, ChatMessage>();
-          for (const m of prev) {
-            if (m && m.id && m.status === 'sending') map.set(m.id, m);
-          }
-          for (const m of state.messages) {
-            if (m && m.id) map.set(m.id, m);
-          }
-          return Array.from(map.values()).sort(
-            (a, b) => Number(a.createdAt || a._updatedAt || 0) - Number(b.createdAt || b._updatedAt || 0)
-          );
-        });
-        const mergedMap = new Map<string, ChatChannel>();
-        for (const ch of state.channels) {
-          if (ch && ch.id) mergedMap.set(ch.id, ch);
-        }
-        for (const defCh of defaults) {
-          if (!mergedMap.has(defCh.id)) {
-            mergedMap.set(defCh.id, defCh);
-            void realtimeChat.ensureChannel(defCh);
-          }
-        }
-        const mergedChannels = Array.from(mergedMap.values()).sort(
-          (a, b) => Number(b.lastMessageAt || b._updatedAt || 0) - Number(a.lastMessageAt || a._updatedAt || 0)
-        );
-        setChatChannels(mergedChannels);
-      } else {
-        defaults.forEach((defCh) => upsertChatChannel(defCh));
-      }
-    };
-
-    const startChatBoot = () => {
-      if (cancelled || bootStarted) return;
-      bootStarted = true;
-      realtimeChat.connectUser(userCtx, defaultIds);
-      void syncFromServer();
-    };
-
-    // Defer chat socket + initial sync slightly so login/first-paint renders instantly
-    bootTimer = setTimeout(startChatBoot, 650);
-
-    const unsubConn = realtimeChat.subscribeConnection(setIsChatConnected);
-    const unsubResync = realtimeChat.subscribeResync(() => {
-      void syncFromServer();
-    });
-    const unsubMsg = realtimeChat.subscribeMessages((newMsg, updatedChannel) => {
-      setChatMessages((prev) => {
-        const idx = prev.findIndex((m) => m.id === newMsg.id);
-        if (idx >= 0) {
-          const next = [...prev];
-          next[idx] = { ...prev[idx], ...newMsg };
-          return next;
-        }
-        return [...prev, newMsg].sort(
-          (a, b) => Number(a.createdAt || a._updatedAt || 0) - Number(b.createdAt || b._updatedAt || 0)
-        );
-      });
-      if (updatedChannel) {
-        upsertChatChannel(updatedChannel);
-      }
-    });
-    const unsubCh = realtimeChat.subscribeChannels((ch) => {
-      upsertChatChannel(ch);
-    });
-
-    return () => {
-      cancelled = true;
-      if (bootTimer) clearTimeout(bootTimer);
-      unsubConn();
-      unsubResync();
-      unsubMsg();
-      unsubCh();
-    };
-  }, [currentUser?.id, currentUser?.status, currentUser?.role, currentUser?.schoolName, buildDefaultChatChannels, upsertChatChannel]);
-
-  // Initialize Lenis global smooth scrolling and scroll reveals across all pages
+  // Initialize lightweight native scroll manager across all pages
   useEffect(() => {
     const cleanup = initSmoothScroll();
     return cleanup;
   }, []);
 
-  // When switching page or view, smoothly reset scroll to top, flush any pending data to DB immediately, and update document.title
+  // When switching page or view, flush dirty writes asynchronously after paint and update document.title
   useEffect(() => {
-    scrollToTop(true);
-    void flushPendingSyncNow();
+    if (typeof window !== 'undefined' && window.scrollY > 0) {
+      scrollToTop(true);
+    }
+    let dirtyFlushTimer: ReturnType<typeof setTimeout> | null = null;
+    if (hasPendingDirtySync()) {
+      dirtyFlushTimer = setTimeout(() => {
+        void flushPendingSyncNow();
+      }, 240);
+    }
     const viewTitles: Record<string, string> = {
       home: 'Painel Institucional',
       'admin-dashboard': 'Painel Central da Administração',
@@ -3368,6 +3307,8 @@ export default function App() {
       'admin-aprovacoes': 'Central de Homologações',
       'admin-inscricoes': 'Homologação de Inscrições',
       'admin-perfil': 'Perfil do Administrador',
+      'admin-auditoria': 'Auditoria',
+      'secretaria-escolar': 'Secretaria Escolar',
       'diretor-dashboard': 'Painel da Direcção Escolar',
       'diretor-estatisticas': 'Estatísticas da Unidade Escolar',
       'diretor-professores': 'Corpo Docente da Escola',
@@ -3376,12 +3317,16 @@ export default function App() {
       'diretor-salas': 'Gestão de Salas de Aula',
       'diretor-turmas': 'Gestão de Turmas e Horários',
       'diretor-pautas': 'Mini-Pautas e Pauta Final',
+      'diretor-secretaria': 'Secretaria Escolar',
+      'diretor-auditoria': 'Auditoria',
       'diretor-aprovacoes': 'Aprovação de Inscrições da Escola',
       'diretor-perfil': 'Perfil do Director',
       estatisticas: 'Estatísticas da Turma',
       'minha-turma': 'Diário de Classe e Notas',
       'professor-turma': 'Diário de Classe e Notas',
       'professor-presenca': 'Chamada Diária de Alunos',
+      'professor-auditoria': 'Auditoria',
+      auditoria: 'Auditoria',
       'perfil-professor': 'Perfil do Docente',
       'aluno-perfil': 'Ficha Individual do Aluno',
       'declaracao-efectividade': 'Declaração de Efectividade Oficial',
@@ -3409,137 +3354,195 @@ export default function App() {
     document.title = `${pageTitle} | Sigre Angola`;
 
     const timer = setTimeout(() => {
-      refreshScrollReveals();
-    }, 60);
-    return () => clearTimeout(timer);
+      if (typeof document !== 'undefined' && document.querySelector('.reveal-up:not(.is-visible)')) {
+        refreshScrollReveals();
+      }
+    }, 120);
+    return () => {
+      clearTimeout(timer);
+      if (dirtyFlushTimer) clearTimeout(dirtyFlushTimer);
+    };
   }, [currentPage, currentView]);
 
-  const unreadChatCount = useMemo(() => {
-    if (!currentUser) return 0;
-    const readerKey = currentUser.role === 'admin' ? 'admin' : currentUser.id;
-    return chatChannels.reduce((acc, c) => {
-      const unreadMap = c.unreadCountByUser;
-      const count =
-        unreadMap && typeof unreadMap === 'object'
-          ? Number(unreadMap[readerKey] || 0)
-          : Number(c.unreadCount || 0);
-      return acc + (Number.isFinite(count) ? count : 0);
-    }, 0);
-  }, [chatChannels, currentUser]);
-
-  const handleMarkChatChannelRead = useCallback(
-    (channelId: string) => {
-      if (!currentUser || !channelId) return;
-      const readerKey = currentUser.role === 'admin' ? 'admin' : currentUser.id;
-      setChatChannels((prev) =>
-        prev.map((c) =>
-          c.id === channelId
-            ? {
-                ...c,
-                unreadCount: 0,
-                unreadCountByUser: {
-                  ...(c.unreadCountByUser || {}),
-                  [readerKey]: 0,
-                  [currentUser.id]: 0,
-                },
-              }
-            : c
-        )
-      );
-      void realtimeChat.markChannelRead(channelId, currentUser.id, currentUser.role);
-    },
-    [currentUser]
+  const [institutionalChatUnread, setInstitutionalChatUnread] = useState<number>(() =>
+    readLightweightChatUnreadMeta()
+  );
+  const [globalActiveCall, setGlobalActiveCall] = useState<ActiveCallSession | null>(null);
+  const [globalLatestCallSignal, setGlobalLatestCallSignal] =
+    useState<ChatCallSignalPayload | null>(null);
+  const globalSendCallSignalRef = useRef<((signal: ChatCallSignalPayload) => Promise<void>) | null>(
+    null
   );
 
-  const handleToggleChatChannelStatus = useCallback(
-    (channelId: string, status: 'open' | 'resolved') => {
-      if (!channelId) return;
-      setChatChannels((prev) =>
-        prev.map((c) => (c.id === channelId ? { ...c, status } : c))
-      );
-      void realtimeChat.updateChannelStatus(channelId, status);
-    },
-    []
-  );
+  const globalChatActor = useMemo(() => {
+    if (!currentUser?.id) return null;
+    return userAccountToChatActor(currentUser);
+  }, [
+    currentUser?.id,
+    currentUser?.role,
+    currentUser?.scope,
+    currentUser?.schoolId,
+    currentUser?.schoolName,
+    currentUser?.firstName,
+    currentUser?.lastName,
+    currentUser?.email,
+    currentUser?.avatarUrl,
+    currentUser?.adminRole,
+    currentUser?.adminStaffRole,
+    currentUser?.schoolRole,
+    currentUser?.cargoTitle,
+  ]);
 
-  const handleSendMessage = async (
-    channelId: string,
-    content: string,
-    senderRole: ChatRole,
-    senderName: string,
-    schoolName?: string,
-    attachment?: {
-      name: string;
-      size: string;
-      type: 'image' | 'pdf' | 'document' | 'other';
-      url: string;
-    },
-    channelMeta?: Partial<ChatChannel>
-  ) => {
-    const nowTs = Date.now();
-    const nowIso = new Date(nowTs).toISOString();
-    const timeStr = new Date(nowTs).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
-    const newMsg: ChatMessage = {
-      id: `msg-${nowTs}-${Math.random().toString(36).substring(2, 7)}`,
-      channelId,
-      senderId: currentUser?.id || `user-${senderName.toLowerCase().replace(/\s+/g, '-')}`,
-      senderName,
-      senderRole,
-      schoolId: currentUser?.schoolId,
-      schoolName: schoolName || currentUser?.schoolName || 'Unidade Escolar Municipal',
-      content,
-      timestamp: timeStr,
-      createdAt: nowTs,
-      updatedAt: nowIso,
-      _updatedAt: nowTs,
-      status: 'sending',
-      attachmentName: attachment?.name,
-      attachmentSize: attachment?.size,
-      attachmentType: attachment?.type,
-      attachmentUrl: attachment?.url,
-      isHelpRequest: channelMeta?.kind === 'support' || channelId.startsWith('support-'),
+  useEffect(() => {
+    const onUnreadUpdate = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ totalUnread?: number }>).detail;
+      if (detail && typeof detail.totalUnread === 'number') {
+        const nextVal = Math.max(0, detail.totalUnread);
+        setInstitutionalChatUnread((prev) => (prev === nextVal ? prev : nextVal));
+      }
+    };
+    window.addEventListener(CHAT_UNREAD_EVENT, onUnreadUpdate);
+    return () => window.removeEventListener(CHAT_UNREAD_EVENT, onUnreadUpdate);
+  }, []);
+
+  // Subscritor Realtime global leve em background (activo enquanto o utilizador está autenticado,
+  // mesmo com o ChatHub fechado: actualiza badges de não lidas e abre chamadas WebRTC recebidas)
+  useEffect(() => {
+    if (!globalChatActor?.id) {
+      setInstitutionalChatUnread(0);
+      setGlobalActiveCall(null);
+      globalSendCallSignalRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    let refreshTimer: number | null = null;
+
+    const scheduleUnreadRefresh = () => {
+      if (cancelled || refreshTimer !== null) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        if (cancelled) return;
+        void fetchConversationsForUser(globalChatActor).catch(() => {});
+      }, 450);
     };
 
-    // Optimistic insert (idempotent)
-    setChatMessages((prev) => {
-      if (prev.some((m) => m.id === newMsg.id)) return prev;
-      return [...prev, newMsg];
-    });
-    setChatChannels((prev) =>
-      prev.map((c) =>
-        c.id === channelId
-          ? {
-              ...c,
-              lastMessageSnippet: `${senderName.split(' ')[0]}: ${content || (attachment ? `[${attachment.name}]` : '')}`,
-              lastMessageTime: timeStr,
-              lastMessageAt: nowTs,
-              lastMessageSenderId: newMsg.senderId,
-              status: 'open',
-              unreadCount: 0,
-            }
-          : c
-      )
-    );
+    // Adia a hidratação inicial de conversas 800ms para não competir com o arranque e cliques iniciais
+    const initFetchTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        void fetchConversationsForUser(globalChatActor).catch(() => {});
+      }
+    }, 800);
 
-    // SINGLE authoritative network send (no duplicates!)
-    const result = await realtimeChat.sendMessage(newMsg, channelMeta);
-    setChatMessages((prev) =>
-      prev.map((m) =>
-        m.id === newMsg.id
-          ? {
-              ...m,
-              ...(result.message || {}),
-              status: result.ok ? 'delivered' : 'error',
-            }
-          : m
-      )
-    );
-    if (result.channel) {
-      upsertChatChannel(result.channel);
-    } else if (!result.ok) {
-      showGlobalSaveToast('error', result.error || 'Erro ao enviar mensagem.');
-    }
-  };
+    const sub = subscribeInstitutionalChatRealtime(globalChatActor, {
+      onMessageUpsert: (msg) => {
+        if (cancelled) return;
+        window.dispatchEvent(
+          new CustomEvent(CHAT_REALTIME_MESSAGE_EVENT, { detail: { message: msg } })
+        );
+        if (msg.senderId !== globalChatActor.id) {
+          scheduleUnreadRefresh();
+        }
+      },
+      onConversationChange: () => {
+        if (cancelled) return;
+        window.dispatchEvent(new CustomEvent(CHAT_REALTIME_CONVERSATIONS_EVENT));
+        scheduleUnreadRefresh();
+      },
+      onNoteChange: () => {
+        if (cancelled) return;
+        window.dispatchEvent(new CustomEvent(CHAT_REALTIME_NOTES_EVENT));
+      },
+      onIncomingCallSignal: (signal) => {
+        if (cancelled) return;
+        setGlobalLatestCallSignal(signal);
+        if (signal.event === 'call:offer' && signal.toUserId === globalChatActor.id) {
+          setGlobalActiveCall((existing) => {
+            if (existing) return existing;
+            return {
+              callId: signal.callId,
+              conversationId: signal.conversationId,
+              kind: signal.kind,
+              phase: 'incoming',
+              peer: {
+                id: signal.fromUserId,
+                name: signal.fromUserName,
+                roleLabel: getActorCargoLabel({ roleSnapshot: signal.fromUserRole }),
+                avatarUrl: signal.fromAvatarUrl,
+              },
+              incomingOffer: signal.sdp,
+            };
+          });
+        }
+      },
+    });
+
+    globalSendCallSignalRef.current = sub.sendCallSignal;
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initFetchTimer);
+      if (refreshTimer !== null) {
+        window.clearTimeout(refreshTimer);
+      }
+      globalSendCallSignalRef.current = null;
+      sub.unsubscribe();
+    };
+  }, [globalChatActor]);
+
+  const handleGlobalCallEnded = useCallback(
+    async (summary: {
+      conversationId: string;
+      kind: ChatCallKind;
+      status: 'completed' | 'missed' | 'declined' | 'cancelled';
+      durationSec: number;
+    }) => {
+      setGlobalActiveCall(null);
+      if (!globalChatActor) return;
+      const conv = getCachedLocalConversations(globalChatActor).find(
+        (c) => c.id === summary.conversationId
+      );
+      if (!conv) return;
+
+      const labelKind = summary.kind === 'video' ? 'Chamada de vídeo' : 'Chamada de voz';
+      const durMin = Math.floor(summary.durationSec / 60);
+      const durSec = summary.durationSec % 60;
+      const durStr =
+        summary.durationSec > 0
+          ? ` (${String(durMin).padStart(2, '0')}:${String(durSec).padStart(2, '0')})`
+          : '';
+      const statusText =
+        summary.status === 'completed'
+          ? `${labelKind} terminada${durStr}`
+          : summary.status === 'declined'
+            ? `${labelKind} recusada`
+            : summary.status === 'cancelled'
+              ? `${labelKind} cancelada`
+              : `${labelKind} não atendida`;
+
+      try {
+        const msg = await sendInstitutionalMessage({
+          actor: globalChatActor,
+          conversation: conv,
+          contentType: 'call_log',
+          body: statusText,
+          mediaMeta: {
+            callKind: summary.kind,
+            callStatus: summary.status,
+            durationSec: summary.durationSec,
+          },
+        });
+        window.dispatchEvent(
+          new CustomEvent(CHAT_REALTIME_MESSAGE_EVENT, { detail: { message: msg } })
+        );
+      } catch {
+        // ignore if read-only
+      }
+    },
+    [globalChatActor]
+  );
+
+  const unreadChatCount = currentUser ? institutionalChatUnread : 0;
 
   const [allSessions, setAllSessions] = useState<Record<string, SessionProfile>>(() => {
     try {
@@ -4671,7 +4674,7 @@ export default function App() {
       return (
         <AdminSchoolsPage
           onOpenGetStarted={() => handleOpenAuth('login')}
-          schools={adminSchools}
+          schools={unifiedDataset.schools}
           teachers={unifiedDataset.teachers}
           students={unifiedDataset.students}
           directors={unifiedDataset.directors}
@@ -5705,11 +5708,12 @@ export default function App() {
               }
             });
           }}
-          onNavigateToPautas={(classe, turma) => {
+          onNavigateToPautas={(classe, turma, regimePedagogico) => {
             if (classe || turma) {
               setDirectorPautaTarget({
                 classe: classe || '4ª Classe',
                 turma: turma || 'Turma A',
+                regimePedagogico,
               });
             }
             navigateInstant('diretor-pautas');
@@ -5737,7 +5741,101 @@ export default function App() {
           directorName={resolveSchoolDirectorName(activeDirectorSchool, pautasSchoolName)}
           initialClasse={directorPautaTarget.classe}
           initialTurma={directorPautaTarget.turma}
+          initialRegimePedagogico={directorPautaTarget.regimePedagogico}
           currentUser={currentUser}
+        />
+      );
+    }
+    if (currentView === 'diretor-secretaria' || currentView === 'secretaria-escolar') {
+      const activeDirectorSchool = getActiveDirectorSchool(
+        adminSchools,
+        currentUser?.schoolName,
+        currentUser?.schoolId,
+        currentUser?.role !== 'admin'
+      );
+      const secSchoolName =
+        activeDirectorSchool?.name ||
+        currentUser?.schoolName ||
+        (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+        'Escola Primária do Quêssua';
+      const normSchool = secSchoolName.trim().toLowerCase();
+      const scopedStudents = (adminStudents || [])
+        .filter((s) => {
+          if (currentUser?.role === 'admin') return true;
+          const stSchool = String(s.schoolName || '').trim().toLowerCase();
+          return !stSchool || stSchool === normSchool || (currentUser?.schoolId && s.schoolId === currentUser.schoolId);
+        })
+        .map((s) => ({
+          id: s.id,
+          name: s.name,
+          gradeClass: s.gradeClass,
+          turma: s.turma,
+          shift: (s as any).shift || (s as any).turno || 'Manhã',
+          gender: s.gender,
+          birthDate: (s as any).birthDate || (s as any).dataNascimento,
+          fatherName: (s as any).fatherName || (s as any).nomePai,
+          motherName: (s as any).motherName || (s as any).nomeMae,
+          guardianName: (s as any).guardianName || (s as any).encarregado,
+          guardianPhone: (s as any).guardianPhone || (s as any).telefoneEncarregado || s.phone,
+          biNumber: (s as any).biNumber || (s as any).numeroBI,
+          processNumber: (s as any).processNumber || s.id,
+          schoolName: s.schoolName || secSchoolName,
+          status: s.status || 'Activo',
+        }));
+
+      return (
+        <SchoolSecretariatHub
+          currentUser={currentUser}
+          schoolName={secSchoolName}
+          students={scopedStudents}
+          directorName={resolveSchoolDirectorName(activeDirectorSchool, secSchoolName)}
+          directorSignatureUrl={
+            currentUser?.role === 'diretor' ? currentUser.signatureDataUrl : undefined
+          }
+          directorAutoApplySignature={
+            currentUser?.role === 'diretor'
+              ? currentUser.autoApplySignatureOnPdf !== false
+              : true
+          }
+          secretarySignatureUrl={
+            currentUser?.schoolRole === 'secretario_escolar'
+              ? currentUser.signatureDataUrl
+              : undefined
+          }
+          secretaryAutoApplySignature={
+            currentUser?.schoolRole === 'secretario_escolar'
+              ? currentUser.autoApplySignatureOnPdf !== false
+              : true
+          }
+          onUpdateStudentStatus={(stu, nextStatus) => {
+            const label = nextStatus === 'transferido' ? 'Transferido' : nextStatus;
+            setAdminStudents((prev) =>
+              prev.map((s) => (s.id === stu.id ? { ...s, status: label } : s))
+            );
+          }}
+        />
+      );
+    }
+    if (
+      currentView === 'admin-auditoria' ||
+      currentView === 'diretor-auditoria' ||
+      currentView === 'professor-auditoria' ||
+      currentView === 'auditoria'
+    ) {
+      const auditMode =
+        currentUser?.role === 'admin'
+          ? 'dmeq'
+          : currentUser?.role === 'diretor'
+            ? currentUser?.schoolRole === 'subdiretor_pedagogico' ||
+              currentUser?.schoolRole === 'subdiretor_administrativo'
+              ? 'subdirector'
+              : 'director'
+            : 'professor';
+      return (
+        <ScopedAuditPanel
+          mode={auditMode}
+          currentUser={currentUser}
+          schoolNames={adminSchools.map((s) => s.name).filter(Boolean)}
         />
       );
     }
@@ -7098,7 +7196,7 @@ export default function App() {
             />
           }
         >
-          <div key={`${currentPage}::${currentView}`} className="sigre-view-enter w-full flex-1 flex flex-col">
+          <div className="sigre-view-enter w-full flex-1 flex flex-col">
             {renderCurrentView()}
           </div>
         </Suspense>
@@ -7225,7 +7323,7 @@ export default function App() {
           onNavigateToRegister={stableOpenRegister}
           onNavigateToHome={stableNavigateHome}
           currentPage={currentPage}
-          currentView={navHighlightView}
+          currentView={currentView}
           isAuthLoading={isAuthLoading}
           authLoadingAction={authLoadingAction}
           onOpenAbout={stableOpenAboutModal}
@@ -7255,7 +7353,7 @@ export default function App() {
           currentUser={currentUser}
           activeRole={activeRole}
           currentPage={currentPage}
-          currentView={navHighlightView}
+          currentView={currentView}
           onSelectPage={handleSelectPage}
           onNavigateToHome={stableNavigateHome}
           onOpenProfile={stableOpenProfile}
@@ -7523,22 +7621,30 @@ export default function App() {
       )}
 
       {isChatOpen && (
-        <Suspense fallback={<ModalLoadingSkeleton label="A abrir canal de suporte..." />}>
-          <SupportChatModal
+        <Suspense fallback={<ModalLoadingSkeleton label="A abrir Bate-Papo Institucional..." />}>
+          <ChatHub
             isOpen={isChatOpen}
             onClose={() => setIsChatOpen(false)}
             currentUser={currentUser}
             activeRole={activeRole}
-            channels={chatChannels}
-            messages={chatMessages}
-            isRealtimeConnected={isChatConnected}
-            onSendMessage={handleSendMessage}
-            onMarkChannelRead={handleMarkChatChannelRead}
-            onToggleChannelStatus={handleToggleChatChannelStatus}
-            onStartCall={(roomId, title, isVideo) => {
-              setIsChatOpen(false);
-              handleOpenMeeting(roomId, title, isVideo);
+            externalRealtimeManaged={Boolean(globalChatActor)}
+            onRequestStartCall={(session) => setGlobalActiveCall(session)}
+          />
+        </Suspense>
+      )}
+
+      {globalActiveCall && globalChatActor && (
+        <Suspense fallback={null}>
+          <GlobalCallOverlayModal
+            session={globalActiveCall}
+            currentActor={globalChatActor}
+            incomingSignal={globalLatestCallSignal}
+            onSendSignal={async (sig) => {
+              if (globalSendCallSignalRef.current) {
+                await globalSendCallSignalRef.current(sig);
+              }
             }}
+            onCallEnded={handleGlobalCallEnded}
           />
         </Suspense>
       )}
@@ -7586,12 +7692,14 @@ export default function App() {
         <MobileFloatingNav
           currentUser={currentUser}
           activeRole={activeRole}
-          currentView={navHighlightView}
+          currentView={currentView}
           currentPage={currentPage}
           onNavigate={handleSelectPage}
           onOpenAuth={stableOpenAuth}
           onOpenQuickServices={stableOpenQuickServices}
           onOpenAdminModal={stableOpenAdminModal}
+          onOpenChat={stableOpenChat}
+          unreadChatCount={unreadChatCount}
           forceVisible={isApkMode}
           isNativeAppShell={isNativeAppShell}
         />

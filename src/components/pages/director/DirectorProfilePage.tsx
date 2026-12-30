@@ -5,6 +5,12 @@ import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
 import { ProfileOptionsSection, UserProfileData } from '../../profile/ProfileOptionsSection';
 import { ConcentricRingsChart } from '../../charts/SigreCharts';
 import { AccessDeniedGuard } from '../../common/AccessDeniedGuard';
+import { PersonalSignatureCard } from '../../shared/PersonalSignatureCard';
+import {
+  resolveSignatureForUser,
+  resolveSignatureProfileScope,
+  savePersonalSignatureRecord,
+} from '../../../utils/signatureRegistry';
 import { directorProfileData as initialProfile } from '../../../data/directorData';
 import { syncUpdatedUserProfileAcrossSystem } from '../../../utils/authApprovalStorage';
 import type { DirectorProfileInfo, UserAccount } from '../../../types';
@@ -18,6 +24,12 @@ import {
   NativeActionButtons,
   NativeOutlinedInput,
 } from '../../mobile-native';
+import {
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeAngolaPhoneInput,
+  normalizeEmailInput,
+} from '../../../utils/smartFieldHelpers';
+import { AngolaPhoneLiveGuide, EmailLiveGuide } from '../../ui/SmartFieldGuides';
 
 interface DirectorProfilePageProps {
   onOpenGetStarted: () => void;
@@ -217,6 +229,8 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       address: updated.address,
       emergencyContact: updated.emergencyContact,
       emergencyPhone: updated.emergencyPhone,
+      ...(updated.signatureDataUrl !== undefined ? { signatureDataUrl: updated.signatureDataUrl } : {}),
+      ...(updated.autoApplySignatureOnPdf !== undefined ? { autoApplySignatureOnPdf: updated.autoApplySignatureOnPdf } : {}),
     });
     onUpdateCurrentUser?.(syncedPatch);
   };
@@ -777,6 +791,46 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
             }}
             onUpdateUser={handleUpdateDirectorUser}
           />
+          <div className="mt-6 max-w-2xl mx-auto">
+            {(() => {
+              const resolved = resolveSignatureForUser({
+                ...currentUser,
+                signatureDataUrl: profile.signatureDataUrl ?? currentUser?.signatureDataUrl,
+                autoApplySignatureOnPdf:
+                  profile.autoApplySignatureOnPdf !== undefined
+                    ? profile.autoApplySignatureOnPdf
+                    : currentUser?.autoApplySignatureOnPdf,
+              });
+              return (
+                <PersonalSignatureCard
+                  profileScope={resolveSignatureProfileScope(currentUser)}
+                  signerName={
+                    profile.name ||
+                    `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() ||
+                    'Director(a) de Escola'
+                  }
+                  signerRoleLabel={`${profile.roleTitle || 'Director(a) de Escola'}${profile.schoolName ? ` — ${profile.schoolName}` : ''}`}
+                  signatureDataUrl={resolved.dataUrl}
+                  autoApplySignatureOnPdf={resolved.autoApply}
+                  onSave={async ({ signatureDataUrl, autoApplySignatureOnPdf }) => {
+                    savePersonalSignatureRecord(
+                      {
+                        ...currentUser,
+                        schoolName: profile.schoolName || currentUser?.schoolName,
+                        role: 'diretor',
+                      },
+                      { signatureDataUrl, autoApplySignatureOnPdf }
+                    );
+                    persistProfile({
+                      ...profile,
+                      signatureDataUrl: signatureDataUrl ?? '',
+                      autoApplySignatureOnPdf,
+                    });
+                  }}
+                />
+              );
+            })()}
+          </div>
         </div>
 
         {/* Institutional Mission & Governance Note */}
@@ -836,19 +890,35 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
             onChange={(e) => setEditName(e.target.value)}
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <NativeOutlinedInput
-              label="Telefone Institucional"
-              type="tel"
-              value={editPhone}
-              onChange={(e) => setEditPhone(e.target.value)}
-            />
-            <NativeOutlinedInput
-              label="E-mail Institucional"
-              type="email"
-              required
-              value={editEmail}
-              onChange={(e) => setEditEmail(e.target.value)}
-            />
+            <div>
+              <NativeOutlinedInput
+                label="Telefone Institucional"
+                type="tel"
+                placeholder="+244 9XX XXX XXX"
+                value={editPhone}
+                onChange={(e) => setEditPhone(autoStandardizeAngolaPhoneOnChange(e.target.value, editPhone))}
+                onBlur={() => setEditPhone((prev) => normalizeAngolaPhoneInput(prev))}
+              />
+              <AngolaPhoneLiveGuide
+                value={editPhone}
+                onApplyFormatted={(formatted) => setEditPhone(formatted)}
+              />
+            </div>
+            <div>
+              <NativeOutlinedInput
+                label="E-mail Institucional"
+                type="email"
+                required
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+                onBlur={() => setEditEmail((prev) => normalizeEmailInput(prev))}
+              />
+              <EmailLiveGuide
+                value={editEmail}
+                required
+                onApplySuggestion={(nextEmail) => setEditEmail(nextEmail)}
+              />
+            </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <NativeOutlinedInput

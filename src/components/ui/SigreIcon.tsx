@@ -59,187 +59,137 @@ export function normalizeGoogleSymbol(name: unknown): string {
   return SYMBOL_ALIASES[key] || key;
 }
 
+const INFERRED_HOVER_EFFECT_MAP: Record<string, SigreIconHoverEffect> = {
+  // Seta / Navegação para a direita
+  arrow_forward: 'nudge-right',
+  chevron_right: 'nudge-right',
+  keyboard_arrow_right: 'nudge-right',
+  east: 'nudge-right',
+  login: 'nudge-right',
+  logout: 'nudge-right',
+  send: 'nudge-right',
+  swap_horiz: 'nudge-right',
+  // Seta / Navegação para a esquerda
+  arrow_back: 'nudge-left',
+  chevron_left: 'nudge-left',
+  keyboard_arrow_left: 'nudge-left',
+  west: 'nudge-left',
+  // Subir / Upload
+  arrow_upward: 'nudge-up',
+  keyboard_arrow_up: 'nudge-up',
+  upload: 'nudge-up',
+  cloud_upload: 'nudge-up',
+  north: 'nudge-up',
+  // Descer / Download
+  arrow_downward: 'nudge-down',
+  keyboard_arrow_down: 'nudge-down',
+  download: 'nudge-down',
+  download_2: 'nudge-down',
+  cloud_download: 'nudge-down',
+  sim_card_download: 'nudge-down',
+  south: 'nudge-down',
+  swap_vert: 'nudge-down',
+  // Diagonal / Externo / Tendência
+  open_in_new: 'nudge-diag',
+  arrow_outward: 'nudge-diag',
+  north_east: 'nudge-diag',
+  open_in_full: 'nudge-diag',
+  trending_up: 'nudge-diag',
+  // Engrenagens / Atualização / Rotação completa
+  settings: 'spin-once',
+  tune: 'spin-once',
+  refresh: 'spin-once',
+  sync: 'spin-once',
+  autorenew: 'spin-once',
+  restart_alt: 'spin-once',
+  close: 'spin-once',
+  cancel: 'spin-once',
+  close_fullscreen: 'spin-once',
+  add: 'spin-once',
+  // Histórico / Voltar atrás
+  history: 'spin-back',
+  replay: 'spin-back',
+  undo: 'spin-back',
+  // Sino / Telefone / Alerta sonoro
+  notifications: 'ring',
+  notifications_active: 'ring',
+  alarm: 'ring',
+  call: 'ring',
+  campaign: 'ring',
+  volume_up: 'ring',
+  mic: 'ring',
+  // Eliminar / Alerta / Perigo
+  delete: 'trash-shake',
+  delete_forever: 'trash-shake',
+  warning: 'trash-shake',
+  error: 'trash-shake',
+  gpp_maybe: 'trash-shake',
+  block: 'trash-shake',
+  report: 'trash-shake',
+  call_end: 'trash-shake',
+  mic_off: 'trash-shake',
+  videocam_off: 'trash-shake',
+  volume_off: 'trash-shake',
+  wifi_off: 'trash-shake',
+  // Escrever / Editar
+  edit: 'write',
+  edit_note: 'write',
+  edit_square: 'write',
+  draw: 'write',
+  content_paste: 'write',
+  assignment: 'write',
+  // Pesquisar / Explorar
+  search: 'search',
+  manage_search: 'search',
+  explore: 'search',
+  zoom_in: 'search',
+  // Destaque + preenchimento orgânico (FILL 0 -> 1)
+  check_circle: 'pop-fill',
+  check: 'pop-fill',
+  done_all: 'pop-fill',
+  verified_user: 'pop-fill',
+  workspace_premium: 'pop-fill',
+  wand_stars: 'pop-fill',
+  stars: 'pop-fill',
+  star: 'pop-fill',
+  bookmark: 'pop-fill',
+  favorite: 'pop-fill',
+  thumb_up: 'pop-fill',
+  bolt: 'pop-fill',
+  flag: 'pop-fill',
+  home: 'pop-fill',
+  school: 'pop-fill',
+  menu_book: 'pop-fill',
+  person: 'pop-fill',
+  group: 'pop-fill',
+  groups: 'pop-fill',
+  how_to_reg: 'pop-fill',
+  person_add: 'pop-fill',
+  visibility: 'pop-fill',
+  light_mode: 'pop-fill',
+  dark_mode: 'pop-fill',
+  wb_twilight: 'pop-fill',
+  sentiment_satisfied: 'pop-fill',
+  keep: 'pop-fill',
+  shield: 'pop-fill',
+  badge: 'pop-fill',
+  volunteer_activism: 'pop-fill',
+  fact_check: 'pop-fill',
+  task: 'pop-fill',
+  event_available: 'pop-fill',
+  chat: 'pop-fill',
+  chat_bubble: 'pop-fill',
+  mail: 'pop-fill',
+  photo_camera: 'pop-fill',
+  videocam: 'pop-fill',
+};
+
 /**
- * Atribui automaticamente o movimento semântico de hover adequado ao tipo de ícone.
+ * Atribui automaticamente o movimento semântico de hover adequado ao tipo de ícone em O(1).
  */
 export function inferHoverEffect(symbolName: string): SigreIconHoverEffect {
   const n = normalizeGoogleSymbol(symbolName);
-
-  // Seta / Navegação para a direita
-  if (
-    n === 'arrow_forward' ||
-    n === 'chevron_right' ||
-    n === 'keyboard_arrow_right' ||
-    n === 'east' ||
-    n === 'login' ||
-    n === 'logout' ||
-    n === 'send' ||
-    n === 'swap_horiz'
-  ) {
-    return 'nudge-right';
-  }
-
-  // Seta / Navegação para a esquerda
-  if (
-    n === 'arrow_back' ||
-    n === 'chevron_left' ||
-    n === 'keyboard_arrow_left' ||
-    n === 'west'
-  ) {
-    return 'nudge-left';
-  }
-
-  // Subir / Upload
-  if (
-    n === 'arrow_upward' ||
-    n === 'keyboard_arrow_up' ||
-    n === 'upload' ||
-    n === 'cloud_upload' ||
-    n === 'north'
-  ) {
-    return 'nudge-up';
-  }
-
-  // Descer / Download
-  if (
-    n === 'arrow_downward' ||
-    n === 'keyboard_arrow_down' ||
-    n === 'download' ||
-    n === 'download_2' ||
-    n === 'cloud_download' ||
-    n === 'sim_card_download' ||
-    n === 'south' ||
-    n === 'swap_vert'
-  ) {
-    return 'nudge-down';
-  }
-
-  // Diagonal / Externo / Tendência
-  if (
-    n === 'open_in_new' ||
-    n === 'arrow_outward' ||
-    n === 'north_east' ||
-    n === 'open_in_full' ||
-    n === 'trending_up'
-  ) {
-    return 'nudge-diag';
-  }
-
-  // Engrenagens / Atualização / Rotação completa
-  if (
-    n === 'settings' ||
-    n === 'tune' ||
-    n === 'refresh' ||
-    n === 'sync' ||
-    n === 'autorenew' ||
-    n === 'restart_alt' ||
-    n === 'close' ||
-    n === 'cancel' ||
-    n === 'close_fullscreen' ||
-    n === 'add'
-  ) {
-    return 'spin-once';
-  }
-
-  // Histórico / Voltar atrás
-  if (n === 'history' || n === 'replay' || n === 'undo') {
-    return 'spin-back';
-  }
-
-  // Sino / Telefone / Alerta sonoro
-  if (
-    n === 'notifications' ||
-    n === 'notifications_active' ||
-    n === 'alarm' ||
-    n === 'call' ||
-    n === 'campaign' ||
-    n === 'volume_up' ||
-    n === 'mic'
-  ) {
-    return 'ring';
-  }
-
-  // Eliminar / Alerta / Perigo
-  if (
-    n === 'delete' ||
-    n === 'delete_forever' ||
-    n === 'warning' ||
-    n === 'error' ||
-    n === 'gpp_maybe' ||
-    n === 'block' ||
-    n === 'report' ||
-    n === 'call_end' ||
-    n === 'mic_off' ||
-    n === 'videocam_off' ||
-    n === 'volume_off' ||
-    n === 'wifi_off'
-  ) {
-    return 'trash-shake';
-  }
-
-  // Escrever / Editar
-  if (
-    n === 'edit' ||
-    n === 'edit_note' ||
-    n === 'edit_square' ||
-    n === 'draw' ||
-    n === 'content_paste' ||
-    n === 'assignment'
-  ) {
-    return 'write';
-  }
-
-  // Pesquisar / Explorar
-  if (n === 'search' || n === 'manage_search' || n === 'explore' || n === 'zoom_in') {
-    return 'search';
-  }
-
-  // Destaque + preenchimento orgânico (FILL 0 -> 1)
-  if (
-    n === 'check_circle' ||
-    n === 'check' ||
-    n === 'done_all' ||
-    n === 'verified_user' ||
-    n === 'workspace_premium' ||
-    n === 'wand_stars' ||
-    n === 'stars' ||
-    n === 'star' ||
-    n === 'bookmark' ||
-    n === 'favorite' ||
-    n === 'thumb_up' ||
-    n === 'bolt' ||
-    n === 'flag' ||
-    n === 'home' ||
-    n === 'school' ||
-    n === 'menu_book' ||
-    n === 'person' ||
-    n === 'group' ||
-    n === 'groups' ||
-    n === 'how_to_reg' ||
-    n === 'person_add' ||
-    n === 'visibility' ||
-    n === 'light_mode' ||
-    n === 'dark_mode' ||
-    n === 'wb_twilight' ||
-    n === 'sentiment_satisfied' ||
-    n === 'keep' ||
-    n === 'shield' ||
-    n === 'badge' ||
-    n === 'volunteer_activism' ||
-    n === 'fact_check' ||
-    n === 'task' ||
-    n === 'event_available' ||
-    n === 'chat' ||
-    n === 'chat_bubble' ||
-    n === 'mail' ||
-    n === 'photo_camera' ||
-    n === 'videocam'
-  ) {
-    return 'pop-fill';
-  }
-
-  // Movimento suave tátil (elevação / escala)
-  return 'bounce-soft';
+  return INFERRED_HOVER_EFFECT_MAP[n] || 'bounce-soft';
 }
 
 const HOVER_CLASS_MAP: Record<SigreIconHoverEffect, string> = {
@@ -278,7 +228,7 @@ function scaleSigreIconSize(size: number | string): string {
 /**
  * Ícone oficial Google Material Symbols Rounded com animação semântica específica ao tipo de ícone.
  */
-export const SigreIcon: React.FC<SigreIconProps> = ({
+export const SigreIcon: React.FC<SigreIconProps> = React.memo(({
   name,
   size = 20,
   filled = false,
@@ -296,36 +246,43 @@ export const SigreIcon: React.FC<SigreIconProps> = ({
   const hoverClass = spinning ? '' : HOVER_CLASS_MAP[resolvedHover] || '';
   const sizeValue = scaleSigreIconSize(size);
 
-  const stateClasses = [
-    'material-symbols-rounded',
-    'ms-icon',
-    filled || active ? 'ms-icon-active' : '',
-    hoverClass,
-    spinning ? 'animate-spin' : '',
-    className,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  let stateClasses = 'material-symbols-rounded ms-icon';
+  if (filled || active) stateClasses += ' ms-icon-active';
+  if (hoverClass) stateClasses += ` ${hoverClass}`;
+  if (spinning) stateClasses += ' animate-spin';
+  if (className) stateClasses += ` ${className}`;
+
+  const computedStyle: React.CSSProperties =
+    color || style
+      ? {
+          fontSize: sizeValue,
+          width: sizeValue,
+          height: sizeValue,
+          lineHeight: sizeValue,
+          ...(color ? { color } : undefined),
+          ...style,
+        }
+      : {
+          fontSize: sizeValue,
+          width: sizeValue,
+          height: sizeValue,
+          lineHeight: sizeValue,
+        };
 
   return (
     <span
       {...rest}
       className={stateClasses}
       data-icon={normalizedName}
-      style={{
-        fontSize: sizeValue,
-        width: sizeValue,
-        height: sizeValue,
-        lineHeight: sizeValue,
-        ...(color ? { color } : {}),
-        ...style,
-      }}
+      style={computedStyle}
       aria-hidden={rest['aria-hidden'] ?? true}
       title={title}
     >
       {normalizedName}
     </span>
   );
-};
+});
+
+SigreIcon.displayName = 'SigreIcon';
 
 export default SigreIcon;

@@ -3,6 +3,8 @@ import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { ModalShell } from '../ui/SigrePrimitives';
+import { normalizeEmailInput } from '../../utils/smartFieldHelpers';
+import { EmailLiveGuide } from '../ui/SmartFieldGuides';
 import { normalizeMunicipioName } from '../../data/angolaLocations';
 import { buildScopedStorageKey } from '../../utils/cacheScope';
 import {
@@ -2862,8 +2864,13 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     type="email"
                     value={formData.rodapeEmail}
                     onChange={(e) => handleFieldChange('rodapeEmail', e.target.value)}
+                    onBlur={() => handleFieldChange('rodapeEmail', normalizeEmailInput(formData.rodapeEmail))}
                     placeholder="Ex.: dmedoquessua@gmail.com"
                     className={pillInputClass(false)}
+                  />
+                  <EmailLiveGuide
+                    value={formData.rodapeEmail}
+                    onApplySuggestion={(nextEmail) => handleFieldChange('rodapeEmail', nextEmail)}
                   />
                 </div>
               </div>

@@ -25,7 +25,7 @@ export const PreviewEnvironmentSwitcher: React.FC = () => {
         type="button"
         onClick={() => setMinimized(false)}
         title="Alternar modo de visualização (Web / APK / EXE)"
-        className="no-print print:hidden fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] md:bottom-4 left-3 z-[70] h-9 px-3 rounded-full bg-[#232529]/90 text-white text-[11.5px] font-semibold shadow-lg backdrop-blur-sm flex items-center gap-1.5 hover:bg-[#232529] transition-colors cursor-pointer"
+        className="no-print print:hidden fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] md:bottom-4 left-3 z-[70] h-9 px-3 rounded-full bg-[#232529]/[0.96] text-white text-[11.5px] font-semibold shadow-lg flex items-center gap-1.5 hover:bg-[#232529] transition-colors cursor-pointer"
       >
         {env.platformType === 'apk' ? (
           <Smartphone className="w-3.5 h-3.5" />
@@ -54,7 +54,7 @@ export const PreviewEnvironmentSwitcher: React.FC = () => {
       id="preview-env-switcher"
       role="group"
       aria-label="Alternar modo de visualização"
-      className="no-print print:hidden fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] md:bottom-4 left-3 z-[70] inline-flex items-center gap-1 p-1 rounded-full bg-[#232529]/92 text-white shadow-xl backdrop-blur-md border border-white/10"
+      className="no-print print:hidden fixed bottom-[calc(88px+env(safe-area-inset-bottom,0px))] md:bottom-4 left-3 z-[70] inline-flex items-center gap-1 p-1 rounded-full bg-[#232529]/[0.96] text-white shadow-xl border border-white/10"
     >
       {options.map((opt) => {
         const Icon = opt.icon;

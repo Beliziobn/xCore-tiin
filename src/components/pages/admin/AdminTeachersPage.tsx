@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useDeferredValue, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense } from 'react';
 import { Search, Plus, User as UserIcon, ShieldCheck, FileText, Edit3, CheckCircle2, Trash2, Clock } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
@@ -77,14 +77,14 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   const [roleViewFilter, setRoleViewFilter] = useState<'docentes' | 'nao_docentes'>('docentes');
   const [accountFilter, setAccountFilter] = useState<'all' | TeacherAccountStatusKey>('all');
 
-  // Stored detailed teachers state
+  // Stored detailed teachers state (single read on mount)
   const [detailedTeachers, setDetailedTeachers] = useState<TeacherRegistrationData[]>(() => {
     return getStoredTeachers();
   });
 
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>(() => {
-    const list = getStoredTeachers().filter((t) => !isSubdirectorOrNonTeachingRole(t));
-    return list[0]?.id || teachers[0]?.id || '';
+    const firstTeaching = detailedTeachers.find((t) => !isSubdirectorOrNonTeachingRole(t));
+    return firstTeaching?.id || teachers[0]?.id || '';
   });
 
   // Modals state
@@ -101,12 +101,10 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
   const [showSchoolQuotas, setShowSchoolQuotas] = useState(false);
   const [isMobileFilterSheetOpen, setIsMobileFilterSheetOpen] = useState(false);
 
-  // Sync stored teachers on mount, prop updates, and local/cloud real-time changes
+  const prevTeachersPropRef = useRef(teachers);
+  // Sync stored teachers only on real prop updates or local/cloud real-time events (avoids double mount render)
   useEffect(() => {
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
-    const refreshNow = () => {
-      setDetailedTeachers(getStoredTeachers());
-    };
     const refreshDebounced = () => {
       if (syncTimer) clearTimeout(syncTimer);
       syncTimer = setTimeout(() => {
@@ -114,7 +112,10 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         setDetailedTeachers(getStoredTeachers());
       }, 160);
     };
-    refreshNow();
+    if (prevTeachersPropRef.current !== teachers) {
+      prevTeachersPropRef.current = teachers;
+      setDetailedTeachers(getStoredTeachers());
+    }
     window.addEventListener('ucore-teachers-updated', refreshDebounced);
     window.addEventListener('sigre-data-synced', refreshDebounced);
     window.addEventListener('storage', refreshDebounced);
@@ -126,8 +127,11 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
     };
   }, [teachers]);
 
-  // Lista de escolas cadastradas no sistema com status de quota docente (Declarados vs Cadastrados vs Pendentes)
+  // Lista canónica de escolas: reutiliza propSchools já deduplicada do App.tsx sem re-ler localStorage em cada render
   const canonicalSchoolsList = useMemo(() => {
+    if (propSchools && propSchools.length > 0) {
+      return propSchools;
+    }
     let fromStorage: AdminSchool[] = [];
     if (typeof window !== 'undefined') {
       try {
@@ -141,25 +145,31 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
       }
     }
     return deduplicateSchoolsCanonical([
-      ...(propSchools || []),
       ...fromStorage,
       ...initialAdminSchools,
     ]);
-  }, [propSchools, detailedTeachers]);
+  }, [propSchools]);
 
+  // Calcula detalhe de quotas por escola apenas quando o painel expansível estiver aberto
   const schoolQuotaList = useMemo(() => {
-    // Merge unified teachers ONCE instead of re-merging on every school iteration (O(N) vs O(Schools * Teachers))
+    if (!showSchoolQuotas) return [];
     const allUnified = mergeUnifiedDetailedTeachers(teachers);
     const preloaded = { allUnified, allSchools: canonicalSchoolsList };
     return canonicalSchoolsList.map((sc) => ({
       school: sc,
       quota: getSchoolTeacherQuotaStatus(sc, teachers, preloaded),
     }));
-  }, [canonicalSchoolsList, detailedTeachers, teachers]);
+  }, [showSchoolQuotas, canonicalSchoolsList, detailedTeachers, teachers]);
 
   const totalDeclaredAllSchools = useMemo(
-    () => schoolQuotaList.reduce((acc, item) => acc + item.quota.declaredTotal, 0),
-    [schoolQuotaList]
+    () =>
+      canonicalSchoolsList.reduce(
+        (acc, sc) =>
+          acc +
+          (sc.registrationData?.pessoal?.totalDocentesProfessores ?? sc.teachersCount ?? 0),
+        0
+      ),
+    [canonicalSchoolsList]
   );
   const totalRegisteredAllSchools = useMemo(() => {
     const teachingActiveCount = detailedTeachers.filter(
@@ -167,12 +177,15 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
         String(t?.status || 'Ativo').toLowerCase() !== 'inativo' &&
         !isSubdirectorOrNonTeachingRole(t)
     ).length;
-    const sumBySchool = schoolQuotaList.reduce((acc, item) => acc + item.quota.registeredCount, 0);
-    return teachingActiveCount > 0 ? teachingActiveCount : sumBySchool;
+    if (teachingActiveCount > 0) return teachingActiveCount;
+    return schoolQuotaList.reduce((acc, item) => acc + item.quota.registeredCount, 0);
   }, [detailedTeachers, schoolQuotaList]);
   const totalPendingAllSchools = useMemo(
-    () => schoolQuotaList.reduce((acc, item) => acc + item.quota.pendingCount, 0),
-    [schoolQuotaList]
+    () =>
+      showSchoolQuotas
+        ? schoolQuotaList.reduce((acc, item) => acc + item.quota.pendingCount, 0)
+        : Math.max(0, totalDeclaredAllSchools - totalRegisteredAllSchools),
+    [showSchoolQuotas, schoolQuotaList, totalDeclaredAllSchools, totalRegisteredAllSchools]
   );
 
   // Filtered teachers list (strictly separating actual teaching Docentes from Subdirectores/Director Administrativo/Não-Docentes)
@@ -226,10 +239,10 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
 
   const availableSchools = useMemo(() => {
     const names = new Set<string>();
-    schoolQuotaList.forEach((item) => names.add(item.school.name));
+    canonicalSchoolsList.forEach((sc) => names.add(sc.name));
     detailedTeachers.forEach((t) => names.add(t.nomeEscola));
     return Array.from(names);
-  }, [detailedTeachers, schoolQuotaList]);
+  }, [detailedTeachers, canonicalSchoolsList]);
 
   const handleTeacherSaved = (saved: TeacherRegistrationData) => {
     const updated = getStoredTeachers();
@@ -447,7 +460,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                 <h3 className="text-base font-semibold text-[#232529]">
                   Quotas por Escola
                 </h3>
-                <span className="text-xs text-[#6E6E73] tabular-nums">{schoolQuotaList.length} escolas na rede</span>
+                <span className="text-xs text-[#6E6E73] tabular-nums">{canonicalSchoolsList.length} escolas na rede</span>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
@@ -455,7 +468,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                   onClick={() => setShowSchoolQuotas((v) => !v)}
                   className="px-4 py-2 bg-[#F3F5F8] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer active:scale-[0.97]"
                 >
-                  {showSchoolQuotas ? 'Ocultar escolas' : `Ver ${schoolQuotaList.length} escolas`}
+                  {showSchoolQuotas ? 'Ocultar escolas' : `Ver ${canonicalSchoolsList.length} escolas`}
                 </button>
                 {canManageTeachers && (
                 <button

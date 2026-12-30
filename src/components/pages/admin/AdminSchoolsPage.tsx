@@ -70,11 +70,14 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
   const canDeleteSchools = !currentUser || hasCargoCapability(currentUser, 'canDeleteData');
   const cargoLabel = currentUser ? (currentUser.cargoTitle || getAdminCargoProfile(currentUser).shortLabel) : undefined;
   const unifiedLive = useMemo(
-    () => getUnifiedSystemDataset({ schools, teachers: teachersProp, students: studentsProp }),
+    () =>
+      teachersProp !== undefined && studentsProp !== undefined
+        ? null
+        : getUnifiedSystemDataset({ schools, teachers: teachersProp, students: studentsProp }),
     [schools, teachersProp, studentsProp]
   );
-  const allLiveTeachers = unifiedLive.teachers;
-  const allLiveStudents = unifiedLive.students;
+  const allLiveTeachers = teachersProp !== undefined ? teachersProp : unifiedLive!.teachers;
+  const allLiveStudents = studentsProp !== undefined ? studentsProp : unifiedLive!.students;
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
   const [advancedFilters, setAdvancedFilters] = useState<AdvancedSchoolFilterCriteria>(defaultSchoolFilterCriteria);
   const [selectedMunicipality, setSelectedMunicipality] = useState<string>('Todas as Escolas');

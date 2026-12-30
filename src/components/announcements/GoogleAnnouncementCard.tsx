@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Calendar, Clock, School, MoreVertical, Edit3, RotateCcw, Lock, Unlock, Trash2, FileText, ChevronRight, BookOpen, Eye, Info } from 'lucide-react';
 import { SchoolAnnouncement } from '../../types';
 import { isAnnouncementExpired } from '../../utils/announcementStorage';
+import { resolveTargetSchoolsAddress } from '../../utils/institutionalGrammar';
 
 interface GoogleAnnouncementCardProps {
   announcement: SchoolAnnouncement;
@@ -328,7 +329,11 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <span className="inline-flex items-center gap-1.5 bg-[#F3F5F8] px-3 py-1 rounded-full text-[11px] font-medium text-[#383B42]">
               <School className="w-3 h-3 text-[#6E6E73] shrink-0" />
-              <span>{announcement.targetSchools}</span>
+              <span>
+                {resolveTargetSchoolsAddress(
+                  announcement.targetSchools ? [announcement.targetSchools] : []
+                ).displayPhrase}
+              </span>
             </span>
 
             {announcement.viewsCount !== undefined && announcement.viewsCount > 0 && (

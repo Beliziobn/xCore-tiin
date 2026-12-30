@@ -22,6 +22,11 @@ import {
   useFormValidation,
   focusFieldByKey,
 } from '../ui/ValidatedField';
+import {
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeEmailInput,
+} from '../../utils/smartFieldHelpers';
+import { AngolaPhoneLiveGuide, EmailLiveGuide } from '../ui/SmartFieldGuides';
 import type {
   DirectorRegistrationData,
   DirectorCargo,
@@ -633,13 +638,23 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                 validation.handleBlur('telefone', () => validateSingleField('telefone', formatted));
               }}
               onChange={(e) => {
-                const v = e.target.value;
+                const v = autoStandardizeAngolaPhoneOnChange(e.target.value, telefone);
                 setTelefone(v);
                 validation.handleChangeRevalidate('telefone', () => validateSingleField('telefone', v));
               }}
               placeholder="+244 9XX XXX XXX"
               className={validatedInputClass(validation.fieldState('telefone', Boolean(telefone.trim())), 'font-mono')}
             />
+            {!fieldErrors.telefone && (
+              <AngolaPhoneLiveGuide
+                value={telefone}
+                required
+                onApplyFormatted={(formatted) => {
+                  setTelefone(formatted);
+                  validation.handleChangeRevalidate('telefone', () => validateSingleField('telefone', formatted));
+                }}
+              />
+            )}
           </ValidatedField>
 
           <ValidatedField
@@ -651,13 +666,25 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
               type="email"
               data-director-field="email"
               value={emailPessoal}
-              onBlur={() => validation.handleBlur('email', () => validateSingleField('email'))}
+              onBlur={() => {
+                const normalized = normalizeEmailInput(emailPessoal);
+                if (normalized !== emailPessoal) setEmailPessoal(normalized);
+                validation.handleBlur('email', () => validateSingleField('email', normalized));
+              }}
               onChange={(e) => {
                 const v = e.target.value;
                 setEmailPessoal(v);
                 validation.handleChangeRevalidate('email', () => validateSingleField('email', v));
               }}
+              placeholder="nome@escola.ao"
               className={validatedInputClass(validation.fieldState('email', Boolean(emailPessoal.trim())))}
+            />
+            <EmailLiveGuide
+              value={emailPessoal}
+              onApplySuggestion={(nextEmail) => {
+                setEmailPessoal(nextEmail);
+                validation.handleChangeRevalidate('email', () => validateSingleField('email', nextEmail));
+              }}
             />
           </ValidatedField>
 

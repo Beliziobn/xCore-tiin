@@ -978,11 +978,11 @@ html.lenis.lenis-stopped {
 }
 
 .sigre-scene-enter {
-  animation: sigre-scene-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: none;
 }
 
 .sigre-scroll-in {
-  animation: sigre-scroll-up 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: sigre-scroll-up 0.14s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Mobile-safe modal viewport, bottom-sheet framing & stacking guarantee across ALL overlays */
@@ -2879,12 +2879,12 @@ article,
 
   .sigre-petal-alive {
     transform-origin: 0px 0px;
-    animation: sigre-petal-bloom 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: sigre-petal-bloom 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .sigre-capsule-alive {
     transform-origin: bottom center;
-    animation: sigre-capsule-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: sigre-capsule-rise 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .sigre-bar-sheen::after {
@@ -2901,7 +2901,7 @@ article,
 
   .sigre-slice-alive {
     transform-origin: 170px 148px;
-    animation: sigre-slice-bloom 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation: sigre-slice-bloom 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   }
 
   .sigre-dot-halo {

@@ -3,6 +3,12 @@
  * Conformidade com SSD (Secure Software Development), OWASP e Padrão da República de Angola
  */
 
+import {
+  analyzeAngolaPhone,
+  analyzeEmailInput,
+  normalizeAngolaPhoneInput,
+} from './smartFieldHelpers';
+
 export interface ValidationResult {
   isValid: boolean;
   error?: string;
@@ -56,39 +62,38 @@ export function validateAngolaBI(biNumber: string): ValidationResult {
 }
 
 /**
- * Validação de Telefone de Angola
+ * Validação de Telefone de Angola (+244 + 9 dígitos, aceitando 9 dígitos ou 12 dígitos com/sem "+")
  */
 export function validateAngolaPhone(phone: string, isRequired = true): ValidationResult {
-  if (!phone || !phone.trim()) {
-    if (!isRequired) return { isValid: true, sanitizedValue: '' };
-    return { isValid: false, error: 'O número de telefone é obrigatório.' };
+  const analysis = analyzeAngolaPhone(phone, isRequired);
+  if (analysis.isEmpty) {
+    return isRequired
+      ? { isValid: false, error: 'O número de telefone é obrigatório.' }
+      : { isValid: true, sanitizedValue: '' };
   }
-  const clean = phone.trim();
-  if (!ANGOLA_PHONE_REGEX.test(clean)) {
-    return { 
-      isValid: false, 
-      error: 'Número de telefone de Angola inválido. Formato: +244 9XX XXX XXX ou 9XXXXXXXX.' 
+  if (!analysis.isValid) {
+    return {
+      isValid: false,
+      error: analysis.error || 'Número de telefone de Angola inválido. Formato: +244 9XX XXX XXX.',
     };
   }
-  return { isValid: true, sanitizedValue: clean };
+  return { isValid: true, sanitizedValue: analysis.formatted };
 }
 
 /**
- * Validação de Email
+ * Validação estrita de E-mail
  */
 export function validateEmail(email: string, isRequired = true): ValidationResult {
-  if (!email || !email.trim()) {
-    if (!isRequired) return { isValid: true, sanitizedValue: '' };
-    return { isValid: false, error: 'O endereço de e-mail é obrigatório.' };
+  const analysis = analyzeEmailInput(email, isRequired);
+  if (analysis.isEmpty) {
+    return isRequired
+      ? { isValid: false, error: 'O endereço de e-mail é obrigatório.' }
+      : { isValid: true, sanitizedValue: '' };
   }
-  const clean = email.trim().toLowerCase();
-  if (clean.length > 120) {
-    return { isValid: false, error: 'O e-mail não pode ter mais de 120 caracteres.' };
+  if (!analysis.isValid) {
+    return { isValid: false, error: analysis.error || 'Endereço de e-mail com formato inválido.' };
   }
-  if (!EMAIL_REGEX.test(clean)) {
-    return { isValid: false, error: 'Endereço de e-mail com formato inválido.' };
-  }
-  return { isValid: true, sanitizedValue: clean };
+  return { isValid: true, sanitizedValue: analysis.normalized };
 }
 
 /**
@@ -176,23 +181,12 @@ export function validateTrimestre(trimestre: number | string): ValidationResult 
 }
 
 /**
- * Formata telefone móvel angolano para o padrão visual 9XX XXX XXX (ou +244 9XX XXX XXX).
+ * Formata telefone angolano para o padrão oficial "+244 9XX XXX XXX" (ou "+244 2XX XXX XXX").
+ * Padroniza automaticamente números de 9 dígitos ou 12 dígitos sem "+".
  */
 export function formatAngolaPhone(raw?: string): string {
   if (!raw) return '';
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  const digits = trimmed.replace(/\D/g, '');
-  const hasIntl = trimmed.startsWith('+') || digits.startsWith('244');
-  const local =
-    digits.startsWith('244') && digits.length >= 12
-      ? digits.slice(3, 12)
-      : digits.slice(0, 9);
-  if (local.length === 9 && local.startsWith('9')) {
-    const formatted = `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6, 9)}`;
-    return hasIntl && trimmed.startsWith('+244') ? `+244 ${formatted}` : formatted;
-  }
-  return trimmed;
+  return normalizeAngolaPhoneInput(raw);
 }
 
 /**

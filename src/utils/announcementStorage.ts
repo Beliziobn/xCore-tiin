@@ -3,8 +3,12 @@ import {
   saveAnnouncementToFirestore,
   deleteAnnouncementFromFirestore,
 } from './firestoreSync';
+import { isNoOpWrite, recordConfirmedDocHash } from './writeNoOpGuard';
 
 const STORAGE_KEY = 'ucore_school_announcements_v1';
+
+let cachedAnnouncementsRaw: string | null = null;
+let cachedAnnouncementsList: SchoolAnnouncement[] = [];
 
 export const PRESET_COVER_IMAGES = [
   {
@@ -45,14 +49,30 @@ export const initialAnnouncements: SchoolAnnouncement[] = [];
 export function getStoredAnnouncements(): SchoolAnnouncement[] {
   try {
     const data = localStorage.getItem(STORAGE_KEY);
+    if (data === cachedAnnouncementsRaw) {
+      return cachedAnnouncementsList;
+    }
     if (data) {
       const parsed = JSON.parse(data);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        cachedAnnouncementsRaw = data;
+        cachedAnnouncementsList = parsed;
+        return parsed;
+      }
     }
+    cachedAnnouncementsRaw = data;
+    cachedAnnouncementsList = [];
   } catch (err) {
     console.warn('Erro ao carregar anúncios:', err);
   }
   return [];
+}
+
+function writeAnnouncementsCache(list: SchoolAnnouncement[]): void {
+  const serialized = JSON.stringify(list);
+  localStorage.setItem(STORAGE_KEY, serialized);
+  cachedAnnouncementsRaw = serialized;
+  cachedAnnouncementsList = list;
 }
 
 export async function saveAnnouncementAsync(announcement: SchoolAnnouncement): Promise<{
@@ -60,34 +80,52 @@ export async function saveAnnouncementAsync(announcement: SchoolAnnouncement): P
   error?: string;
   list: SchoolAnnouncement[];
 }> {
+  const current = getStoredAnnouncements();
+  const existingIndex = current.findIndex((a) => a.id === announcement.id);
+  const existing = existingIndex >= 0 ? current[existingIndex] : undefined;
+
+  // Regra de ouro: não incomodar a base de dados se o comunicado não teve alterações reais
+  if (existing && isNoOpWrite('announcements', announcement.id, announcement, existing)) {
+    return { ok: true, list: current };
+  }
+
   const nowTs = Date.now();
   const stampedAnnouncement: SchoolAnnouncement & { _updatedAt?: number; updatedAt?: string } = {
     ...announcement,
     _updatedAt: nowTs,
     updatedAt: new Date(nowTs).toISOString(),
   };
-  const res = await saveAnnouncementToFirestore(stampedAnnouncement);
-  if (!res.ok) {
-    return {
-      ok: false,
-      error: res.error || 'Erro ao gravar comunicado na base de dados.',
-      list: getStoredAnnouncements(),
-    };
-  }
-  const current = getStoredAnnouncements();
-  const existingIndex = current.findIndex((a) => a.id === stampedAnnouncement.id);
   const updated =
     existingIndex >= 0
       ? current.map((a, idx) => (idx === existingIndex ? stampedAnnouncement : a))
       : [stampedAnnouncement, ...current];
+
+  // Actualização optimista local imediata para resposta instantânea na interface
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    writeAnnouncementsCache(updated);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     }
   } catch (err) {
     console.warn('Erro ao actualizar cache local de anúncios:', err);
   }
+
+  const res = await saveAnnouncementToFirestore(stampedAnnouncement);
+  if (!res.ok) {
+    // Reverte cache local com segurança caso a gravação na nuvem falhe
+    try {
+      writeAnnouncementsCache(current);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+      }
+    } catch {}
+    return {
+      ok: false,
+      error: res.error || 'Erro ao gravar comunicado na base de dados.',
+      list: current,
+    };
+  }
+  recordConfirmedDocHash('announcements', stampedAnnouncement.id, stampedAnnouncement);
   return { ok: true, list: updated };
 }
 
@@ -110,10 +148,12 @@ export function saveAnnouncement(announcement: SchoolAnnouncement): SchoolAnnoun
   }
 
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    writeAnnouncementsCache(updated);
     void saveAnnouncementToFirestore(stampedAnnouncement).then((res) => {
       if (!res.ok) {
         console.error('[announcementStorage] Falha ao gravar comunicado:', res.error);
+      } else {
+        recordConfirmedDocHash('announcements', stampedAnnouncement.id, stampedAnnouncement);
       }
     });
     if (typeof window !== 'undefined') {
@@ -129,7 +169,7 @@ export function deleteAnnouncement(id: string): SchoolAnnouncement[] {
   const current = getStoredAnnouncements();
   const updated = current.filter((a) => a.id !== id);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    writeAnnouncementsCache(updated);
     deleteAnnouncementFromFirestore(id).catch((err) =>
       console.error('[announcementStorage] Erro ao eliminar comunicado no Supabase:', err)
     );

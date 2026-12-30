@@ -92,6 +92,8 @@ const VIEW_TITLES: Record<string, string> = {
   'admin-aprovacoes': 'Homologações',
   'admin-inscricoes': 'Homologações',
   'admin-perfil': 'Meu Perfil',
+  'admin-auditoria': 'Auditoria',
+  'secretaria-escolar': 'Secretaria Escolar',
   'diretor-dashboard': 'Painel do Director',
   'diretor-estatisticas': 'Estatísticas da Escola',
   'diretor-professores': 'Professores',
@@ -101,6 +103,8 @@ const VIEW_TITLES: Record<string, string> = {
   'diretor-classes': 'Classes e Turmas',
   'diretor-turmas': 'Turmas',
   'diretor-pautas': 'Mini-Pautas e Pauta Final',
+  'diretor-secretaria': 'Secretaria Escolar',
+  'diretor-auditoria': 'Auditoria',
   'diretor-aprovacoes': 'Inscrições da Escola',
   'diretor-inscricoes': 'Inscrições da Escola',
   'diretor-servicos-rapidos': 'Serviços Rápidos e Declarações',
@@ -110,6 +114,8 @@ const VIEW_TITLES: Record<string, string> = {
   'professor-presenca': 'Chamada Diária',
   estatisticas: 'Estatísticas',
   'professor-estatisticas': 'Estatísticas',
+  'professor-auditoria': 'Auditoria',
+  auditoria: 'Auditoria',
   'professor-perfil': 'Meu Perfil',
   'perfil-professor': 'Meu Perfil',
   'aluno-perfil': 'Meu Perfil',
@@ -146,7 +152,7 @@ function readInitialCollapsed(): boolean {
   }
 }
 
-export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
+export const DesktopAppShell: React.FC<DesktopAppShellProps> = React.memo(({
   currentUser,
   activeRole,
   currentPage = 'home',
@@ -174,8 +180,17 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
     quickPending: 0,
     vagasPending: 0,
   });
-  const [verificationTick, setVerificationTick] = useState(0);
+  const [verification, setVerification] = useState(() => getVerificationStatus(currentUser));
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
   const desktopBellRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const next = getVerificationStatus(currentUser);
+    setVerification((prev) =>
+      prev?.isVerified === next?.isVerified && prev?.tooltip === next?.tooltip ? prev : next
+    );
+  }, [currentUser]);
 
   useEffect(() => {
     const handleBadges = (ev: Event) => {
@@ -204,8 +219,11 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
       if (verifyTimer) clearTimeout(verifyTimer);
       verifyTimer = setTimeout(() => {
         verifyTimer = null;
-        setVerificationTick((t) => t + 1);
-      }, 250);
+        const next = getVerificationStatus(currentUserRef.current);
+        setVerification((prev) =>
+          prev?.isVerified === next?.isVerified && prev?.tooltip === next?.tooltip ? prev : next
+        );
+      }, 280);
     };
     window.addEventListener('sigre-nav-badges-updated', handleBadges);
     window.addEventListener('ucore-teachers-updated', bumpVerify);
@@ -231,11 +249,6 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
       return next;
     });
   };
-
-  const verification = useMemo(
-    () => getVerificationStatus(currentUser),
-    [currentUser, verificationTick]
-  );
 
   const userAvatarSrc = currentUser.avatarUrl || currentUser.avatar || '';
   const userInitials = useMemo(() => {
@@ -368,6 +381,15 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
           matchViews: ['ficha-avaliacao'],
           label: 'Ficha de Avaliação',
           icon: ClipboardCheck,
+        });
+      }
+      if (canUserAccessView(currentUser, 'admin-auditoria').allowed) {
+        services.push({
+          id: 'rail-admin-auditoria',
+          viewId: 'admin-auditoria',
+          matchViews: ['admin-auditoria', 'auditoria'],
+          label: 'Auditoria',
+          icon: ShieldCheck,
         });
       }
       if (services.length > 0) {
@@ -512,6 +534,24 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
           icon: FileText,
         });
       }
+      if (canUserAccessView(currentUser, 'diretor-secretaria').allowed) {
+        services.push({
+          id: 'rail-diretor-secretaria',
+          viewId: 'diretor-secretaria',
+          matchViews: ['diretor-secretaria', 'secretaria-escolar'],
+          label: 'Secretaria Escolar',
+          icon: FileText,
+        });
+      }
+      if (canUserAccessView(currentUser, 'diretor-auditoria').allowed) {
+        services.push({
+          id: 'rail-diretor-auditoria',
+          viewId: 'diretor-auditoria',
+          matchViews: ['diretor-auditoria', 'auditoria'],
+          label: 'Auditoria',
+          icon: ShieldCheck,
+        });
+      }
       if (services.length > 0) {
         groups.push({ label: 'Processos e Serviços', items: services });
       }
@@ -568,6 +608,15 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
         label: 'Serviços Rápidos',
         icon: Zap,
       });
+      if (canUserAccessView(currentUser, 'professor-auditoria').allowed) {
+        services.push({
+          id: 'rail-professor-auditoria',
+          viewId: 'professor-auditoria',
+          matchViews: ['professor-auditoria', 'auditoria'],
+          label: 'Auditoria',
+          icon: ShieldCheck,
+        });
+      }
       groups.push({ label: 'Processos e Serviços', items: services });
     } else {
       groups.push({
@@ -730,6 +779,7 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
           {roleKey === 'admin' && onOpenBackupManager && (
             <button
               type="button"
+              {...getPrefetchHandlers('modal-backup')}
               onClick={onOpenBackupManager}
               title="Cópias de Segurança"
               className={`w-full h-9 rounded-full flex items-center text-[#383B42] hover:bg-[#F3F5F8] hover:text-[#1F1F1F] transition-colors cursor-pointer whitespace-nowrap ${
@@ -743,6 +793,7 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
           {onOpenChat && (
             <button
               type="button"
+              {...getPrefetchHandlers('modal-chat')}
               onClick={onOpenChat}
               title="Chat de Suporte"
               className={`relative w-full h-9 rounded-full flex items-center text-[#383B42] hover:bg-[#F3F5F8] hover:text-[#1F1F1F] transition-colors cursor-pointer whitespace-nowrap ${
@@ -765,6 +816,7 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
           )}
           <button
             type="button"
+            {...getPrefetchHandlers('mapas')}
             onClick={() => onSelectPage('mapas')}
             title="Mapa de Escolas"
             className={`w-full h-9 rounded-full flex items-center transition-colors cursor-pointer whitespace-nowrap ${
@@ -794,6 +846,7 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
           {onOpenAbout && (
             <button
               type="button"
+              {...getPrefetchHandlers('sobre')}
               onClick={onOpenAbout}
               title="Sobre o SIGRE"
               className={`w-full h-9 rounded-full flex items-center text-[#383B42] hover:bg-[#F3F5F8] hover:text-[#1F1F1F] transition-colors cursor-pointer whitespace-nowrap ${
@@ -922,6 +975,8 @@ export const DesktopAppShell: React.FC<DesktopAppShellProps> = ({
       </div>
     </div>
   );
-};
+});
+
+DesktopAppShell.displayName = 'DesktopAppShell';
 
 export default DesktopAppShell;

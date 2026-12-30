@@ -1,3 +1,10 @@
+import {
+  analyzeAngolaPhone,
+  analyzeSalaryKz,
+  resolveSalaryKzNumber,
+  validateStrictEmail,
+} from './smartFieldHelpers';
+
 export type FieldErrorMap = Record<string, string>;
 
 export function cleanText(value: unknown, maxLen = 240): string {
@@ -26,20 +33,13 @@ export function validateFullName(value: string): string | null {
 
 export function validatePhone(value: string, required = true): string | null {
   const raw = cleanText(value, 40);
-  if (!raw) return required ? 'Informe o número de telefone.' : null;
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length < 9 || digits.length > 15) {
-    return 'Informe um telefone válido (9 a 15 dígitos).';
-  }
-  return null;
+  const analysis = analyzeAngolaPhone(raw, required);
+  return analysis.isValid ? null : analysis.error;
 }
 
 export function validateEmail(value: string, required = false): string | null {
   const raw = cleanText(value, 180);
-  if (!raw) return required ? 'Informe o endereço de e-mail.' : null;
-  const re = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-  if (!re.test(raw)) return 'Informe um e-mail válido.';
-  return null;
+  return validateStrictEmail(raw, required);
 }
 
 export function validateBiNumber(value: string, required = true): string | null {
@@ -78,31 +78,21 @@ export function validateIsoDate(
 }
 
 export function parseSalaryValue(raw: string): number {
-  const cleaned = String(raw ?? '')
-    .replace(/kz|aoa|\s/gi, '')
-    .replace(/\./g, '')
-    .replace(',', '.');
-  const num = Number(cleaned);
-  return Number.isFinite(num) ? num : NaN;
+  return resolveSalaryKzNumber(raw);
 }
 
 export function validateSalary(value: string, required = false): string | null {
   const raw = cleanText(value, 40);
-  if (!raw) return required ? 'Informe o salário líquido mensal.' : null;
-  const parsed = parseSalaryValue(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    return 'Informe um valor salarial válido em Kwanzas.';
-  }
-  if (parsed > 50_000_000) {
-    return 'O valor salarial indicado excede o limite esperado.';
-  }
-  return null;
+  const analysis = analyzeSalaryKz(raw, required);
+  return analysis.isValid ? null : analysis.error;
 }
 
 export function formatSalaryKzDisplay(value: string | number): string {
-  const num = typeof value === 'number' ? value : parseSalaryValue(value);
-  if (!Number.isFinite(num) || num <= 0) return String(value ?? '').trim();
-  return `${new Intl.NumberFormat('pt-AO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num)} Kz`;
+  const analysis = analyzeSalaryKz(value, false);
+  if (analysis.isEmpty || !Number.isFinite(analysis.resolvedNumeric) || analysis.resolvedNumeric <= 0) {
+    return String(value ?? '').trim();
+  }
+  return `${analysis.formattedKz} Kz`;
 }
 
 export function validateBankAccount(value: string, required = false): string | null {

@@ -8,6 +8,11 @@ import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
 import { EducationLevelPicker } from '../ui/EducationLevelPicker';
 import {
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeEmailInput,
+} from '../../utils/smartFieldHelpers';
+import { AngolaPhoneLiveGuide, EmailLiveGuide } from '../ui/SmartFieldGuides';
+import {
   isFifthOrSixthClass,
   MONODOCENCIA_ASSISTIDA_DISCIPLINAS,
   multiSelectionToTeacherLevels,
@@ -960,13 +965,23 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                 validation.handleBlur('telefone', () => validateSingleField('telefone', formatted));
               }}
               onChange={(e) => {
-                const v = e.target.value;
+                const v = autoStandardizeAngolaPhoneOnChange(e.target.value, telefone);
                 setTelefone(v);
                 validation.handleChangeRevalidate('telefone', () => validateSingleField('telefone', v));
               }}
               placeholder="+244 9XX XXX XXX"
               className={validatedInputClass(validation.fieldState('telefone', Boolean(telefone.trim())), 'font-mono')}
             />
+            {!fieldErrors.telefone && (
+              <AngolaPhoneLiveGuide
+                value={telefone}
+                required
+                onApplyFormatted={(formatted) => {
+                  setTelefone(formatted);
+                  validation.handleChangeRevalidate('telefone', () => validateSingleField('telefone', formatted));
+                }}
+              />
+            )}
           </ValidatedField>
 
           <ValidatedField
@@ -978,13 +993,25 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
               type="email"
               data-teacher-field="email"
               value={email}
-              onBlur={() => validation.handleBlur('email', () => validateSingleField('email'))}
+              onBlur={() => {
+                const normalized = normalizeEmailInput(email);
+                if (normalized !== email) setEmail(normalized);
+                validation.handleBlur('email', () => validateSingleField('email', normalized));
+              }}
               onChange={(e) => {
                 const v = e.target.value;
                 setEmail(v);
                 validation.handleChangeRevalidate('email', () => validateSingleField('email', v));
               }}
+              placeholder="nome@escola.ao"
               className={validatedInputClass(validation.fieldState('email', Boolean(email.trim())))}
+            />
+            <EmailLiveGuide
+              value={email}
+              onApplySuggestion={(nextEmail) => {
+                setEmail(nextEmail);
+                validation.handleChangeRevalidate('email', () => validateSingleField('email', nextEmail));
+              }}
             />
           </ValidatedField>
 

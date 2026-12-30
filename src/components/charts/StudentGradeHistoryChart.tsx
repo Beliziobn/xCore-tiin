@@ -590,13 +590,8 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
 
       {/* Focused Subject Inspector */}
       {inspectedItem && (
-        <AnimatePresence mode="wait">
-          <motion.div
+          <div
             key={inspectedItem.subject}
-            initial={{ opacity: 0, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -5 }}
-            transition={{ duration: 0.22 }}
             className="my-3 p-4 rounded-[20px] bg-[#F8F9FA] text-xs"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E8E8ED]">
@@ -647,8 +642,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
               <SigreIcon name="info" size={15} className="text-[#6E6E73] shrink-0 mt-0.5" />
               <span>{inspectedItem.pedagogicalNote}</span>
             </div>
-          </motion.div>
-        </AnimatePresence>
+          </div>
       )}
 
       {/* Legend Footer */}

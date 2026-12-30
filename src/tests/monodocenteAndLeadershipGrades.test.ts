@@ -117,7 +117,7 @@ describe('Monodocentes (0, 3, 4, 5 até 7+ disciplinas) e Lançamento de Notas p
   });
 
   describe('Permissões e lançamento de notas por Directores e Subdirectores em turmas específicas', () => {
-    test('canDirectorOrSubdirectorLaunchGrades permite apenas Director Geral e Subdirectores (Pedagógico e Administrativo)', () => {
+    test('canDirectorOrSubdirectorLaunchGrades permite apenas Director Geral e Subdirector Pedagógico (perfis com canApprovePautas)', () => {
       assert.equal(
         canDirectorOrSubdirectorLaunchGrades({ role: 'diretor', schoolRole: 'diretor_geral' }),
         true
@@ -126,14 +126,14 @@ describe('Monodocentes (0, 3, 4, 5 até 7+ disciplinas) e Lançamento de Notas p
         canDirectorOrSubdirectorLaunchGrades({ role: 'diretor', schoolRole: 'subdiretor_pedagogico' }),
         true
       );
-      assert.equal(
-        canDirectorOrSubdirectorLaunchGrades({ role: 'diretor', schoolRole: 'subdiretor_administrativo' }),
-        true
-      );
       // Compatibilidade com conta legado de director sem schoolRole explícito
       assert.equal(canDirectorOrSubdirectorLaunchGrades({ role: 'diretor' }), true);
 
-      // Perfis que NÃO podem lançar notas de apoio pela Direcção
+      // Perfis que NÃO podem lançar notas de apoio pela Direcção (sem canApprovePautas)
+      assert.equal(
+        canDirectorOrSubdirectorLaunchGrades({ role: 'diretor', schoolRole: 'subdiretor_administrativo' }),
+        false
+      );
       assert.equal(
         canDirectorOrSubdirectorLaunchGrades({ role: 'diretor', schoolRole: 'secretario_escolar' }),
         false

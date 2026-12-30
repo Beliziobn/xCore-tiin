@@ -3,6 +3,14 @@ import { CheckCircle2, Send, ShieldCheck, GraduationCap, Phone, Mail, User, Arro
 import { saveQuickRequestToFirestore } from '../../utils/firestoreSync';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
 import { ModalShell } from '../ui/SigrePrimitives';
+import {
+  analyzeAngolaPhone,
+  analyzeEmailInput,
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeAngolaPhoneInput,
+  normalizeEmailInput,
+} from '../../utils/smartFieldHelpers';
+import { AngolaPhoneLiveGuide, EmailLiveGuide } from '../ui/SmartFieldGuides';
 
 interface DemoRequestModalProps {
   isOpen: boolean;
@@ -18,6 +26,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
   onOpenThankYouPage,
 }) => {
   const [submitted, setSubmitted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     nome: '',
     email: '',
@@ -33,6 +42,20 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const emailCheck = analyzeEmailInput(formData.email, true);
+    if (!emailCheck.isValid) {
+      setFormError(emailCheck.error || 'Indique um endereço de e-mail válido.');
+      return;
+    }
+    const phoneCheck = analyzeAngolaPhone(formData.telefone, true);
+    if (!phoneCheck.isValid) {
+      setFormError(phoneCheck.error || 'Indique um número de telefone angolano válido (+244 e 9 dígitos).');
+      return;
+    }
+    setFormError(null);
+    const normalizedPhone = phoneCheck.formatted;
+    const normalizedEmail = emailCheck.normalized;
+
     const requestId = `inst-${Date.now()}`;
     const nowIso = new Date().toISOString();
     try {
@@ -40,6 +63,8 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
       const list = existing ? JSON.parse(existing) : [];
       list.push({
         ...formData,
+        email: normalizedEmail,
+        telefone: normalizedPhone,
         id: requestId,
         date: nowIso,
       });
@@ -53,8 +78,8 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
       serviceTitle: `Contacto Institucional — ${formData.cargo}`,
       applicantName: formData.nome.trim() || 'Gestor Escolar',
       applicantBi: '',
-      applicantPhone: formData.telefone.trim(),
-      applicantEmail: formData.email.trim(),
+      applicantPhone: normalizedPhone,
+      applicantEmail: normalizedEmail,
       schoolName: formData.escola.trim() || 'Instituição de Ensino',
       municipality: formData.municipio.trim() || 'Quêssua',
       details: `${formData.numAlunos} | ${formData.mensagem.trim() || 'Pedido de apresentação institucional SIGRE.'}`,
@@ -135,6 +160,12 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
             </div>
           </div>
 
+          {formError && (
+            <p role="alert" className="text-xs font-semibold text-[#E05A4F]">
+              {formError}
+            </p>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* E-mail */}
             <div>
@@ -148,10 +179,21 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                   required
                   placeholder="seu.email@escola.gov.ao"
                   value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  onChange={(e) => {
+                    setFormError(null);
+                    setFormData({ ...formData, email: e.target.value });
+                  }}
+                  onBlur={() =>
+                    setFormData((prev) => ({ ...prev, email: normalizeEmailInput(prev.email) }))
+                  }
                   className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 bg-[#F3F5F8] ring-1 ring-[#E8E8ED] rounded-[14px] text-[16px] sm:text-sm text-[#232529] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F] transition-all"
                 />
               </div>
+              <EmailLiveGuide
+                value={formData.email}
+                required
+                onApplySuggestion={(nextEmail) => setFormData((prev) => ({ ...prev, email: nextEmail }))}
+              />
             </div>
 
             {/* Telefone / WhatsApp */}
@@ -164,12 +206,29 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                 <input
                   type="tel"
                   required
-                  placeholder="9XX XXX XXX"
+                  placeholder="+244 9XX XXX XXX"
                   value={formData.telefone}
-                  onChange={(e) => setFormData({ ...formData, telefone: e.target.value })}
+                  onChange={(e) => {
+                    setFormError(null);
+                    setFormData((prev) => ({
+                      ...prev,
+                      telefone: autoStandardizeAngolaPhoneOnChange(e.target.value, prev.telefone),
+                    }));
+                  }}
+                  onBlur={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      telefone: normalizeAngolaPhoneInput(prev.telefone),
+                    }))
+                  }
                   className="w-full min-h-[46px] pl-10 pr-3.5 py-2.5 bg-[#F3F5F8] ring-1 ring-[#E8E8ED] rounded-[14px] text-[16px] sm:text-sm text-[#232529] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E05A4F] transition-all"
                 />
               </div>
+              <AngolaPhoneLiveGuide
+                value={formData.telefone}
+                required
+                onApplyFormatted={(formatted) => setFormData((prev) => ({ ...prev, telefone: formatted }))}
+              />
             </div>
           </div>
 

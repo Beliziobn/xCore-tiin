@@ -2,11 +2,16 @@ import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { ModalShell } from '../ui/SigrePrimitives';
+import { ServicePurposeSelector } from '../ui/SmartFieldGuides';
 import { normalizeProvinceName } from '../../data/angolaLocations';
 import { FileText, Printer, FileDown, RotateCcw, Search, Plus, Trash2, Edit, Users, Check, Building2, AlertTriangle, ShieldCheck, ArrowLeft, Eye, Archive, Lock, Landmark, Database, ChevronDown, School, X, CalendarRange, MapPin, ClipboardCheck, Zap, UserPlus, RefreshCw, Loader2 } from 'lucide-react';
 import { Hero } from '../Hero';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import directorSignatureImg from '../../assets/images/assinatura_director_black.webp';
+import {
+  resolveMunicipalDirectorSignature,
+  SIGNATURE_UPDATED_EVENT,
+} from '../../utils/signatureRegistry';
 import type { UserAccount } from '../../types';
 import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 import { canUserAccessView } from '../../utils/authGuard';
@@ -247,6 +252,22 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   useEffect(() => {
     setActiveTab(resolveAllowedTab(initialTab));
   }, [initialTab, canManageHrDocs, canManageQuickRequests, isDirector, canAccessCadastroDocente, canAccessFichaAvaliacao]);
+
+  const [signatureRevision, setSignatureRevision] = useState(0);
+  useEffect(() => {
+    const onSigUpdate = () => setSignatureRevision((v) => v + 1);
+    window.addEventListener(SIGNATURE_UPDATED_EVENT, onSigUpdate);
+    return () => window.removeEventListener(SIGNATURE_UPDATED_EVENT, onSigUpdate);
+  }, []);
+  const resolvedMunicipalSignature = useMemo(
+    () => resolveMunicipalDirectorSignature(),
+    [signatureRevision, currentUser?.signatureDataUrl, currentUser?.autoApplySignatureOnPdf]
+  );
+  const effectiveMunicipalSigSrc = resolvedMunicipalSignature.shouldRender
+    ? resolvedMunicipalSignature.dataUrl
+    : resolvedMunicipalSignature.autoApply && resolvedMunicipalSignature.source === 'none'
+      ? directorSignatureImg
+      : undefined;
 
   const [quickRequestsCount, setQuickRequestsCount] = useState<number>(0);
   const [records, setRecords] = useState<CadastramentoEfectividadeRecord[]>(() =>
@@ -1146,23 +1167,25 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             <div className="flex flex-col items-center justify-center">
               <div className="a4-sig-container">
                 <p className="a4-sig-role">O Director Municipal</p>
-                <div className="a4-sig-img-wrap">
-                  <img
-                    src={directorSignatureImg}
-                    alt="Assinatura do Director Municipal"
-                    className="a4-sig-img"
-                    style={{
-                      height: '80px',
-                      maxHeight: '80px',
-                      width: 'auto',
-                      maxWidth: '260px',
-                      objectFit: 'contain',
-                      filter: 'brightness(0)',
-                      WebkitFilter: 'brightness(0)',
-                      display: 'block',
-                      margin: '0 auto',
-                    }}
-                  />
+                <div className="a4-sig-img-wrap" style={{ minHeight: '64px' }}>
+                  {effectiveMunicipalSigSrc ? (
+                    <img
+                      src={effectiveMunicipalSigSrc}
+                      alt="Assinatura do Director Municipal"
+                      className="a4-sig-img"
+                      style={{
+                        height: '80px',
+                        maxHeight: '80px',
+                        width: 'auto',
+                        maxWidth: '260px',
+                        objectFit: 'contain',
+                        filter: 'brightness(0)',
+                        WebkitFilter: 'brightness(0)',
+                        display: 'block',
+                        margin: '0 auto',
+                      }}
+                    />
+                  ) : null}
                 </div>
                 <div className="a4-sig-line"></div>
                 <p className="a4-sig-name">{directorNome}</p>
@@ -2911,6 +2934,11 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             onChange={(e) => handleInputChange('finalidade', e.target.value)}
                             placeholder="Ex.: Instrução do processo de candidatura ao Concurso Público..."
                             className={pillInputClass(Boolean(formErrors.finalidade))}
+                          />
+                          <ServicePurposeSelector
+                            serviceType="DECLARACAO_EFECTIVIDADE"
+                            value={formData.finalidade}
+                            onSelect={(text) => handleInputChange('finalidade', text)}
                           />
                           {formErrors.finalidade && (
                             <p className="text-[#E05A4F] text-xs mt-1 font-medium">

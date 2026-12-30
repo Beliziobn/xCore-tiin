@@ -4,6 +4,12 @@ import { AdminDemandsTab } from '../../admin/AdminPeopleAndDemandsTabs';
 import { buildDemandsAuthHeaders } from '../../admin/adminUi';
 import type { UserAccount } from '../../../types';
 import { getAdminCargoProfile, hasCargoCapability } from '../../../utils/roleCargoService';
+import {
+  fetchDemandsWithShield,
+  getCachedDemandsList,
+  invalidateDemandsCache,
+  setCachedDemandsList,
+} from '../../../utils/dbCommunicationShield';
 
 interface AdminAnnouncementsPageProps {
   onOpenGetStarted?: () => void;
@@ -28,9 +34,19 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
 }) => {
   const canManageNotices = !currentUser || hasCargoCapability(currentUser, 'canManageNotices');
   const noticeCargoLabel = currentUser ? (currentUser.cargoTitle || getAdminCargoProfile(currentUser).shortLabel) : undefined;
-  const [demands, setDemands] = useState<DemandEditalItem[]>([]);
+  const demandsScopeKey = useMemo(
+    () => `admin:${(currentUserEmail || 'anon').toLowerCase()}:${currentUserRole}`,
+    [currentUserEmail, currentUserRole]
+  );
+  const initialDemandsCache = useMemo(
+    () => getCachedDemandsList<DemandEditalItem>(demandsScopeKey),
+    [demandsScopeKey]
+  );
+  const [demands, setDemands] = useState<DemandEditalItem[]>(() =>
+    initialDemandsCache.hit ? initialDemandsCache.items : []
+  );
   const [fallbackSchools, setFallbackSchools] = useState<Array<{ id: string; name: string }>>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => !initialDemandsCache.hit);
 
   useEffect(() => {
     if (Array.isArray(availableSchools) && availableSchools.length > 0) return;
@@ -77,25 +93,39 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
     return headers;
   }, [currentUserEmail, currentUserRole, currentUser?.adminStaffRole, currentUser?.adminRole]);
 
-  const fetchDemands = useCallback(async () => {
-    setIsLoading(true);
+  const fetchDemands = useCallback(async (force: boolean = false) => {
+    const cached = getCachedDemandsList<DemandEditalItem>(demandsScopeKey);
+    if (cached.hit && cached.items.length > 0) {
+      setDemands(cached.items);
+      setIsLoading(false);
+      if (!force && cached.fresh) return;
+    } else {
+      setIsLoading(true);
+    }
     try {
-      const headers = await getHeaders();
-      const resp = await fetch('/api/demands', { headers });
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (Array.isArray(data?.items)) {
-        setDemands(data.items);
+      const items = await fetchDemandsWithShield<DemandEditalItem>(
+        demandsScopeKey,
+        async () => {
+          const headers = await getHeaders();
+          const resp = await fetch('/api/demands', { headers });
+          if (!resp.ok) return null;
+          const data = await resp.json();
+          return Array.isArray(data?.items) ? data.items : null;
+        },
+        { force }
+      );
+      if (Array.isArray(items)) {
+        setDemands(items);
       }
     } catch {
       // keep existing state on transient offline error
     } finally {
       setIsLoading(false);
     }
-  }, [getHeaders]);
+  }, [demandsScopeKey, getHeaders]);
 
   useEffect(() => {
-    void fetchDemands();
+    void fetchDemands(false);
   }, [fetchDemands]);
 
   const handleCreateDemand = async (payload: {
@@ -123,7 +153,12 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
       if (!resp.ok || !data?.item) {
         return { ok: false, error: data?.error || 'Não foi possível publicar o anúncio.' };
       }
-      setDemands((prev) => [data.item, ...prev]);
+      setDemands((prev) => {
+        const next = [data.item, ...prev];
+        invalidateDemandsCache();
+        setCachedDemandsList(demandsScopeKey, next);
+        return next;
+      });
       showToast?.(`Publicado ${data.item.referenceCode}`);
       return { ok: true, item: data.item };
     } catch {
@@ -146,7 +181,12 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
       if (!resp.ok || !data?.item) {
         return { ok: false, error: data?.error || 'Não foi possível actualizar o estado.' };
       }
-      setDemands((prev) => prev.map((item) => (item.id === id ? data.item : item)));
+      setDemands((prev) => {
+        const next = prev.map((item) => (item.id === id ? data.item : item));
+        invalidateDemandsCache();
+        setCachedDemandsList(demandsScopeKey, next);
+        return next;
+      });
       return { ok: true };
     } catch {
       return { ok: false, error: 'Erro de comunicação ao actualizar o estado.' };
@@ -167,7 +207,12 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
       if (!resp.ok) {
         return { ok: false, error: data?.error || 'Não foi possível eliminar o anúncio.' };
       }
-      setDemands((prev) => prev.filter((item) => item.id !== id));
+      setDemands((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        invalidateDemandsCache();
+        setCachedDemandsList(demandsScopeKey, next);
+        return next;
+      });
       return { ok: true };
     } catch {
       return { ok: false, error: 'Erro de comunicação ao eliminar o anúncio.' };

@@ -74,18 +74,29 @@ const PullToRefreshIndicator: React.FC<{
       if (!allowDesktopDragRef.current && window.innerWidth >= 768) return false;
       if (isMouse && !allowDesktopDragRef.current) return false;
       if (window.scrollY > 2) return false;
-      if (isScrollableAncestorScrolled(target)) return false;
-      if (isAnyModalStackOpen()) return false;
-      if (document.querySelector('[role="dialog"], [data-modal-loading="true"]')) return false;
+      // Short-circuit interactive controls BEFORE getComputedStyle (isScrollableAncestorScrolled) or querySelector
       if (target instanceof Element) {
         const blockedSelector = isMouse
           ? '[data-native-sheet="true"], [data-no-pull-refresh="true"], input, textarea, select, button, a, label, [contenteditable="true"], [role="button"], [role="link"]'
-          : '[data-native-sheet="true"], [data-no-pull-refresh="true"], input, textarea, select, [contenteditable="true"]';
+          : '[data-native-sheet="true"], [data-no-pull-refresh="true"], input, textarea, select, button, a, [contenteditable="true"]';
         if (target.closest(blockedSelector)) {
           return false;
         }
       }
+      if (isAnyModalStackOpen()) return false;
+      if (isScrollableAncestorScrolled(target)) return false;
+      if (document.querySelector('[role="dialog"], [data-modal-loading="true"]')) return false;
       return true;
+    };
+
+    let mouseListenersActive = false;
+    const detachMouseDragListeners = () => {
+      if (!mouseListenersActive) return;
+      mouseListenersActive = false;
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('mouseleave', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
     };
 
     const resetDrag = () => {
@@ -93,6 +104,7 @@ const PullToRefreshIndicator: React.FC<{
       dragModeRef.current = null;
       startYRef.current = null;
       startXRef.current = null;
+      detachMouseDragListeners();
     };
 
     const updatePull = (clientX: number, clientY: number, preventDefault?: () => void) => {
@@ -186,17 +198,6 @@ const PullToRefreshIndicator: React.FC<{
       finishPull();
     };
 
-    const handleMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0 || !canStartPull(e.target, true)) {
-        if (dragModeRef.current === 'mouse') resetDrag();
-        return;
-      }
-      eligibleRef.current = true;
-      dragModeRef.current = 'mouse';
-      startYRef.current = e.clientY;
-      startXRef.current = e.clientX;
-    };
-
     const handleMouseMove = (e: MouseEvent) => {
       if (dragModeRef.current !== 'mouse') return;
       if ((e.buttons & 1) === 0) {
@@ -214,26 +215,37 @@ const PullToRefreshIndicator: React.FC<{
       finishPull();
     };
 
+    const handleMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || !canStartPull(e.target, true)) {
+        if (dragModeRef.current === 'mouse') resetDrag();
+        return;
+      }
+      eligibleRef.current = true;
+      dragModeRef.current = 'mouse';
+      startYRef.current = e.clientY;
+      startXRef.current = e.clientX;
+      if (!mouseListenersActive) {
+        mouseListenersActive = true;
+        window.addEventListener('mousemove', handleMouseMove, { passive: false });
+        window.addEventListener('mouseup', handleMouseUp, { passive: true });
+        window.addEventListener('mouseleave', handleMouseUp, { passive: true });
+        window.addEventListener('blur', handleMouseUp);
+      }
+    };
+
     window.addEventListener('touchstart', handleTouchStart, { passive: true });
     window.addEventListener('touchmove', handleTouchMove, { passive: true });
     window.addEventListener('touchend', handleTouchEnd, { passive: true });
     window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
     window.addEventListener('mousedown', handleMouseDown, { passive: true });
-    window.addEventListener('mousemove', handleMouseMove, { passive: false });
-    window.addEventListener('mouseup', handleMouseUp, { passive: true });
-    window.addEventListener('mouseleave', handleMouseUp, { passive: true });
-    window.addEventListener('blur', handleMouseUp);
 
     return () => {
+      detachMouseDragListeners();
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', handleTouchEnd);
       window.removeEventListener('touchcancel', handleTouchEnd);
       window.removeEventListener('mousedown', handleMouseDown);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-      window.removeEventListener('mouseleave', handleMouseUp);
-      window.removeEventListener('blur', handleMouseUp);
     };
   }, []);
 

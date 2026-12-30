@@ -118,23 +118,25 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
     return { byId, byDoc };
   }, [detailedStudents]);
 
-  // Compute student quota reconciliation & gender summary per school (preloaded arrays avoid N x localStorage JSON.parse)
+  // Compute student quota reconciliation lazily ONLY when user opens the 'quotas' tab (avoids O(Schools x Students) on mount)
   const schoolStudentQuotaList = useMemo(() => {
+    if (activeViewTab !== 'quotas') return [];
     const preloaded = { allSchools: schools, storedDetailed: detailedStudents };
     return schools.map((sc) => ({
       school: sc,
       quota: getSchoolStudentQuotaStatus(sc, students, preloaded),
     }));
-  }, [schools, detailedStudents, students]);
+  }, [activeViewTab, schools, detailedStudents, students]);
 
   const filteredSchoolStudentQuotaList = useMemo(() => {
+    if (activeViewTab !== 'quotas') return [];
     const term = deferredSchoolQuotaSearch.trim().toLowerCase();
     if (!term) return schoolStudentQuotaList;
     return schoolStudentQuotaList.filter(({ school }) => {
       const searchKey = `${school.name} ${school.category || ''} ${school.natureza || 'Pública'}`.toLowerCase();
       return searchKey.includes(term);
     });
-  }, [schoolStudentQuotaList, deferredSchoolQuotaSearch]);
+  }, [activeViewTab, schoolStudentQuotaList, deferredSchoolQuotaSearch]);
 
   useEffect(() => {
     setQuotaPage(1);
@@ -148,8 +150,18 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
   }, [filteredSchoolStudentQuotaList, quotaPage]);
 
   const totalDeclaredStudentsAllSchools = useMemo(
-    () => schoolStudentQuotaList.reduce((acc, item) => acc + item.quota.declaredTotal, 0),
-    [schoolStudentQuotaList]
+    () =>
+      schools.reduce((acc, sc) => {
+        const declared =
+          typeof sc.declaredStudentsCount === 'number' && sc.declaredStudentsCount > 0
+            ? sc.declaredStudentsCount
+            : typeof sc.registrationData?.pessoal?.totalAlunosDeclarados === 'number' &&
+              sc.registrationData.pessoal.totalAlunosDeclarados > 0
+            ? sc.registrationData.pessoal.totalAlunosDeclarados
+            : (sc.studentsWithDocs || 0) + (sc.studentsWithoutDocs || 0);
+        return acc + Math.max(declared, 0);
+      }, 0),
+    [schools]
   );
   // Canonical single-source-of-truth totals directly from registered students
   const totalRegisteredStudentsAllSchools = useMemo(

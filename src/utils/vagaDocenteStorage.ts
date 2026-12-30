@@ -73,19 +73,36 @@ export function formatDateTimePt(isoOrDate?: string): string {
   }
 }
 
+let _vagaRawSnap: string | null = null;
+let _vagaTombSnap: string | null = null;
+let _vagaCachedList: CadastroDocenteVagaRecord[] = [];
+
 export function loadVagaDocenteRecords(): CadastroDocenteVagaRecord[] {
   try {
     const raw = localStorage.getItem(CADASTRO_DOCENTE_STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      _vagaRawSnap = null;
+      _vagaTombSnap = null;
+      _vagaCachedList = [];
+      return [];
+    }
+    const tombRaw = localStorage.getItem('sigre_deleted_entities_tombstones_v1');
+    if (raw === _vagaRawSnap && tombRaw === _vagaTombSnap) {
+      return [..._vagaCachedList];
+    }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    const filtered = parsed.filter(
       (r: any) =>
         r &&
         r.id &&
         !isEntityTombstoned('cadastro_docente', String(r.id)) &&
         !isBannedSchoolOrEntity(r)
     );
+    _vagaRawSnap = raw;
+    _vagaTombSnap = tombRaw;
+    _vagaCachedList = filtered;
+    return [...filtered];
   } catch {
     return [];
   }

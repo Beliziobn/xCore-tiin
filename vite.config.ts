@@ -46,7 +46,7 @@ export default defineConfig(() => {
       ],
     },
     build: {
-      modulePreload: false,
+      modulePreload: { polyfill: false },
       cssCodeSplit: false,
       assetsInlineLimit: 8192,
       rollupOptions: {

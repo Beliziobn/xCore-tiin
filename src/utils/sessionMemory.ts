@@ -13,9 +13,17 @@ export function readSessionLastActiveAt(): number {
   }
 }
 
+let _lastTouchedAtMs = 0;
+let _lastSavedViewId: string | null = null;
+
 export function touchPersistentSession(now = Date.now()): void {
+  // Evita escritas síncronas repetitivas em cliques consecutivos dentro da mesma janela de 10s
+  if (_lastTouchedAtMs > 0 && now >= _lastTouchedAtMs && now - _lastTouchedAtMs < 10_000) {
+    return;
+  }
   try {
     if (!localStorage.getItem('ucore_active_user')) return;
+    _lastTouchedAtMs = now;
     localStorage.setItem(SESSION_LAST_ACTIVE_KEY, String(now));
     localStorage.setItem(SESSION_PERSISTENT_FLAG_KEY, '1');
     sessionStorage.setItem('ucore_session_active', 'true');
@@ -87,6 +95,8 @@ export function persistLoginSession(serializedUser: string, role: string, now = 
 }
 
 export function persistSessionView(viewId: string): void {
+  if (!viewId || _lastSavedViewId === viewId) return;
+  _lastSavedViewId = viewId;
   try {
     sessionStorage.setItem(SESSION_VIEW_KEY, viewId);
     localStorage.setItem(SESSION_VIEW_KEY, viewId);
@@ -104,6 +114,8 @@ export function readRestoredSessionView(): string | null {
 }
 
 export function clearPersistentSession(): void {
+  _lastTouchedAtMs = 0;
+  _lastSavedViewId = null;
   try {
     sessionStorage.removeItem('ucore_session_active');
     sessionStorage.removeItem(SESSION_VIEW_KEY);

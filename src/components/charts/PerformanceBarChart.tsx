@@ -375,13 +375,8 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
 
       {/* Selected Period Summary */}
       {selectedItem && hasEvaluations && (
-        <AnimatePresence mode="wait">
-          <motion.div
+          <div
             key={`${effectiveRange}-${selectedItem.period}`}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.22 }}
             className="my-3 p-3.5 rounded-[18px] bg-[#F8F9FA] flex flex-col gap-2 text-xs"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -408,8 +403,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
               <span>Regular: <strong className="text-[#383B42] font-medium">{selectedItem.regular ?? 0}</strong></span>
               <span>Recuperação: <strong className="text-[#E05A4F] font-medium">{selectedItem.recuperacao ?? 0}</strong></span>
             </div>
-          </motion.div>
-        </AnimatePresence>
+          </div>
       )}
 
       {/* Legend Footer */}

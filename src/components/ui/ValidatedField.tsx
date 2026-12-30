@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { SigreIcon } from './SigreIcon';
 import { useAppEnvironment } from '../../utils/appEnvironment';
+import { normalizeAngolaPhoneInput } from '../../utils/smartFieldHelpers';
 
 /* ==========================================================================
    SIGRE VALIDATED FIELD SYSTEM
@@ -90,19 +91,22 @@ export function validatedSelectClass(
 }
 
 /**
- * Formatação automática de telefone angolano (923 579 198 ou +244 923 579 198)
+ * Formatação automática de telefone angolano (+244 923 579 198).
+ * Padroniza automaticamente 9 dígitos locais ou 12 dígitos (244...) sem "+".
  */
-export function formatAngolaPhoneDisplay(raw?: string | null, withPrefix = false): string {
+export function formatAngolaPhoneDisplay(raw?: string | null, withPrefix = true): string {
   if (!raw) return '';
+  if (withPrefix) {
+    return normalizeAngolaPhoneInput(String(raw));
+  }
   const digits = String(raw).replace(/\D/g, '');
   if (!digits) return String(raw).trim();
   let local = digits;
   if (local.startsWith('244') && local.length >= 12) {
     local = local.slice(3);
   }
-  if (local.length === 9 && local.startsWith('9')) {
-    const grouped = `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6, 9)}`;
-    return withPrefix ? `+244 ${grouped}` : grouped;
+  if (local.length === 9 && (local.startsWith('9') || local.startsWith('2'))) {
+    return `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6, 9)}`;
   }
   return String(raw).trim();
 }

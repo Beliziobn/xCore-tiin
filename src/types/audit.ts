@@ -54,3 +54,20 @@ export interface RateLimitResult {
   resetTime: number;
   retryAfterSeconds?: number;
 }
+
+export interface AdminAuditItem {
+  id: string;
+  timestamp: string;
+  isoTimestamp?: string;
+  actor: string;
+  actorName?: string;
+  actorRole?: string;
+  actorId?: string;
+  schoolName?: string;
+  action: string;
+  target: string;
+  detail: string;
+  page?: string;
+  durationSeconds?: number;
+}
+

@@ -1,9 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Phone, ArrowLeft, ArrowRight, Clock, Mail, School, User, Bell, Lock, IdCard, ChevronRight, Settings } from 'lucide-react';
+import { Phone, ArrowLeft, ArrowRight, Clock, Mail, School, User, Bell, Lock, IdCard, ChevronRight, Settings, Edit3 } from 'lucide-react';
 import { initialTeacherData, TeacherData, StudentProfile } from '../../data/teacherData';
 import { ProfilePhotoUploader } from '../ProfilePhotoUploader';
 import { ProfileOptionsSection, UserProfileData, ProfileModalType } from '../profile/ProfileOptionsSection';
 import { AccessDeniedGuard } from '../common/AccessDeniedGuard';
+import { PersonalSignatureCard } from '../shared/PersonalSignatureCard';
+import {
+  resolveSignatureForUser,
+  savePersonalSignatureRecord,
+} from '../../utils/signatureRegistry';
 import { syncUpdatedUserProfileAcrossSystem } from '../../utils/authApprovalStorage';
 import { isZeroDisciplinesMarker } from '../../utils/miniPautaStorage';
 import { TeacherCompleteProfileCard } from '../profile/TeacherCompleteProfileCard';
@@ -635,6 +640,20 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                       showChevron: true,
                       onClick: () => setActiveModal('change-password'),
                     },
+                    {
+                      id: 'teacher-digital-signature',
+                      title: 'Assinatura digital',
+                      icon: <Edit3 className="w-5 h-5" />,
+                      showChevron: true,
+                      onClick: () => {
+                        setActiveTab('configuracoes');
+                        window.setTimeout(() => {
+                          document
+                            .getElementById('zona-assinatura-digital')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }, 80);
+                      },
+                    },
                   ]}
                 />
 
@@ -684,6 +703,36 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
               externalActiveModal={activeModal}
               onCloseExternalModal={() => setActiveModal(null)}
             />
+
+            <div className="mt-6 pt-6 border-t border-[#E1E3E8]">
+              {(() => {
+                const resolved = resolveSignatureForUser(currentUser);
+                return (
+                  <PersonalSignatureCard
+                    profileScope="professor"
+                    signerName={teacherProfileData.name || teacher.name || 'Professor(a)'}
+                    signerRoleLabel={`${teacherProfileData.roleTitle || 'Professor(a) Titular'}${teacher.escola ? ` — ${teacher.escola}` : ''}`}
+                    signatureDataUrl={resolved.dataUrl}
+                    autoApplySignatureOnPdf={resolved.autoApply}
+                    onSave={async ({ signatureDataUrl, autoApplySignatureOnPdf }) => {
+                      savePersonalSignatureRecord(currentUser, {
+                        signatureDataUrl,
+                        autoApplySignatureOnPdf,
+                      });
+                      const synced = syncUpdatedUserProfileAcrossSystem(currentUser, {
+                        signatureDataUrl: signatureDataUrl ?? '',
+                        autoApplySignatureOnPdf,
+                      });
+                      onUpdateCurrentUser?.({
+                        ...synced,
+                        signatureDataUrl: signatureDataUrl || undefined,
+                        autoApplySignatureOnPdf,
+                      });
+                    }}
+                  />
+                );
+              })()}
+            </div>
           </div>
         )}
       </div>

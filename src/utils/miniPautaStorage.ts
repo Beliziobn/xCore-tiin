@@ -34,6 +34,8 @@ import {
 import {
   getEvaluationRule,
   getDisciplinasFor5And6ByRegime,
+  inferRegime56FromDiscipline,
+  inferSchoolDefaultRegime56,
   isFifthOrSixthClass,
   normalizeRegimePedagogico,
   normalizeLegacyEducationLevel,
@@ -1228,7 +1230,9 @@ export function parseMiniPautaTimestamp(record: any): number {
 }
 
 function extractExplicitRecordRegime56(record: any): RegimePedagogico | undefined {
-  if (!record || !isFifthOrSixthClass(normalizeClasseName(record.classe || ''))) return undefined;
+  if (!record || !isFifthOrSixthClass(normalizeClasseName(record.classe || record.className || ''))) {
+    return undefined;
+  }
   const raw = record.regimePedagogico || record.regime_pedagogico;
   if (raw) return normalizeRegimePedagogico(raw, 'REGIME_REGULAR');
   if (record.nivelEnsino === 'primario_monodocencia_assistida' || record.regimeClasse === 'monodocencia_coadjuvada') {
@@ -1237,7 +1241,11 @@ function extractExplicitRecordRegime56(record: any): RegimePedagogico | undefine
   if (record.nivelEnsino === 'primario_regular') {
     return 'REGIME_REGULAR';
   }
-  return undefined;
+  const idLow = String(record.id || '').toLowerCase();
+  if (idLow.includes('monodocencia-assistida') || idLow.includes('monodocencia_assistida')) {
+    return 'MONODOCENCIA_ASSISTIDA';
+  }
+  return inferRegime56FromDiscipline(record.disciplina || record.subject);
 }
 
 export function buildCanonicalMiniPautaId(
@@ -1805,43 +1813,57 @@ function readSavedTurmaRegimeFromCache(
 ): RegimePedagogico | undefined {
   if (typeof localStorage === 'undefined') return undefined;
   try {
-    const raw = localStorage.getItem('sigre_real_turmas_v1');
-    if (!raw) return undefined;
-    const turmas = JSON.parse(raw);
-    if (!Array.isArray(turmas) || turmas.length === 0) return undefined;
     const cleanSchoolId = String(schoolId || '').trim().toLowerCase();
     const cleanSchoolName = String(schoolName || '').trim();
-    const candidates = turmas.filter((t: any) => {
-      if (!t || String(t.status || '').toLowerCase() === 'inativa') return false;
-      if (normalizeClasseName(String(t.classe || '')) !== normClasse) return false;
-      if (cleanSchoolId || (cleanSchoolName && !isPlaceholderSchoolName(cleanSchoolName))) {
-        const tId = String(t.schoolId || t.school_id || '').trim().toLowerCase();
-        const tName = String(t.schoolName || t.school_name || '').trim();
-        const byId = Boolean(cleanSchoolId && tId && cleanSchoolId === tId);
-        const byName = Boolean(
-          cleanSchoolName &&
-            tName &&
-            areSameCanonicalSchool(
-              { id: tId || undefined, name: tName },
-              { id: cleanSchoolId || undefined, name: cleanSchoolName }
-            )
-        );
-        if (!byId && !byName) return false;
+    const raw = localStorage.getItem('sigre_real_turmas_v1');
+    const turmas = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(turmas) && turmas.length > 0) {
+      const candidates = turmas.filter((t: any) => {
+        if (!t || String(t.status || '').toLowerCase() === 'inativa') return false;
+        if (normalizeClasseName(String(t.classe || '')) !== normClasse) return false;
+        if (cleanSchoolId || (cleanSchoolName && !isPlaceholderSchoolName(cleanSchoolName))) {
+          const tId = String(t.schoolId || t.school_id || '').trim().toLowerCase();
+          const tName = String(t.schoolName || t.school_name || '').trim();
+          const byId = Boolean(cleanSchoolId && tId && cleanSchoolId === tId);
+          const byName = Boolean(
+            cleanSchoolName &&
+              tName &&
+              areSameCanonicalSchool(
+                { id: tId || undefined, name: tName },
+                { id: cleanSchoolId || undefined, name: cleanSchoolName }
+              )
+          );
+          if (!byId && !byName) return false;
+        }
+        return true;
+      });
+      const exact = candidates.find(
+        (t: any) => normalizeTurmaName(String(t.designacao || t.nome || '')) === normTurma
+      );
+      const chosen = exact || candidates[0];
+      if (chosen) {
+        const rawReg = chosen.regimePedagogico || chosen.regime_pedagogico;
+        if (rawReg) return normalizeRegimePedagogico(rawReg, 'REGIME_REGULAR');
+        if (
+          chosen.nivelEnsino === 'primario_monodocencia_assistida' ||
+          chosen.nivel_ensino === 'primario_monodocencia_assistida'
+        ) {
+          return 'MONODOCENCIA_ASSISTIDA';
+        }
+        if (chosen.nivelEnsino === 'primario_regular' || chosen.nivel_ensino === 'primario_regular') {
+          return 'REGIME_REGULAR';
+        }
       }
-      return true;
-    });
-    const exact = candidates.find(
-      (t: any) => normalizeTurmaName(String(t.designacao || t.nome || '')) === normTurma
-    );
-    const chosen = exact || candidates[0];
-    if (!chosen) return undefined;
-    const rawReg = chosen.regimePedagogico || chosen.regime_pedagogico;
-    if (rawReg) return normalizeRegimePedagogico(rawReg, 'REGIME_REGULAR');
-    if (chosen.nivelEnsino === 'primario_monodocencia_assistida' || chosen.nivel_ensino === 'primario_monodocencia_assistida') {
-      return 'MONODOCENCIA_ASSISTIDA';
     }
-    if (chosen.nivelEnsino === 'primario_regular' || chosen.nivel_ensino === 'primario_regular') {
-      return 'REGIME_REGULAR';
+    const schools = getCachedSchoolsForPauta();
+    if (schools.length > 0) {
+      const matchedSchool = resolveCanonicalSchool(schools, {
+        schoolId: schoolId || undefined,
+        schoolName: cleanSchoolName && !isPlaceholderSchoolName(cleanSchoolName) ? cleanSchoolName : undefined,
+      });
+      if (matchedSchool) {
+        return inferSchoolDefaultRegime56(matchedSchool, normClasse);
+      }
     }
     return undefined;
   } catch {
@@ -2507,11 +2529,15 @@ export async function exportConsolidatedPautaToPDF(options: {
         : `PAUTA TRIMESTRAL — ${resolvedPeriodo}º TRIMESTRE`;
   }
 
+  const regimeBadgeSuffix =
+    isFifthOrSixthClass(consolidated.classe) && consolidated.regimePedagogico === 'MONODOCENCIA_ASSISTIDA'
+      ? ' — MONODOCÊNCIA ASSISTIDA'
+      : '';
   pdf.setFillColor(24, 24, 27);
   pdf.rect(marginX, headerY + 16.5, contentWidth, 6, 'F');
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(8.2);
-  pdf.text(docTitle, pageWidth / 2, headerY + 20.6, { align: 'center' });
+  pdf.text(`${docTitle}${regimeBadgeSuffix}`, pageWidth / 2, headerY + 20.6, { align: 'center' });
 
   const safeContributingTeachers = safeArray(consolidated?.contributingTeachers);
   const profLabel = isSingleDiscipline

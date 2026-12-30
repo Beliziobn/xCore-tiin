@@ -27,6 +27,14 @@ import {
 import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { BrandFlameIcon } from '../ui/BrandFlameIcon';
 import { NativeOutlinedInput, NativeOutlinedSelect } from '../mobile-native';
+import {
+  analyzeAngolaPhone,
+  analyzeEmailInput,
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeAngolaPhoneInput,
+  normalizeEmailInput,
+} from '../../utils/smartFieldHelpers';
+import { AngolaPhoneLiveGuide, EmailLiveGuide } from '../ui/SmartFieldGuides';
 
 let lastAuthSchoolSyncAt = 0;
 
@@ -1164,11 +1172,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         }
       }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(effectiveEmail)) {
-        newFieldErrors.email = 'Informe um e-mail válido.';
+      const phoneCheck = analyzeAngolaPhone(phone, true);
+      if (!phoneCheck.isValid) {
+        const msg = phoneCheck.error || 'Informe um telefone angolano válido (+244 e 9 dígitos).';
+        newFieldErrors.phone = msg;
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: 'Informe um e-mail institucional válido.' }));
+        setStepErrors((prev) => ({ ...prev, 3: msg }));
+        return false;
+      }
+
+      const emailCheck = analyzeEmailInput(effectiveEmail, true);
+      if (!emailCheck.isValid) {
+        const msg = emailCheck.error || 'Informe um e-mail institucional válido.';
+        newFieldErrors.email = msg;
+        setFieldErrors(newFieldErrors);
+        setStepErrors((prev) => ({ ...prev, 3: msg }));
         return false;
       }
 
@@ -3546,15 +3564,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             inputMode="tel"
                             autoComplete="tel"
                             label="Telefone / telemóvel"
-                            placeholder="9XX XXX XXX"
+                            placeholder="+244 9XX XXX XXX"
                             leftIcon={<Phone className="w-4 h-4 text-[#5F6368]" />}
                             error={fieldErrors.phone}
                             value={phone}
                             onChange={(e) => {
-                              setPhone(e.target.value);
+                              setPhone(autoStandardizeAngolaPhoneOnChange(e.target.value, phone));
                               clearSingleFieldError('phone');
                             }}
+                            onBlur={() => setPhone((prev) => normalizeAngolaPhoneInput(prev))}
                           />
+                          {!fieldErrors.phone && (
+                            <AngolaPhoneLiveGuide
+                              value={phone}
+                              required
+                              onApplyFormatted={(formatted) => {
+                                setPhone(formatted);
+                                clearSingleFieldError('phone');
+                              }}
+                            />
+                          )}
                         </div>
 
                         <div className="field">
@@ -3621,7 +3650,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                               setEmail(e.target.value);
                               clearSingleFieldError('email');
                             }}
+                            onBlur={() => {
+                              if (isGoogleLockedEmail) return;
+                              setEmail((prev) => normalizeEmailInput(prev));
+                            }}
                           />
+                          {!isGoogleLockedEmail && (
+                            <EmailLiveGuide
+                              value={email}
+                              required
+                              onApplySuggestion={(nextEmail) => {
+                                setEmail(nextEmail);
+                                clearSingleFieldError('email');
+                              }}
+                            />
+                          )}
                         </div>
 
                         <div className="field">
@@ -3878,10 +3921,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             required
                             value={forgotEmail}
                             onChange={(e) => setForgotEmail(e.target.value)}
+                            onBlur={() => setForgotEmail((prev) => normalizeEmailInput(prev))}
                             placeholder="seu.email@gmail.com"
                             className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
                           />
                         </div>
+                        <EmailLiveGuide
+                          value={forgotEmail}
+                          required
+                          onApplySuggestion={(nextEmail) => setForgotEmail(nextEmail)}
+                        />
                       </div>
 
                       <div>
@@ -3996,10 +4045,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           required
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
+                          onBlur={() => setEmail((prev) => normalizeEmailInput(prev))}
                           placeholder="seu.email@gmail.com"
                           className="w-full h-[52px] pl-10 pr-4 rounded-[12px] bg-[#FFFFFF] border border-[#C4C7C5] focus:border-2 focus:border-[#E05A4F] text-[16px] md:text-[15px] text-[#1F1F1F] placeholder:text-[#5F6368] outline-none transition-colors"
                         />
                       </div>
+                      <EmailLiveGuide
+                        value={email}
+                        required
+                        onApplySuggestion={(nextEmail) => setEmail(nextEmail)}
+                      />
                     </div>
 
                     {/* Password Input: Comfortable 48-52px height */}

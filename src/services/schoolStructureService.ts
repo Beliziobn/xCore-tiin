@@ -51,6 +51,7 @@ import type {
 } from '../types';
 import {
   getDisciplinasFor5And6ByRegime,
+  inferSchoolDefaultRegime56,
   isFifthOrSixthClass,
   normalizeRegimePedagogico,
   type EducationLevelId,
@@ -763,6 +764,24 @@ export function resolveTurmaRegimePedagogico(params: {
     if (matched.nivelEnsino === 'primario_regular') {
       return 'REGIME_REGULAR';
     }
+  }
+  if (!params.fallback || params.fallback === 'REGIME_REGULAR') {
+    try {
+      const schools = getRegisteredSchoolsFromStorage();
+      if (Array.isArray(schools) && schools.length > 0) {
+        const matchedSchool = resolveCanonicalSchool(schools, {
+          schoolId: params.schoolId || undefined,
+          schoolName:
+            params.schoolName && !isPlaceholderSchoolName(params.schoolName)
+              ? params.schoolName
+              : undefined,
+        });
+        const inferredFromSchool = matchedSchool
+          ? inferSchoolDefaultRegime56(matchedSchool, params.classe)
+          : undefined;
+        if (inferredFromSchool) return inferredFromSchool;
+      }
+    } catch {}
   }
   return fallback;
 }

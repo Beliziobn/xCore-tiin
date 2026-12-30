@@ -11,6 +11,11 @@ import {
   type SingleLevelSelection,
 } from '../ui/EducationLevelPicker';
 import {
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeAngolaPhoneInput,
+} from '../../utils/smartFieldHelpers';
+import { AngolaPhoneLiveGuide } from '../ui/SmartFieldGuides';
+import {
   getDisciplinasFor5And6ByRegime,
   getRegimePedagogicoShortLabel,
   getSuggestedEducationForAge,
@@ -2381,13 +2386,23 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 validation.handleBlur('telefone', () => validateSingleField('telefone', formatted));
               }}
               onChange={(e) => {
-                const v = e.target.value;
+                const v = autoStandardizeAngolaPhoneOnChange(e.target.value, telefone);
                 setTelefone(v);
                 validation.handleChangeRevalidate('telefone', () => validateSingleField('telefone', v));
               }}
               placeholder="+244 9XX XXX XXX"
               className={validatedInputClass(validation.fieldState('telefone', Boolean(telefone.trim())), 'font-mono')}
             />
+            {!fieldErrors.telefone && (
+              <AngolaPhoneLiveGuide
+                value={telefone}
+                required
+                onApplyFormatted={(formatted) => {
+                  setTelefone(formatted);
+                  validation.handleChangeRevalidate('telefone', () => validateSingleField('telefone', formatted));
+                }}
+              />
+            )}
           </ValidatedField>
 
           <ValidatedField
@@ -2593,9 +2608,16 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 <input
                   type="tel"
                   value={telefoneAlternativo}
-                  onChange={(e) => setTelefoneAlternativo(e.target.value)}
+                  onChange={(e) =>
+                    setTelefoneAlternativo(autoStandardizeAngolaPhoneOnChange(e.target.value, telefoneAlternativo))
+                  }
+                  onBlur={() => setTelefoneAlternativo((prev) => normalizeAngolaPhoneInput(prev))}
                   placeholder="+244 9XX XXX XXX"
                   className={`${INPUT_CLASS} font-mono`}
+                />
+                <AngolaPhoneLiveGuide
+                  value={telefoneAlternativo}
+                  onApplyFormatted={(formatted) => setTelefoneAlternativo(formatted)}
                 />
               </div>
 

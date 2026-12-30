@@ -12,6 +12,11 @@ import {
   focusFieldByKey,
 } from '../ui/ValidatedField';
 import { NativeOutlinedInput, NativeOutlinedTextarea } from '../mobile-native';
+import {
+  applyInstitutionalArticleFixes,
+  detectInstitutionalArticleIssues,
+  resolveTargetSchoolsAddress,
+} from '../../utils/institutionalGrammar';
 
 interface CreateAnnouncementModalProps {
   isOpen: boolean;
@@ -419,7 +424,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             />
           </div>
 
-          <div className="md:col-span-2">
+          <div className="md:col-span-2 space-y-2">
             <NativeOutlinedTextarea
               label="Descrição do comunicado"
               rows={3}
@@ -427,6 +432,39 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Descreva as instruções obrigatórias que as escolas devem seguir antes do encerramento"
             />
+            {(() => {
+              const issues = detectInstitutionalArticleIssues(`${title}\n${headline}\n${description}`);
+              if (issues.length === 0) return null;
+              return (
+                <div className="rounded-[14px] bg-[#FFF8F0] border border-[#F59E0B]/35 px-3.5 py-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-[#92400E]">
+                      {issues.length === 1
+                        ? 'Sugestão de artigo institucional detectada'
+                        : `${issues.length} sugestões de artigos institucionais`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTitle((p) => applyInstitutionalArticleFixes(p));
+                        setHeadline((p) => applyInstitutionalArticleFixes(p));
+                        setDescription((p) => applyInstitutionalArticleFixes(p));
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#1F1F1F] hover:bg-[#383B42] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      Corrigir artigos
+                    </button>
+                  </div>
+                  {issues.slice(0, 2).map((issue) => (
+                    <p key={issue.id} className="text-[11.5px] text-[#78350F]">
+                      <span className="line-through opacity-75">{issue.found}</span>
+                      {' → '}
+                      <strong className="font-semibold text-[#1F1F1F]">{issue.suggestion}</strong>
+                    </p>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
 
           <NativeOutlinedInput
@@ -438,13 +476,53 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             className="font-mono"
           />
 
-          <NativeOutlinedInput
-            label="Escolas abrangidas"
-            type="text"
-            value={targetSchools}
-            onChange={(e) => setTargetSchools(e.target.value)}
-            placeholder="Todas as Escolas Municipais do Quêssua"
-          />
+          <div className="space-y-2">
+            <NativeOutlinedInput
+              label="Escolas abrangidas"
+              type="text"
+              value={targetSchools}
+              onChange={(e) => setTargetSchools(e.target.value)}
+              placeholder="Todas as Escolas Municipais do Quêssua"
+            />
+            {(() => {
+              const targetAddress = resolveTargetSchoolsAddress(
+                targetSchools.trim() ? [targetSchools.trim()] : []
+              );
+              return (
+                <div className="rounded-[12px] bg-[#F3F5F8] px-3 py-2 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-semibold text-[#1F1F1F]">
+                      {targetAddress.displayPhrase}
+                    </span>
+                    <span className="text-[10.5px] font-bold text-[#E05A4F] bg-white px-2 py-0.5 rounded-md">
+                      {targetAddress.articleBadge}
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] text-[#5F6368] leading-snug">
+                    {targetAddress.grammarHint}
+                  </p>
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {[
+                      'Todas as Escolas Municipais do Quêssua',
+                      'Complexo Escolar ',
+                      'Escola Primária ',
+                      'Liceu ',
+                      'Magistério ',
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setTargetSchools(preset)}
+                        className="px-2 py-0.5 rounded-md bg-white hover:bg-[#E1E3E8] text-[10.5px] font-medium text-[#1F1F1F] transition-colors cursor-pointer"
+                      >
+                        {preset.trim()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
 
           <div className="md:col-span-2">
             <label className="block text-[13px] font-medium text-[#1F1F1F] mb-1.5">Prioridade</label>

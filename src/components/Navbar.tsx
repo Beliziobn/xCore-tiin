@@ -125,15 +125,37 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   const [pendingAppsCount, setPendingAppsCount] = useState({ director: 0, admin: 0 });
   const [pendingQuickRequestsCount, setPendingQuickRequestsCount] = useState(0);
   const [vagasBadgeCount, setVagasBadgeCount] = useState(0);
-  const [verificationTick, setVerificationTick] = useState(0);
+  const [currentUserVerification, setCurrentUserVerification] = useState(() =>
+    currentUser ? getVerificationStatus(currentUser) : null
+  );
+  const currentUserVerifyRef = useRef(currentUser);
+  currentUserVerifyRef.current = currentUser;
+
+  useEffect(() => {
+    const next = currentUser ? getVerificationStatus(currentUser) : null;
+    setCurrentUserVerification((prev) => {
+      if (prev?.isVerified === next?.isVerified && prev?.tooltip === next?.tooltip) {
+        return prev;
+      }
+      return next;
+    });
+  }, [currentUser]);
+
   useEffect(() => {
     let verifyTimer: ReturnType<typeof setTimeout> | null = null;
     const bump = () => {
       if (verifyTimer) clearTimeout(verifyTimer);
       verifyTimer = setTimeout(() => {
         verifyTimer = null;
-        setVerificationTick((t) => t + 1);
-      }, 250);
+        const user = currentUserVerifyRef.current;
+        const next = user ? getVerificationStatus(user) : null;
+        setCurrentUserVerification((prev) => {
+          if (prev?.isVerified === next?.isVerified && prev?.tooltip === next?.tooltip) {
+            return prev;
+          }
+          return next;
+        });
+      }, 280);
     };
     window.addEventListener('ucore-teachers-updated', bump);
     window.addEventListener('sigre-data-synced', bump);
@@ -143,10 +165,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       window.removeEventListener('sigre-data-synced', bump);
     };
   }, []);
-  const currentUserVerification = useMemo(
-    () => (currentUser ? getVerificationStatus(currentUser) : null),
-    [currentUser, verificationTick]
-  );
   const dockPinnedViews = useMemo<Set<string>>(
     () => new Set<string>(getMobileDockPinnedViews(currentUser ?? null, activeRole || 'admin')),
     [currentUser, activeRole]
@@ -171,6 +189,12 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       'admin-aplicativos': 'Aplicativos',
       aplicativos: 'Aplicativos',
       'admin-perfil': 'Meu Perfil',
+      'admin-auditoria': 'Auditoria',
+      'secretaria-escolar': 'Secretaria',
+      'diretor-secretaria': 'Secretaria',
+      'diretor-auditoria': 'Auditoria',
+      'professor-auditoria': 'Auditoria',
+      auditoria: 'Auditoria',
       'diretor-alunos': 'Alunos',
       'diretor-professores': 'Docentes',
       'diretor-presenca': 'Livro de Ponto',
@@ -565,8 +589,24 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       scheduleNotifRebuild();
     };
 
-    const refreshCountsFromLocal = () => {
+    let lastLocalCountsFp = '';
+    const computeLocalCountsFp = () => {
+      try {
+        return [
+          localStorage.getItem('ucore_pending_applications')?.length || 0,
+          localStorage.getItem('sigre_quick_services_local_cache')?.length || 0,
+          localStorage.getItem('cadastro-docente-registos')?.length || 0,
+          localStorage.getItem('sigre_operational_notifications_v1')?.length || 0,
+          localStorage.getItem('sigre_minipauta_workflow_v1')?.length || 0,
+        ].join('|');
+      } catch {
+        return '';
+      }
+    };
+
+    const refreshCountsFromLocal = (force = false) => {
       if (!currentUser) {
+        lastLocalCountsFp = '';
         latestQuickCount = 0;
         latestAppsCount = 0;
         setPendingQuickRequestsCount(0);
@@ -577,8 +617,17 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         setNotifications((prev) => (prev.length === 0 ? prev : emptyNotifications));
         return;
       }
+      if (!force) {
+        const nextFp = computeLocalCountsFp();
+        if (nextFp && nextFp === lastLocalCountsFp) {
+          return;
+        }
+        lastLocalCountsFp = nextFp;
+      } else {
+        lastLocalCountsFp = computeLocalCountsFp();
+      }
       latestQuickCount = getQuickPendingCount();
-      setPendingQuickRequestsCount(latestQuickCount);
+      setPendingQuickRequestsCount((prev) => (prev === latestQuickCount ? prev : latestQuickCount));
       try {
         const all = getPendingApplications();
         const admPending = all.filter((a) => String(a.status || 'pendente').toLowerCase() === 'pendente').length;
@@ -687,6 +736,12 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   useEffect(() => {
     let ticking = false;
     let lastScrolled = window.scrollY > 20;
+    let cachedDocHeight = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    let lastHeightCheckAt = 0;
+    const recomputeDocHeight = () => {
+      cachedDocHeight = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      lastHeightCheckAt = performance.now();
+    };
     const updateScrollUi = () => {
       ticking = false;
       const scrollY = window.scrollY;
@@ -697,8 +752,11 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       }
       const bar = scrollProgressRef.current;
       if (bar) {
-        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-        const ratio = docHeight > 0 ? Math.min(1, Math.max(0, scrollY / docHeight)) : 0;
+        const now = performance.now();
+        if (now - lastHeightCheckAt > 800 || cachedDocHeight <= 0) {
+          recomputeDocHeight();
+        }
+        const ratio = cachedDocHeight > 0 ? Math.min(1, Math.max(0, scrollY / cachedDocHeight)) : 0;
         bar.style.transform = `scaleX(${ratio})`;
       }
     };
@@ -709,30 +767,43 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', recomputeDocHeight, { passive: true });
     updateScrollUi();
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', recomputeDocHeight);
+    };
   }, []);
+
+  const overlayOpenStateRef = useRef({
+    showPagesDropdown,
+    showNotifications,
+    mobileMenuOpen,
+  });
+  overlayOpenStateRef.current = { showPagesDropdown, showNotifications, mobileMenuOpen };
 
   // Prompt Mestre v4 Seção 18.4 & 18.5: Fecho previsível de menus e popovers com tecla Escape e coordenação com MobileFloatingNav
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !mobileMenuOpen) {
-        if (showPagesDropdown) setShowPagesDropdown(false);
-        if (showNotifications) setShowNotifications(false);
+      if (e.key === 'Escape' && !overlayOpenStateRef.current.mobileMenuOpen) {
+        if (overlayOpenStateRef.current.showPagesDropdown) setShowPagesDropdown(false);
+        if (overlayOpenStateRef.current.showNotifications) setShowNotifications(false);
       }
     };
     const handleToggleMobileMenu = () => {
-      setShowNotifications(false);
+      if (overlayOpenStateRef.current.showNotifications) setShowNotifications(false);
       setMobileMenuOpen((prev) => !prev);
     };
     const handleCloseMobileMenu = () => {
-      setMobileMenuOpen(false);
-      setShowNotifications(false);
+      if (overlayOpenStateRef.current.mobileMenuOpen) setMobileMenuOpen(false);
+      if (overlayOpenStateRef.current.showNotifications) setShowNotifications(false);
     };
     const handleCloseAllOverlays = () => {
-      setMobileMenuOpen(false);
-      setShowNotifications(false);
-      setShowPagesDropdown(false);
+      const st = overlayOpenStateRef.current;
+      if (!st.mobileMenuOpen && !st.showNotifications && !st.showPagesDropdown) return;
+      if (st.mobileMenuOpen) setMobileMenuOpen(false);
+      if (st.showNotifications) setShowNotifications(false);
+      if (st.showPagesDropdown) setShowPagesDropdown(false);
     };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('sigre-toggle-mobile-menu', handleToggleMobileMenu);
@@ -744,7 +815,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       window.removeEventListener('sigre-close-mobile-menu', handleCloseMobileMenu);
       window.removeEventListener(CLOSE_ALL_OVERLAYS_EVENT, handleCloseAllOverlays);
     };
-  }, [showPagesDropdown, showNotifications, mobileMenuOpen]);
+  }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen || typeof document === 'undefined') return;
@@ -766,30 +837,42 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   }, [showPagesDropdown]);
 
   useEffect(() => {
-    setMobileMenuOpen(false);
-    setShowNotifications(false);
-    setShowPagesDropdown(false);
+    const st = overlayOpenStateRef.current;
+    if (st.mobileMenuOpen) setMobileMenuOpen(false);
+    if (st.showNotifications) setShowNotifications(false);
+    if (st.showPagesDropdown) setShowPagesDropdown(false);
   }, [currentView, currentPage]);
 
   const notifUserId = currentUser?.id || currentUser?.email || 'anon';
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
+
+  const navBadgesRef = useRef({
+    unreadNotifs: unreadCount,
+    adminPending: pendingAppsCount.admin,
+    directorPending: pendingAppsCount.director,
+    quickPending: pendingQuickRequestsCount,
+    vagasPending: vagasBadgeCount,
+  });
+  navBadgesRef.current = {
+    unreadNotifs: unreadCount,
+    adminPending: pendingAppsCount.admin,
+    directorPending: pendingAppsCount.director,
+    quickPending: pendingQuickRequestsCount,
+    vagasPending: vagasBadgeCount,
+  };
 
   useEffect(() => {
-    const emitBadges = () => {
+    window.dispatchEvent(
+      new CustomEvent('sigre-nav-badges-updated', { detail: navBadgesRef.current })
+    );
+  }, [unreadCount, pendingAppsCount.admin, pendingAppsCount.director, pendingQuickRequestsCount, vagasBadgeCount]);
+
+  useEffect(() => {
+    const handleRequestBadges = () => {
       window.dispatchEvent(
-        new CustomEvent('sigre-nav-badges-updated', {
-          detail: {
-            unreadNotifs: unreadCount,
-            adminPending: pendingAppsCount.admin,
-            directorPending: pendingAppsCount.director,
-            quickPending: pendingQuickRequestsCount,
-            vagasPending: vagasBadgeCount,
-          },
-        })
+        new CustomEvent('sigre-nav-badges-updated', { detail: navBadgesRef.current })
       );
     };
-    emitBadges();
-    const handleRequestBadges = () => emitBadges();
     const handleToggleExternalNotifs = (ev: Event) => {
       const anchorEl = (ev as CustomEvent<{ anchorEl?: HTMLButtonElement | null }>).detail?.anchorEl;
       if (anchorEl) {
@@ -798,7 +881,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       } else {
         setNotifAnchorTarget('desktop');
       }
-      setMobileMenuOpen(false);
+      if (overlayOpenStateRef.current.mobileMenuOpen) setMobileMenuOpen(false);
       window.dispatchEvent(new CustomEvent('sigre-close-overlays'));
       setShowNotifications((prev) => !prev);
     };
@@ -808,7 +891,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       window.removeEventListener('sigre-request-nav-badges', handleRequestBadges);
       window.removeEventListener('sigre-toggle-notifications', handleToggleExternalNotifs);
     };
-  }, [unreadCount, pendingAppsCount.admin, pendingAppsCount.director, pendingQuickRequestsCount, vagasBadgeCount]);
+  }, []);
 
   const markSingleAsRead = (id: string) => {
     markNotificationRead(notifUserId, id);

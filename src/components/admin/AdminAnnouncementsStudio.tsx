@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
+import { Calendar, Check, ChevronDown, Loader2, Search, Sparkles, X } from 'lucide-react';
 import type { DemandAudience, DemandEditalItem, DemandKind, DemandPriority } from '../../types/admin';
 import { ANGOLA_EMBLEM_ASSET_URL } from '../../utils/angolaEmblem';
+import {
+  INSTITUTIONAL_ARTICLE_QUICK_EXAMPLES,
+  applyInstitutionalArticleFixes,
+  detectInstitutionalArticleIssues,
+  resolveTargetSchoolsAddress,
+} from '../../utils/institutionalGrammar';
 import {
   AUDIENCE_LABELS,
   buildCommuniqueParagraphs,
   formatAudienceLabel,
   formatDatePt,
-  formatTargetSchoolsLabel,
   resolveOfficialSignatory,
 } from './adminUi';
 
@@ -79,6 +84,7 @@ export const OfficialAnnouncementA4Sheet: React.FC<OfficialAnnouncementA4SheetPr
     targetSchoolNames,
     targetAudiences,
   });
+  const address = resolveTargetSchoolsAddress(targetSchoolNames);
   const signatory = resolveOfficialSignatory({ issuedBy });
   const dateDisplay = formatDatePt(createdAt || new Date().toISOString());
   const scaledHeight = Math.round(1123 * scale);
@@ -125,9 +131,9 @@ export const OfficialAnnouncementA4Sheet: React.FC<OfficialAnnouncementA4SheetPr
             {/* Bloco do destinatário alinhado à direita */}
             <div className="flex justify-end mb-10">
               <div className="w-[270px] text-[12px] leading-relaxed text-left">
-                <p className="font-bold">A</p>
+                <p className={`font-bold ${highlight('schools')}`}>{address.headingPreposition}</p>
                 <p className={highlight('schools')}>
-                  {formatTargetSchoolsLabel(targetSchoolNames)}
+                  {address.headingTarget}
                 </p>
                 <p className={highlight('audiences')}>
                   Destinatários: {formatAudienceLabel(targetAudiences)}
@@ -284,6 +290,33 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
     const map = new Map(schools.map((s) => [s.id, s.name]));
     return selectedSchoolIds.map((id) => map.get(id) || '').filter(Boolean);
   }, [schools, selectedSchoolIds]);
+
+  const targetAddress = useMemo(
+    () => resolveTargetSchoolsAddress(selectedSchoolNames),
+    [selectedSchoolNames]
+  );
+
+  const articleIssues = useMemo(
+    () => detectInstitutionalArticleIssues(`${title}\n${description}`),
+    [title, description]
+  );
+
+  const handleApplyArticleFixes = () => {
+    setTitle((prev) => applyInstitutionalArticleFixes(prev));
+    setDescription((prev) => applyInstitutionalArticleFixes(prev));
+  };
+
+  const handleInsertInstitutionalPhrase = (phrase: string) => {
+    setActiveField('description');
+    setDescription((prev) => {
+      const trimmed = prev.trimEnd();
+      if (!trimmed) {
+        return phrase.charAt(0).toUpperCase() + phrase.slice(1) + ' ';
+      }
+      const needsSpace = !trimmed.endsWith('\n') && !trimmed.endsWith(' ');
+      return `${trimmed}${needsSpace ? ' ' : ''}${phrase} `;
+    });
+  };
 
   const toggleAudience = (aud: DemandAudience) => {
     setActiveField('audiences');
@@ -472,6 +505,62 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
               placeholder="Indique o objectivo e as acções solicitadas às escolas"
               className="w-full p-4 rounded-xl bg-[#F5F5F7] border border-transparent text-sm text-[#232529] placeholder:text-[#8E8E93] focus:outline-none focus:bg-white focus:border-[#f75142]/45 transition-colors resize-y min-h-[116px]"
             />
+
+            {/* Atalhos rápidos de termos e artigos institucionais */}
+            <div className="pt-1 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[#6E6E73]">
+                  Inserir termo com artigo correcto:
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {INSTITUTIONAL_ARTICLE_QUICK_EXAMPLES.slice(0, 6).map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => handleInsertInstitutionalPhrase(item.phrase)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F5F5F7] hover:bg-[#ECECF0] text-[11px] font-medium text-[#232529] transition-colors cursor-pointer"
+                    title={`Inserir "${item.phrase}"`}
+                  >
+                    <span className="font-bold text-[#f75142]">{item.badge}</span>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Sugestão automática de correcção de artigos / crase */}
+            {articleIssues.length > 0 && (
+              <div className="mt-2 rounded-xl bg-[#fff8f0] border border-[#f59e0b]/35 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#92400e]">
+                    <Sparkles className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
+                    <span>
+                      {articleIssues.length === 1
+                        ? 'Sugestão de artigo institucional'
+                        : `${articleIssues.length} sugestões de artigos institucionais`}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleApplyArticleFixes}
+                    className="px-2.5 py-1 rounded-lg bg-[#232529] hover:bg-[#383B42] text-white text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
+                  >
+                    Corrigir artigos
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {articleIssues.slice(0, 3).map((issue) => (
+                    <p key={issue.id} className="text-[11px] text-[#78350f] leading-snug">
+                      <span className="line-through opacity-75">{issue.found}</span>
+                      {' → '}
+                      <strong className="font-semibold text-[#232529]">{issue.suggestion}</strong>
+                      <span className="text-[#92400e]/85"> · {issue.reason}</span>
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Público-Alvo */}
@@ -607,6 +696,24 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Identificação automática do termo e artigo para o destinatário escolhido */}
+          <div className="rounded-xl bg-[#FAFAFC] border border-black/[0.06] px-3.5 py-2.5 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#6E6E73]">
+                Tratamento e artigo automático
+              </span>
+              <span className="text-[11px] font-bold text-[#f75142] bg-[#fff3f1] px-2 py-0.5 rounded-md">
+                {targetAddress.articleBadge}
+              </span>
+            </div>
+            <p className="text-xs font-semibold text-[#232529] leading-snug">
+              {targetAddress.displayPhrase}
+            </p>
+            <p className="text-[11px] text-[#6E6E73] leading-snug">
+              {targetAddress.grammarHint}
+            </p>
           </div>
 
           {errorMsg && (

@@ -34,6 +34,21 @@ import {
   printSinglePageA4Clean,
 } from '../../utils/declaracaoPdfGenerator';
 import { runWithActionProgress } from '../../utils/actionProgress';
+import {
+  analyzeAngolaPhone,
+  analyzeEmailInput,
+  analyzeSalaryKz,
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeAngolaPhoneInput,
+  normalizeEmailInput,
+  normalizeSalaryKzInput,
+} from '../../utils/smartFieldHelpers';
+import {
+  AngolaPhoneLiveGuide,
+  EmailLiveGuide,
+  SalaryKzLiveGuide,
+  ServicePurposeSelector,
+} from '../ui/SmartFieldGuides';
 
 const QUESSUA_OFFICIAL_SCHOOL_NAMES: string[] = [
   'Escola Primária N.º 166 – Comuna Sede do Quêssua',
@@ -860,8 +875,15 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     if (!values.requester) {
       return 'Indique o nome completo do funcionário / requerente.';
     }
-    if (!isValidPhone(values.phone)) {
-      return 'Indique um contacto telefónico válido (entre 7 e 15 dígitos).';
+    const phoneCheck = analyzeAngolaPhone(values.phone, true);
+    if (!phoneCheck.isValid) {
+      return phoneCheck.error || 'Indique um contacto telefónico angolano válido (+244 e 9 dígitos).';
+    }
+    if (values.email) {
+      const emailCheck = analyzeEmailInput(values.email, false);
+      if (!emailCheck.isValid) {
+        return emailCheck.error || 'Indique um endereço de e-mail válido.';
+      }
     }
     if (activeService.type === 'DECLARACAO_EFECTIVIDADE') {
       if (!values.pai || !values.mae) {
@@ -917,8 +939,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       if (!values.conta) {
         return 'Indique o número de conta bancária.';
       }
-      if (!values.salario || parseKz(values.salario) <= 0) {
-        return 'Indique o salário líquido mensal em Kwanzas (Kz).';
+      const salaryCheck = analyzeSalaryKz(values.salario, true);
+      if (!salaryCheck.isValid) {
+        return salaryCheck.error || 'Indique o salário líquido mensal em Kwanzas (mínimo 100.000,00 Kz).';
       }
       if (!values.purpose) {
         return 'Indique a finalidade da Declaração de Serviço.';
@@ -3024,9 +3047,15 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       type="tel"
                       required
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="9XX XXX XXX"
+                      onChange={(e) => setPhone(autoStandardizeAngolaPhoneOnChange(e.target.value, phone))}
+                      onBlur={() => setPhone((prev) => normalizeAngolaPhoneInput(prev))}
+                      placeholder="+244 9XX XXX XXX"
                       className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
+                    />
+                    <AngolaPhoneLiveGuide
+                      value={phone}
+                      required
+                      onApplyFormatted={(formatted) => setPhone(formatted)}
                     />
                   </div>
 
@@ -3039,8 +3068,13 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      onBlur={() => setEmail((prev) => normalizeEmailInput(prev))}
                       placeholder="exemplo@dominio.ao"
                       className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
+                    />
+                    <EmailLiveGuide
+                      value={email}
+                      onApplySuggestion={(nextEmail) => setEmail(nextEmail)}
                     />
                   </div>
 
@@ -3374,18 +3408,19 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             <input
                               id="field-salario"
                               type="text"
+                              inputMode="decimal"
                               required
                               value={salario}
                               onChange={(e) => setSalario(e.target.value)}
-                              placeholder="Ex.: 234766,50"
-                              className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
+                              onBlur={() => setSalario((prev) => normalizeSalaryKzInput(prev))}
+                              placeholder="Ex.: 219.000,00"
+                              className="w-full min-h-[52px] px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F] tabular-nums"
                             />
-                            {parseKz(salario) > 0 && (
-                              <span className="text-xs text-[#1F1F1F] font-medium">
-                                Valor por extenso: <strong>{fmtKz(parseKz(salario))} Kz</strong> (
-                                {extensoKz(parseKz(salario))})
-                              </span>
-                            )}
+                            <SalaryKzLiveGuide
+                              value={salario}
+                              required
+                              onApplyNormalized={(formatted) => setSalario(formatted)}
+                            />
                           </div>
                         </>
                       )}
@@ -3416,6 +3451,11 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               : 'Ex.: Instrução do processo de candidatura ao Concurso Público de Acesso e de Ingresso Interno no Sector da Educação'
                           }
                           className="w-full px-3.5 py-2.5 rounded-[10px] border border-[#C4C7C5] bg-[#FFFFFF] focus:bg-white text-[16px] text-[#1F1F1F] outline-none focus:border-2 focus:border-[#E05A4F]"
+                        />
+                        <ServicePurposeSelector
+                          serviceType={activeService.type}
+                          value={purpose}
+                          onSelect={(text) => setPurpose(text)}
                         />
                       </div>
 

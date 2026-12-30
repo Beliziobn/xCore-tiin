@@ -1,6 +1,7 @@
 import React from 'react';
 import type { SchoolAnnouncement } from '../../types';
 import { isAnnouncementExpired } from '../../utils/announcementStorage';
+import { resolveTargetSchoolsAddress } from '../../utils/institutionalGrammar';
 import { ModalShell } from '../ui/SigrePrimitives';
 import { SigreIcon } from '../ui/SigreIcon';
 
@@ -169,10 +170,12 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
           <SigreIcon name="school" size={18} className="text-[#5F6368] mt-0.5 shrink-0" hoverEffect="none" />
           <div className="min-w-0">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F6368]">
-              Âmbito
+              Destinatário / Âmbito
             </span>
             <p className="text-[13.5px] font-semibold text-[#1F1F1F] mt-0.5">
-              {announcement.targetSchools}
+              {resolveTargetSchoolsAddress(
+                announcement.targetSchools ? [announcement.targetSchools] : []
+              ).displayPhrase}
             </p>
           </div>
         </div>

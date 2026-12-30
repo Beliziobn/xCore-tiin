@@ -40,6 +40,16 @@ import {
   notifySyncReceiptRealtimeEvent,
   recordSyncReceipt,
 } from './syncReceiptStore';
+import {
+  filterChangedBatchEntries,
+  getCachedDocRead,
+  getCachedEmailLookup,
+  invalidateCachedDocRead,
+  invalidateEmailLookupCache,
+  runWithConcurrencyLimit,
+  setCachedDocRead,
+  setCachedEmailLookup,
+} from './dbCommunicationShield';
 
 const SUPABASE_READ_TIMEOUT_MS = 12_000;
 const SUPABASE_WRITE_TIMEOUT_MS = 12_000;
@@ -1258,25 +1268,36 @@ function applySupabaseFilter(q: any, table: string, f: SupabaseFilter): any {
 
 export async function supabaseGetDocDetailed<T = any>(
   colName: string,
-  docId: string
+  docId: string,
+  options?: { bypassCache?: boolean }
 ): Promise<{ ok: boolean; data: T | null; error?: any }> {
   const client = getSupabaseClient();
   if (!client || !docId) return { ok: false, data: null, error: { message: 'Cliente Supabase indisponível.' } };
   const table = resolveSupabaseTable(colName);
-  try {
-    const { data, error } = await withSupabaseWriteTimeout(
-      client.from(table).select('id, data, updated_at').eq('id', docId).maybeSingle(),
-      SUPABASE_READ_TIMEOUT_MS
-    );
-    if (error) return { ok: false, data: null, error };
-    const record = data ? extractSupabaseRecord<T>(data) : null;
-    if (record && typeof record === 'object') {
-      recordConfirmedDocHash(table, docId, record as Record<string, any>);
+  if (!options?.bypassCache) {
+    const cached = getCachedDocRead<T>(table, docId);
+    if (cached.hit) {
+      return { ok: true, data: cached.data };
     }
-    return { ok: true, data: record };
-  } catch (error) {
-    return { ok: false, data: null, error };
   }
+  const dedupeKey = `doc::${table}::${docId}`;
+  return dedupeInFlight(dedupeKey, async () => {
+    try {
+      const { data, error } = await withSupabaseWriteTimeout(
+        client.from(table).select('id, data, updated_at').eq('id', docId).maybeSingle(),
+        SUPABASE_READ_TIMEOUT_MS
+      );
+      if (error) return { ok: false, data: null, error };
+      const record = data ? extractSupabaseRecord<T>(data) : null;
+      if (record && typeof record === 'object') {
+        recordConfirmedDocHash(table, docId, record as Record<string, any>);
+      }
+      setCachedDocRead(table, docId, record);
+      return { ok: true, data: record };
+    } catch (error) {
+      return { ok: false, data: null, error };
+    }
+  });
 }
 
 export async function supabaseGetDoc<T = any>(colName: string, docId: string): Promise<T | null> {
@@ -1288,16 +1309,21 @@ export async function supabaseDocExists(colName: string, docId: string): Promise
   const client = getSupabaseClient();
   if (!client || !docId) return false;
   const table = resolveSupabaseTable(colName);
-  try {
-    const { count, error } = await client
-      .from(table)
-      .select('id', { count: 'exact', head: true })
-      .eq('id', docId);
-    if (error) return false;
-    return Number(count || 0) > 0;
-  } catch {
-    return false;
-  }
+  const cached = getCachedDocRead(table, docId);
+  if (cached.hit) return cached.data !== null;
+  const dedupeKey = `exists::${table}::${docId}`;
+  return dedupeInFlight(dedupeKey, async () => {
+    try {
+      const { count, error } = await withSupabaseWriteTimeout(
+        client.from(table).select('id', { count: 'exact', head: true }).eq('id', docId),
+        SUPABASE_READ_TIMEOUT_MS
+      );
+      if (error) return false;
+      return Number(count || 0) > 0;
+    } catch {
+      return false;
+    }
+  });
 }
 
 export interface SupabaseWriteResult<T = any> {
@@ -1713,67 +1739,98 @@ export async function flushSigrePendingOutbox(): Promise<{
   const errors: string[] = [];
 
   try {
+    // Separa itens já marcados como falhados (preservados intactos) e agrupa os pendentes por `table::docId`
+    // para manter ordem estrita por registo enquanto acelera o envio de registos distintos em paralelo (4×).
+    const groupedChains = new Map<string, SigreOutboxEntry[]>();
     for (const item of items) {
       if (item.failed) {
-        // Nunca descartar silenciosamente: mantém visível para revisão/reenvio manual
         remaining.push(item);
         continue;
       }
-      if (isBrowserOffline()) {
-        remaining.push(item);
-        continue;
-      }
-      try {
-        if (item.op === 'delete') {
-          const { error } = await client.from(item.table).delete().eq('id', item.docId);
-          if (error) throw error;
-          deleteSwrRecord(item.table, item.docId);
-          flushed++;
-        } else {
-          const row = buildSupabaseRow(item.table, item.docId, item.payload || {});
-          const res = await executeRowWriteWithSchemaRecovery(
-            client,
-            item.table,
-            item.docId,
-            row,
-            item.op === 'update' ? 'update' : 'upsert'
-          );
-          if (res.error) throw res.error;
-          const confirmed = {
-            ...(item.payload || {}),
-            id: res.data?.id || item.docId,
-            ...(res.data?.updated_at ? { updatedAt: res.data.updated_at } : {}),
-          };
-          if (!AUXILIARY_TELEMETRY_TABLES.has(item.table)) {
-            upsertSwrRecord(item.table, confirmed);
-          } else {
-            invalidateSwrTable(item.table);
-          }
-          flushed++;
-        }
-      } catch (err: any) {
-        const formatted = formatSupabaseError(err, item.table);
-        const nextAttempts = item.attempts + 1;
-        const isTransient = isTransientNetworkError(err);
-        if (isTransient && nextAttempts < MAX_OUTBOX_AUTO_ATTEMPTS) {
-          remaining.push({ ...item, attempts: nextAttempts, lastError: formatted.formatted, failed: false, transientFailure: true });
-        } else {
-          // Zero perda silenciosa: preserva na fila com flag failed=true; apenas falhas transitórias podem reabrir no evento online
-          remaining.push({
-            ...item,
-            attempts: nextAttempts,
-            lastError: formatted.formatted,
-            failed: true,
-            transientFailure: isTransient,
-          });
-          errors.push(`${item.table}/${item.docId}: ${formatted.formatted}`);
-          logSyncWarn(`[Supabase Outbox] Registo retido para revisão (${item.table}/${item.docId}):`, {
-            code: formatted.code,
-            message: formatted.message,
-          });
-        }
-      }
+      const key = `${item.table}::${item.docId}`;
+      const chain = groupedChains.get(key);
+      if (chain) chain.push(item);
+      else groupedChains.set(key, [item]);
     }
+
+    const chains = Array.from(groupedChains.values());
+    await runWithConcurrencyLimit(chains, 4, async (chain) => {
+      for (let i = 0; i < chain.length; i++) {
+        const item = chain[i];
+        if (isBrowserOffline()) {
+          remaining.push(...chain.slice(i));
+          break;
+        }
+        try {
+          if (item.op === 'delete') {
+            const { error } = await client.from(item.table).delete().eq('id', item.docId);
+            if (error) throw error;
+            clearConfirmedDocHash(item.table, item.docId);
+            invalidateCachedDocRead(item.table, item.docId);
+            deleteSwrRecord(item.table, item.docId);
+            flushed++;
+          } else {
+            const payloadWithId = { ...(item.payload || {}), id: item.docId };
+            if (
+              !AUXILIARY_TELEMETRY_TABLES.has(item.table) &&
+              !isOfficialActWrite(item.table, payloadWithId) &&
+              isNoOpWrite(item.table, item.docId, payloadWithId)
+            ) {
+              flushed++;
+              continue;
+            }
+            const row = buildSupabaseRow(item.table, item.docId, item.payload || {});
+            const res = await executeRowWriteWithSchemaRecovery(
+              client,
+              item.table,
+              item.docId,
+              row,
+              item.op === 'update' ? 'update' : 'upsert'
+            );
+            if (res.error) throw res.error;
+            const confirmed = {
+              ...(item.payload || {}),
+              id: res.data?.id || item.docId,
+              ...(res.data?.updated_at ? { updatedAt: res.data.updated_at } : {}),
+            };
+            recordConfirmedDocHash(item.table, item.docId, confirmed);
+            setCachedDocRead(item.table, item.docId, confirmed);
+            if (!AUXILIARY_TELEMETRY_TABLES.has(item.table)) {
+              upsertSwrRecord(item.table, confirmed);
+            } else {
+              invalidateSwrTable(item.table);
+            }
+            flushed++;
+          }
+        } catch (err: any) {
+          const formatted = formatSupabaseError(err, item.table);
+          const nextAttempts = item.attempts + 1;
+          const isTransient = isTransientNetworkError(err);
+          if (isTransient && nextAttempts < MAX_OUTBOX_AUTO_ATTEMPTS) {
+            remaining.push({ ...item, attempts: nextAttempts, lastError: formatted.formatted, failed: false, transientFailure: true });
+          } else {
+            // Zero perda silenciosa: preserva na fila com flag failed=true; apenas falhas transitórias podem reabrir no evento online
+            remaining.push({
+              ...item,
+              attempts: nextAttempts,
+              lastError: formatted.formatted,
+              failed: true,
+              transientFailure: isTransient,
+            });
+            errors.push(`${item.table}/${item.docId}: ${formatted.formatted}`);
+            logSyncWarn(`[Supabase Outbox] Registo retido para revisão (${item.table}/${item.docId}):`, {
+              code: formatted.code,
+              message: formatted.message,
+            });
+          }
+          // Se falhou uma operação nesta cadeia, mantém as restantes da mesma entidade em ordem
+          if (i + 1 < chain.length) {
+            remaining.push(...chain.slice(i + 1));
+          }
+          break;
+        }
+      }
+    });
     writeOutbox(remaining);
     if (errors.length > 0) {
       emitOutboxEvent({
@@ -1983,6 +2040,8 @@ export async function supabaseSetDocDetailed(
         };
         markEntityCloudSynced(table, cleanId);
         recordConfirmedDocHash(table, cleanId, confirmedRecord);
+        setCachedDocRead(table, cleanId, confirmedRecord);
+        invalidateEmailLookupCache(table);
         clearDirtyEntry(table, cleanId);
         invalidateBadgeCountsCache();
         if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
@@ -2178,6 +2237,8 @@ export async function supabaseUpdateDoc<T = any>(
         } as T;
         markEntityCloudSynced(table, cleanId);
         recordConfirmedDocHash(table, cleanId, confirmedRecord as Record<string, any>);
+        setCachedDocRead(table, cleanId, confirmedRecord);
+        invalidateEmailLookupCache(table);
         clearDirtyEntry(table, cleanId);
         invalidateBadgeCountsCache();
         if (!AUXILIARY_TELEMETRY_TABLES.has(table)) {
@@ -2292,6 +2353,8 @@ export async function supabaseDeleteConfirmed(
           ).catch(() => {});
         }
         invalidateBadgeCountsCache();
+        invalidateCachedDocRead(table, cleanId);
+        invalidateEmailLookupCache(table);
         deleteSwrRecord(table, cleanId);
         markSyncReceiptAfterWrite(table, { docId: cleanId });
         publishSigreRealtimeDelta({
@@ -2391,10 +2454,26 @@ export async function supabaseBatchUpsertDetailed(
     deduped.set(cleanId, { id: cleanId, data: sanitizeJsonRootObject(entry.data || {}) });
   }
 
-  const uniqueEntries = Array.from(deduped.values());
+  const allUniqueEntries = Array.from(deduped.values());
+  // Não incomodar a base de dados em vão: envia apenas registos realmente alterados (actos oficiais passam sempre)
+  const { changed: uniqueEntries, skippedCount: noOpSkippedCount } = filterChangedBatchEntries(
+    table,
+    allUniqueEntries
+  );
+  if (uniqueEntries.length === 0) {
+    return {
+      table,
+      attemptedCount: allUniqueEntries.length,
+      upsertedCount: noOpSkippedCount,
+      batches: 0,
+      failedBatches: 0,
+      confirmedCount: null,
+      errors: [],
+    };
+  }
   const chunkSize = Math.min(Math.max(options?.batchSize ?? 100, 1), 100);
   const totalBatches = Math.ceil(uniqueEntries.length / chunkSize);
-  let upsertedCount = 0;
+  let upsertedCount = noOpSkippedCount;
   let failedBatches = 0;
   const errors: string[] = [];
 
@@ -2480,6 +2559,12 @@ export async function supabaseBatchUpsertDetailed(
 
   if (upsertedCount > 0) {
     invalidateBadgeCountsCache();
+    invalidateEmailLookupCache(table);
+    for (const entry of uniqueEntries) {
+      const mergedRec = { ...(entry.data || {}), id: entry.id };
+      recordConfirmedDocHash(table, entry.id, mergedRec);
+      setCachedDocRead(table, entry.id, mergedRec);
+    }
     if (!AUXILIARY_TELEMETRY_TABLES.has(table) && uniqueEntries.length <= 25) {
       for (const entry of uniqueEntries) {
         upsertSwrRecord(table, { ...(entry.data || {}), id: entry.id });
@@ -2490,13 +2575,13 @@ export async function supabaseBatchUpsertDetailed(
         });
       }
     } else {
-      invalidateSwrTable(table);
+      notifySyncReceiptRealtimeEvent(table, { appliedLocally: false });
     }
   }
 
   return {
     table,
-    attemptedCount: uniqueEntries.length,
+    attemptedCount: allUniqueEntries.length,
     upsertedCount,
     batches: totalBatches,
     failedBatches,
@@ -2972,6 +3057,7 @@ function attachVisibilityFallbackPolling(
 ): () => void {
   let timer: ReturnType<typeof setInterval> | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastVisibilityWakeAt = 0;
 
   const safePull = () => {
     if (!isActive()) return;
@@ -2982,28 +3068,35 @@ function attachVisibilityFallbackPolling(
 
   timer = setInterval(safePull, intervalMs);
 
-  const onVisibilityOrOnline = () => {
-    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-      if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(safePull, 200);
-    }
+  const onOnline = () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(safePull, 200);
+  };
+
+  const onVisibility = () => {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    const now = Date.now();
+    if (now - lastVisibilityWakeAt < 15_000) return;
+    lastVisibilityWakeAt = now;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(safePull, 250);
   };
 
   if (typeof window !== 'undefined') {
-    window.addEventListener('online', onVisibilityOrOnline);
+    window.addEventListener('online', onOnline);
   }
   if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', onVisibilityOrOnline);
+    document.addEventListener('visibilitychange', onVisibility);
   }
 
   return () => {
     if (timer) clearInterval(timer);
     if (debounceTimer) clearTimeout(debounceTimer);
     if (typeof window !== 'undefined') {
-      window.removeEventListener('online', onVisibilityOrOnline);
+      window.removeEventListener('online', onOnline);
     }
     if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onVisibilityOrOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
     }
   };
 }
@@ -3140,38 +3233,47 @@ export async function fetchIncrementalRowsSince<T = any>(
     return { ok: false, items: [], maxUpdatedAtIso: sinceIso || '' };
   }
   const normalizedSinceIso = new Date(parsedSinceMs).toISOString();
-  try {
-    const useLightProjection = LIGHTWEIGHT_LIST_TABLES.has(table);
-    let q = client
-      .from(table)
-      .select('id, data, updated_at')
-      .gt('updated_at', normalizedSinceIso)
-      .order('updated_at', { ascending: true })
-      .limit(Math.min(Math.max(options?.limit ?? 200, 1), 500));
-    if (options?.filters && options.filters.length > 0) {
-      for (const f of options.filters) {
-        q = applySupabaseFilter(q, table, f);
+  const limit = Math.min(Math.max(options?.limit ?? 200, 1), 500);
+  const dedupeKey = `delta::${buildSwrKey(table, {
+    since: normalizedSinceIso,
+    limit,
+    filters: options?.filters && options.filters.length > 0 ? options.filters : undefined,
+  })}`;
+
+  return dedupeInFlight(dedupeKey, async () => {
+    try {
+      const useLightProjection = LIGHTWEIGHT_LIST_TABLES.has(table);
+      let q = client
+        .from(table)
+        .select('id, data, updated_at')
+        .gt('updated_at', normalizedSinceIso)
+        .order('updated_at', { ascending: true })
+        .limit(limit);
+      if (options?.filters && options.filters.length > 0) {
+        for (const f of options.filters) {
+          q = applySupabaseFilter(q, table, f);
+        }
       }
-    }
-    const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
-    if (error || !Array.isArray(data)) {
-      return { ok: false, items: [], maxUpdatedAtIso: normalizedSinceIso };
-    }
-    let maxIso = normalizedSinceIso;
-    const items: T[] = [];
-    for (const row of data) {
-      if (row?.updated_at && String(row.updated_at) > maxIso) {
-        maxIso = String(row.updated_at);
+      const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
+      if (error || !Array.isArray(data)) {
+        return { ok: false, items: [], maxUpdatedAtIso: normalizedSinceIso };
       }
-      const parsed = extractSupabaseRecord<T>(row);
-      if (parsed) {
-        items.push(useLightProjection ? stripHeavyFieldsForList(parsed) : parsed);
+      let maxIso = normalizedSinceIso;
+      const items: T[] = [];
+      for (const row of data) {
+        if (row?.updated_at && String(row.updated_at) > maxIso) {
+          maxIso = String(row.updated_at);
+        }
+        const parsed = extractSupabaseRecord<T>(row);
+        if (parsed) {
+          items.push(useLightProjection ? stripHeavyFieldsForList(parsed) : parsed);
+        }
       }
+      return { ok: true, items, maxUpdatedAtIso: maxIso };
+    } catch {
+      return { ok: false, items: [], maxUpdatedAtIso: sinceIso };
     }
-    return { ok: true, items, maxUpdatedAtIso: maxIso };
-  } catch {
-    return { ok: false, items: [], maxUpdatedAtIso: sinceIso };
-  }
+  });
 }
 
 export function supabaseSubscribeCollection<T = any>(
@@ -3314,6 +3416,7 @@ export function supabaseSubscribeCollection<T = any>(
       const record = guardedRecord ? normalizeForList(guardedRecord as T) : null;
       const recordId = String((record as any)?.id || payload?.new?.id || '');
       if (!record || !recordId) return;
+      invalidateCachedDocRead(table, recordId);
       const recUpdatedIso =
         typeof (record as any).updatedAt === 'string'
           ? (record as any).updatedAt
@@ -3359,6 +3462,7 @@ export function supabaseSubscribeCollection<T = any>(
         }
         return;
       }
+      invalidateCachedDocRead(table, deletedId);
       deleteSwrRecord(table, deletedId);
       const next = currentItems.filter((it: any) => String(it?.id || '') !== deletedId);
       if (next.length !== currentItems.length) {
@@ -3872,14 +3976,26 @@ export async function supabaseLookupByEmail(
   if (!client || !safeEmail || !safeEmail.includes('@')) return [];
   const safeCols = emailCols.map((c) => c.replace(/[^a-zA-Z0-9_]/g, '')).filter(Boolean);
   if (safeCols.length === 0) return [];
-  try {
-    const orExpr = safeCols.map((col) => `${col}.ilike.${safeEmail}`).join(',');
-    const { data, error } = await client.from(table).select('id, data, updated_at').or(orExpr).limit(5);
-    if (error || !Array.isArray(data)) return [];
-    return data.map((r) => extractSupabaseRecord(r)).filter(Boolean);
-  } catch {
-    return [];
-  }
+
+  const cached = getCachedEmailLookup(table, safeEmail);
+  if (cached) return cached;
+
+  const dedupeKey = `email::${table}::${safeEmail.toLowerCase()}::${safeCols.join(',')}`;
+  return dedupeInFlight(dedupeKey, async () => {
+    try {
+      const orExpr = safeCols.map((col) => `${col}.ilike.${safeEmail}`).join(',');
+      const { data, error } = await withSupabaseWriteTimeout(
+        client.from(table).select('id, data, updated_at').or(orExpr).limit(5),
+        SUPABASE_READ_TIMEOUT_MS
+      );
+      if (error || !Array.isArray(data)) return [];
+      const rows = data.map((r) => extractSupabaseRecord(r)).filter(Boolean);
+      setCachedEmailLookup(table, safeEmail, rows);
+      return rows;
+    } catch {
+      return [];
+    }
+  });
 }
 
 export interface SigreRealtimeChangePayload {
@@ -3932,7 +4048,7 @@ export function subscribeSigreGlobalRealtime(
       } else if ((eventType === 'INSERT' || eventType === 'UPDATE' || eventType === 'UPSERT') && rawDelta.row && affectedId) {
         upsertSwrRecord(table, rawDelta.row);
       } else {
-        invalidateSwrTable(table);
+        notifySyncReceiptRealtimeEvent(table, { appliedLocally: false });
       }
       invalidateBadgeCountsCache();
     }

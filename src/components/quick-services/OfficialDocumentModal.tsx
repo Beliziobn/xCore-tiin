@@ -5,6 +5,11 @@ import { formatDateTimeNoSeconds } from '../ui/ValidatedField';
 import { NativeBottomSheet } from '../mobile-native';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import directorSignatureImg from '../../assets/images/assinatura_director_black.webp';
+import {
+  resolveMunicipalDirectorSignature,
+  resolveSchoolDirectorSignature,
+  SIGNATURE_UPDATED_EVENT,
+} from '../../utils/signatureRegistry';
 import type { QuickServiceRequest } from '../../types';
 import { SigreDatePicker } from '../ui/SigreDatePicker';
 import { SigreLocationSelect } from '../ui/SigreLocationSelect';
@@ -195,7 +200,23 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
     }
   }, [request, genderOverride]);
 
+  const [signatureRevision, setSignatureRevision] = useState(0);
+  useEffect(() => {
+    const onSigUpdate = () => setSignatureRevision((v) => v + 1);
+    window.addEventListener(SIGNATURE_UPDATED_EVENT, onSigUpdate);
+    return () => window.removeEventListener(SIGNATURE_UPDATED_EVENT, onSigUpdate);
+  }, []);
+
   if (!isOpen || !request) return null;
+
+  void signatureRevision;
+  const resolvedMunSig = resolveMunicipalDirectorSignature();
+  const effectiveMunicipalSigSrc = resolvedMunSig.shouldRender
+    ? resolvedMunSig.dataUrl
+    : resolvedMunSig.autoApply && resolvedMunSig.source === 'none'
+      ? directorSignatureImg
+      : undefined;
+  const resolvedSchoolDirSig = resolveSchoolDirectorSignature(request.targetSchoolName);
 
   const isSigreAdminService =
     request.serviceType === 'DECLARACAO_EFECTIVIDADE' ||
@@ -1265,23 +1286,25 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     <div className="flex flex-col items-center justify-center">
                       <div className="a4-sig-container">
                         <p className="a4-sig-role">O Director Municipal</p>
-                        <div className="a4-sig-img-wrap">
-                          <img
-                            src={directorSignatureImg}
-                            alt="Assinatura do Director Municipal"
-                            className="a4-sig-img"
-                            style={{
-                              height: '80px',
-                              maxHeight: '80px',
-                              width: 'auto',
-                              maxWidth: '260px',
-                              objectFit: 'contain',
-                              filter: 'brightness(0)',
-                              WebkitFilter: 'brightness(0)',
-                              display: 'block',
-                              margin: '0 auto',
-                            }}
-                          />
+                        <div className="a4-sig-img-wrap" style={{ minHeight: '64px' }}>
+                          {effectiveMunicipalSigSrc ? (
+                            <img
+                              src={effectiveMunicipalSigSrc}
+                              alt="Assinatura do Director Municipal"
+                              className="a4-sig-img"
+                              style={{
+                                height: '80px',
+                                maxHeight: '80px',
+                                width: 'auto',
+                                maxWidth: '260px',
+                                objectFit: 'contain',
+                                filter: 'brightness(0)',
+                                WebkitFilter: 'brightness(0)',
+                                display: 'block',
+                                margin: '0 auto',
+                              }}
+                            />
+                          ) : null}
                         </div>
                         <div className="a4-sig-line"></div>
                         <p className="a4-sig-name">{directorNome}</p>
@@ -1408,9 +1431,37 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
 
                     <div className="flex flex-col items-center justify-center">
                       <div className="a4-sig-container">
-                        <p className="a4-sig-role" style={{ marginBottom: '34pt' }}>
+                        <p className="a4-sig-role">
                           O Director Municipal
                         </p>
+                        <div
+                          className="a4-sig-img-wrap"
+                          style={{
+                            minHeight: '46px',
+                            display: 'flex',
+                            alignItems: 'flex-end',
+                            justifyContent: 'center',
+                            marginTop: '4pt',
+                          }}
+                        >
+                          {effectiveMunicipalSigSrc ? (
+                            <img
+                              src={effectiveMunicipalSigSrc}
+                              alt="Assinatura do Director Municipal"
+                              className="a4-sig-img"
+                              style={{
+                                maxHeight: '48px',
+                                maxWidth: '210px',
+                                width: 'auto',
+                                objectFit: 'contain',
+                                filter: 'brightness(0)',
+                                WebkitFilter: 'brightness(0)',
+                                display: 'block',
+                                margin: '0 auto',
+                              }}
+                            />
+                          ) : null}
+                        </div>
                         <div className="a4-sig-line"></div>
                         <p className="a4-sig-name" style={{ marginTop: '6pt' }}>
                           {rec.director.replace(/Belizio/g, 'Belízio')}
@@ -1529,7 +1580,35 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
 
                     <div className="flex flex-col items-center justify-center">
                       <div className="a4-sig-container">
-                        <p className="a4-sig-role" style={{ marginBottom: '26pt' }}>O Director Municipal</p>
+                        <p className="a4-sig-role">O Director Municipal</p>
+                        <div
+                          className="a4-sig-img-wrap"
+                          style={{
+                            minHeight: '42px',
+                            display: 'flex',
+                            alignItems: 'flex-end',
+                            justifyContent: 'center',
+                            marginTop: '4pt',
+                          }}
+                        >
+                          {effectiveMunicipalSigSrc ? (
+                            <img
+                              src={effectiveMunicipalSigSrc}
+                              alt="Assinatura do Director Municipal"
+                              className="a4-sig-img"
+                              style={{
+                                maxHeight: '46px',
+                                maxWidth: '210px',
+                                width: 'auto',
+                                objectFit: 'contain',
+                                filter: 'brightness(0)',
+                                WebkitFilter: 'brightness(0)',
+                                display: 'block',
+                                margin: '0 auto',
+                              }}
+                            />
+                          ) : null}
+                        </div>
                         <div className="a4-sig-line"></div>
                         <p className="a4-sig-name">{rec.dir}</p>
                       </div>
@@ -1630,7 +1709,35 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
 
                     <div className="flex flex-col items-center justify-center">
                       <div className="a4-sig-container">
-                        <p className="a4-sig-role" style={{ marginBottom: '26pt' }}>O Director Municipal</p>
+                        <p className="a4-sig-role">O Director Municipal</p>
+                        <div
+                          className="a4-sig-img-wrap"
+                          style={{
+                            minHeight: '42px',
+                            display: 'flex',
+                            alignItems: 'flex-end',
+                            justifyContent: 'center',
+                            marginTop: '4pt',
+                          }}
+                        >
+                          {effectiveMunicipalSigSrc ? (
+                            <img
+                              src={effectiveMunicipalSigSrc}
+                              alt="Assinatura do Director Municipal"
+                              className="a4-sig-img"
+                              style={{
+                                maxHeight: '46px',
+                                maxWidth: '210px',
+                                width: 'auto',
+                                objectFit: 'contain',
+                                filter: 'brightness(0)',
+                                WebkitFilter: 'brightness(0)',
+                                display: 'block',
+                                margin: '0 auto',
+                              }}
+                            />
+                          ) : null}
+                        </div>
                         <div className="a4-sig-line"></div>
                         <p className="a4-sig-name">{rec.dir}</p>
                       </div>
@@ -1856,7 +1963,32 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
 
                 <div className="doc-text-12 pt-2 text-center">
                   <div className="max-w-xs mx-auto space-y-1">
-                    <p className="font-bold text-black" style={{ marginBottom: '28pt' }}>O Director da Escola</p>
+                    <p className="font-bold text-black">O Director da Escola</p>
+                    <div
+                      style={{
+                        minHeight: '44px',
+                        display: 'flex',
+                        alignItems: 'flex-end',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {resolvedSchoolDirSig.shouldRender && resolvedSchoolDirSig.dataUrl ? (
+                        <img
+                          src={resolvedSchoolDirSig.dataUrl}
+                          alt="Assinatura do Director da Escola"
+                          style={{
+                            maxHeight: '48px',
+                            maxWidth: '210px',
+                            width: 'auto',
+                            objectFit: 'contain',
+                            filter: 'brightness(0)',
+                            WebkitFilter: 'brightness(0)',
+                            display: 'block',
+                            margin: '0 auto',
+                          }}
+                        />
+                      ) : null}
+                    </div>
                     <div
                       style={{
                         width: '230px',

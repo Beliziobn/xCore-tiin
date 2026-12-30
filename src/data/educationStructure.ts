@@ -153,6 +153,140 @@ export function getDisciplinasFor5And6ByRegime(
     : [...MONODOCENCIA_ASSISTIDA_DISCIPLINAS];
 }
 
+function normDiscCompare(raw?: string | null): string {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+const ASSISTIDA_EXCLUSIVE_DISC_SET = new Set(
+  MONODOCENCIA_ASSISTIDA_DISCIPLINAS
+    .filter((d) => !PRIMARIO_5_6_REGULAR_DISCIPLINAS.includes(d))
+    .map((d) => normDiscCompare(d))
+);
+
+const REGULAR_EXCLUSIVE_DISC_SET = new Set(
+  PRIMARIO_5_6_REGULAR_DISCIPLINAS
+    .filter((d) => !MONODOCENCIA_ASSISTIDA_DISCIPLINAS.includes(d))
+    .map((d) => normDiscCompare(d))
+);
+
+/**
+ * Infere o regime pedagógico da 5.ª/6.ª Classe quando a disciplina é exclusiva
+ * de um dos regimes (ex.: "Ciências Integradas" → Monodocência Assistida;
+ * "História" → Regime Regular). Devolve undefined para disciplinas comuns
+ * como Língua Portuguesa ou Matemática.
+ */
+export function inferRegime56FromDiscipline(
+  discipline?: string | null
+): RegimePedagogico | undefined {
+  const norm = normDiscCompare(discipline);
+  if (!norm) return undefined;
+  if (ASSISTIDA_EXCLUSIVE_DISC_SET.has(norm)) return 'MONODOCENCIA_ASSISTIDA';
+  if (REGULAR_EXCLUSIVE_DISC_SET.has(norm)) return 'REGIME_REGULAR';
+  if (
+    norm.includes('monodocencia assistida') ||
+    norm.includes('coadjuvada') ||
+    norm.includes('ciencias integradas') ||
+    norm.includes('cidadania e desenvolvimento') ||
+    norm.includes('educacao fisica e artistica') ||
+    norm.includes('lingua francesa') ||
+    norm.includes('lingua de angola')
+  ) {
+    return 'MONODOCENCIA_ASSISTIDA';
+  }
+  return undefined;
+}
+
+function classListCovers5Or6(entries: unknown, targetDigit?: '5' | '6'): boolean {
+  if (!Array.isArray(entries) || entries.length === 0) return false;
+  return entries.some((item) => {
+    const s = normDiscCompare(String(item || ''));
+    if (!s) return false;
+    if (targetDigit) return s.startsWith(targetDigit) || s.includes(`${targetDigit}a`) || s.includes(`${targetDigit}.`);
+    return /\b[56](?:[ªa\.]|\s|$)/.test(s) || /^[56]/.test(s);
+  });
+}
+
+/**
+ * Infere o regime padrão da 5.ª/6.ª Classe configurado numa escola (ex.: quando
+ * a escola activou apenas Monodocência Assistida e ainda não há turma gravada
+ * no cache local `sigre_real_turmas_v1`).
+ */
+export function inferSchoolDefaultRegime56(
+  school: any,
+  classe?: string | null
+): RegimePedagogico | undefined {
+  if (!school || typeof school !== 'object') return undefined;
+  const cNorm = normDiscCompare(classe);
+  const targetDigit: '5' | '6' | undefined = cNorm.startsWith('5')
+    ? '5'
+    : cNorm.startsWith('6')
+      ? '6'
+      : undefined;
+
+  const rawLevels: string[] = [];
+  for (const field of [school.niveisEnsino, school.selectedLevels, school.educationLevels, school.niveis]) {
+    if (Array.isArray(field)) {
+      field.forEach((v) => {
+        if (typeof v === 'string') rawLevels.push(normDiscCompare(v));
+        else if (v && typeof v === 'object' && typeof (v as any).id === 'string') {
+          rawLevels.push(normDiscCompare((v as any).id));
+        }
+      });
+    }
+  }
+  if (typeof school.nivelEnsino === 'string') {
+    rawLevels.push(normDiscCompare(school.nivelEnsino));
+  }
+  if (typeof school.regimePedagogico === 'string') {
+    rawLevels.push(normDiscCompare(school.regimePedagogico));
+  }
+  if (typeof school.regime_pedagogico === 'string') {
+    rawLevels.push(normDiscCompare(school.regime_pedagogico));
+  }
+
+  const byLevel =
+    school.classesPorNivel && typeof school.classesPorNivel === 'object'
+      ? school.classesPorNivel
+      : school.selectedClassesByLevel && typeof school.selectedClassesByLevel === 'object'
+        ? school.selectedClassesByLevel
+        : null;
+
+  const hasAssistidaLevel =
+    rawLevels.some(
+      (l) =>
+        l === 'primario_monodocencia_assistida' ||
+        l === 'monodocencia_assistida' ||
+        l === 'monodocencia_coadjuvada' ||
+        l.includes('monodoc') ||
+        l.includes('coadjuv') ||
+        l.includes('assistid')
+    ) ||
+    Boolean(
+      byLevel &&
+        classListCovers5Or6(
+          byLevel.primario_monodocencia_assistida || byLevel.monodocencia_coadjuvada,
+          targetDigit
+        )
+    );
+
+  const hasRegular56InMap = Boolean(
+    byLevel && classListCovers5Or6(byLevel.primario_regular, targetDigit)
+  );
+  const hasRegularLevel =
+    byLevel && Array.isArray(byLevel.primario_regular) && byLevel.primario_regular.length > 0
+      ? hasRegular56InMap
+      : rawLevels.some((l) => l === 'primario_regular' || l === 'regime_regular');
+
+  if (hasAssistidaLevel && !hasRegularLevel) return 'MONODOCENCIA_ASSISTIDA';
+  if (hasRegularLevel && !hasAssistidaLevel) return 'REGIME_REGULAR';
+  return undefined;
+}
+
+
 export interface EducationLevelOption {
   id: string;
   label: string;

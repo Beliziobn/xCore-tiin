@@ -18,6 +18,12 @@ import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher
 import { normalizeClasseName, normalizeTurmaName } from './turmaStudentsService';
 import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
 import { runWithActionProgress } from './actionProgress';
+import {
+  drawSignatureInPdf,
+  resolveSchoolDirectorSignature,
+  resolveSchoolSubdirectorSignature,
+  resolveTeacherSignature,
+} from './signatureRegistry';
 
 async function getJsPDFConstructor(): Promise<any> {
   const mod: any = await import('jspdf');
@@ -581,6 +587,18 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       pdf.text('O(A) PROFESSOR(A)', leftSigX, sigY, { align: 'center' });
       pdf.text('O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', rightSigX, sigY, { align: 'center' });
 
+      const profSig = resolveTeacherSignature({
+        name: defaultMeta.professorTitular,
+        schoolName: defaultMeta.escola,
+      });
+      if (profSig.shouldRender) {
+        drawSignatureInPdf(pdf, profSig.dataUrl, leftSigX - 24, sigY + 1, 48, 10);
+      }
+      const subSig = resolveSchoolSubdirectorSignature(defaultMeta.escola);
+      if (subSig.shouldRender) {
+        drawSignatureInPdf(pdf, subSig.dataUrl, rightSigX - 24, sigY + 1, 48, 10);
+      }
+
       pdf.line(leftSigX - lineHalf, sigY + 12, leftSigX + lineHalf, sigY + 12);
       pdf.line(rightSigX - lineHalf, sigY + 12, rightSigX + lineHalf, sigY + 12);
 
@@ -594,6 +612,15 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
 
       pdf.text('O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', leftSigX, sigY, { align: 'center' });
       pdf.text('O(A) DIRECTOR(A) DA ESCOLA', rightSigX, sigY, { align: 'center' });
+
+      const subSig = resolveSchoolSubdirectorSignature(defaultMeta.escola);
+      if (subSig.shouldRender) {
+        drawSignatureInPdf(pdf, subSig.dataUrl, leftSigX - 24, sigY + 1, 48, 10);
+      }
+      const dirSig = resolveSchoolDirectorSignature(defaultMeta.escola);
+      if (dirSig.shouldRender) {
+        drawSignatureInPdf(pdf, dirSig.dataUrl, rightSigX - 24, sigY + 1, 48, 10);
+      }
 
       pdf.line(leftSigX - lineHalf, sigY + 12, leftSigX + lineHalf, sigY + 12);
       pdf.line(rightSigX - lineHalf, sigY + 12, rightSigX + lineHalf, sigY + 12);

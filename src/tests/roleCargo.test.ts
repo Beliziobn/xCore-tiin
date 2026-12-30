@@ -156,7 +156,8 @@ describe('TDD: Cargos Administrativos e Escolares Funcionais nas Sessões', () =
       ...baseUser,
       adminRole: 'chefe_reparticao',
     });
-    assert.equal(canUserAccessView(chefe, 'admin-aprovacoes').allowed, true);
+    assert.equal(canUserAccessView(chefe, 'admin-aprovacoes').allowed, false);
+    assert.equal(canUserAccessView(chefe, 'admin-escolas').allowed, true);
     assert.equal(canUserAccessView(chefe, 'cadastro-docente').allowed, true);
     assert.equal(canUserAccessView(chefe, 'declaracao-efectividade').allowed, false);
 
@@ -197,7 +198,9 @@ describe('TDD: Cargos Administrativos e Escolares Funcionais nas Sessões', () =
       ])
     ) as Record<SchoolStaffRole, UserAccount>;
 
-    assert.equal(canUserAccessView(byRole.diretor_geral, 'diretor-aprovacoes').allowed, true);
+    assert.equal(canUserAccessView(byRole.diretor_geral, 'diretor-aprovacoes').allowed, false);
+    assert.equal(canUserAccessView(byRole.diretor_geral, 'diretor-salas').allowed, true);
+    assert.equal(canUserAccessView(byRole.diretor_geral, 'diretor-pautas').allowed, true);
     assert.equal(canUserAccessView(byRole.subdiretor_pedagogico, 'diretor-pautas').allowed, true);
     assert.equal(canUserAccessView(byRole.subdiretor_pedagogico, 'diretor-salas').allowed, false);
     assert.equal(canUserAccessView(byRole.subdiretor_administrativo, 'diretor-salas').allowed, true);

@@ -270,14 +270,26 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     return undefined;
   };
 
-  const getDisciplinesForTurma = (classe: string, turma: string): string[] => {
+  const getDisciplinesForTurma = (
+    classe: string,
+    turma: string,
+    preferredRegimeOverride?: RegimePedagogico | null
+  ): string[] => {
     const normC = normalizeClasseName(classe);
     const normT = normalizeTurmaName(turma);
-    const matches = teacherAssignedTurmas.filter(
+    const allMatches = teacherAssignedTurmas.filter(
       (a) => normalizeClasseName(a.gradeClass) === normC && normalizeTurmaName(a.turma) === normT
     );
-    const preferredRegime = inferAssignmentRegimeHint(matches, normC);
-    const matchedTurmaId = matches.map((a) => (a as any)?.turmaId).find(Boolean);
+    const matches =
+      preferredRegimeOverride && isFifthOrSixthClass(normC)
+        ? allMatches.filter((a) => {
+            const hint = inferAssignmentRegimeHint([a], normC);
+            return !hint || hint === preferredRegimeOverride;
+          })
+        : allMatches;
+    const targetMatches = matches.length > 0 ? matches : allMatches;
+    const preferredRegime = preferredRegimeOverride || inferAssignmentRegimeHint(targetMatches, normC);
+    const matchedTurmaId = targetMatches.map((a) => (a as any)?.turmaId).find(Boolean);
     const regime56 = isFifthOrSixthClass(normC)
       ? resolveTurmaRegimePedagogico({
           schoolId: effectiveSchoolId,
@@ -291,7 +303,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       : undefined;
     return Array.from(
       new Set(
-        matches.flatMap((asg) =>
+        targetMatches.flatMap((asg) =>
           getAssignedDisciplinasForTeacherTurma(
             asg.subject,
             teacherFallbackDisciplinas,
@@ -307,7 +319,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     const seen = new Set<string>();
     const unique: TeacherTurmaAssignment[] = [];
     for (const asg of teacherAssignedTurmas) {
-      const k = `${normalizeClasseName(asg.gradeClass)}::${normalizeTurmaName(asg.turma)}`;
+      const normC = normalizeClasseName(asg.gradeClass);
+      const normT = normalizeTurmaName(asg.turma);
+      const hint = inferAssignmentRegimeHint([asg], normC);
+      const k = hint ? `${normC}::${normT}::${hint}` : `${normC}::${normT}`;
       if (seen.has(k)) continue;
       seen.add(k);
       unique.push(asg);
@@ -336,6 +351,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
         : normalizeTurmaName(initialStudent?.turma || 'Turma A')
   );
   const [selectedMiniPautaSala, setSelectedMiniPautaSala] = useState<string>('Todas as Salas');
+  const [selectedMiniPautaRegime56, setSelectedMiniPautaRegime56] = useState<RegimePedagogico | null>(() =>
+    primaryAssigned?.gradeClass
+      ? inferAssignmentRegimeHint([primaryAssigned], normalizeClasseName(primaryAssigned.gradeClass)) || null
+      : null
+  );
   const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
   const [selectedDiscipline, setSelectedDiscipline] = useState('Língua Portuguesa');
   const [gradeInputs, setGradeInputs] = useState<
@@ -546,15 +566,24 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
       const nextT = normalizeTurmaName(safePropStudents[0]?.turma || 'Turma A');
       setSelectedMiniPautaClasse(nextC);
       setSelectedMiniPautaTurma(nextT);
+      const firstStu = safePropStudents[0] as any;
+      const preferredStuRegime =
+        firstStu?.regimePedagogico ||
+        firstStu?.regime_pedagogico ||
+        (firstStu?.nivelEnsino === 'primario_monodocencia_assistida'
+          ? 'MONODOCENCIA_ASSISTIDA'
+          : undefined);
       const nextRegime = isFifthOrSixthClass(nextC)
         ? resolveTurmaRegimePedagogico({
             schoolId: effectiveSchoolId,
             schoolName: effectiveSchoolName,
             classe: nextC,
             turma: nextT,
+            preferredRegime: preferredStuRegime,
             fallback: 'REGIME_REGULAR',
           })
         : undefined;
+      setSelectedMiniPautaRegime56(nextRegime || null);
       const nextDiscs = safeArray<string>(getDisciplinasForClass(nextC, nextRegime));
       if (!nextDiscs.includes(selectedDiscipline)) {
         setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
@@ -590,7 +619,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     const matches = teacherAssignedTurmas.filter(
       (a) => normalizeClasseName(a.gradeClass) === normC && normalizeTurmaName(a.turma) === normT
     );
-    const preferredRegime = inferAssignmentRegimeHint(matches, normC);
+    const preferredRegime = selectedMiniPautaRegime56 || inferAssignmentRegimeHint(matches, normC);
     const matchedTurmaId = matches.map((a) => (a as any)?.turmaId).find(Boolean);
     return resolveTurmaRegimePedagogico({
       schoolId: effectiveSchoolId,
@@ -604,6 +633,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
   }, [
     selectedMiniPautaClasse,
     selectedMiniPautaTurma,
+    selectedMiniPautaRegime56,
     teacherAssignedTurmas,
     effectiveSchoolId,
     effectiveSchoolName,
@@ -1535,30 +1565,58 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
             <>
               <div className="md:hidden mt-3">
                 <MobileFilterChips
-                  chips={uniqueAssignedTurmas.map((asg, idx) => ({
-                    id: asg.id || `${normalizeClasseName(asg.gradeClass)}::${normalizeTurmaName(asg.turma)}::${idx}`,
-                    label: `${normalizeClasseName(asg.gradeClass)}, ${normalizeTurmaName(asg.turma)}`,
-                  }))}
+                  chips={uniqueAssignedTurmas.map((asg, idx) => {
+                    const normC = normalizeClasseName(asg.gradeClass);
+                    const normT = normalizeTurmaName(asg.turma);
+                    const asgReg = inferAssignmentRegimeHint([asg], normC);
+                    const hasSibling = uniqueAssignedTurmas.some(
+                      (other) =>
+                        other !== asg &&
+                        normalizeClasseName(other.gradeClass) === normC &&
+                        normalizeTurmaName(other.turma) === normT
+                    );
+                    const regSuffix =
+                      hasSibling && asgReg
+                        ? asgReg === 'MONODOCENCIA_ASSISTIDA'
+                          ? ' · Assistida'
+                          : ' · Regular'
+                        : '';
+                    return {
+                      id: asg.id || `${normC}::${normT}::${asgReg || idx}`,
+                      label: `${normC}, ${normT}${regSuffix}`,
+                    };
+                  })}
                   activeId={
-                    uniqueAssignedTurmas.find(
-                      (a) =>
-                        normalizeClasseName(a.gradeClass) === normalizeClasseName(selectedMiniPautaClasse) &&
-                        normalizeTurmaName(a.turma) === normalizeTurmaName(selectedMiniPautaTurma)
-                    )?.id ||
-                    `${normalizeClasseName(selectedMiniPautaClasse)}::${normalizeTurmaName(selectedMiniPautaTurma)}::0`
+                    uniqueAssignedTurmas.find((a) => {
+                      const normC = normalizeClasseName(a.gradeClass);
+                      const normT = normalizeTurmaName(a.turma);
+                      if (
+                        normC !== normalizeClasseName(selectedMiniPautaClasse) ||
+                        normT !== normalizeTurmaName(selectedMiniPautaTurma)
+                      ) {
+                        return false;
+                      }
+                      const asgReg = inferAssignmentRegimeHint([a], normC);
+                      return !selectedMiniPautaRegime56 || !asgReg || asgReg === selectedMiniPautaRegime56;
+                    })?.id ||
+                    `${normalizeClasseName(selectedMiniPautaClasse)}::${normalizeTurmaName(selectedMiniPautaTurma)}::${selectedMiniPautaRegime56 || 0}`
                   }
                   onChange={(chipId) => {
-                    const asg = uniqueAssignedTurmas.find(
-                      (a, idx) =>
-                        (a.id || `${normalizeClasseName(a.gradeClass)}::${normalizeTurmaName(a.turma)}::${idx}`) === chipId
-                    );
+                    const asg = uniqueAssignedTurmas.find((a, idx) => {
+                      const normC = normalizeClasseName(a.gradeClass);
+                      const normT = normalizeTurmaName(a.turma);
+                      const asgReg = inferAssignmentRegimeHint([a], normC);
+                      return (a.id || `${normC}::${normT}::${asgReg || idx}`) === chipId;
+                    });
                     if (!asg) return;
                     const nextC = normalizeClasseName(asg.gradeClass || '4ª Classe');
                     const nextT = normalizeTurmaName(asg.turma || 'Turma A');
+                    const nextReg = inferAssignmentRegimeHint([asg], nextC) || null;
                     setSelectedMiniPautaClasse(nextC);
                     setSelectedMiniPautaTurma(nextT);
+                    setSelectedMiniPautaRegime56(nextReg);
                     setSelectedMiniPautaSala('Todas as Salas');
-                    const nextDiscs = getDisciplinesForTurma(nextC, nextT);
+                    const nextDiscs = getDisciplinesForTurma(nextC, nextT, nextReg);
                     if (!nextDiscs.includes(selectedDiscipline)) {
                       setSelectedDiscipline(nextDiscs[0] || '');
                     }
@@ -1571,20 +1629,38 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   Turmas ({uniqueAssignedTurmas.length}):
                 </span>
                 {uniqueAssignedTurmas.map((asg, idx) => {
+                  const normC = normalizeClasseName(asg.gradeClass);
+                  const normT = normalizeTurmaName(asg.turma);
+                  const asgReg = inferAssignmentRegimeHint([asg], normC);
+                  const hasSibling = uniqueAssignedTurmas.some(
+                    (other) =>
+                      other !== asg &&
+                      normalizeClasseName(other.gradeClass) === normC &&
+                      normalizeTurmaName(other.turma) === normT
+                  );
+                  const regSuffix =
+                    hasSibling && asgReg
+                      ? asgReg === 'MONODOCENCIA_ASSISTIDA'
+                        ? ' · Assistida'
+                        : ' · Regular'
+                      : '';
                   const isCurrent =
-                    normalizeClasseName(asg.gradeClass) === normalizeClasseName(selectedMiniPautaClasse) &&
-                    normalizeTurmaName(asg.turma) === normalizeTurmaName(selectedMiniPautaTurma);
+                    normC === normalizeClasseName(selectedMiniPautaClasse) &&
+                    normT === normalizeTurmaName(selectedMiniPautaTurma) &&
+                    (!selectedMiniPautaRegime56 || !asgReg || asgReg === selectedMiniPautaRegime56);
                   return (
                     <button
-                      key={asg.id || `${asg.gradeClass}-${asg.turma}-${idx}`}
+                      key={asg.id || `${asg.gradeClass}-${asg.turma}-${asgReg || idx}`}
                       type="button"
                       onClick={() => {
                         const nextC = normalizeClasseName(asg.gradeClass || '4ª Classe');
                         const nextT = normalizeTurmaName(asg.turma || 'Turma A');
+                        const nextReg = inferAssignmentRegimeHint([asg], nextC) || null;
                         setSelectedMiniPautaClasse(nextC);
                         setSelectedMiniPautaTurma(nextT);
+                        setSelectedMiniPautaRegime56(nextReg);
                         setSelectedMiniPautaSala('Todas as Salas');
-                        const nextDiscs = getDisciplinesForTurma(nextC, nextT);
+                        const nextDiscs = getDisciplinesForTurma(nextC, nextT, nextReg);
                         if (!nextDiscs.includes(selectedDiscipline)) {
                           setSelectedDiscipline(nextDiscs[0] || '');
                         }
@@ -1595,7 +1671,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                           : 'bg-[#F3F5F8] text-[#383B42] border-transparent hover:bg-[#E8E8ED]'
                       }`}
                     >
-                      {normalizeClasseName(asg.gradeClass)}, {normalizeTurmaName(asg.turma)}
+                      {normC}, {normT}{regSuffix}
                     </button>
                   );
                 })}

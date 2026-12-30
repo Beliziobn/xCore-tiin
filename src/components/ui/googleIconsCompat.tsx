@@ -1,5 +1,5 @@
 import React from 'react';
-import { SigreIcon, type SigreIconHoverEffect } from './SigreIcon';
+import { SigreIcon, inferHoverEffect, type SigreIconHoverEffect } from './SigreIcon';
 
 /**
  * Camada de compatibilidade global: substitui todos os imports de `lucide-react`
@@ -45,23 +45,35 @@ const TAILWIND_SIZE_PX: Record<string, number> = {
   '24': 96,
 };
 
+const _classNameSizeCache = new Map<string, number>();
+
 function resolveIconPixelSize(sizeProp: number | string | undefined, className: string): number | string {
   if (sizeProp !== undefined && sizeProp !== null && sizeProp !== '') {
-    return typeof sizeProp === 'number' ? sizeProp : sizeProp;
+    return sizeProp;
   }
 
   if (className) {
+    const cached = _classNameSizeCache.get(className);
+    if (cached !== undefined) return cached;
+
+    let resolved = 20;
     // Suporta classes arbitrárias base: w-[18px], h-[18px], size-[18px]
     const arbitrary = className.match(/(?:^|\s)(?:w|h|size)-\[(\d+(?:\.\d+)?)px\]/);
     if (arbitrary) {
-      return Number(arbitrary[1]);
+      resolved = Number(arbitrary[1]);
+    } else {
+      // Suporta classes Tailwind base: w-4, h-5, size-3.5 (ignora prefixos responsivos tipo sm:w-5)
+      const token = className.match(/(?:^|\s)(?:size|w|h)-(\d+(?:\.\d+)?)(?=\s|$)/);
+      if (token && TAILWIND_SIZE_PX[token[1]] !== undefined) {
+        resolved = TAILWIND_SIZE_PX[token[1]];
+      }
     }
 
-    // Suporta classes Tailwind base: w-4, h-5, size-3.5 (ignora prefixos responsivos tipo sm:w-5)
-    const token = className.match(/(?:^|\s)(?:size|w|h)-(\d+(?:\.\d+)?)(?=\s|$)/);
-    if (token && TAILWIND_SIZE_PX[token[1]] !== undefined) {
-      return TAILWIND_SIZE_PX[token[1]];
+    if (_classNameSizeCache.size > 512) {
+      _classNameSizeCache.clear();
     }
+    _classNameSizeCache.set(className, resolved);
+    return resolved;
   }
 
   return 20;
@@ -73,7 +85,8 @@ function createGoogleIcon(
   hoverOverride?: SigreIconHoverEffect,
   forceSpin?: boolean,
 ): LucideIcon {
-  const IconComponent: LucideIcon = ({
+  const defaultHover = hoverOverride ?? inferHoverEffect(symbolName);
+  const IconComponent: LucideIcon = React.memo(({
     size,
     color,
     fill,
@@ -90,10 +103,10 @@ function createGoogleIcon(
     ...rest
   }) => {
     const resolvedSize = resolveIconPixelSize(size, className);
-    const isSpinning = Boolean(forceSpin || /\banimate-spin\b/.test(className));
+    const isSpinning = Boolean(forceSpin || (className && className.includes('animate-spin')));
     const isFilled = Boolean(
       (fill && fill !== 'none' && fill !== 'transparent') ||
-      /\bfill-current\b/.test(className),
+      (className && className.includes('fill-current')),
     );
 
     return (
@@ -104,12 +117,12 @@ function createGoogleIcon(
         color={color}
         filled={isFilled}
         spinning={isSpinning}
-        hoverEffect={hoverEffect ?? hoverOverride}
+        hoverEffect={hoverEffect ?? defaultHover}
         className={className}
         style={style}
       />
     );
-  };
+  });
 
   IconComponent.displayName = displayName;
   return IconComponent;
@@ -298,3 +311,14 @@ export const Scan = createGoogleIcon('resize', 'Scan', 'bounce-soft');
 export const ScanFace = createGoogleIcon('face', 'ScanFace', 'pop-fill');
 export const Fingerprint = createGoogleIcon('fingerprint', 'Fingerprint', 'pop-fill');
 export const ArrowLeftRight = createGoogleIcon('swap_horiz', 'ArrowLeftRight', 'nudge-right');
+
+/* Aliases adicionais usados pelo Bate-Papo Institucional SIGRE */
+export const ArchiveRestore = createGoogleIcon('unarchive', 'ArchiveRestore', 'nudge-up');
+export const MessageSquareDot = createGoogleIcon('mark_chat_unread', 'MessageSquareDot', 'pop-fill');
+export const PhoneIncoming = createGoogleIcon('call_received', 'PhoneIncoming', 'nudge-down');
+export const PhoneMissed = createGoogleIcon('call_missed', 'PhoneMissed', 'trash-shake');
+export const PhoneOutgoing = createGoogleIcon('call_made', 'PhoneOutgoing', 'nudge-up');
+export const QrCode = createGoogleIcon('qr_code_2', 'QrCode', 'pop-fill');
+export const SquarePen = createGoogleIcon('edit_square', 'SquarePen', 'write');
+export const Reply = createGoogleIcon('reply', 'Reply', 'nudge-left');
+export const SwitchCamera = createGoogleIcon('cameraswitch', 'SwitchCamera', 'spin-once');

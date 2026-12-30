@@ -66,8 +66,12 @@ function persistNativeMode(platformType: Exclude<AppPlatformType, 'web'>): void 
 
 export function clearNativeMode(): void {
   try {
-    window.sessionStorage.removeItem(STORAGE_KEY_NATIVE_MODE);
-    window.sessionStorage.removeItem(STORAGE_KEY_PLATFORM_TYPE);
+    if (window.sessionStorage.getItem(STORAGE_KEY_NATIVE_MODE) !== null) {
+      window.sessionStorage.removeItem(STORAGE_KEY_NATIVE_MODE);
+    }
+    if (window.sessionStorage.getItem(STORAGE_KEY_PLATFORM_TYPE) !== null) {
+      window.sessionStorage.removeItem(STORAGE_KEY_PLATFORM_TYPE);
+    }
   } catch {
     // ignore storage restriction errors
   }
@@ -308,8 +312,15 @@ export function switchAppEnvironment(mode: 'web' | 'apk' | 'exe'): void {
 export function applyAppEnvironmentClasses(env: AppEnvironment): void {
   if (typeof document === 'undefined' || !document.documentElement) return;
   const root = document.documentElement;
+  const targetNativeFlag = env.isNativeAppShell ? 'true' : 'false';
+  if (
+    root.dataset.appEnvironment === env.platformType &&
+    root.dataset.nativeAppShell === targetNativeFlag
+  ) {
+    return;
+  }
   root.dataset.appEnvironment = env.platformType;
-  root.dataset.nativeAppShell = env.isNativeAppShell ? 'true' : 'false';
+  root.dataset.nativeAppShell = targetNativeFlag;
   if (env.isNativeAppShell) {
     root.classList.add('sigre-native-app');
     root.classList.remove('sigre-web-site');
@@ -319,53 +330,85 @@ export function applyAppEnvironmentClasses(env: AppEnvironment): void {
   }
 }
 
-export function useAppEnvironment(): AppEnvironment {
-  const [env, setEnv] = useState<AppEnvironment>(() => {
-    const initial = getAppEnvironment();
-    applyAppEnvironmentClasses(initial);
-    return initial;
+// Singleton reactive store: eliminates 30+ redundant getAppEnvironment() calls,
+// sessionStorage writes, <html> style invalidations, and window/matchMedia listeners on every form/modal mount.
+let _cachedEnvSnapshot: AppEnvironment | null = null;
+const _envListeners = new Set<() => void>();
+let _globalEnvListenersAttached = false;
+
+function readCachedAppEnvironment(): AppEnvironment {
+  if (_cachedEnvSnapshot) return _cachedEnvSnapshot;
+  const next = getAppEnvironment();
+  _cachedEnvSnapshot = next;
+  applyAppEnvironmentClasses(next);
+  return next;
+}
+
+function refreshCachedAppEnvironment(): void {
+  const next = getAppEnvironment();
+  applyAppEnvironmentClasses(next);
+  if (
+    _cachedEnvSnapshot &&
+    _cachedEnvSnapshot.isNativeAppShell === next.isNativeAppShell &&
+    _cachedEnvSnapshot.platformType === next.platformType
+  ) {
+    return;
+  }
+  _cachedEnvSnapshot = next;
+  _envListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // ignore subscriber errors
+    }
   });
+}
+
+function ensureGlobalAppEnvListeners(): void {
+  if (_globalEnvListenersAttached || typeof window === 'undefined') return;
+  _globalEnvListenersAttached = true;
+
+  window.addEventListener('popstate', refreshCachedAppEnvironment);
+  window.addEventListener(ENV_CHANGE_EVENT, refreshCachedAppEnvironment);
+
+  if (typeof window.matchMedia === 'function') {
+    const mediaQuery = window.matchMedia('(display-mode: standalone)');
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', refreshCachedAppEnvironment);
+    } else if (typeof mediaQuery.addListener === 'function') {
+      mediaQuery.addListener(refreshCachedAppEnvironment);
+    }
+  }
+}
+
+function subscribeAppEnvironment(listener: () => void): () => void {
+  ensureGlobalAppEnvListeners();
+  _envListeners.add(listener);
+  return () => {
+    _envListeners.delete(listener);
+  };
+}
+
+export function useAppEnvironment(): AppEnvironment {
+  const [env, setEnv] = useState<AppEnvironment>(() => readCachedAppEnvironment());
 
   useEffect(() => {
-    applyAppEnvironmentClasses(env);
-  }, [env]);
-
-  useEffect(() => {
-    const syncEnv = () => {
-      const next = getAppEnvironment();
-      applyAppEnvironmentClasses(next);
+    const current = readCachedAppEnvironment();
+    setEnv((prev) =>
+      prev.isNativeAppShell === current.isNativeAppShell &&
+      prev.platformType === current.platformType
+        ? prev
+        : current
+    );
+    return subscribeAppEnvironment(() => {
+      const next = readCachedAppEnvironment();
       setEnv((prev) =>
         prev.isNativeAppShell === next.isNativeAppShell &&
         prev.platformType === next.platformType
           ? prev
           : next
       );
-    };
-
-    window.addEventListener('popstate', syncEnv);
-    window.addEventListener(ENV_CHANGE_EVENT, syncEnv);
-
-    let mediaQuery: MediaQueryList | null = null;
-    if (typeof window.matchMedia === 'function') {
-      mediaQuery = window.matchMedia('(display-mode: standalone)');
-      if (typeof mediaQuery.addEventListener === 'function') {
-        mediaQuery.addEventListener('change', syncEnv);
-      } else if (typeof mediaQuery.addListener === 'function') {
-        mediaQuery.addListener(syncEnv);
-      }
-    }
-
-    return () => {
-      window.removeEventListener('popstate', syncEnv);
-      window.removeEventListener(ENV_CHANGE_EVENT, syncEnv);
-      if (mediaQuery) {
-        if (typeof mediaQuery.removeEventListener === 'function') {
-          mediaQuery.removeEventListener('change', syncEnv);
-        } else if (typeof mediaQuery.removeListener === 'function') {
-          mediaQuery.removeListener(syncEnv);
-        }
-      }
-    };
+    });
   }, []);
 
   return env;

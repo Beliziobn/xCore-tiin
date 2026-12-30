@@ -741,13 +741,26 @@ export async function fetchQuickRequests(filters?: {
 let lastQuickRequestsFetchAt = 0;
 let quickRequestsInFlight: Promise<QuickServiceRequest[]> | null = null;
 
+let _quickRequestsRawSnap: string | null = null;
+let _quickRequestsCachedList: QuickServiceRequest[] = [];
+
 export function getCachedQuickRequests(): QuickServiceRequest[] {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return [];
   try {
     const cached = localStorage.getItem(STORAGE_KEY);
-    if (!cached) return [];
+    if (!cached) {
+      _quickRequestsRawSnap = null;
+      _quickRequestsCachedList = [];
+      return [];
+    }
+    if (cached === _quickRequestsRawSnap) {
+      return [..._quickRequestsCachedList];
+    }
     const parsed = JSON.parse(cached);
-    return Array.isArray(parsed) ? parsed : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    _quickRequestsRawSnap = cached;
+    _quickRequestsCachedList = list;
+    return [...list];
   } catch {
     return [];
   }

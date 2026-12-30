@@ -14,6 +14,7 @@ import {
   BarChart3,
   User,
   MapPin,
+  MessageCircle,
 } from 'lucide-react';
 import type { UserAccount, RoleType } from '../types';
 import { canUserAccessView, getOwnProfileViewForUser } from '../utils/authGuard';
@@ -34,6 +35,8 @@ interface MobileFloatingNavProps {
   onOpenQuickServices: () => void;
   onOpenAdminModal?: (type: 'school' | 'teacher' | 'student' | 'director') => void;
   onOpenStudentModal?: () => void;
+  onOpenChat?: () => void;
+  unreadChatCount?: number;
   forceVisible?: boolean;
   isNativeAppShell?: boolean;
 }
@@ -116,6 +119,8 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
   onOpenAuth,
   onOpenQuickServices,
   onOpenAdminModal,
+  onOpenChat,
+  unreadChatCount = 0,
   forceVisible = false,
   isNativeAppShell = false,
 }) => {
@@ -376,6 +381,23 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
     );
   }
 
+  if (currentUser && onOpenChat) {
+    quickActions.unshift({
+      id: 'fab-institutional-chat',
+      viewKey: 'modal-chat',
+      label:
+        unreadChatCount > 0
+          ? `Bate-Papo Institucional (${unreadChatCount})`
+          : 'Bate-Papo Institucional',
+      subtitle: 'Conversas, escola, notas 24h e Suporte SIGRE',
+      icon: MessageCircle,
+      onClick: () => {
+        setFabOpen(false);
+        onOpenChat();
+      },
+    });
+  }
+
   const fabSheetItems: GroupedActionItem[] = quickActions.map((act) => {
     const ActIcon = act.icon;
     return {
@@ -441,7 +463,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
         <nav
           id="mobile-floating-bottom-bar"
           aria-label="Navegação principal móvel"
-          className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#E5E5EA] pb-[env(safe-area-inset-bottom,0px)] z-40 select-none"
+          className="fixed bottom-0 inset-x-0 bg-white/[0.98] border-t border-[#E5E5EA] pb-[env(safe-area-inset-bottom,0px)] z-40 select-none"
         >
           <div className="h-[72px] px-1.5 sm:px-2 flex items-center justify-around gap-0.5 sm:gap-1 max-w-full overflow-hidden">
             {tabs.map((tab) => {
@@ -512,7 +534,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
       <nav
         id="mobile-floating-bottom-bar"
         aria-label="Navegação principal móvel"
-        className="fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] inset-x-3 max-[359px]:inset-x-2 rounded-[28px] bg-white/95 backdrop-blur-md border border-[#E5E5EA] shadow-[0_12px_32px_rgba(35,37,41,0.14)] z-40 select-none"
+        className="fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] inset-x-3 max-[359px]:inset-x-2 rounded-[28px] bg-white/[0.98] border border-[#E5E5EA] shadow-[0_10px_24px_rgba(35,37,41,0.12)] z-40 select-none"
       >
         <div className="h-[64px] px-1.5 sm:px-2 flex items-center justify-around gap-0.5 sm:gap-1">
           {tabs.map((tab) => {

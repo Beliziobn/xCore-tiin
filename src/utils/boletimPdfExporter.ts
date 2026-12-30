@@ -8,6 +8,11 @@ import {
   roundOfficialUnit,
 } from './decreto424Engine';
 import { runWithActionProgress } from './actionProgress';
+import {
+  drawSignatureInPdf,
+  resolveSchoolDirectorSignature,
+  resolveTeacherSignature,
+} from './signatureRegistry';
 
 /**
  * Helper to lazily load and obtain the jsPDF constructor on demand
@@ -503,6 +508,20 @@ export async function exportStudentBoletimNotasToPDF(
   pdf.setTextColor(0, 0, 0);
   pdf.text('O(A) Professor(a) Titular', marginX + 41, roleY, { align: 'center' });
   pdf.text('O(A) Director(a) da Escola', marginX + contentW - 41, roleY, { align: 'center' });
+
+  {
+    const teacherSig = resolveTeacherSignature({
+      name: options.teacherName,
+      schoolName: options.schoolName,
+    });
+    if (teacherSig.shouldRender) {
+      drawSignatureInPdf(pdf, teacherSig.dataUrl, marginX + 13, roleY + 1.5, 56, 10.5);
+    }
+    const dirSig = resolveSchoolDirectorSignature(options.schoolName);
+    if (dirSig.shouldRender) {
+      drawSignatureInPdf(pdf, dirSig.dataUrl, marginX + contentW - 69, roleY + 1.5, 56, 10.5);
+    }
+  }
 
   pdf.setDrawColor(0, 0, 0);
   pdf.setLineWidth(0.45);

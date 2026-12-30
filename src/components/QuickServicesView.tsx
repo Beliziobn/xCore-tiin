@@ -37,6 +37,19 @@ import {
 } from '../services/localWriteBehindStore';
 import { ANGOLA_BANCOS_SERVICO } from '../utils/declaracaoServicoStorage';
 import { getAngolaEmblemPngDataUrl } from '../utils/angolaEmblem';
+import {
+  autoStandardizeAngolaPhoneOnChange,
+  getServicePurposeOptions,
+  normalizeAngolaPhoneInput,
+  normalizeEmailInput,
+  normalizeSalaryKzInput,
+} from '../utils/smartFieldHelpers';
+import {
+  AngolaPhoneLiveGuide,
+  EmailLiveGuide,
+  SalaryKzLiveGuide,
+  ServicePurposeSelector,
+} from './ui/SmartFieldGuides';
 
 export type CatalogServiceId =
   | QuickDeclarationServiceType
@@ -723,12 +736,26 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                   <input
                     type="tel"
                     value={form.phone}
-                    onChange={(e) => updateField('phone', e.target.value)}
-                    onBlur={() => markFieldTouched('phone')}
+                    onChange={(e) =>
+                      updateField('phone', autoStandardizeAngolaPhoneOnChange(e.target.value, form.phone))
+                    }
+                    onBlur={() => {
+                      const normalized = normalizeAngolaPhoneInput(form.phone);
+                      if (normalized !== form.phone) updateField('phone', normalized);
+                      markFieldTouched('phone');
+                    }}
                     placeholder="+244 9XX XXX XXX"
                     className={inputClass('phone')}
                   />
-                  {fieldErrors.phone && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.phone}</p>}
+                  {fieldErrors.phone ? (
+                    <p className="text-[11px] text-[#c83a2d]">{fieldErrors.phone}</p>
+                  ) : (
+                    <AngolaPhoneLiveGuide
+                      value={form.phone}
+                      required
+                      onApplyFormatted={(formatted) => updateField('phone', formatted)}
+                    />
+                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -737,11 +764,19 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                     type="email"
                     value={form.email}
                     onChange={(e) => updateField('email', e.target.value)}
-                    onBlur={() => markFieldTouched('email')}
+                    onBlur={() => {
+                      const normalized = normalizeEmailInput(form.email);
+                      if (normalized !== form.email) updateField('email', normalized);
+                      markFieldTouched('email');
+                    }}
                     placeholder="exemplo@dominio.ao"
                     className={inputClass('email')}
                   />
                   {fieldErrors.email && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.email}</p>}
+                  <EmailLiveGuide
+                    value={form.email}
+                    onApplySuggestion={(nextEmail) => updateField('email', nextEmail)}
+                  />
                 </div>
               </div>
 
@@ -784,15 +819,10 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
 
             {/* Área da etapa (8 colunas) */}
             <section className="lg:col-span-8 rounded-[24px] border border-black/[0.08] bg-white p-6 sm:p-8 space-y-6">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={step}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18 }}
-                  className="space-y-5"
-                >
+              <div
+                key={step}
+                className="space-y-5"
+              >
                   <div>
                     <p className="text-[11px] font-bold text-[#f75142] uppercase tracking-wider">
                       Etapa {step} de 4
@@ -1025,14 +1055,25 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                         </label>
                         <input
                           type="text"
+                          inputMode="decimal"
                           value={form.netSalary}
                           onChange={(e) => updateField('netSalary', e.target.value)}
-                          onBlur={() => markFieldTouched('netSalary')}
-                          placeholder="Ex.: 250000"
-                          className={inputClass('netSalary')}
+                          onBlur={() => {
+                            const normalized = normalizeSalaryKzInput(form.netSalary);
+                            if (normalized !== form.netSalary) updateField('netSalary', normalized);
+                            markFieldTouched('netSalary');
+                          }}
+                          placeholder="Ex.: 219.000,00"
+                          className={`${inputClass('netSalary')} tabular-nums`}
                         />
-                        {fieldErrors.netSalary && (
+                        {fieldErrors.netSalary ? (
                           <p className="text-[11px] text-[#c83a2d]">{fieldErrors.netSalary}</p>
+                        ) : (
+                          <SalaryKzLiveGuide
+                            value={form.netSalary}
+                            required={activeService === 'servico'}
+                            onApplyNormalized={(formatted) => updateField('netSalary', formatted)}
+                          />
                         )}
                       </div>
                     </div>
@@ -1048,14 +1089,19 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           value={form.purpose}
                           onChange={(e) => updateField('purpose', e.target.value)}
                           onBlur={() => markFieldTouched('purpose')}
-                          placeholder="Selecione ou indique a finalidade"
+                          placeholder="Selecione uma opção abaixo ou escreva a finalidade"
                           className={inputClass('purpose')}
                         />
                         <datalist id="sigre-quick-purpose-list">
-                          {PURPOSE_SUGGESTIONS.map((p) => (
-                            <option key={p} value={p} />
+                          {getServicePurposeOptions(activeService).map((p) => (
+                            <option key={p.label} value={p.value} />
                           ))}
                         </datalist>
+                        <ServicePurposeSelector
+                          serviceType={activeService}
+                          value={form.purpose}
+                          onSelect={(text) => updateField('purpose', text)}
+                        />
                         {fieldErrors.purpose && <p className="text-[11px] text-[#c83a2d]">{fieldErrors.purpose}</p>}
                       </div>
                       <div className="space-y-1">
@@ -1096,8 +1142,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                       </div>
                     </div>
                   )}
-                </motion.div>
-              </AnimatePresence>
+              </div>
 
               {submitError && (
                 <div className="px-3.5 py-2.5 rounded-xl bg-[#fff3f1] border border-[#f75142]/25 text-xs text-[#c83a2d]">

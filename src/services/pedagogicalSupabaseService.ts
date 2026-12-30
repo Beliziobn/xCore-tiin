@@ -19,6 +19,12 @@ import {
   supabaseSetDocDetailed,
   supabaseUpdateDoc,
 } from '../utils/supabaseSync';
+import {
+  inferRegime56FromDiscipline,
+  isFifthOrSixthClass,
+  normalizeRegimePedagogico,
+  type RegimePedagogico,
+} from '../data/educationStructure';
 
 export interface SupabasePeriodoRecord {
   id: string;
@@ -70,6 +76,10 @@ export interface SupabaseNotaAlunoRecord {
   observacao?: string;
   teacherId?: string;
   anoLectivo?: string;
+  regimePedagogico?: RegimePedagogico | string;
+  regime_pedagogico?: string;
+  nivelEnsino?: string;
+  regimeClasse?: string;
   status: string;
   updatedAt?: string;
   _updatedAt?: number;
@@ -88,6 +98,10 @@ export interface SupabaseMiniPautaTrimestralRecord {
   teacherId?: string;
   teacherName?: string;
   anoLectivo?: string;
+  regimePedagogico?: RegimePedagogico | string;
+  regime_pedagogico?: string;
+  nivelEnsino?: string;
+  regimeClasse?: string;
   status: string;
   students?: any[];
   updatedAt?: string;
@@ -105,6 +119,10 @@ export interface SupabaseMiniPautaDisciplinaRecord {
   teacherId?: string;
   teacherName?: string;
   anoLectivo?: string;
+  regimePedagogico?: RegimePedagogico | string;
+  regime_pedagogico?: string;
+  nivelEnsino?: string;
+  regimeClasse?: string;
   status: string;
   submittedTrimesters?: any;
   students?: any[];
@@ -121,6 +139,9 @@ export interface SupabasePautaFinalRecord {
   classe: string;
   periodo?: string;
   anoLectivo?: string;
+  regimePedagogico?: RegimePedagogico | string;
+  regime_pedagogico?: string;
+  nivelEnsino?: string;
   status: 'pendente' | 'homologada' | 'rejeitada' | string;
   homologadaPor?: string;
   homologadaEm?: string;
@@ -150,6 +171,37 @@ function toSafeNumberOrNull(v: any): number | null {
   if (v === '' || v === null || v === undefined) return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
+}
+
+function resolveRegime56ForSync(
+  classe: string,
+  source?: {
+    regimePedagogico?: string | null;
+    regime_pedagogico?: string | null;
+    nivelEnsino?: string | null;
+    regimeClasse?: string | null;
+    disciplina?: string | null;
+    subject?: string | null;
+    id?: string | null;
+  }
+): RegimePedagogico | undefined {
+  if (!isFifthOrSixthClass(classe)) return undefined;
+  const raw = source?.regimePedagogico || source?.regime_pedagogico;
+  if (raw) return normalizeRegimePedagogico(raw, 'REGIME_REGULAR');
+  if (
+    source?.nivelEnsino === 'primario_monodocencia_assistida' ||
+    source?.regimeClasse === 'monodocencia_coadjuvada'
+  ) {
+    return 'MONODOCENCIA_ASSISTIDA';
+  }
+  if (source?.nivelEnsino === 'primario_regular') {
+    return 'REGIME_REGULAR';
+  }
+  const idLow = String(source?.id || '').toLowerCase();
+  if (idLow.includes('monodocencia-assistida') || idLow.includes('monodocencia_assistida')) {
+    return 'MONODOCENCIA_ASSISTIDA';
+  }
+  return inferRegime56FromDiscipline(source?.disciplina || source?.subject);
 }
 
 function emitEvent(name: string, detail?: any): void {
@@ -338,8 +390,19 @@ export async function fetchPautasFinaisFromSupabase(schoolId?: string): Promise<
   });
 }
 
-export function buildPautaFinalId(schoolName: string, classe: string, turma: string, anoLectivo: string = '2025/2026'): string {
-  return ensureSafeId(`pf-${schoolName || 'escola'}-${classe}-${turma}-${anoLectivo}`, 'pf');
+export function buildPautaFinalId(
+  schoolName: string,
+  classe: string,
+  turma: string,
+  anoLectivo: string = '2025/2026',
+  regimePedagogico?: RegimePedagogico | string | null
+): string {
+  const isAssistida56 =
+    isFifthOrSixthClass(classe) &&
+    Boolean(regimePedagogico) &&
+    normalizeRegimePedagogico(regimePedagogico, 'REGIME_REGULAR') === 'MONODOCENCIA_ASSISTIDA';
+  const suffix = isAssistida56 ? '-monodocencia-assistida' : '';
+  return ensureSafeId(`pf-${schoolName || 'escola'}-${classe}-${turma}-${anoLectivo}${suffix}`, 'pf');
 }
 
 export async function savePautaFinalToSupabase(
@@ -351,8 +414,16 @@ export async function savePautaFinalToSupabase(
   const nowIso = new Date().toISOString();
   const nowTs = Date.now();
   const anoLectivo = record.anoLectivo || '2025/2026';
+  const resolvedRegime56 = resolveRegime56ForSync(record.classe, record);
   const id = ensureSafeId(
-    record.id || buildPautaFinalId(record.schoolName || record.schoolId || 'escola', record.classe, record.turma, anoLectivo),
+    record.id ||
+      buildPautaFinalId(
+        record.schoolName || record.schoolId || 'escola',
+        record.classe,
+        record.turma,
+        anoLectivo,
+        resolvedRegime56
+      ),
     'pf'
   );
   const payload: SupabasePautaFinalRecord = {
@@ -364,6 +435,14 @@ export async function savePautaFinalToSupabase(
     classe: record.classe,
     periodo: record.periodo || undefined,
     anoLectivo,
+    regimePedagogico: resolvedRegime56 || undefined,
+    regime_pedagogico: resolvedRegime56 || undefined,
+    nivelEnsino:
+      resolvedRegime56 === 'MONODOCENCIA_ASSISTIDA'
+        ? 'primario_monodocencia_assistida'
+        : resolvedRegime56 === 'REGIME_REGULAR'
+          ? 'primario_regular'
+          : record.nivelEnsino || undefined,
     status: record.status || 'pendente',
     homologadaPor: record.homologadaPor || undefined,
     homologadaEm: record.homologadaEm || undefined,
@@ -424,8 +503,29 @@ function buildMiniPautaBundleEntries(record: Record<string, any>): {
       ? record.rows
       : [];
 
+  const resolvedRegime56 = resolveRegime56ForSync(classe, {
+    ...record,
+    disciplina,
+  });
+  const regimeSuffix =
+    resolvedRegime56 === 'MONODOCENCIA_ASSISTIDA' ? '-monodocencia-assistida' : '';
+  const regimePayloadMeta = resolvedRegime56
+    ? {
+        regimePedagogico: resolvedRegime56,
+        regime_pedagogico: resolvedRegime56,
+        nivelEnsino:
+          resolvedRegime56 === 'MONODOCENCIA_ASSISTIDA'
+            ? 'primario_monodocencia_assistida'
+            : 'primario_regular',
+        regimeClasse:
+          resolvedRegime56 === 'MONODOCENCIA_ASSISTIDA'
+            ? 'monodocencia_coadjuvada'
+            : 'pluridocente',
+      }
+    : {};
+
   const discId = ensureSafeId(
-    `mpd-${schoolSlug}-${classe}-${turma}-${disciplina}-${anoLectivo}`,
+    `mpd-${schoolSlug}-${classe}-${turma}-${disciplina}-${anoLectivo}${regimeSuffix}`,
     'mpd'
   );
   const s1 = isTrimSubmitted('t1', 'I');
@@ -447,6 +547,7 @@ function buildMiniPautaBundleEntries(record: Record<string, any>): {
       teacherId,
       teacherName,
       anoLectivo,
+      ...regimePayloadMeta,
       status: discStatus,
       submittedTrimesters: submitted,
       students,
@@ -472,7 +573,10 @@ function buildMiniPautaBundleEntries(record: Record<string, any>): {
       return (mac !== null && mac > 0) || (nt !== null && nt > 0) || (mt !== null && mt > 0);
     });
     if (!tSubmitted && !hasGrades) continue;
-    const tId = ensureSafeId(`mpt-${schoolSlug}-${classe}-${turma}-${disciplina}-t${t.label}-${anoLectivo}`, 'mpt');
+    const tId = ensureSafeId(
+      `mpt-${schoolSlug}-${classe}-${turma}-${disciplina}-t${t.label}-${anoLectivo}${regimeSuffix}`,
+      'mpt'
+    );
     trimEntries.push({
       id: tId,
       data: {
@@ -488,6 +592,7 @@ function buildMiniPautaBundleEntries(record: Record<string, any>): {
         teacherId,
         teacherName,
         anoLectivo,
+        ...regimePayloadMeta,
         status: tSubmitted ? 'submetida' : 'em_preenchimento',
         students: students.map((st) => ({
           id: st.id || st.studentId || '',
@@ -517,7 +622,7 @@ function buildMiniPautaBundleEntries(record: Record<string, any>): {
       if (mac === 0 && npt === 0 && mt === 0 && !isTrimSubmitted(t.key, t.roman)) continue;
 
       const notaId = ensureSafeId(
-        `nota-${schoolSlug}-${classe}-${turma}-${disciplina}-${stSlug}-t${t.label}-${anoLectivo}`,
+        `nota-${schoolSlug}-${classe}-${turma}-${disciplina}-${stSlug}-t${t.label}-${anoLectivo}${regimeSuffix}`,
         'nota'
       );
       notaEntries.push({
@@ -540,6 +645,7 @@ function buildMiniPautaBundleEntries(record: Record<string, any>): {
           observacao: g.observacao || st?.observacao || undefined,
           teacherId,
           anoLectivo,
+          ...regimePayloadMeta,
           status: isTrimSubmitted(t.key, t.roman) ? 'homologada' : 'lancada',
           updatedAt: nowIso,
           _updatedAt: nowTs,

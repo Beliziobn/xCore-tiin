@@ -123,9 +123,13 @@ export function safeWriteStorageJson(
   }
 }
 
+const _safeArrayReadCache = new Map<string, { raw: string; parsed: any[] }>();
+const SAFE_ARRAY_CACHE_MAX = 48;
+
 /**
  * Lê um array JSON de localStorage/sessionStorage sem quebrar em caso de corrupção,
  * removendo automaticamente a chave corrompida ou não-array.
+ * Usa cache em memória indexada pelo texto bruto para eliminar JSON.parse repetidos na thread principal.
  */
 export function safeReadLocalStorageArray<T = any>(
   key: string,
@@ -133,16 +137,31 @@ export function safeReadLocalStorageArray<T = any>(
 ): T[] {
   const storage = getSafeBrowserStorage(kind);
   if (!storage) return [];
+  const cacheKey = `${kind}::${key}`;
   try {
     const raw = storage.getItem(key);
-    if (!raw || raw.trim() === '') return [];
+    if (!raw || raw.trim() === '') {
+      _safeArrayReadCache.delete(cacheKey);
+      return [];
+    }
+    const cached = _safeArrayReadCache.get(cacheKey);
+    if (cached && cached.raw === raw) {
+      return cached.parsed.slice() as T[];
+    }
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
+      _safeArrayReadCache.delete(cacheKey);
       storage.removeItem(key);
       return [];
     }
-    return parsed as T[];
+    if (_safeArrayReadCache.size >= SAFE_ARRAY_CACHE_MAX) {
+      const oldestKey = _safeArrayReadCache.keys().next().value;
+      if (oldestKey) _safeArrayReadCache.delete(oldestKey);
+    }
+    _safeArrayReadCache.set(cacheKey, { raw, parsed });
+    return parsed.slice() as T[];
   } catch {
+    _safeArrayReadCache.delete(cacheKey);
     try {
       storage.removeItem(key);
     } catch {

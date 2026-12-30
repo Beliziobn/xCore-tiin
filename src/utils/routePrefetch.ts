@@ -179,10 +179,14 @@ export const loadInfoModal = () =>
   import('../components/InfoModal').then((m) => ({ default: m.InfoModal }));
 export const loadDemoRequestModal = () =>
   import('../components/modals/DemoRequestModal').then((m) => ({ default: m.DemoRequestModal }));
-export const loadSupportChatModal = () =>
-  import('../components/chat/SupportChatModal').then((m) => ({ default: m.SupportChatModal }));
+export const loadChatHub = () =>
+  import('../components/chat/ChatHub').then((m) => ({ default: m.ChatHub }));
 export const loadZoomMeetingModal = () =>
   import('../components/meetings/ZoomMeetingModal').then((m) => ({ default: m.ZoomMeetingModal }));
+export const loadSchoolSecretariatHub = () =>
+  import('../components/secretaria/SchoolSecretariatHub').then((m) => ({ default: m.SchoolSecretariatHub }));
+export const loadScopedAuditPanel = () =>
+  import('../components/shared/ScopedAuditPanel').then((m) => ({ default: m.ScopedAuditPanel }));
 
 const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   // Auth
@@ -200,6 +204,7 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   alunos: loadAdminStudentsPage,
   'admin-directores': loadAdminDirectorsPage,
   'admin-perfil': loadAdminProfilePage,
+  'admin-auditoria': loadScopedAuditPanel,
   'admin-anuncios': loadAdminAnnouncementsPage,
   'admin-aplicativos': loadAdminAplicativosPage,
   aplicativos: loadAdminAplicativosPage,
@@ -213,6 +218,9 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   'diretor-salas': loadDirectorRoomsPage,
   'diretor-classes': loadDirectorClassesPage,
   'diretor-perfil': loadDirectorProfilePage,
+  'diretor-secretaria': loadSchoolSecretariatHub,
+  'secretaria-escolar': loadSchoolSecretariatHub,
+  'diretor-auditoria': loadScopedAuditPanel,
   'diretor-presenca': loadDirectorAttendancePage,
   'diretor-aprovacoes': loadDirectorApprovalsPage,
   'diretor-pautas': loadDirectorPautasPage,
@@ -225,6 +233,8 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   'minha-turma': loadTeacherClassPage,
   'professor-perfil': loadTeacherProfilePage,
   'perfil-professor': loadTeacherProfilePage,
+  'professor-auditoria': loadScopedAuditPanel,
+  auditoria: loadScopedAuditPanel,
   'professor-presenca': loadTeacherAttendancePage,
   'aluno-perfil': loadStudentProfilePage,
 
@@ -298,7 +308,7 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   'modal-settings': loadSessionSettingsModal,
   'modal-info': loadInfoModal,
   'modal-demo': loadDemoRequestModal,
-  'modal-chat': loadSupportChatModal,
+  'modal-chat': loadChatHub,
   'modal-meeting': loadZoomMeetingModal,
 };
 
@@ -367,43 +377,43 @@ const warmedRoles = new Set<string>();
  */
 export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean): () => void {
   if (typeof window === 'undefined') return () => {};
+
   const cacheKey = `${role}::${isSessionStarted ? '1' : '0'}`;
   if (warmedRoles.has(cacheKey)) return () => {};
 
   const conn = (navigator as any)?.connection;
-  const isSaveData = Boolean(conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g');
+  const isSaveData = Boolean(
+    conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g'
+  );
+  if (isSaveData) return () => {};
 
+  const isDev = Boolean((import.meta as any)?.env?.DEV);
+
+  // Aquece em segundo plano (idle) todas as vistas principais do perfil activo para abertura instantânea ao clicar.
   const fullTargets: string[] = !isSessionStarted
-    ? ['auth', 'servicos-rapidos', 'materiais-programas', 'sobre', 'faq']
+    ? ['auth', 'servicos-rapidos']
     : role === 'admin'
       ? [
-          'admin-estatisticas',
           'admin-escolas',
           'admin-alunos',
           'admin-professores',
           'admin-directores',
           'admin-aprovacoes',
+          'admin-estatisticas',
           'admin-anuncios',
-          'admin-perfil',
           'declaracao-efectividade',
-          'servicos-rapidos',
-          'materiais-programas',
-          'reunioes',
         ]
       : role === 'diretor'
         ? [
-            'diretor-estatisticas',
-            'diretor-professores',
             'diretor-alunos',
+            'diretor-professores',
+            'diretor-presenca',
             'diretor-pautas',
             'diretor-classes',
             'diretor-salas',
-            'diretor-presenca',
+            'diretor-estatisticas',
             'diretor-aprovacoes',
-            'diretor-perfil',
             'declaracao-efectividade',
-            'servicos-rapidos',
-            'materiais-programas',
           ]
         : [
             'professor-turma',
@@ -412,10 +422,10 @@ export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean
             'professor-perfil',
             'declaracao-efectividade',
             'servicos-rapidos',
-            'materiais-programas',
           ];
 
-  const targets = isSaveData ? fullTargets.slice(0, 3) : fullTargets;
+  // Em modo dev aquece apenas as 4 vistas mais usadas para manter HMR/servidor ligeiro
+  const targets = isDev ? fullTargets.slice(0, 4) : fullTargets;
 
   let cancelled = false;
   let timerId: ReturnType<typeof setTimeout> | null = null;
@@ -425,7 +435,7 @@ export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean
   const runBatch = () => {
     if (cancelled) return;
     warmedRoles.add(cacheKey);
-    const staggerMs = isSaveData ? 250 : 90;
+    const staggerMs = isDev ? 450 : 280;
     targets.forEach((target, idx) => {
       const child = setTimeout(() => {
         if (!cancelled) prefetchRoute(target);
@@ -439,9 +449,9 @@ export function scheduleRoleIdlePrefetch(role: string, isSessionStarted: boolean
     | undefined;
 
   if (typeof ric === 'function') {
-    idleId = ric(runBatch, { timeout: isSaveData ? 2200 : 900 });
+    idleId = ric(runBatch, { timeout: 1400 });
   } else {
-    timerId = setTimeout(runBatch, isSaveData ? 1400 : 400);
+    timerId = setTimeout(runBatch, 900);
   }
 
   return () => {

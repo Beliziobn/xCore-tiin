@@ -23,6 +23,11 @@ import { SigreCheckbox } from '../ui/SigreCheckbox';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
 import { EducationLevelPicker } from '../ui/EducationLevelPicker';
 import {
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeEmailInput,
+} from '../../utils/smartFieldHelpers';
+import { AngolaPhoneLiveGuide, EmailLiveGuide } from '../ui/SmartFieldGuides';
+import {
   applyMultiSelectionToSchoolOferta,
   II_CICLO_COURSES,
   schoolOfertaToMultiSelection,
@@ -896,10 +901,16 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   id="sch-tel"
                   type="tel"
                   value={contactoTelefonico}
-                  onChange={(e) => setContactoTelefonico(e.target.value)}
+                  onChange={(e) =>
+                    setContactoTelefonico(autoStandardizeAngolaPhoneOnChange(e.target.value, contactoTelefonico))
+                  }
                   onBlur={() => setContactoTelefonico((v) => formatAngolaPhoneDisplay(v))}
                   placeholder="+244 9XX XXX XXX"
                   className={validatedInputClass('idle', 'tabular-nums')}
+                />
+                <AngolaPhoneLiveGuide
+                  value={contactoTelefonico}
+                  onApplyFormatted={(formatted) => setContactoTelefonico(formatted)}
                 />
               </ValidatedField>
 
@@ -909,8 +920,13 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   type="email"
                   value={emailDireccao}
                   onChange={(e) => setEmailDireccao(e.target.value)}
+                  onBlur={() => setEmailDireccao((v) => normalizeEmailInput(v))}
                   placeholder="escola@exemplo.ao"
                   className={validatedInputClass('idle')}
+                />
+                <EmailLiveGuide
+                  value={emailDireccao}
+                  onApplySuggestion={(nextEmail) => setEmailDireccao(nextEmail)}
                 />
               </ValidatedField>
             </div>
@@ -1046,10 +1062,16 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     id="sch-dir-tel"
                     type="tel"
                     value={directorContacto}
-                    onChange={(e) => setDirectorContacto(e.target.value)}
+                    onChange={(e) =>
+                      setDirectorContacto(autoStandardizeAngolaPhoneOnChange(e.target.value, directorContacto))
+                    }
                     onBlur={() => setDirectorContacto((v) => formatAngolaPhoneDisplay(v))}
                     placeholder="+244 9XX XXX XXX"
                     className={validatedInputClass('idle', 'tabular-nums')}
+                  />
+                  <AngolaPhoneLiveGuide
+                    value={directorContacto}
+                    onApplyFormatted={(formatted) => setDirectorContacto(formatted)}
                   />
                 </ValidatedField>
 
@@ -1068,11 +1090,22 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       setDirectorEmail(e.target.value);
                       handleChangeRevalidate('directorEmail', () => validateDirectorEmail(e.target.value));
                     }}
-                    onBlur={() => handleBlur('directorEmail', () => validateDirectorEmail())}
+                    onBlur={() => {
+                      const normalized = normalizeEmailInput(directorEmail);
+                      if (normalized !== directorEmail) setDirectorEmail(normalized);
+                      handleBlur('directorEmail', () => validateDirectorEmail(normalized));
+                    }}
                     placeholder="director@exemplo.ao"
                     className={validatedInputClass(
                       fieldState('directorEmail', Boolean(directorEmail.trim()))
                     )}
+                  />
+                  <EmailLiveGuide
+                    value={directorEmail}
+                    onApplySuggestion={(nextEmail) => {
+                      setDirectorEmail(nextEmail);
+                      handleChangeRevalidate('directorEmail', () => validateDirectorEmail(nextEmail));
+                    }}
                   />
                 </ValidatedField>
               </div>

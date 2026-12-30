@@ -53,6 +53,7 @@ import {
 import {
   getRegimePedagogicoShortLabel,
   isFifthOrSixthClass,
+  type RegimePedagogico,
 } from '../../../data/educationStructure';
 import {
   assignResponsibleTeacherToClassTurma,
@@ -78,7 +79,7 @@ import { CargoReadOnlyBanner } from '../../common/CargoReadOnlyBanner';
 interface DirectorClassesPageProps {
   onOpenGetStarted: () => void;
   isLoggedIn?: boolean;
-  onNavigateToPautas?: (classe?: string, turma?: string) => void;
+  onNavigateToPautas?: (classe?: string, turma?: string, regimePedagogico?: RegimePedagogico) => void;
   onTeacherUpdated?: (teacher: AdminTeacher) => void;
   schoolName?: string;
   currentUser?: UserAccount | null;
@@ -997,12 +998,24 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
             {onNavigateToPautas && (
               <button
                 id="btn-abrir-central-pautas-director"
-                onClick={() =>
-                  onNavigateToPautas(
-                    currentClass?.name || '4ª Classe',
-                    safeArray<string>(currentClass?.turmas)[0] || 'Turma A'
-                  )
-                }
+                onClick={() => {
+                  const targetCls = currentClass?.name || '4ª Classe';
+                  const targetTurma = safeArray<string>(currentClass?.turmas)[0] || 'Turma A';
+                  const targetRegime56: RegimePedagogico | undefined = isFifthOrSixthClass(targetCls)
+                    ? filterCycle === 'coadjuvada'
+                      ? 'MONODOCENCIA_ASSISTIDA'
+                      : filterCycle === 'regular56'
+                        ? 'REGIME_REGULAR'
+                        : resolveTurmaRegimePedagogico({
+                            schoolId: currentUser?.schoolId,
+                            schoolName,
+                            classe: targetCls,
+                            turma: targetTurma,
+                            fallback: 'REGIME_REGULAR',
+                          })
+                    : undefined;
+                  onNavigateToPautas(targetCls, targetTurma, targetRegime56);
+                }}
                 className="w-full sm:w-auto min-h-[46px] md:min-h-[40px] bg-[#E05A4F] max-md:bg-[#E05A4F] hover:brightness-95 text-white font-semibold text-sm md:text-xs px-4 py-2 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
                 title="Abrir aba de Mini-Pautas dos Professores (Iº, IIº, IIIº Trimestre) e Pauta Final por Turma"
               >
@@ -1458,7 +1471,8 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                                     onClick={() =>
                                       onNavigateToPautas(
                                         currentClass.name || '4ª Classe',
-                                        turmaItem.name
+                                        turmaItem.name,
+                                        turmaRegime56
                                       )
                                     }
                                     className="min-h-[44px] md:min-h-0 inline-flex items-center justify-center gap-1.5 bg-[#E05A4F] max-md:bg-[#E05A4F] hover:brightness-95 text-white text-xs font-semibold px-3.5 py-2 md:py-1.5 rounded-full transition-all cursor-pointer"

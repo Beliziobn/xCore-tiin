@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useDeferredValue, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useDeferredValue, Suspense } from 'react';
 import { Search, Plus, Filter, CheckCircle, CheckCircle2, Clock, ChevronDown, Users, RotateCcw, BookOpen, ShieldCheck, Edit3, LayoutGrid, List, GraduationCap, Eye, Trash2, UserCheck } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
@@ -159,9 +159,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
     );
   };
 
+  const prevSchoolNameRef = useRef(schoolName);
+
   useEffect(() => {
-    refreshPending();
-    setSchoolClasses(getOrInitializeSchoolClasses(schoolName));
+    if (prevSchoolNameRef.current !== schoolName) {
+      prevSchoolNameRef.current = schoolName;
+      refreshPending();
+      setSchoolClasses(getOrInitializeSchoolClasses(schoolName));
+    }
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
     const handleSync = () => {
       if (syncTimer) clearTimeout(syncTimer);

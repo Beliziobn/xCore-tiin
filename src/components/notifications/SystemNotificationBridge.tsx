@@ -29,7 +29,7 @@ export interface SystemNotificationBridgeProps {
 
 const BANNER_AUTO_DISMISS_MS = 8500;
 
-export const SystemNotificationBridge: React.FC<SystemNotificationBridgeProps> = ({
+export const SystemNotificationBridge: React.FC<SystemNotificationBridgeProps> = React.memo(({
   currentUser,
   activeRole,
   onNavigate,
@@ -498,4 +498,4 @@ export const SystemNotificationBridge: React.FC<SystemNotificationBridgeProps> =
       </button>
     </div>
   );
-};
+});

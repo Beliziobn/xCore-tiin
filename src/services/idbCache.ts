@@ -15,7 +15,7 @@ import { getActiveCacheUid, onCacheUidChange } from '../utils/cacheScope';
 const IDB_NAME = 'sigre_swr_idb_v2';
 const IDB_SCHEMA_VERSION = 1;
 const STORE_SNAPSHOTS = 'snapshots';
-const DEFAULT_MAX_AGE_MS = 30 * 60 * 1000;
+const DEFAULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days max stale window (freshness governed by syncReceiptStore)
 
 export interface IdbSnapshotRecord<T = unknown> {
   key: string; // e.g. `swr:<uid>:schools:all`

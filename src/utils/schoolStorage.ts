@@ -1340,24 +1340,31 @@ function scheduleDirtyFlush(): void {
  * Forces immediate flush of any queued dirty mutations to the backend database
  * (used on page open, route navigation, tab hide, unload, and reconnect).
  */
+export function hasPendingDirtySync(): boolean {
+  return dirtyCollections.size > 0 || Object.keys(dirtyKvStore).length > 0;
+}
+
 export function flushPendingSyncNow(options?: { keepalive?: boolean; force?: boolean }): Promise<AdminSchool[]> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return Promise.resolve([]);
   }
-  const hasDirty = dirtyCollections.size > 0 || Object.keys(dirtyKvStore).length > 0;
+  const hasDirty = hasPendingDirtySync();
   if (flushTimer) {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
+  if (!isExpressApiAvailable()) {
+    if (hasDirty) {
+      dirtyCollections.clear();
+      dirtyStorageKeys.clear();
+      for (const k of Object.keys(dirtyKvStore)) delete dirtyKvStore[k];
+    }
+    return Promise.resolve([]);
+  }
   if (!hasDirty && !options?.force) {
     const sinceLastSync = Date.now() - lastSyncCompletedAt;
     if (Date.now() - lastSyncCompletedAt < 8_000 || (hasCompletedInitialServerPull && sinceLastSync < 45_000)) {
-      try {
-        const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
-        return Promise.resolve(cachedRaw ? JSON.parse(cachedRaw) : []);
-      } catch {
-        return Promise.resolve([]);
-      }
+      return Promise.resolve([]);
     }
   }
   return syncSchoolsFromServer({ force: Boolean(options?.force || hasDirty), keepalive: options?.keepalive });
@@ -1370,15 +1377,23 @@ export function initUniversalRealtimeSyncEngine(): void {
 
   if (!realtimeBroadcastChannelInstalled) {
     realtimeBroadcastChannelInstalled = true;
+    let bcFlushTimer: ReturnType<typeof setTimeout> | null = null;
+    const pendingBcEvents = new Set<string>();
+    const scheduleBcDispatch = (eventNames: string[]) => {
+      eventNames.forEach((name) => pendingBcEvents.add(name));
+      if (bcFlushTimer) return;
+      bcFlushTimer = setTimeout(() => {
+        bcFlushTimer = null;
+        const toDispatch = Array.from(pendingBcEvents);
+        pendingBcEvents.clear();
+        toDispatch.forEach((name) => window.dispatchEvent(new CustomEvent(name)));
+      }, 32);
+    };
     subscribeSigreBroadcast((ev) => {
       if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
-        window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
-        window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
-        window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+        scheduleBcDispatch(['ucore-teachers-updated', 'ucore-auth-changed', 'sigre-data-synced']);
       } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
-        window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
-        window.dispatchEvent(new CustomEvent('ucore-students-updated'));
-        window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+        scheduleBcDispatch(['sigre-minipautas-updated', 'ucore-students-updated', 'sigre-data-synced']);
       }
     });
   }
@@ -1492,7 +1507,13 @@ export function initUniversalRealtimeSyncEngine(): void {
       if (
         this !== window.localStorage ||
         isApplyingServerState ||
-        (window as any).__SIGRE_APPLYING_SERVER_STATE
+        (window as any).__SIGRE_APPLYING_SERVER_STATE ||
+        key.startsWith('sigre_sync_receipt_') ||
+        key.startsWith('sigre_inst_chat_') ||
+        key.startsWith('sigre_desktop_rail_') ||
+        key.startsWith('sigre_perf_') ||
+        key.startsWith('sigre_swr_') ||
+        key.startsWith('ucore_notif_read_')
       ) {
         return;
       }
@@ -1529,7 +1550,8 @@ export function initUniversalRealtimeSyncEngine(): void {
       }
     };
     const syncOnWake = () => {
-      void flushPendingSyncNow({ force: true });
+      // Nunca forçar pull completo ao regressar de outra aba quando não há alterações locais pendentes
+      void flushPendingSyncNow({ force: false });
     };
     window.addEventListener('pagehide', flushOnLeave);
     window.addEventListener('beforeunload', flushOnLeave);

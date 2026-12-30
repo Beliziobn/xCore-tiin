@@ -5,7 +5,7 @@ import type {
   AdminStudent,
 } from '../types';
 import { getStoredTeachers } from './teacherStorage';
-import { getStoredStudents } from './studentStorage';
+import { getStoredStudents, getRegisteredSchoolsFromStorage } from './studentStorage';
 import { schoolsMatch } from './authApprovalStorage';
 import {
   areSameCanonicalSchool,
@@ -69,17 +69,69 @@ export function getOfficialSigeFileName(
   return `Relatório_Oficial_Estatistica_SIGE_2026_2027.${ext}`;
 }
 
+interface UnifiedDatasetCache {
+  overrideSchoolsRef: AdminSchool[] | undefined;
+  overrideTeachersRef: AdminTeacher[] | undefined;
+  overrideDirectorsRef: AdminDirector[] | undefined;
+  overrideStudentsRef: AdminStudent[] | undefined;
+  rawSchools: string | null;
+  rawAdminTeachers: string | null;
+  rawRegTeachers: string | null;
+  rawDirTeachers: string | null;
+  rawUsers: string | null;
+  rawApps: string | null;
+  rawDirectors: string | null;
+  rawAdminStudents: string | null;
+  rawRegStudents: string | null;
+  rawTombstones: string | null;
+  result: SystemDataset;
+}
+
+let _unifiedDatasetCache: UnifiedDatasetCache | null = null;
+
 /**
  * Gathers the most up-to-date and complete dataset from the unified central database (Fonte Única da Verdade).
  * Lightweight zero-Excel-dependency module so main entry bundle never eagerly loads xlsx/exceljs.
+ * Memoized in O(1) by override references + raw localStorage snapshots so route switches never stall the main thread.
  */
 export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): SystemDataset {
+  const hasStorage = typeof window !== 'undefined' && typeof localStorage !== 'undefined';
+  const rawSchools = hasStorage ? localStorage.getItem('ucore_admin_schools') : null;
+  const rawAdminTeachers = hasStorage ? localStorage.getItem('ucore_admin_teachers') : null;
+  const rawRegTeachers = hasStorage ? localStorage.getItem('ucore_registered_teachers_v2') : null;
+  const rawDirTeachers = hasStorage ? localStorage.getItem('ucore_director_teachers_v1') : null;
+  const rawUsers = hasStorage ? localStorage.getItem('ucore_registered_users') : null;
+  const rawApps = hasStorage ? localStorage.getItem('ucore_pending_applications') : null;
+  const rawDirectors = hasStorage ? localStorage.getItem('ucore_admin_directors') : null;
+  const rawAdminStudents = hasStorage ? localStorage.getItem('ucore_admin_students') : null;
+  const rawRegStudents = hasStorage ? localStorage.getItem('ucore_registered_students_v2') : null;
+  const rawTombstones = hasStorage ? localStorage.getItem('sigre_deleted_entities_tombstones_v1') : null;
+
+  if (
+    _unifiedDatasetCache &&
+    _unifiedDatasetCache.overrideSchoolsRef === override?.schools &&
+    _unifiedDatasetCache.overrideTeachersRef === override?.teachers &&
+    _unifiedDatasetCache.overrideDirectorsRef === override?.directors &&
+    _unifiedDatasetCache.overrideStudentsRef === override?.students &&
+    _unifiedDatasetCache.rawSchools === rawSchools &&
+    _unifiedDatasetCache.rawAdminTeachers === rawAdminTeachers &&
+    _unifiedDatasetCache.rawRegTeachers === rawRegTeachers &&
+    _unifiedDatasetCache.rawDirTeachers === rawDirTeachers &&
+    _unifiedDatasetCache.rawUsers === rawUsers &&
+    _unifiedDatasetCache.rawApps === rawApps &&
+    _unifiedDatasetCache.rawDirectors === rawDirectors &&
+    _unifiedDatasetCache.rawAdminStudents === rawAdminStudents &&
+    _unifiedDatasetCache.rawRegStudents === rawRegStudents &&
+    _unifiedDatasetCache.rawTombstones === rawTombstones
+  ) {
+    return _unifiedDatasetCache.result;
+  }
+
   // 1. Escolas
   let schools: AdminSchool[] = override?.schools ? [...override.schools] : [];
   if (schools.length === 0) {
     try {
-      const saved = localStorage.getItem('ucore_admin_schools');
-      schools = saved ? JSON.parse(saved) : [...initialAdminSchools];
+      schools = rawSchools ? JSON.parse(rawSchools) : [...initialAdminSchools];
     } catch {
       schools = [...initialAdminSchools];
     }
@@ -362,12 +414,8 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
   try {
     const storedDetailedStudents = getStoredStudents();
     const allKnownSchools: AdminSchool[] = (() => {
-      try {
-        const savedSc = localStorage.getItem('ucore_admin_schools');
-        const parsedSc = savedSc ? JSON.parse(savedSc) : [];
-        if (Array.isArray(parsedSc) && parsedSc.length > 0) return parsedSc;
-      } catch {}
-      return schools;
+      const cachedSc = getRegisteredSchoolsFromStorage();
+      return cachedSc.length > 0 ? cachedSc : schools;
     })();
 
     storedDetailedStudents.forEach((ds) => {
@@ -410,12 +458,32 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
     });
   } catch {}
 
-  return {
+  const result: SystemDataset = {
     schools: schools || [],
     teachers: unifiedTeachers || [],
     directors: directors || [],
     students: unifiedStudents || [],
   };
+
+  _unifiedDatasetCache = {
+    overrideSchoolsRef: override?.schools,
+    overrideTeachersRef: override?.teachers,
+    overrideDirectorsRef: override?.directors,
+    overrideStudentsRef: override?.students,
+    rawSchools: hasStorage ? localStorage.getItem('ucore_admin_schools') : null,
+    rawAdminTeachers: hasStorage ? localStorage.getItem('ucore_admin_teachers') : null,
+    rawRegTeachers: hasStorage ? localStorage.getItem('ucore_registered_teachers_v2') : null,
+    rawDirTeachers: hasStorage ? localStorage.getItem('ucore_director_teachers_v1') : null,
+    rawUsers: hasStorage ? localStorage.getItem('ucore_registered_users') : null,
+    rawApps: hasStorage ? localStorage.getItem('ucore_pending_applications') : null,
+    rawDirectors: hasStorage ? localStorage.getItem('ucore_admin_directors') : null,
+    rawAdminStudents: hasStorage ? localStorage.getItem('ucore_admin_students') : null,
+    rawRegStudents: hasStorage ? localStorage.getItem('ucore_registered_students_v2') : null,
+    rawTombstones: hasStorage ? localStorage.getItem('sigre_deleted_entities_tombstones_v1') : null,
+    result,
+  };
+
+  return result;
 }
 
 /**

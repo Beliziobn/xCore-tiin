@@ -169,4 +169,96 @@ describe('Real-Time & Write Latency Optimization Suite', () => {
     assert.match(appSrc, /RECONNECT_SYNC_COOLDOWN_MS\s*=\s*45_000/);
     assert.match(appSrc, /resolveActiveViewReconnectTables/);
   });
+
+  test('safeReadLocalStorageArray memoizes parsed JSON and returns mutation-safe arrays', async () => {
+    const prevStorage = (globalThis as any).localStorage;
+    const prevWindow = (globalThis as any).window;
+    const map = new Map<string, string>();
+    map.set('sigre_perf_test_arr', JSON.stringify([{ id: '1' }, { id: '2' }]));
+    const mockStorage = {
+      getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+      setItem: (k: string, v: string) => map.set(k, String(v)),
+      removeItem: (k: string) => map.delete(k),
+      clear: () => map.clear(),
+    };
+
+    try {
+      (globalThis as any).localStorage = mockStorage;
+      (globalThis as any).window = { localStorage: mockStorage };
+
+      const { safeReadLocalStorageArray } = await import('../utils/gradeDataSanitizer');
+      const first = safeReadLocalStorageArray<{ id: string }>('sigre_perf_test_arr');
+      assert.equal(first.length, 2);
+      // Mutating caller copy must never pollute memoized cache
+      first.push({ id: 'mutated' });
+
+      const second = safeReadLocalStorageArray<{ id: string }>('sigre_perf_test_arr');
+      assert.equal(second.length, 2);
+
+      // Updating raw string invalidates memo entry immediately
+      map.set('sigre_perf_test_arr', JSON.stringify([{ id: '3' }]));
+      const third = safeReadLocalStorageArray<{ id: string }>('sigre_perf_test_arr');
+      assert.equal(third.length, 1);
+      assert.equal(third[0].id, '3');
+    } finally {
+      (globalThis as any).localStorage = prevStorage;
+      (globalThis as any).window = prevWindow;
+    }
+  });
+
+  test('persistSessionView deduplicates identical writes and view-scoped realtime keeps warm subscriptions', async () => {
+    const prevLocal = (globalThis as any).localStorage;
+    const prevSession = (globalThis as any).sessionStorage;
+    let localWrites = 0;
+    let sessionWrites = 0;
+    const localMap = new Map<string, string>();
+    const sessionMap = new Map<string, string>();
+
+    try {
+      (globalThis as any).localStorage = {
+        getItem: (k: string) => (localMap.has(k) ? localMap.get(k)! : null),
+        setItem: (k: string, v: string) => {
+          localWrites += 1;
+          localMap.set(k, String(v));
+        },
+        removeItem: (k: string) => localMap.delete(k),
+      };
+      (globalThis as any).sessionStorage = {
+        getItem: (k: string) => (sessionMap.has(k) ? sessionMap.get(k)! : null),
+        setItem: (k: string, v: string) => {
+          sessionWrites += 1;
+          sessionMap.set(k, String(v));
+        },
+        removeItem: (k: string) => sessionMap.delete(k),
+      };
+
+      const { persistSessionView, clearPersistentSession } = await import('../utils/sessionMemory');
+      clearPersistentSession();
+      localWrites = 0;
+      sessionWrites = 0;
+
+      persistSessionView('admin-escolas');
+      persistSessionView('admin-escolas');
+      persistSessionView('admin-escolas');
+      assert.equal(localWrites, 1, 'Expected identical persistSessionView calls to write localStorage once');
+      assert.equal(sessionWrites, 1, 'Expected identical persistSessionView calls to write sessionStorage once');
+
+      persistSessionView('admin-alunos');
+      assert.equal(localWrites, 2);
+      assert.equal(sessionWrites, 2);
+      clearPersistentSession();
+    } finally {
+      (globalThis as any).localStorage = prevLocal;
+      (globalThis as any).sessionStorage = prevSession;
+    }
+
+    const firestoreSyncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
+    assert.match(firestoreSyncSrc, /MAX_WARM_LIVE_SUBS/);
+
+    const studentsPageSrc = fs.readFileSync(path.resolve('src/components/pages/admin/AdminStudentsPage.tsx'), 'utf8');
+    assert.match(studentsPageSrc, /if \(activeViewTab !== 'quotas'\) return \[\];/);
+
+    const teachersPageSrc = fs.readFileSync(path.resolve('src/components/pages/admin/AdminTeachersPage.tsx'), 'utf8');
+    assert.match(teachersPageSrc, /if \(!showSchoolQuotas\) return \[\];/);
+  });
 });

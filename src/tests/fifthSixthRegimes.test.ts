@@ -7,13 +7,17 @@ import {
   MONODOCENCIA_ASSISTIDA_DISCIPLINAS,
   PRIMARIO_5_6_REGULAR_DISCIPLINAS,
   getDisciplinasFor5And6ByRegime,
+  inferRegime56FromDiscipline,
+  inferSchoolDefaultRegime56,
   normalizeRegimePedagogico,
 } from '../data/educationStructure';
 import { getCurricularSubjects } from '../utils/boletimGenerator';
 import {
+  buildMiniPautaCanonicalKey,
   getAssignedDisciplinasForTeacherTurma,
   getDisciplinasForClass,
 } from '../utils/miniPautaStorage';
+import { buildPautaFinalId } from '../services/pedagogicalSupabaseService';
 
 describe('Separação 5.ª e 6.ª Classe — Ensino Regular vs Monodocência Assistida', () => {
   test('Matrizes curriculares oficiais são distintas (9 vs 7 disciplinas)', () => {
@@ -543,6 +547,83 @@ describe('Separação 5.ª e 6.ª Classe — Ensino Regular vs Monodocência Ass
       (globalThis as any).localStorage = prevLocalStorage;
       (globalThis as any).window = prevWindow;
     }
+  });
+
+  test('Infere regime a partir de disciplinas exclusivas e configuração da escola', () => {
+    assert.equal(inferRegime56FromDiscipline('Ciências Integradas'), 'MONODOCENCIA_ASSISTIDA');
+    assert.equal(inferRegime56FromDiscipline('Cidadania e Desenvolvimento'), 'MONODOCENCIA_ASSISTIDA');
+    assert.equal(inferRegime56FromDiscipline('Língua Francesa'), 'MONODOCENCIA_ASSISTIDA');
+    assert.equal(inferRegime56FromDiscipline('Língua de Angola'), 'MONODOCENCIA_ASSISTIDA');
+    assert.equal(inferRegime56FromDiscipline('Educação Física e Artística'), 'MONODOCENCIA_ASSISTIDA');
+
+    assert.equal(inferRegime56FromDiscipline('Ciências da Natureza'), 'REGIME_REGULAR');
+    assert.equal(inferRegime56FromDiscipline('História'), 'REGIME_REGULAR');
+    assert.equal(inferRegime56FromDiscipline('Geografia'), 'REGIME_REGULAR');
+    assert.equal(inferRegime56FromDiscipline('Língua Portuguesa'), undefined);
+    assert.equal(inferRegime56FromDiscipline('Matemática'), undefined);
+
+    assert.equal(
+      inferSchoolDefaultRegime56(
+        { niveisEnsino: ['primario_monodocencia_assistida'] },
+        '5ª Classe'
+      ),
+      'MONODOCENCIA_ASSISTIDA'
+    );
+    assert.equal(
+      inferSchoolDefaultRegime56(
+        {
+          niveisEnsino: ['primario_regular', 'primario_monodocencia_assistida'],
+          classesPorNivel: {
+            primario_regular: ['1ª Classe', '2ª Classe', '3ª Classe', '4ª Classe'],
+            primario_monodocencia_assistida: ['5ª Classe', '6ª Classe'],
+          },
+        },
+        '5ª Classe'
+      ),
+      'MONODOCENCIA_ASSISTIDA'
+    );
+    assert.equal(
+      inferSchoolDefaultRegime56(
+        {
+          niveisEnsino: ['primario_regular', 'primario_monodocencia_assistida'],
+          classesPorNivel: {
+            primario_regular: ['5ª Classe', '6ª Classe'],
+            primario_monodocencia_assistida: ['5ª Classe', '6ª Classe'],
+          },
+        },
+        '5ª Classe'
+      ),
+      undefined
+    );
+  });
+
+  test('buildPautaFinalId e buildMiniPautaCanonicalKey isolam Monodocência Assistida', () => {
+    const idReg = buildPautaFinalId('Escola Teste', '5ª Classe', 'Turma A', '2026/2027', 'REGIME_REGULAR');
+    const idAssist = buildPautaFinalId(
+      'Escola Teste',
+      '5ª Classe',
+      'Turma A',
+      '2026/2027',
+      'MONODOCENCIA_ASSISTIDA'
+    );
+    assert.notEqual(idReg, idAssist);
+    assert.ok(idAssist.endsWith('-monodocencia-assistida'));
+
+    const legacyAssistKey = buildMiniPautaCanonicalKey({
+      schoolName: 'Escola Teste',
+      classe: '5ª Classe',
+      turma: 'Turma A',
+      disciplina: 'Ciências Integradas',
+    });
+    const explicitAssistKey = buildMiniPautaCanonicalKey({
+      schoolName: 'Escola Teste',
+      classe: '5ª Classe',
+      turma: 'Turma A',
+      disciplina: 'Ciências Integradas',
+      regimePedagogico: 'MONODOCENCIA_ASSISTIDA',
+    });
+    assert.equal(legacyAssistKey, explicitAssistKey);
+    assert.ok(legacyAssistKey.endsWith('::monodocencia_assistida'));
   });
 });
 

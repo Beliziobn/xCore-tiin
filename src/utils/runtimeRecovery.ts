@@ -16,6 +16,7 @@ import { trackStorageWrite } from './perfMonitor';
 const CHUNK_RELOAD_GUARD_KEY = 'sigre_chunk_reload_guard_ts';
 const CHUNK_RELOAD_COOLDOWN_MS = 20_000;
 const SW_CLEANUP_DONE_KEY = 'sigre_sw_cache_cleanup_v2';
+const LS_HYGIENE_DONE_KEY = 'sigre_ls_hygiene_done_v1';
 
 let recoveryInstalled = false;
 
@@ -120,6 +121,11 @@ const PROTECTED_LOCAL_STORAGE_KEYS = new Set<string>([
   'sigre_deleted_entities_tombstones_v1',
   'ucore_registered_users',
   'sigre_cookie_consent_v1',
+  'sigre_dashboard_stats_cache_v1',
+  'ucore_admin_schools',
+  'ucore_admin_teachers',
+  'ucore_admin_directors',
+  'ucore_admin_students',
 ]);
 
 const OBSOLETE_LOCAL_STORAGE_KEYS = [
@@ -128,7 +134,7 @@ const OBSOLETE_LOCAL_STORAGE_KEYS = [
   'ucore_legacy_backup_v1',
 ];
 
-const MAX_SAFE_LOCAL_STORAGE_CHARS = 350_000;
+const MAX_SAFE_LOCAL_STORAGE_CHARS = 1_200_000;
 
 /**
  * Remove chaves obsoletas e caches gigantes (> 350 KB de texto UTF-16) no arranque
@@ -238,6 +244,35 @@ export function scheduleIdleLocalStorageWrite(
   };
 }
 
+const JSON_KEYS_TO_VERIFY = [
+  'ucore_active_user',
+  'ucore_admin_schools',
+  'ucore_admin_teachers',
+  'ucore_admin_students',
+  'ucore_admin_directors',
+  'ucore_pending_applications',
+  'ucore_registered_users',
+  'sigre_quick_services_local_cache',
+  'sigre_deleted_entities_tombstones_v1',
+  'ucore_teacher_students',
+  'ucore_teacher_profile',
+  'ucore_chat_channels_v3',
+  'ucore_chat_messages',
+];
+
+function verifySingleJsonStorageKey(key: string): void {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw !== null && raw.trim() !== '' && raw.length <= MAX_SAFE_LOCAL_STORAGE_CHARS) {
+      JSON.parse(raw);
+    }
+  } catch {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  }
+}
+
 /**
  * Verifica e remove apenas entradas de localStorage cujo JSON esteja truncado/corrompido,
  * preservando todos os dados válidos do utilizador.
@@ -246,35 +281,46 @@ export function sanitizeCorruptedLocalStorageKeys(): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
 
   pruneOversizedLocalStorageKeys();
+  for (const key of JSON_KEYS_TO_VERIFY) {
+    verifySingleJsonStorageKey(key);
+  }
+}
 
-  const jsonKeysToVerify = [
-    'ucore_active_user',
-    'ucore_admin_schools',
-    'ucore_admin_teachers',
-    'ucore_admin_students',
-    'ucore_admin_directors',
-    'ucore_pending_applications',
-    'ucore_registered_users',
-    'sigre_quick_services_local_cache',
-    'sigre_deleted_entities_tombstones_v1',
-    'ucore_teacher_students',
-    'ucore_teacher_profile',
-    'ucore_chat_channels_v3',
-    'ucore_chat_messages',
-  ];
+/**
+ * Versão fatiada em idle slices (2 chaves por fatia) executada uma única vez por sessão,
+ * evitando travamentos de 150–400ms na thread principal logo após o carregamento.
+ */
+function runIdleSlicedStorageHygieneOnce(): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    if (sessionStorage.getItem(LS_HYGIENE_DONE_KEY) === '1') return;
+    sessionStorage.setItem(LS_HYGIENE_DONE_KEY, '1');
+  } catch {}
 
-  for (const key of jsonKeysToVerify) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw !== null && raw.trim() !== '' && raw.length <= MAX_SAFE_LOCAL_STORAGE_CHARS) {
-        JSON.parse(raw);
-      }
-    } catch {
-      console.warn(`[SIGRE Recovery] Chave localStorage corrompida detetada e limpa: ${key}`);
-      try {
-        localStorage.removeItem(key);
-      } catch {}
+  pruneOversizedLocalStorageKeys();
+  let idx = 0;
+  const ric = (window as any).requestIdleCallback as
+    | ((cb: () => void, opts?: { timeout?: number }) => number)
+    | undefined;
+
+  const step = () => {
+    const end = Math.min(idx + 2, JSON_KEYS_TO_VERIFY.length);
+    for (; idx < end; idx += 1) {
+      verifySingleJsonStorageKey(JSON_KEYS_TO_VERIFY[idx]);
     }
+    if (idx < JSON_KEYS_TO_VERIFY.length) {
+      if (typeof ric === 'function') {
+        ric(step, { timeout: 1500 });
+      } else {
+        setTimeout(step, 32);
+      }
+    }
+  };
+
+  if (typeof ric === 'function') {
+    ric(step, { timeout: 2000 });
+  } else {
+    setTimeout(step, 40);
   }
 }
 
@@ -361,16 +407,16 @@ export function installChunkLoadErrorRecovery(): void {
     }
   } catch {}
 
-  // 1. Defer heavy localStorage scanning & SW cache cleanup until after first paint on mobile
+  // 1. Defer localStorage hygiene & SW cache cleanup until idle (once per session, sliced to never drop frames)
   const runDeferredRecoveryHygiene = () => {
-    sanitizeCorruptedLocalStorageKeys();
+    runIdleSlicedStorageHygieneOnce();
     cleanupStaleServiceWorkersAndCaches(false).catch(() => {});
   };
   const ric = (window as any).requestIdleCallback;
   if (typeof ric === 'function') {
-    setTimeout(() => ric(runDeferredRecoveryHygiene, { timeout: 3000 }), 1200);
+    setTimeout(() => ric(runDeferredRecoveryHygiene, { timeout: 3500 }), 1800);
   } else {
-    setTimeout(runDeferredRecoveryHygiene, 1500);
+    setTimeout(runDeferredRecoveryHygiene, 2200);
   }
 
   // 2. Listener oficial do Vite para erros de preload de chunks (vite:preloadError)

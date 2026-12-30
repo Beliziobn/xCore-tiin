@@ -1,6 +1,12 @@
 import jsPDF from 'jspdf';
 import type { DemandAudience, DemandEditalItem, DemandPriority, DemandStatus } from '../../types/admin';
 import { getAngolaEmblemPngDataUrl } from '../../utils/angolaEmblem';
+import {
+  formatAudienceWithPreposition,
+  resolveTargetSchoolsAddress,
+} from '../../utils/institutionalGrammar';
+
+export { resolveTargetSchoolsAddress };
 
 export const AUDIENCE_LABELS: Record<DemandAudience, string> = {
   directores: 'Directores',
@@ -39,11 +45,7 @@ export function formatAudienceLabel(audiences?: DemandAudience[]): string {
 }
 
 export function formatTargetSchoolsLabel(names?: string[]): string {
-  const list = Array.isArray(names) ? names.filter(Boolean) : [];
-  if (list.length === 0) return 'Todas as Escolas do Município';
-  if (list.length === 1) return list[0];
-  if (list.length === 2) return `${list[0]} e ${list[1]}`;
-  return `${list[0]}, ${list[1]} e mais ${list.length - 2}`;
+  return resolveTargetSchoolsAddress(names).headingTarget;
 }
 
 export function estimateReadingMinutes(text: string): number {
@@ -90,10 +92,12 @@ export function buildCommuniqueParagraphs(item: {
   targetSchoolNames?: string[];
   targetAudiences?: DemandAudience[];
 }): { opening: string; bodyParagraphs: string[]; closing: string } {
-  const hasSpecificSchools = Array.isArray(item.targetSchoolNames) && item.targetSchoolNames.length > 0;
-  const addresseeScope = hasSpecificSchools
-    ? `à direcção da(s) unidade(s) escolar(es) abrangida(s)`
-    : `a todas as instituições de ensino do município`;
+  const address = resolveTargetSchoolsAddress(item.targetSchoolNames);
+  const audiencePhrase =
+    Array.isArray(item.targetAudiences) && item.targetAudiences.length > 0 && item.targetAudiences.length < 3
+      ? ` (${formatAudienceWithPreposition(item.targetAudiences)})`
+      : '';
+  const addresseeScope = `${address.inlineAddressee}${audiencePhrase}`;
   const kindLabel = item.kind === 'edital' ? 'Edital Oficial' : 'Demanda Oficial';
   const titleText = String(item.title || '').trim();
   const dueText = item.dueDate
@@ -192,13 +196,15 @@ export async function exportDemandEditalPdf(item: DemandEditalItem): Promise<voi
   y += 14;
 
   // Destinatário alinhado à direita (metade direita da página)
+  const address = resolveTargetSchoolsAddress(item.targetSchoolNames);
   const rightX = 122;
   doc.setFont('times', 'bold');
   doc.setFontSize(10);
-  doc.text('A', rightX, y);
-  y += 4.8;
+  const headingPrepLines = doc.splitTextToSize(address.headingPreposition, pageWidth - marginX - rightX);
+  doc.text(headingPrepLines, rightX, y);
+  y += headingPrepLines.length * 4.5 + 0.5;
   doc.setFont('times', 'normal');
-  const schoolLines = doc.splitTextToSize(formatTargetSchoolsLabel(item.targetSchoolNames), pageWidth - marginX - rightX);
+  const schoolLines = doc.splitTextToSize(address.headingTarget, pageWidth - marginX - rightX);
   doc.text(schoolLines, rightX, y);
   y += schoolLines.length * 4.5;
   const audienceLines = doc.splitTextToSize(`Destinatários: ${formatAudienceLabel(item.targetAudiences)}`, pageWidth - marginX - rightX);

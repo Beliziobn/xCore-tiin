@@ -1150,8 +1150,15 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
   return canonical;
 }
 
-let _pendingAppsCacheKey: string | null = null;
-let _pendingAppsCacheSeedRef: unknown = undefined;
+let _pendingAppsCacheSnap: {
+  rawApps: string | null;
+  rawUsers: string | null;
+  rawOverrides: string | null;
+  rawDeleted: string | null;
+  rawTomb: string | null;
+  seedLen: number;
+  seedRef: unknown;
+} | null = null;
 let _pendingAppsCacheResult: PendingApplication[] = [];
 
 export function getPendingApplications(type?: string): PendingApplication[] {
@@ -1162,9 +1169,17 @@ export function getPendingApplications(type?: string): PendingApplication[] {
   const rawOverridesPre = hasStorage ? localStorage.getItem(STORAGE_KEY_STATUS_OVERRIDES) : null;
   const rawDeletedPre = hasStorage ? localStorage.getItem(STORAGE_KEY_DELETED_APPLICATIONS) : null;
   const rawTombPre = hasStorage ? localStorage.getItem('sigre_deleted_entities_tombstones_v1') : null;
-  const key = `${rawAppsPre || ''}||${rawUsersPre || ''}||${rawOverridesPre || ''}||${rawDeletedPre || ''}||${rawTombPre || ''}||${SEED_PENDING_APPLICATIONS.length}`;
 
-  if (_pendingAppsCacheKey === key && _pendingAppsCacheSeedRef === seedMod) {
+  if (
+    _pendingAppsCacheSnap &&
+    _pendingAppsCacheSnap.rawApps === rawAppsPre &&
+    _pendingAppsCacheSnap.rawUsers === rawUsersPre &&
+    _pendingAppsCacheSnap.rawOverrides === rawOverridesPre &&
+    _pendingAppsCacheSnap.rawDeleted === rawDeletedPre &&
+    _pendingAppsCacheSnap.rawTomb === rawTombPre &&
+    _pendingAppsCacheSnap.seedLen === SEED_PENDING_APPLICATIONS.length &&
+    _pendingAppsCacheSnap.seedRef === seedMod
+  ) {
     return type ? _pendingAppsCacheResult.filter((a) => a.type === type) : [..._pendingAppsCacheResult];
   }
 
@@ -1196,9 +1211,15 @@ export function getPendingApplications(type?: string): PendingApplication[] {
   }
 
   if (hasStorage) {
-    const freshKey = `${localStorage.getItem(STORAGE_KEY_APPLICATIONS) || ''}||${localStorage.getItem(STORAGE_KEY_USERS) || ''}||${localStorage.getItem(STORAGE_KEY_STATUS_OVERRIDES) || ''}||${localStorage.getItem(STORAGE_KEY_DELETED_APPLICATIONS) || ''}||${localStorage.getItem('sigre_deleted_entities_tombstones_v1') || ''}||${SEED_PENDING_APPLICATIONS.length}`;
-    _pendingAppsCacheKey = freshKey;
-    _pendingAppsCacheSeedRef = seedMod;
+    _pendingAppsCacheSnap = {
+      rawApps: localStorage.getItem(STORAGE_KEY_APPLICATIONS),
+      rawUsers: localStorage.getItem(STORAGE_KEY_USERS),
+      rawOverrides: localStorage.getItem(STORAGE_KEY_STATUS_OVERRIDES),
+      rawDeleted: localStorage.getItem(STORAGE_KEY_DELETED_APPLICATIONS),
+      rawTomb: localStorage.getItem('sigre_deleted_entities_tombstones_v1'),
+      seedLen: SEED_PENDING_APPLICATIONS.length,
+      seedRef: seedMod,
+    };
     _pendingAppsCacheResult = list;
   }
 
@@ -4570,6 +4591,8 @@ export interface UserProfileSyncUpdates {
   sala?: string;
   periodo?: string;
   subject?: string;
+  signatureDataUrl?: string;
+  autoApplySignatureOnPdf?: boolean;
 }
 
 /**
@@ -4607,6 +4630,8 @@ export function syncUpdatedUserProfileAcrossSystem(
     ...(updates.avatar !== undefined ? { avatar: updates.avatar } : {}),
     ...(updates.subject !== undefined ? { disciplina: updates.subject } : {}),
     ...(updates.classe !== undefined ? { grauClasse: updates.classe } : {}),
+    ...(updates.signatureDataUrl !== undefined ? { signatureDataUrl: updates.signatureDataUrl } : {}),
+    ...(updates.autoApplySignatureOnPdf !== undefined ? { autoApplySignatureOnPdf: updates.autoApplySignatureOnPdf } : {}),
   };
 
   // 1. If email changed, migrate stored password and recompute passwordVerifier

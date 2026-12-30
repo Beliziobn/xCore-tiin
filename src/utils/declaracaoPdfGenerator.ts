@@ -7,6 +7,11 @@ import {
 
 export { loadEmblemPngDataUrl };
 import { runWithActionProgress } from './actionProgress';
+import {
+  drawSignatureInPdf,
+  resolveMunicipalDirectorSignature,
+  resolveSchoolDirectorSignature,
+} from './signatureRegistry';
 
 async function loadJsPDF(): Promise<any> {
   const mod: any = await import('jspdf');
@@ -680,6 +685,12 @@ async function _downloadDeclaracaoEfectividadePdfImpl(
   doc.setFontSize(12);
   doc.text('O Director Municipal', centerX, y, { align: 'center' });
 
+  {
+    const munSig = resolveMunicipalDirectorSignature();
+    if (munSig.shouldRender) {
+      drawSignatureInPdf(doc, munSig.dataUrl, centerX - 28, y + 1.5, 56, 12.5);
+    }
+  }
   y += 15;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.45);
@@ -1693,6 +1704,12 @@ async function _downloadQuickServiceDocumentPdfImpl(
     { align: 'center' }
   );
 
+  {
+    const schoolDirSig = resolveSchoolDirectorSignature(request.targetSchoolName);
+    if (schoolDirSig.shouldRender) {
+      drawSignatureInPdf(doc, schoolDirSig.dataUrl, centerX - 28, y + 1.5, 56, 12.5);
+    }
+  }
   y += 15;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.45);
@@ -1879,6 +1896,12 @@ async function _downloadDeclaracaoServicoPdfImpl(
   doc.setFontSize(12);
   doc.text('O Director Municipal', centerX, y, { align: 'center' });
 
+  {
+    const munSig = resolveMunicipalDirectorSignature();
+    if (munSig.shouldRender) {
+      drawSignatureInPdf(doc, munSig.dataUrl, centerX - 28, y + 2, 56, 15);
+    }
+  }
   y += 18;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.45);
@@ -2060,6 +2083,12 @@ async function _downloadGuiaFeriasPdfImpl(
   doc.setFontSize(12);
   doc.text('O Director Municipal', centerX, y, { align: 'center' });
 
+  {
+    const munSig = resolveMunicipalDirectorSignature();
+    if (munSig.shouldRender) {
+      drawSignatureInPdf(doc, munSig.dataUrl, centerX - 28, y + 1.5, 56, 13.5);
+    }
+  }
   y += 16;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.45);
@@ -2230,6 +2259,12 @@ async function _downloadGuiaColocacaoPdfImpl(
   doc.setFontSize(12);
   doc.text('O Director Municipal', centerX, y, { align: 'center' });
 
+  {
+    const munSig = resolveMunicipalDirectorSignature();
+    if (munSig.shouldRender) {
+      drawSignatureInPdf(doc, munSig.dataUrl, centerX - 28, y + 1.5, 56, 13.5);
+    }
+  }
   y += 16;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.45);
@@ -2675,6 +2710,12 @@ async function _downloadCadastroDocenteVagaPdfImpl(
   doc.setFontSize(10.8);
   doc.text(cargoDirText, centerX, y, { align: 'center' });
 
+  {
+    const munSig = resolveMunicipalDirectorSignature();
+    if (munSig.shouldRender) {
+      drawSignatureInPdf(doc, munSig.dataUrl, centerX - 28, y + 1.5, 56, 12.5);
+    }
+  }
   y += 15;
   doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.45);

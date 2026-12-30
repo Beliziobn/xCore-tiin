@@ -20,6 +20,11 @@ import {
   formatDatePtShort,
   type AbsenceReportRecord,
 } from './absenceReportStorage';
+import {
+  drawSignatureInPdf,
+  resolveMunicipalDirectorSignature,
+  resolveSchoolDirectorSignature,
+} from './signatureRegistry';
 
 async function getJsPDFConstructor(): Promise<any> {
   const mod: any = await import('jspdf');
@@ -729,6 +734,16 @@ export async function exportAbsenceReportOfficialPdf(
       pdf.setFontSize(9);
       pdf.text('O(A) DIRECTOR(A) DA ESCOLA', leftCenter, y, { align: 'center' });
       pdf.text('VISTO / HOMOLOGAÇÃO (DME)', rightCenter, y, { align: 'center' });
+      {
+        const dirSig = resolveSchoolDirectorSignature(report.schoolName, report.schoolId);
+        if (dirSig.shouldRender) {
+          drawSignatureInPdf(pdf, dirSig.dataUrl, leftCenter - 28, y + 1.5, 56, 12);
+        }
+        const munSig = resolveMunicipalDirectorSignature();
+        if (munSig.shouldRender) {
+          drawSignatureInPdf(pdf, munSig.dataUrl, rightCenter - 28, y + 1.5, 56, 12);
+        }
+      }
       y += 14.5;
 
       pdf.setDrawColor(0, 0, 0);
@@ -757,8 +772,8 @@ export async function exportAbsenceReportOfficialPdf(
       pdf.setFont('times', 'italic');
       pdf.setFontSize(7.2);
       pdf.setTextColor(90, 90, 90);
-      pdf.text('(Assinatura e Carimbo da Unidade Escolar)', leftCenter, y, { align: 'center' });
-      pdf.text('(Assinatura, Despacho e Selo Branco / Carimbo)', rightCenter, y, { align: 'center' });
+      pdf.text('(Assinatura Digital da Unidade Escolar)', leftCenter, y, { align: 'center' });
+      pdf.text('(Assinatura Digital e Despacho DME)', rightCenter, y, { align: 'center' });
       pdf.setTextColor(0, 0, 0);
 
       // =========================================================================

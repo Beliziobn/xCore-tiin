@@ -76,6 +76,7 @@ import {
   extractMaxUpdatedAtIso,
   getTableSyncPolicy,
   isSyncReceiptFresh,
+  notifySyncReceiptRealtimeEvent,
   recordSyncReceipt,
 } from './syncReceiptStore';
 import { MAX_INLINE_DATA_URL_CHARS, sanitizeOversizedBase64InRecord } from './imageCompressor';
@@ -747,7 +748,9 @@ export function invalidateFirestoreReadCache(colPrefix?: string): void {
     clearAllSwrCache();
     return;
   }
-  invalidateSwrTable(resolveSupabaseTable(colPrefix));
+  const resolvedTbl = resolveSupabaseTable(colPrefix);
+  // Preserva o último snapshot local/IndexedDB para arranque instantâneo e força apenas delta incremental
+  notifySyncReceiptRealtimeEvent(resolvedTbl, { appliedLocally: false });
   lastStatsServerRefreshAt = 0;
   const needle = `${colPrefix}::`;
   for (const k of Array.from(hydratedCollectionAt.keys())) {
@@ -1073,6 +1076,28 @@ export async function fetchSchoolCountsFromServer(schoolId: string): Promise<Sch
   );
 }
 
+const DASHBOARD_STATS_CACHE_KEY = 'sigre_dashboard_stats_cache_v1';
+
+export function readCachedDashboardStatsSync(): DashboardStats | null {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(DASHBOARD_STATS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DashboardStats;
+    if (parsed && typeof parsed === 'object' && typeof parsed.totalSchools === 'number') {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+function writeCachedDashboardStatsSync(stats: DashboardStats): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(DASHBOARD_STATS_CACHE_KEY, JSON.stringify(stats));
+  } catch {}
+}
+
 let lastStatsServerRefreshAt = 0;
 let lastSecondaryStatsFetchAt = 0;
 let refreshStatsInFlight: Promise<DashboardStats | null> | null = null;
@@ -1081,12 +1106,24 @@ const MIN_SECONDARY_STATS_REFRESH_MS = 60_000;
 
 export async function refreshDashboardStatsFromServerCounts(force: boolean = false): Promise<DashboardStats | null> {
   const now = Date.now();
-  const cachedStats = firestoreReadTtlCache.get(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`);
-  if (!force && now - lastStatsServerRefreshAt < COUNT_CACHE_TTL_MS && cachedStats) {
-    return cachedStats.value as DashboardStats;
+  const memEntry = firestoreReadTtlCache.get(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`);
+  const localStats = (memEntry?.value as DashboardStats | undefined) || readCachedDashboardStatsSync() || undefined;
+  const swrStatsKey = buildSwrKey(STATS_COL, { doc: DASHBOARD_STATS_DOC_ID });
+
+  if (!force && localStats && isSyncReceiptFresh(STATS_COL, DASHBOARD_STATS_DOC_ID, COUNT_CACHE_TTL_MS)) {
+    if (!memEntry) {
+      firestoreReadTtlCache.set(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`, {
+        value: localStats,
+        expiresAt: now + COUNT_CACHE_TTL_MS,
+      });
+    }
+    return localStats;
   }
-  if (force && now - lastStatsServerRefreshAt < MIN_FORCE_STATS_REFRESH_MS && cachedStats) {
-    return cachedStats.value as DashboardStats;
+  if (!force && now - lastStatsServerRefreshAt < COUNT_CACHE_TTL_MS && localStats) {
+    return localStats;
+  }
+  if (force && now - lastStatsServerRefreshAt < MIN_FORCE_STATS_REFRESH_MS && localStats) {
+    return localStats;
   }
   if (refreshStatsInFlight) {
     return refreshStatsInFlight;
@@ -1098,7 +1135,7 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
       ? { forceServer: true, returnNegativeOnError: true }
       : { estimated: true, returnNegativeOnError: true };
     const rpcCounts = isSupabaseConfigured() ? await supabaseFetchBadgeCounts(force) : null;
-    const prevCached = cachedStats?.value as DashboardStats | undefined;
+    const prevCached = localStats;
 
     const resolveSafeCount = (incoming: number, prevVal?: number): number => {
       if (incoming < 0) return typeof prevVal === 'number' && prevVal >= 0 ? prevVal : 0;
@@ -1194,11 +1231,18 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
       updatedAt: new Date().toISOString(),
     };
 
-    // Mantemos os contadores exatos em cache em memória/evento sem gerar escrita redundante
-    // na tabela auxiliar `stats/dashboard` a cada leitura do Dashboard.
+    // Mantemos os contadores exatos em cache em memória, localStorage, SWR/IDB e recibo leve
+    // sem gerar escrita redundante na tabela auxiliar `stats/dashboard` a cada leitura.
     firestoreReadTtlCache.set(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`, {
       value: payload,
       expiresAt: Date.now() + COUNT_CACHE_TTL_MS,
+    });
+    writeCachedDashboardStatsSync(payload);
+    void setSwrCache(STATS_COL, swrStatsKey, payload);
+    recordSyncReceipt(STATS_COL, {
+      scopeId: DASHBOARD_STATS_DOC_ID,
+      cursorUpdatedAt: payload.updatedAt,
+      count: payload.totalSchools + payload.totalTeachers + payload.totalStudents,
     });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sigre-dashboard-stats-updated', { detail: payload }));
@@ -5020,6 +5064,16 @@ export function resetRealtimeSyncScopeCache(): void {
   activeRealtimeScopeKey = null;
 }
 
+let coalescedDataSyncedTimer: ReturnType<typeof setTimeout> | null = null;
+function dispatchCoalescedDataSynced(): void {
+  if (typeof window === 'undefined') return;
+  if (coalescedDataSyncedTimer !== null) return;
+  coalescedDataSyncedTimer = setTimeout(() => {
+    coalescedDataSyncedTimer = null;
+    window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+  }, 60);
+}
+
 export function initViewScopedRealtimeSync(
   scope?: RealtimeSyncScope,
   _onError?: (err: unknown) => void
@@ -5040,14 +5094,26 @@ export function initViewScopedRealtimeSync(
     return globalRealtimeUnsubscribe;
   }
 
-  // Selectively tear down ONLY live listeners that are no longer needed or changed school scope.
-  // Shared live listeners (e.g. teachers, students, grades) stay attached across tab switches with 0 re-reads!
+  // Keep live listeners warm across tab switches for the SAME school scope (zero re-bootstrap / zero localStorage merge storms!).
+  // Tear down ONLY subscriptions whose school scope changed, or evict oldest entries if active subs exceed a safe cap (10).
+  const MAX_WARM_LIVE_SUBS = 10;
   for (const [colKey, entry] of Array.from(activeLiveCollectionSubs.entries())) {
-    if (!enabledCols.has(colKey) || entry.scopeTag !== scopeTag) {
+    if (entry.scopeTag !== scopeTag) {
       try {
         entry.unsub();
       } catch {}
       activeLiveCollectionSubs.delete(colKey);
+    }
+  }
+  if (activeLiveCollectionSubs.size > MAX_WARM_LIVE_SUBS) {
+    for (const [colKey, entry] of Array.from(activeLiveCollectionSubs.entries())) {
+      if (activeLiveCollectionSubs.size <= MAX_WARM_LIVE_SUBS) break;
+      if (!enabledCols.has(colKey)) {
+        try {
+          entry.unsub();
+        } catch {}
+        activeLiveCollectionSubs.delete(colKey);
+      }
     }
   }
 
@@ -5072,7 +5138,7 @@ export function initViewScopedRealtimeSync(
             )
           );
           if (safeWriteJsonIfChanged(DELETED_ENTITIES_KEY, normalizedUnion)) {
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch {}
       }
@@ -5177,7 +5243,7 @@ export function initViewScopedRealtimeSync(
             }).catch(() => {});
           }
           if (changedSchools) {
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch (e) {
           console.warn('[UnifiedSync] Erro ao unificar escolas:', e);
@@ -5680,7 +5746,7 @@ export function initViewScopedRealtimeSync(
                 timestamp: Date.now(),
               });
               window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
-              window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+              dispatchCoalescedDataSynced();
             }
           } catch (e) {
             console.warn('[UnifiedSync] Erro ao unificar professores:', e);
@@ -6001,7 +6067,7 @@ export function initViewScopedRealtimeSync(
             const c4 = safeWriteJsonIfChanged('ucore_teacher_students', Array.from(teacherMap.values()));
 
             if (c1 || c2 || c3 || c4) {
-              window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+              dispatchCoalescedDataSynced();
               window.dispatchEvent(new CustomEvent('ucore-students-updated'));
             }
           } catch (e) {
@@ -6118,7 +6184,7 @@ export function initViewScopedRealtimeSync(
           const c1 = safeWriteJsonIfChanged('ucore_registered_directors_v2', Array.from(regMap.values()));
           const c2 = safeWriteJsonIfChanged('ucore_admin_directors', Array.from(adminMap.values()));
           if (c1 || c2) {
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch (e) {
           console.warn('[UnifiedSync] Erro ao unificar diretores:', e);
@@ -6152,7 +6218,7 @@ export function initViewScopedRealtimeSync(
             map.set(k, mergeByRealtimeTimestamp(map.get(k), cs));
           });
           if (safeWriteJsonIfChanged('ucore_dme_staff_list', Array.from(map.values()))) {
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch (e) {
           console.warn('[UnifiedSync] Erro ao unificar equipa DME:', e);
@@ -6192,7 +6258,7 @@ export function initViewScopedRealtimeSync(
           });
           if (safeWriteJsonIfChanged('sigre_cadastramento_efectividade_v2', merged)) {
             window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: merged } }));
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch (e) {
           console.warn('[UnifiedSync] Erro ao sincronizar efectividade em tempo real:', e);
@@ -6232,7 +6298,7 @@ export function initViewScopedRealtimeSync(
           });
           if (safeWriteJsonIfChanged('sigre_declaracao_servico_v1', merged)) {
             window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: merged } }));
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch (e) {
           console.warn('[UnifiedSync] Erro ao sincronizar Declaração de Serviço em tempo real:', e);
@@ -6269,7 +6335,7 @@ export function initViewScopedRealtimeSync(
           const merged = Array.from(map.values());
           if (safeWriteJsonIfChanged('ucore_registered_staff_v1', merged)) {
             window.dispatchEvent(new CustomEvent('sigre-staff-updated', { detail: { records: merged } }));
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch (e) {
           console.warn('[UnifiedSync] Erro ao unificar outros funcionários:', e);
@@ -6371,7 +6437,7 @@ export function initViewScopedRealtimeSync(
             timestamp: Date.now(),
           });
           window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
-          window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+          dispatchCoalescedDataSynced();
         }
       } catch (e) {
         console.warn('[UnifiedSync] Erro ao unificar mini-pautas:', e);
@@ -6426,7 +6492,7 @@ export function initViewScopedRealtimeSync(
           const c2 = safeWriteJsonIfChanged('ucore_teacher_attendance_records_v2', Array.from(teaMap.values()));
           if (c1 || c2) {
             window.dispatchEvent(new CustomEvent('sigre-attendance-updated', { detail: { kind: 'sync' } }));
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch (e) {
           console.warn('[UnifiedSync] Erro ao unificar presenças:', e);
@@ -6457,7 +6523,7 @@ export function initViewScopedRealtimeSync(
             map.set(ca.id, mergeByRealtimeTimestamp(map.get(ca.id), ca));
           });
           if (safeWriteJsonIfChanged('ucore_school_announcements_v1', Array.from(map.values()))) {
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch {}
       }
@@ -6485,7 +6551,7 @@ export function initViewScopedRealtimeSync(
             map.set(cr.id, mergeByRealtimeTimestamp(map.get(cr.id), cr));
           });
           if (safeWriteJsonIfChanged('ucore_director_rooms', Array.from(map.values()))) {
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch {}
       }
@@ -6513,7 +6579,7 @@ export function initViewScopedRealtimeSync(
             map.set(cc.id, mergeByRealtimeTimestamp(map.get(cc.id), cc));
           });
           if (safeWriteJsonIfChanged('ucore_director_classes', Array.from(map.values()))) {
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch {}
       }
@@ -6543,7 +6609,7 @@ export function initViewScopedRealtimeSync(
           });
           if (safeWriteJsonIfChanged('sigre_guias_ferias_records_v1', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated'));
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch {}
       }
@@ -6572,7 +6638,7 @@ export function initViewScopedRealtimeSync(
           });
           if (safeWriteJsonIfChanged('sigre_guias_colocacao_records_v1', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated'));
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch {}
       }
@@ -6601,7 +6667,7 @@ export function initViewScopedRealtimeSync(
           });
           if (safeWriteJsonIfChanged('sigre_fichas_avaliacao_records_v1', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated'));
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch {}
       }
@@ -6631,7 +6697,7 @@ export function initViewScopedRealtimeSync(
           const merged = Array.from(map.values());
           if (safeWriteJsonIfChanged('cadastro-docente-registos', merged)) {
             window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated', { detail: { records: merged } }));
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+            dispatchCoalescedDataSynced();
           }
         } catch {}
       }

@@ -29,6 +29,8 @@ import { submitQuickServiceRequest } from '../../utils/quickServicesStorage';
 import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 import { MobileFilterChips, NativeActionButton, NativeActionButtons } from '../mobile-native';
 import { safeArray } from '../../utils/gradeDataSanitizer';
+import { analyzeSalaryKz, normalizeSalaryKzInput } from '../../utils/smartFieldHelpers';
+import { SalaryKzLiveGuide, ServicePurposeSelector } from '../ui/SmartFieldGuides';
 
 export interface DeclaracaoServicoSectionProps {
   isLoggedIn?: boolean;
@@ -327,10 +329,13 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           return 'Confira o número da conta. Use letras, números e hífens.';
         }
         return '';
-      case 'salario':
-        if (!v) return 'Indique o salário líquido.';
-        if (!(parseKz(v) > 0)) return 'Indique um valor maior que zero.';
+      case 'salario': {
+        const salCheck = analyzeSalaryKz(v, true);
+        if (!salCheck.isValid) {
+          return salCheck.error || 'Indique um salário líquido válido (mínimo 100.000,00 Kz).';
+        }
         return '';
+      }
       case 'finalidade':
         if (!v) return 'Indique a finalidade da declaração.';
         return '';
@@ -367,9 +372,9 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
     setFormData((prev) => {
       const next = { ...prev };
       if (field === 'salario') {
-        const n = parseKz(prev.salario);
-        if (n > 0) {
-          next.salario = fmtKz(n);
+        const normalized = normalizeSalaryKzInput(prev.salario);
+        if (normalized) {
+          next.salario = normalized;
         }
       }
       const msg = validateSingleField(field, String(next[field] || ''), next);
@@ -1875,11 +1880,17 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   value={formData.salario}
                   onChange={(e) => handleFieldChange('salario', e.target.value)}
                   onBlur={() => handleFieldBlur('salario')}
-                  placeholder="Ex.: 185.400,00"
+                  placeholder="Ex.: 219.000,00"
                   className={`${pillInputClass(Boolean(errors.salario))} font-mono tabular-nums`}
                 />
-                {errors.salario && (
+                {errors.salario ? (
                   <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.salario}</p>
+                ) : (
+                  <SalaryKzLiveGuide
+                    value={formData.salario}
+                    required
+                    onApplyNormalized={(formatted) => handleFieldChange('salario', formatted)}
+                  />
                 )}
               </div>
             </div>
@@ -1908,22 +1919,11 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   placeholder="Ex.: à regularização da conta bancária"
                   className={pillInputClass(Boolean(errors.finalidade))}
                 />
-                <div className="flex flex-wrap gap-2 pt-2">
-                  {[
-                    { label: 'Regularização da conta', fill: 'à regularização da conta bancária' },
-                    { label: 'Abertura de conta', fill: 'à abertura de conta bancária' },
-                    { label: 'Pedido de crédito', fill: 'ao pedido de crédito bancário' },
-                  ].map((chip) => (
-                    <button
-                      key={chip.fill}
-                      type="button"
-                      onClick={() => handleSelectChip(chip.fill)}
-                      className="text-xs bg-[#F3F5F8] hover:bg-[#E1E3E8] text-[#1F1F1F] font-medium rounded-full px-3.5 py-1.5 transition-colors cursor-pointer"
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
+                <ServicePurposeSelector
+                  serviceType="DECLARACAO_SERVICO"
+                  value={formData.finalidade}
+                  onSelect={(text) => handleSelectChip(text)}
+                />
                 {errors.finalidade && (
                   <p className="text-xs text-[#E05A4F] mt-1 font-medium">{errors.finalidade}</p>
                 )}

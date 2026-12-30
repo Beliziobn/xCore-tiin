@@ -136,6 +136,8 @@ export interface UserAccount {
   numeroMecanograficoOuNif?: string;
   documentosConferidosPresencialmente?: boolean;
   passwordVerifier?: string;
+  signatureDataUrl?: string;
+  autoApplySignatureOnPdf?: boolean;
   _cargoUpdatedAt?: number;
   _updatedAt?: number;
 }
@@ -275,6 +277,8 @@ export interface DirectorTeacher {
   numeroAgente?: string;
   profileStatus?: TeacherProfileStatus;
   profileCompleteness?: number;
+  signatureDataUrl?: string;
+  autoApplySignatureOnPdf?: boolean;
   registrationData?: TeacherRegistrationData;
   schedule: TeacherScheduleItem[];
 }
@@ -461,6 +465,8 @@ export interface DirectorProfileInfo {
   email: string;
   status: string;
   avatar?: string;
+  signatureDataUrl?: string;
+  autoApplySignatureOnPdf?: boolean;
 }
 
 export type SchoolNatureza = 'Pública' | 'Público-Privada' | 'Privada';
@@ -672,6 +678,8 @@ export interface AdminTeacher {
   numeroAgente?: string;
   profileStatus?: TeacherProfileStatus;
   profileCompleteness?: number;
+  signatureDataUrl?: string;
+  autoApplySignatureOnPdf?: boolean;
   registrationData?: TeacherRegistrationData;
 }
 
@@ -841,6 +849,8 @@ export interface DirectorRegistrationData {
 
   // Histórico e Auditoria
   directoresAnteriores?: PreviousDirectorRecord[];
+  signatureDataUrl?: string;
+  autoApplySignatureOnPdf?: boolean;
   historicoAlteracoes: DirectorAuditLog[];
   criadoEm: string;
   atualizadoEm: string;
@@ -1076,6 +1086,9 @@ export interface TeacherRegistrationData {
   numeroAgente?: string;
   profileStatus?: TeacherProfileStatus;
   profileCompleteness?: number;
+
+  signatureDataUrl?: string;
+  autoApplySignatureOnPdf?: boolean;
 
   // Auditoria
   historicoAlteracoes: TeacherAuditLog[];

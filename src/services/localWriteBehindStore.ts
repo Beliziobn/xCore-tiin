@@ -580,13 +580,25 @@ export async function flushAllDirtyEdits(
   const entries = Array.from(dirtyMem.values()).filter(
     (e) => e.uid === uid && e.status === 'dirty'
   );
+  if (entries.length === 0) return { flushed: 0, failed: 0 };
+
   let flushed = 0;
   let failed = 0;
-  for (const entry of entries) {
-    const res = await flushDirtyEntry(entry.table, entry.docId, executorOverride);
-    if (res?.ok) flushed += 1;
-    else if (res && !res.ok) failed += 1;
-  }
+  const concurrency = Math.min(4, entries.length);
+  let cursor = 0;
+
+  const runWorker = async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= entries.length) break;
+      const entry = entries[idx];
+      const res = await flushDirtyEntry(entry.table, entry.docId, executorOverride);
+      if (res?.ok) flushed += 1;
+      else if (res && !res.ok) failed += 1;
+    }
+  };
+
+  await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
   return { flushed, failed };
 }
 

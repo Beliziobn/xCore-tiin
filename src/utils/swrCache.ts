@@ -25,7 +25,7 @@ const DB_NAME = 'sigre_swr_cache_v1';
 const DB_VERSION = 1;
 const STORE_NAME = 'entries';
 const SESSION_FALLBACK_PREFIX = 'sigre_swr_fb::';
-const DEFAULT_MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes max stale window
+const DEFAULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days max stale window (freshness governed by syncReceiptStore)
 
 export interface SwrCacheEntry<T = any> {
   key: string;
@@ -285,6 +285,59 @@ export async function getSwrCache<T = any>(
         memoryL1.set(key, entry);
         trackTableKey(entry.table, key);
         resolve(entry.data);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+/**
+ * Returns the newest non-empty cached array snapshot for `table` (active UID scope)
+ * across L1 memory and IndexedDB `by_table`, regardless of query parameter suffixes.
+ */
+export async function getLatestSwrTableSnapshot<T = any>(
+  table: string,
+  maxAgeMs: number = DEFAULT_MAX_AGE_MS
+): Promise<T[] | null> {
+  const normTable = String(table || '').trim().toLowerCase();
+  if (!normTable) return null;
+  const scopedTag = getScopedTableTag(normTable);
+  const now = Date.now();
+
+  let bestEntry: SwrCacheEntry<T[]> | null = null;
+  for (const [k, entry] of memoryL1.entries()) {
+    if (entry.table !== scopedTag && !k.startsWith(`${scopedTag}::`)) continue;
+    if (!Array.isArray(entry.data) || entry.data.length === 0) continue;
+    if (now - entry.updatedAt > maxAgeMs) continue;
+    if (!bestEntry || entry.updatedAt > bestEntry.updatedAt) {
+      bestEntry = entry as SwrCacheEntry<T[]>;
+    }
+  }
+  if (bestEntry) return bestEntry.data;
+
+  const db = await openSwrDb();
+  if (!db) return null;
+
+  return new Promise<T[] | null>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const index = tx.objectStore(STORE_NAME).index('by_table');
+      const req = index.getAll(IDBKeyRange.only(scopedTag));
+      req.onsuccess = () => {
+        const entries = Array.isArray(req.result) ? (req.result as SwrCacheEntry<T[]>[]) : [];
+        let newest: SwrCacheEntry<T[]> | null = null;
+        for (const entry of entries) {
+          if (!entry || !Array.isArray(entry.data) || entry.data.length === 0) continue;
+          if (now - entry.updatedAt > maxAgeMs) continue;
+          memoryL1.set(entry.key, entry);
+          trackTableKey(scopedTag, entry.key);
+          if (!newest || entry.updatedAt > newest.updatedAt) {
+            newest = entry;
+          }
+        }
+        resolve(newest ? newest.data : null);
       };
       req.onerror = () => resolve(null);
     } catch {

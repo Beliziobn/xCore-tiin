@@ -103,17 +103,49 @@ export function fmtDateDeclaracaoServico(v?: string): string {
 }
 
 /**
- * Converte string de valor monetário (Kz) para número decimal
+ * Converte string de valor monetário (Kz) para número decimal.
+ * Reconhece automaticamente notação abreviada em milhares (ex.: "176,00" -> 176000, "219,00" -> 219000)
+ * atendendo à regra de salário mínimo de 100.000,00 Kz.
  */
 export function parseKz(s?: string | number): number {
-  let str = String(s ?? '').replace(/[^\d,.]/g, '');
+  let str = String(s ?? '')
+    .trim()
+    .replace(/kz|kzs|aoa/gi, '')
+    .replace(/\s+/g, '')
+    .replace(/[^\d,.]/g, '');
   if (!str) return NaN;
-  if (str.indexOf(',') > -1) {
-    str = str.replace(/\./g, '').replace(',', '.');
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(str)) {
-    str = str.replace(/\./g, '');
+
+  const hasComma = str.includes(',');
+  const hasDot = str.includes('.');
+  let parsed: number;
+
+  if (hasComma && hasDot) {
+    if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
+      parsed = parseFloat(str.replace(/\./g, '').replace(',', '.'));
+    } else {
+      parsed = parseFloat(str.replace(/,/g, ''));
+    }
+  } else if (hasComma) {
+    if (/^\d{1,3}(,\d{3})+$/.test(str)) {
+      parsed = parseFloat(str.replace(/,/g, ''));
+    } else {
+      parsed = parseFloat(str.replace(',', '.'));
+    }
+  } else if (hasDot) {
+    if (/^\d{1,3}(\.\d{3})+$/.test(str)) {
+      parsed = parseFloat(str.replace(/\./g, ''));
+    } else {
+      parsed = parseFloat(str);
+    }
+  } else {
+    parsed = parseFloat(str);
   }
-  return parseFloat(str);
+
+  if (!Number.isFinite(parsed) || parsed <= 0) return parsed;
+  if (parsed >= 100 && parsed < 1000) {
+    return Math.round(parsed * 1000 * 100) / 100;
+  }
+  return parsed;
 }
 
 /**

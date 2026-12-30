@@ -4,8 +4,14 @@ import path from "path";
 import fs from "fs";
 import zlib from "zlib";
 import crypto from "crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
+import {
+  enrichAndFilterAuditEntries,
+  formatAuditDateTimePt,
+  inferAuditPage,
+} from "./src/utils/auditExtract";
 import { setupSignalingServer, getRoomsList, createOrGetRoom, getRoomPresence, dispatchHttpSignal, getSocketIOServer } from "./server/signaling";
 import {
   getBinaryMimeType,
@@ -149,13 +155,93 @@ async function startServer() {
     action: string;
     severity: string;
     actorId: string;
+    actorName?: string;
     actorRole: string;
+    schoolName?: string;
     targetId?: string;
     targetType?: string;
     details: string;
+    page?: string;
+    durationSeconds?: number;
     timestamp: string;
     ipAddress?: string;
   }> = [];
+
+  const auditRequestContextStorage = new AsyncLocalStorage<{
+    page?: string;
+    durationSeconds?: number;
+    actorEmail?: string;
+    actorRole?: string;
+    ipAddress?: string;
+  }>();
+  const auditLastActionByActor = new Map<string, number>();
+
+  const sanitizeImageDataUrl = (value: unknown, fallback = ""): string => {
+    if (typeof value !== "string") return fallback;
+    const trimmed = value.trim();
+    if (!trimmed) return "";
+    if (trimmed.length > 450_000) return fallback;
+    return /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)
+      ? trimmed
+      : fallback;
+  };
+
+  const appendAudit = (
+    actor: string,
+    action: string,
+    target: string,
+    detail: string,
+    meta?: {
+      actorName?: string;
+      actorRole?: string;
+      schoolName?: string;
+      severity?: string;
+      page?: string;
+      durationSeconds?: number;
+      ipAddress?: string;
+    }
+  ) => {
+    const ctx = auditRequestContextStorage.getStore();
+    const actorId = String(actor || ctx?.actorEmail || "sistema").trim().substring(0, 128);
+    const nowMs = Date.now();
+    const actorKey = actorId.toLowerCase();
+    const explicitDur =
+      typeof meta?.durationSeconds === "number" && Number.isFinite(meta.durationSeconds)
+        ? Math.max(0, Math.round(meta.durationSeconds))
+        : typeof ctx?.durationSeconds === "number" && Number.isFinite(ctx.durationSeconds)
+          ? Math.max(0, Math.round(ctx.durationSeconds))
+          : undefined;
+    let computedDuration = explicitDur;
+    if (computedDuration === undefined && actorKey && actorKey !== "sistema") {
+      const prevMs = auditLastActionByActor.get(actorKey);
+      if (prevMs && nowMs - prevMs > 0 && nowMs - prevMs <= 30 * 60 * 1000) {
+        computedDuration = Math.max(1, Math.round((nowMs - prevMs) / 1000));
+      }
+    }
+    if (actorKey && actorKey !== "sistema") {
+      auditLastActionByActor.set(actorKey, nowMs);
+    }
+
+    const entry = {
+      id: `audit-${nowMs}-${Math.random().toString(36).substring(2, 7)}`,
+      action: String(action || "ACTION").substring(0, 60),
+      severity: String(meta?.severity || "INFO").substring(0, 20),
+      actorId,
+      actorName: meta?.actorName ? String(meta.actorName).substring(0, 120) : undefined,
+      actorRole: String(meta?.actorRole || ctx?.actorRole || "sistema").substring(0, 40),
+      schoolName: meta?.schoolName ? String(meta.schoolName).substring(0, 140) : undefined,
+      targetId: target ? String(target).substring(0, 128) : undefined,
+      targetType: target ? String(target).substring(0, 50) : undefined,
+      details: String(detail || "").substring(0, 500),
+      page: meta?.page || ctx?.page || inferAuditPage({ action, target, detail }),
+      durationSeconds: computedDuration,
+      timestamp: new Date(nowMs).toISOString(),
+      ipAddress: meta?.ipAddress || ctx?.ipAddress,
+    };
+    auditLogsStore.push(entry);
+    if (auditLogsStore.length > 1000) auditLogsStore.shift();
+    return entry;
+  };
 
   // In-memory persistent transaction store for state rollbacks
   interface ServerTransaction {
@@ -3504,6 +3590,21 @@ async function startServer() {
     });
   };
 
+  // Request context for automatic page & duration enrichment in audit logs
+  app.use((req, _res, next) => {
+    const rawPage = String(req.headers["x-sigre-page"] || "").trim().substring(0, 80) || undefined;
+    const rawDur = req.headers["x-sigre-duration-sec"];
+    const parsedDur = rawDur !== undefined ? Number(rawDur) : NaN;
+    auditRequestContextStorage.run(
+      {
+        page: rawPage,
+        durationSeconds: Number.isFinite(parsedDur) && parsedDur >= 0 ? Math.min(86400, Math.round(parsedDur)) : undefined,
+        ipAddress: getClientIp(req),
+      },
+      next
+    );
+  });
+
   // API routes FIRST
   app.get("/api/health", (req, res) => {
     res.setHeader("Cache-Control", CACHE_CONTROL.PUBLIC_HEALTH);
@@ -5656,9 +5757,27 @@ async function startServer() {
   // ============================================================================
   // OUTROS FUNCIONÁRIOS (ADMINISTRATIVOS, SECRETARIADO, AUXILIARES, SEGURANÇA E APOIO)
   // ============================================================================
-  app.get("/api/staff", (req, res) => {
+  app.get("/api/staff", async (req, res) => {
     applyStoreSanitization();
-    const records = Array.isArray(networkStore.staff) ? networkStore.staff : [];
+    let requesterEmail = "";
+    const authHeader = String(req.headers["authorization"] || "").trim();
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (bearerMatch && bearerMatch[1]) {
+      try {
+        const identity = await verifyFirebaseIdToken(bearerMatch[1].trim());
+        requesterEmail = String(identity.email || identity.uid || "").trim().toLowerCase();
+      } catch {
+        requesterEmail = "";
+      }
+    }
+    const rawRecords = Array.isArray(networkStore.staff) ? networkStore.staff : [];
+    // Segurança: nunca expor signatureDataUrl de outros utilizadores em listagens
+    const records = rawRecords.map((rec: any) => {
+      const recEmail = String(rec?.email || "").trim().toLowerCase();
+      const isOwner = Boolean(requesterEmail && recEmail && requesterEmail === recEmail);
+      if (isOwner) return rec;
+      return { ...rec, signatureDataUrl: "" };
+    });
     res.json({
       success: true,
       records,
@@ -5667,29 +5786,79 @@ async function startServer() {
     });
   });
 
-  app.post("/api/staff", (req, res) => {
+  app.post("/api/staff", async (req, res) => {
     const { record, records } = req.body || {};
     const incoming: any[] = [];
     if (record && typeof record === "object") incoming.push(record);
     if (Array.isArray(records)) incoming.push(...records);
 
+    let requesterEmail = "";
+    const authHeader = String(req.headers["authorization"] || "").trim();
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (bearerMatch && bearerMatch[1]) {
+      try {
+        const identity = await verifyFirebaseIdToken(bearerMatch[1].trim());
+        requesterEmail = String(identity.email || identity.uid || "").trim().toLowerCase();
+      } catch {
+        requesterEmail = "";
+      }
+    } else if (!isStrictAuthRequired()) {
+      requesterEmail = String(req.headers["x-admin-email"] || "").trim().toLowerCase();
+    }
+
     if (incoming.length > 0) {
       if (!Array.isArray(networkStore.staff)) {
         networkStore.staff = [];
       }
+      const existingByEmail = new Map<string, any>();
+      networkStore.staff.forEach((s: any) => {
+        const k = String(s?.email || "").trim().toLowerCase();
+        if (k) existingByEmail.set(k, s);
+      });
+
+      const sanitizedIncoming = incoming.map((rec: any) => {
+        const nextRec = { ...rec };
+        // Nunca aceitar campos de carimbo
+        delete nextRec.stampDataUrl;
+        delete nextRec.stampTone;
+        if ("signatureDataUrl" in nextRec) {
+          const recEmail = String(nextRec.email || "").trim().toLowerCase();
+          const prev = recEmail ? existingByEmail.get(recEmail) : undefined;
+          const isOwner = Boolean(requesterEmail && recEmail && requesterEmail === recEmail);
+          if (isOwner) {
+            nextRec.signatureDataUrl = sanitizeImageDataUrl(nextRec.signatureDataUrl, prev?.signatureDataUrl || "");
+          } else {
+            // Não-proprietário não pode alterar nem sobrescrever a assinatura de terceiros
+            nextRec.signatureDataUrl = prev?.signatureDataUrl || "";
+          }
+        }
+        return nextRec;
+      });
+
       networkStore.staff = upsertByKey(
         networkStore.staff,
-        incoming,
+        sanitizedIncoming,
         (rec) => String(rec.id || rec.bi || rec.agente || rec.nomeCompleto || rec.name || "").trim().toLowerCase(),
         true
       );
       persistNetworkStore(Boolean(record));
+      appendAudit(
+        requesterEmail || "sistema",
+        "STAFF_UPDATE",
+        String(record?.id || "staff-batch"),
+        `Actualização de registo de funcionário (${sanitizedIncoming.length} item(ns))`
+      );
     }
+
+    const safeOut = (networkStore.staff || []).map((rec: any) => {
+      const recEmail = String(rec?.email || "").trim().toLowerCase();
+      return requesterEmail && recEmail === requesterEmail ? rec : { ...rec, signatureDataUrl: "" };
+    });
 
     res.json({
       success: true,
-      records: networkStore.staff || [],
-      count: (networkStore.staff || []).length,
+      records: safeOut,
+      count: safeOut.length,
       updatedAt: networkStore.updatedAt,
     });
   });
@@ -6646,29 +6815,297 @@ async function startServer() {
   });
 
   app.post("/api/audit/log", sensitiveApiLimiter, (req, res) => {
-    const { action, actorId, actorRole, details, severity, targetId, targetType } = req.body;
+    const { action, actorId, actorRole, actorName, schoolName, details, severity, targetId, targetType, page, durationSeconds } = req.body;
     if (!action || !actorId || !details) {
       return res.status(400).json({ error: "Campos de auditoria obrigatórios em falta (action, actorId, details)." });
     }
 
-    const logEntry = {
-      id: `audit-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      action: String(action).substring(0, 60),
-      severity: severity || "INFO",
-      actorId: String(actorId).substring(0, 128),
-      actorRole: actorRole || "sistema",
-      targetId: targetId ? String(targetId).substring(0, 128) : undefined,
-      targetType: targetType ? String(targetType).substring(0, 50) : undefined,
-      details: String(details).substring(0, 500),
-      timestamp: new Date().toISOString(),
-      ipAddress: getClientIp(req),
-    };
-
-    auditLogsStore.push(logEntry);
-    // Keep max 1000 in memory buffer
-    if (auditLogsStore.length > 1000) auditLogsStore.shift();
+    const logEntry = appendAudit(
+      String(actorId),
+      String(action),
+      String(targetId || targetType || ""),
+      String(details),
+      {
+        actorName: actorName ? String(actorName) : undefined,
+        actorRole: actorRole ? String(actorRole) : "sistema",
+        schoolName: schoolName ? String(schoolName) : undefined,
+        severity: severity || "INFO",
+        page: page ? String(page) : undefined,
+        durationSeconds: typeof durationSeconds === "number" ? durationSeconds : undefined,
+        ipAddress: getClientIp(req),
+      }
+    );
 
     res.status(201).json({ success: true, log: logEntry });
+  });
+
+  // Scoped Audit authentication helper (supports admin, diretor, professor, encarregado)
+  const authenticateScopedAuditActor = async (
+    req: express.Request,
+    res: express.Response
+  ): Promise<{ ok: true; actorEmail: string; actorRole: string; verified: boolean } | { ok: false }> => {
+    const authHeader = String(req.headers["authorization"] || "").trim();
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (bearerMatch && bearerMatch[1]) {
+      try {
+        const identity = await verifyFirebaseIdToken(bearerMatch[1].trim());
+        return {
+          ok: true,
+          actorEmail: String(identity.email || identity.uid || "").trim().toLowerCase(),
+          actorRole: String(identity.role || "professor").trim().toLowerCase(),
+          verified: true,
+        };
+      } catch (err: any) {
+        res.status(401).json({
+          success: false,
+          error: `Sessão inválida ou expirada (${err?.message || "token JWT rejeitado"}).`,
+        });
+        return { ok: false };
+      }
+    }
+    if (isStrictAuthRequired()) {
+      res.status(401).json({
+        success: false,
+        error: "Autenticação obrigatória para consultar auditoria.",
+      });
+      return { ok: false };
+    }
+    const clientToken = String(req.headers["x-sigre-client-request"] || "");
+    const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+    if (clientToken !== "sigre-quessua-2026" && secFetchSite !== "same-origin") {
+      res.status(403).json({
+        success: false,
+        error: "Acesso negado: origem institucional não verificada.",
+      });
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      actorEmail: String(req.headers["x-admin-email"] || "dev-local").trim().toLowerCase(),
+      actorRole: String(req.headers["x-sigre-actor-role"] || "admin").trim().toLowerCase(),
+      verified: false,
+    };
+  };
+
+  const mapRawStoreLogsToAdminItems = (logs: typeof auditLogsStore) =>
+    logs.map((entry) => ({
+      id: entry.id,
+      timestamp: formatAuditDateTimePt(Date.parse(entry.timestamp), entry.timestamp),
+      isoTimestamp: entry.timestamp,
+      actor: entry.actorId,
+      actorName: entry.actorName || entry.actorId,
+      actorRole: entry.actorRole,
+      actorId: entry.actorId,
+      schoolName: entry.schoolName,
+      action: entry.action,
+      target: entry.targetId || entry.targetType || "-",
+      detail: entry.details,
+      page: entry.page || inferAuditPage({ action: entry.action, target: entry.targetId, detail: entry.details }),
+      durationSeconds: entry.durationSeconds,
+    }));
+
+  const filterAuditItemsForScope = (
+    items: ReturnType<typeof mapRawStoreLogsToAdminItems>,
+    auth: { actorEmail: string; actorRole: string },
+    query: express.Request["query"]
+  ) => {
+    const isAdmin = auth.actorRole === "admin";
+    let scoped = isAdmin
+      ? items
+      : items.filter((item) => {
+          const idLow = String(item.actorId || item.actor || "").trim().toLowerCase();
+          return Boolean(auth.actorEmail && idLow === auth.actorEmail);
+        });
+
+    const actorsMap = new Map<string, { actor: string; actorName: string; actorRole: string; schoolName?: string }>();
+    if (isAdmin) {
+      items.forEach((item) => {
+        const key = String(item.actor || "").trim().toLowerCase();
+        if (key && !actorsMap.has(key)) {
+          actorsMap.set(key, {
+            actor: item.actor,
+            actorName: item.actorName || item.actor,
+            actorRole: item.actorRole || "utilizador",
+            schoolName: item.schoolName,
+          });
+        }
+      });
+      const qActor = String(query.actor || "").trim().toLowerCase();
+      const qRole = String(query.role || "").trim().toLowerCase();
+      const qSchool = String(query.school || "").trim().toLowerCase();
+      if (qActor) scoped = scoped.filter((i) => String(i.actor || "").toLowerCase() === qActor);
+      if (qRole) scoped = scoped.filter((i) => String(i.actorRole || "").toLowerCase().includes(qRole));
+      if (qSchool) scoped = scoped.filter((i) => String(i.schoolName || "").toLowerCase().includes(qSchool));
+    }
+
+    return {
+      logs: scoped.slice().reverse(),
+      availableActors: isAdmin ? Array.from(actorsMap.values()) : [],
+    };
+  };
+
+  // GET /api/admin/audit-logs — Admin sees all + availableActors; diretor/professor strictly own records
+  app.get("/api/admin/audit-logs", sensitiveApiLimiter, async (req, res) => {
+    const auth = await authenticateScopedAuditActor(req, res);
+    if (!auth.ok) return;
+    const mapped = mapRawStoreLogsToAdminItems(auditLogsStore);
+    const { logs, availableActors } = filterAuditItemsForScope(mapped, auth, req.query);
+    res.json({
+      success: true,
+      count: logs.length,
+      logs,
+      availableActors,
+      scope: auth.actorRole === "admin" ? "all" : "self",
+    });
+  });
+
+  // GET /api/guardian/audit-logs — Strictly own records for guardian / encarregado
+  app.get("/api/guardian/audit-logs", sensitiveApiLimiter, async (req, res) => {
+    const auth = await authenticateScopedAuditActor(req, res);
+    if (!auth.ok) return;
+    const mapped = mapRawStoreLogsToAdminItems(auditLogsStore);
+    const own = mapped
+      .filter((item) => {
+        const idLow = String(item.actorId || item.actor || "").trim().toLowerCase();
+        return Boolean(auth.actorEmail && idLow === auth.actorEmail);
+      })
+      .reverse();
+    res.json({
+      success: true,
+      count: own.length,
+      logs: own,
+      availableActors: [],
+      scope: "self",
+    });
+  });
+
+  // GET /api/admin/audit-logs/extract-pdf — Generates A4 Estrato de Auditoria PDF with strict role isolation
+  app.get("/api/admin/audit-logs/extract-pdf", sensitiveApiLimiter, async (req, res) => {
+    const auth = await authenticateScopedAuditActor(req, res);
+    if (!auth.ok) return;
+
+    const fromDate = String(req.query.from || "").trim();
+    const toDate = String(req.query.to || "").trim();
+    const pageFilter = String(req.query.page || "").trim();
+    const isPreview = String(req.query.preview || "") === "1";
+
+    const ymdRe = /^\d{4}-\d{2}-\d{2}$/;
+    if ((fromDate && !ymdRe.test(fromDate)) || (toDate && !ymdRe.test(toDate))) {
+      return res.status(400).json({ success: false, error: "Datas inválidas. Use o formato YYYY-MM-DD." });
+    }
+    if (fromDate && toDate && fromDate > toDate) {
+      return res.status(400).json({ success: false, error: "A data inicial não pode ser posterior à data final." });
+    }
+
+    const mapped = mapRawStoreLogsToAdminItems(auditLogsStore);
+    const { logs } = filterAuditItemsForScope(mapped, auth, req.query);
+    const enriched = enrichAndFilterAuditEntries(logs, { fromDate, toDate, pageFilter });
+
+    try {
+      const { jsPDF } = await import("jspdf");
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      const pageW = 210;
+      const pageH = 297;
+      const marginX = 16;
+      const innerW = pageW - marginX * 2;
+      const issuedStr = formatAuditDateTimePt(Date.now()).split(",")[0];
+      const actorTitle =
+        auth.actorRole === "admin" && req.query.actor
+          ? String(req.query.actor)
+          : auth.actorEmail || "Utilizador SIGRE";
+
+      const drawHeader = () => {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(14);
+        doc.setTextColor(224, 90, 79);
+        doc.text("SIGRE", marginX, 20);
+        doc.setTextColor(31, 31, 31);
+        doc.setFont("times", "bold");
+        doc.setFontSize(13);
+        doc.text("Estrato de Auditoria", marginX + 20, 20);
+        doc.setFontSize(11);
+        doc.text(actorTitle, pageW - marginX, 20, { align: "right" });
+        doc.setDrawColor(31, 31, 31);
+        doc.setLineWidth(0.5);
+        doc.line(marginX, 25, pageW - marginX, 25);
+        doc.setFont("times", "bold");
+        doc.setFontSize(9.5);
+        doc.text(`Data de Emissão: ${issuedStr}`, pageW - marginX, 32, { align: "right" });
+      };
+
+      const colWidths = [34, 30, innerW - 88, 24];
+      const colHeaders = ["Data", "Página", "Assunto", "Duração"];
+      const drawTableHead = (topY: number) => {
+        doc.setFont("times", "bold");
+        doc.setFontSize(9.5);
+        doc.setTextColor(31, 31, 31);
+        let cx = marginX;
+        colHeaders.forEach((h, i) => {
+          doc.text(h, cx + colWidths[i] / 2, topY, { align: "center" });
+          cx += colWidths[i];
+        });
+        doc.setDrawColor(225, 227, 232);
+        doc.setLineWidth(0.25);
+        doc.line(marginX, topY + 2.5, pageW - marginX, topY + 2.5);
+      };
+
+      drawHeader();
+      let y = 42;
+      drawTableHead(y);
+      y += 8;
+
+      doc.setFont("times", "normal");
+      doc.setFontSize(8.5);
+      const rows = enriched.entries.slice(0, 300);
+      if (rows.length === 0) {
+        doc.text("Sem registos no período seleccionado.", pageW / 2, y + 6, { align: "center" });
+      } else {
+        rows.forEach((row) => {
+          const lines = doc.splitTextToSize(String(row.summaryText || "-"), colWidths[2] - 4);
+          const rowH = Math.max(7, lines.length * 4 + 2.5);
+          if (y + rowH > pageH - 22) {
+            doc.addPage();
+            drawHeader();
+            y = 42;
+            drawTableHead(y);
+            y += 8;
+            doc.setFont("times", "normal");
+            doc.setFontSize(8.5);
+          }
+          let cx = marginX;
+          doc.text(String(row.displayTimestamp || "-"), cx + colWidths[0] / 2, y, { align: "center" });
+          cx += colWidths[0];
+          doc.text(String(row.resolvedPage || "-"), cx + colWidths[1] / 2, y, { align: "center" });
+          cx += colWidths[1];
+          doc.text(lines, cx + colWidths[2] / 2, y, { align: "center" });
+          cx += colWidths[2];
+          doc.text(String(row.durationLabel || "-"), cx + colWidths[3] / 2, y, { align: "center" });
+          y += rowH;
+        });
+      }
+
+      const totalPages = doc.getNumberOfPages();
+      for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setFillColor(224, 90, 79);
+        doc.rect(marginX, pageH - 14, 1.3, 5, "F");
+        doc.setFont("times", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(60, 64, 67);
+        doc.text(`página ${p} de ${totalPages}`, marginX + 4, pageH - 10.2);
+      }
+
+      const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        `${isPreview ? "inline" : "attachment"}; filename="estrato-auditoria.pdf"`
+      );
+      res.send(pdfBuffer);
+    } catch (err) {
+      console.error("[SIGRE Audit PDF] Erro ao gerar extracto:", err);
+      res.status(500).json({ success: false, error: "Erro interno ao gerar extracto em PDF." });
+    }
   });
 
   // ============================================================================

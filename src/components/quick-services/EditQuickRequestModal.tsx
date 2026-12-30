@@ -8,6 +8,21 @@ import { SigreLocationSelect } from '../ui/SigreLocationSelect';
 import { SigreAutoTextarea } from '../ui/SigreAutoTextarea';
 import { ModalShell } from '../ui/SigrePrimitives';
 import { normalizeProvinceName, normalizeMunicipioName } from '../../data/angolaLocations';
+import {
+  analyzeAngolaPhone,
+  analyzeEmailInput,
+  analyzeSalaryKz,
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeAngolaPhoneInput,
+  normalizeEmailInput,
+  normalizeSalaryKzInput,
+} from '../../utils/smartFieldHelpers';
+import {
+  AngolaPhoneLiveGuide,
+  EmailLiveGuide,
+  SalaryKzLiveGuide,
+  ServicePurposeSelector,
+} from '../ui/SmartFieldGuides';
 
 interface EditQuickRequestModalProps {
   isOpen: boolean;
@@ -158,6 +173,27 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
       setErrorMsg('O nome do requerente é obrigatório.');
       return;
     }
+    if (requesterPhone.trim()) {
+      const phoneCheck = analyzeAngolaPhone(requesterPhone, false);
+      if (!phoneCheck.isValid) {
+        setErrorMsg(phoneCheck.error || 'Número de telefone angolano inválido.');
+        return;
+      }
+    }
+    if (requesterEmail.trim()) {
+      const emailCheck = analyzeEmailInput(requesterEmail, false);
+      if (!emailCheck.isValid) {
+        setErrorMsg(emailCheck.error || 'Endereço de e-mail inválido.');
+        return;
+      }
+    }
+    if (request.serviceType === 'DECLARACAO_SERVICO' && salario.trim()) {
+      const salaryCheck = analyzeSalaryKz(salario, false);
+      if (!salaryCheck.isValid) {
+        setErrorMsg(salaryCheck.error || 'O salário não pode ser inferior a 100.000,00 Kz.');
+        return;
+      }
+    }
 
     setIsSaving(true);
     setErrorMsg(null);
@@ -231,13 +267,14 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
             ...sharedSigrePatch,
           };
         } else if (request.serviceType === 'DECLARACAO_SERVICO') {
+          const salaryNorm = normalizeSalaryKzInput(salario);
           nextDetails.sigreServico = {
             ...(prevDetails.sigreServico || {}),
             ...sharedSigrePatch,
             banco: banco.trim(),
             bancoFinal: banco.trim(),
             conta: conta.trim(),
-            salarioFormatado: salario.trim(),
+            salarioFormatado: salaryNorm || salario.trim(),
           };
         } else if (request.serviceType === 'GUIA_FERIAS') {
           nextDetails.sigreGuiaFerias = {
@@ -262,8 +299,8 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
         title: serviceTitle.trim() || request.title,
         status,
         requesterName: requesterName.trim(),
-        requesterPhone: requesterPhone.trim(),
-        requesterEmail: requesterEmail.trim(),
+        requesterPhone: normalizeAngolaPhoneInput(requesterPhone),
+        requesterEmail: normalizeEmailInput(requesterEmail),
         targetSchoolName: targetSchoolName.trim(),
         destinationSchoolName:
           request.serviceType === 'GUIA_TRANSFERENCIA'
@@ -391,10 +428,18 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
               <div>
                 <label className={labelClass}>Telefone / WhatsApp</label>
                 <input
-                  type="text"
+                  type="tel"
                   value={requesterPhone}
-                  onChange={(e) => setRequesterPhone(e.target.value)}
+                  onChange={(e) =>
+                    setRequesterPhone(autoStandardizeAngolaPhoneOnChange(e.target.value, requesterPhone))
+                  }
+                  onBlur={() => setRequesterPhone((prev) => normalizeAngolaPhoneInput(prev))}
+                  placeholder="+244 9XX XXX XXX"
                   className={inputClass}
+                />
+                <AngolaPhoneLiveGuide
+                  value={requesterPhone}
+                  onApplyFormatted={(formatted) => setRequesterPhone(formatted)}
                 />
               </div>
               <div>
@@ -403,7 +448,13 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
                   type="email"
                   value={requesterEmail}
                   onChange={(e) => setRequesterEmail(e.target.value)}
+                  onBlur={() => setRequesterEmail((prev) => normalizeEmailInput(prev))}
+                  placeholder="exemplo@dominio.ao"
                   className={inputClass}
+                />
+                <EmailLiveGuide
+                  value={requesterEmail}
+                  onApplySuggestion={(nextEmail) => setRequesterEmail(nextEmail)}
                 />
               </div>
               <div>
@@ -433,6 +484,11 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
                   value={purpose}
                   onChange={(e) => setPurpose(e.target.value)}
                   className={inputClass}
+                />
+                <ServicePurposeSelector
+                  serviceType={request.serviceType}
+                  value={purpose}
+                  onSelect={(text) => setPurpose(text)}
                 />
               </div>
               <div className="sm:col-span-2">
@@ -717,9 +773,16 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
                       <label className={labelClass}>Salário Líquido / Base (Kz)</label>
                       <input
                         type="text"
+                        inputMode="decimal"
                         value={salario}
                         onChange={(e) => setSalario(e.target.value)}
-                        className={inputClass}
+                        onBlur={() => setSalario((prev) => normalizeSalaryKzInput(prev))}
+                        placeholder="Ex.: 219.000,00"
+                        className={`${inputClass} tabular-nums`}
+                      />
+                      <SalaryKzLiveGuide
+                        value={salario}
+                        onApplyNormalized={(formatted) => setSalario(formatted)}
                       />
                     </div>
                   </>

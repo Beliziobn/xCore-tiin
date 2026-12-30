@@ -12,6 +12,12 @@ import {
   NativeOutlinedInput,
   NativeOutlinedSelect,
 } from '../../mobile-native';
+import {
+  autoStandardizeAngolaPhoneOnChange,
+  normalizeAngolaPhoneInput,
+  normalizeEmailInput,
+} from '../../../utils/smartFieldHelpers';
+import { AngolaPhoneLiveGuide, EmailLiveGuide } from '../../ui/SmartFieldGuides';
 import { safeArray } from '../../../utils/gradeDataSanitizer';
 import {
   countRealActiveTeachers,
@@ -26,6 +32,11 @@ import {
   ProfileModalType,
 } from '../../profile/ProfileOptionsSection';
 import { AccessDeniedGuard } from '../../common/AccessDeniedGuard';
+import { PersonalSignatureCard } from '../../shared/PersonalSignatureCard';
+import {
+  resolveSignatureForUser,
+  savePersonalSignatureRecord,
+} from '../../../utils/signatureRegistry';
 import {
   syncApplicationsFromServer,
   getOccupiedDmeCargos,
@@ -886,6 +897,19 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     icon: <Lock className="w-5 h-5" />,
                     onClick: () => setActiveModal('change-password'),
                   },
+                  {
+                    id: 'digital-signature',
+                    title: 'Assinatura digital',
+                    icon: <Edit3 className="w-5 h-5" />,
+                    onClick: () => {
+                      setActiveTab('configuracoes');
+                      window.setTimeout(() => {
+                        document
+                          .getElementById('zona-assinatura-digital')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 80);
+                    },
+                  },
                   ...(onOpenSettings
                     ? [
                         {
@@ -968,6 +992,44 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               externalActiveModal={activeModal}
               onCloseExternalModal={() => setActiveModal(null)}
             />
+
+            <div className="mt-6 pt-6 border-t border-[#E1E3E8]">
+              {(() => {
+                const resolved = resolveSignatureForUser(currentUser);
+                return (
+                  <PersonalSignatureCard
+                    profileScope="admin"
+                    signerName={
+                      adminData.name ||
+                      `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() ||
+                      'Director Municipal'
+                    }
+                    signerRoleLabel={
+                      adminData.roleTitle ||
+                      currentUser?.cargoTitle ||
+                      'Direcção Municipal da Educação de Quêssua'
+                    }
+                    signatureDataUrl={resolved.dataUrl}
+                    autoApplySignatureOnPdf={resolved.autoApply}
+                    onSave={async ({ signatureDataUrl, autoApplySignatureOnPdf }) => {
+                      savePersonalSignatureRecord(currentUser, {
+                        signatureDataUrl,
+                        autoApplySignatureOnPdf,
+                      });
+                      const synced = syncUpdatedUserProfileAcrossSystem(currentUser, {
+                        signatureDataUrl: signatureDataUrl ?? '',
+                        autoApplySignatureOnPdf,
+                      });
+                      onUpdateCurrentUser?.({
+                        ...synced,
+                        signatureDataUrl: signatureDataUrl || undefined,
+                        autoApplySignatureOnPdf,
+                      });
+                    }}
+                  />
+                );
+              })()}
+            </div>
           </div>
         )}
 
@@ -1078,21 +1140,36 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <NativeOutlinedInput
-              type="email"
-              label="E-mail Institucional"
-              required
-              value={newStaffEmail}
-              onChange={(e) => setNewStaffEmail(e.target.value)}
-              placeholder="nome@sigre.edu.ao"
-            />
-            <NativeOutlinedInput
-              type="tel"
-              label="Telefone"
-              value={newStaffPhone}
-              onChange={(e) => setNewStaffPhone(e.target.value)}
-              placeholder="9XX XXX XXX"
-            />
+            <div>
+              <NativeOutlinedInput
+                type="email"
+                label="E-mail Institucional"
+                required
+                value={newStaffEmail}
+                onChange={(e) => setNewStaffEmail(e.target.value)}
+                onBlur={() => setNewStaffEmail((prev) => normalizeEmailInput(prev))}
+                placeholder="nome@sigre.edu.ao"
+              />
+              <EmailLiveGuide
+                value={newStaffEmail}
+                required
+                onApplySuggestion={(nextEmail) => setNewStaffEmail(nextEmail)}
+              />
+            </div>
+            <div>
+              <NativeOutlinedInput
+                type="tel"
+                label="Telefone"
+                value={newStaffPhone}
+                onChange={(e) => setNewStaffPhone(autoStandardizeAngolaPhoneOnChange(e.target.value, newStaffPhone))}
+                onBlur={() => setNewStaffPhone((prev) => normalizeAngolaPhoneInput(prev))}
+                placeholder="+244 9XX XXX XXX"
+              />
+              <AngolaPhoneLiveGuide
+                value={newStaffPhone}
+                onApplyFormatted={(formatted) => setNewStaffPhone(formatted)}
+              />
+            </div>
           </div>
 
           <NativeOutlinedInput
