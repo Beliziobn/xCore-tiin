@@ -16,6 +16,8 @@ const MATERIAL_FONT_SRC = path.join(
 );
 
 const EXCLUDED_FILES = new Set(['server.cjs', 'server.cjs.map']);
+const EXCLUDED_TOP_DIRS = new Set(['downloads']);
+const DEBUG_ATTACHMENT_PREFIXES = ['Screenshot_', 'kworthmi-', 'Paste_'];
 
 function loadDotEnvIfPresent() {
   for (const envName of ['.env', '.env.local', '.env.production']) {
@@ -120,14 +122,27 @@ function writeVersionManifests(appVersion, buildId, builtAt, supabaseCfg) {
   }
 }
 
+function isExcludedBundleEntry(entry, srcDir) {
+  if (EXCLUDED_FILES.has(entry.name)) return true;
+  if (entry.name.endsWith('.map')) return true;
+  if (entry.isDirectory() && srcDir === DIST_DIR && EXCLUDED_TOP_DIRS.has(entry.name)) return true;
+  if (
+    entry.isFile() &&
+    srcDir.endsWith(path.join('assets', 'aistudio')) &&
+    DEBUG_ATTACHMENT_PREFIXES.some((p) => entry.name.startsWith(p))
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function copyDirectoryClean(srcDir, destDir) {
   fs.rmSync(destDir, { recursive: true, force: true });
   fs.mkdirSync(destDir, { recursive: true });
 
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const entry of entries) {
-    if (EXCLUDED_FILES.has(entry.name)) continue;
-    if (entry.name.endsWith('.map')) continue;
+    if (isExcludedBundleEntry(entry, srcDir)) continue;
 
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);

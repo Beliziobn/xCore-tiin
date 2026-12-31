@@ -1,0 +1,1 @@
+export{t as REPUBLIC_INSIGNIA_SRC,r as getCachedRepublicInsigniaSrc,n as loadRepublicInsigniaPngDataUrl,a as preloadRepublicInsignia}from"./angolaEmblem-CUW29Ue6.js";import"./SchoolSecretariatHub-B9POV1WN.js";

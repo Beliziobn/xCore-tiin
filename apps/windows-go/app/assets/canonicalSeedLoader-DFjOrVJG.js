@@ -1,0 +1,1 @@
+import{n}from"./rolldown-runtime-9C0vUP4u.js";import{a}from"./vendor-motion-CUqbG5K_.js";var e=n({loadCanonicalNetworkSeed:()=>o}),r=null,i=null;function t(){return r}async function o(){return r||(i||=a(()=>import(`./data-canonical-seed-BQovblUu.js`).then(n=>()=>(r=n,n)),[]).finally(()=>{i=null}))}export{t as n,o as r,e as t};

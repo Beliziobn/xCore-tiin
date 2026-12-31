@@ -11,7 +11,7 @@ android {
         applicationId = "com.sigre.quessua"
         minSdk = 26
         targetSdk = 35
-        versionCode = 243
+        versionCode = 244
         versionName = "2.4.0"
 
         buildConfigField(

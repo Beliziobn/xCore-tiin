@@ -1,7 +1,10 @@
 {
   "ok": true,
   "version": "2.4.0",
-  "buildId": "2.4.0-1e3f778c1cdd",
-  "builtAt": "2026-12-29T22:03:38.880Z",
-  "liveOrigin": "https://sigredmedoquessua.com"
+  "buildId": "2.4.0-7ef098936e42",
+  "builtAt": "2026-12-31T09:41:48.515Z",
+  "liveOrigin": "https://sigredmedoquessua.com",
+  "supabaseUrl": "https://nosjcrutqlikmlurixtb.supabase.co",
+  "supabaseAnonKey": "sb_publishable_6dWgBV1np8M33LqfD5N6LQ_p2T114Aa",
+  "supabaseFirebaseAuth": true
 }

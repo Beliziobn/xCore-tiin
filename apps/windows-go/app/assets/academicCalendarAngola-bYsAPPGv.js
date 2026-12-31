@@ -1,1 +1,0 @@
-var e=`2026/2027`,t=`Set–Jun (transição) · Set–Jul (exames: 6.ª, 9.ª e 12.ª)`;export{e as n,t};
