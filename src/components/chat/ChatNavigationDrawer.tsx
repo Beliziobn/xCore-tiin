@@ -140,7 +140,7 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
               )}
               <span
                 className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white ${
-                  onlineVisible ? 'bg-emerald-500' : 'bg-slate-300'
+                  onlineVisible ? 'bg-[#f75142]' : 'bg-[#E8E8ED]'
                 }`}
               />
             </div>

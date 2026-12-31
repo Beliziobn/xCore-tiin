@@ -243,7 +243,14 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                           }`}
                         >
                           {active && <SigreIcon name="check" size={13} hoverEffect="none" />}
-                          <span>{opt.label}</span>
+                          <span>
+                            {level.id === 'primario_regular' &&
+                            (opt.id === '5.ª Classe' || opt.id === '6.ª Classe')
+                              ? `${opt.label} (Regime Geral)`
+                              : level.id === 'primario_monodocencia_assistida'
+                                ? `${opt.label} (Monodocência Assistida)`
+                                : opt.label}
+                          </span>
                         </button>
                       );
                     })}
@@ -304,7 +311,12 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
             ? [value.curso || value.optionId, requireCiclo2Class ? value.classe : '']
                 .filter(Boolean)
                 .join(' · ')
-            : value.optionId
+            : level.id === 'primario_regular' &&
+                (value.optionId === '5.ª Classe' || value.optionId === '6.ª Classe')
+              ? `${value.optionId} (Regime Geral)`
+              : level.id === 'primario_monodocencia_assistida'
+                ? `${value.optionId} (Monodocência Assistida)`
+                : value.optionId
           : '';
 
         return (
@@ -411,7 +423,14 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                           }`}
                         >
                           {active && <SigreIcon name="check" size={13} hoverEffect="none" />}
-                          <span>{opt.label}</span>
+                          <span>
+                            {level.id === 'primario_regular' &&
+                            (opt.id === '5.ª Classe' || opt.id === '6.ª Classe')
+                              ? `${opt.label} (Regime Geral)`
+                              : level.id === 'primario_monodocencia_assistida'
+                                ? `${opt.label} (Monodocência Assistida)`
+                                : opt.label}
+                          </span>
                         </button>
                       );
                     })}

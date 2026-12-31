@@ -88,10 +88,47 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     [selectedClasse, activeRegimePedagogico]
   );
 
-  const scopedClasses = useMemo(() => {
+  const inferPdfAssignmentRegime = (
+    asg: TeacherTurmaAssignment,
+    normC: string
+  ): RegimePedagogico | undefined => {
+    if (!isFifthOrSixthClass(normC)) return undefined;
+    const rawReg = (asg as any)?.regimePedagogico || (asg as any)?.regime_pedagogico;
+    if (rawReg === 'MONODOCENCIA_ASSISTIDA' || rawReg === 'monodocencia_coadjuvada') {
+      return 'MONODOCENCIA_ASSISTIDA';
+    }
+    if (rawReg === 'REGIME_REGULAR') return 'REGIME_REGULAR';
+    const rawTurmaId = String((asg as any)?.turmaId || '');
+    if (rawTurmaId.includes('monodocencia-assistida') || rawTurmaId.includes('monodocencia_assistida')) {
+      return 'MONODOCENCIA_ASSISTIDA';
+    }
+    return resolveTurmaRegimePedagogico({
+      schoolId: safeMetadata.schoolId,
+      schoolName: safeMetadata.escola,
+      classe: normC,
+      turma: normalizeTurmaName(asg.turma),
+      turmaId: rawTurmaId || undefined,
+      fallback: 'REGIME_REGULAR',
+    });
+  };
+
+  const scopedClassOptions = useMemo(() => {
     if (!hasTeacherScope || !teacherAssignedTurmas) return null;
-    return Array.from(new Set(teacherAssignedTurmas.map((a) => normalizeClasseName(a.gradeClass))));
-  }, [hasTeacherScope, teacherAssignedTurmas]);
+    const seen = new Set<string>();
+    const list: Array<{ value: string; classe: string; regime?: RegimePedagogico; label: string }> = [];
+    for (const a of teacherAssignedTurmas) {
+      const normC = normalizeClasseName(a.gradeClass);
+      const reg = inferPdfAssignmentRegime(a, normC);
+      const value = isFifthOrSixthClass(normC) ? `${normC}::${reg || 'REGIME_REGULAR'}` : normC;
+      if (seen.has(value)) continue;
+      seen.add(value);
+      const label = isFifthOrSixthClass(normC)
+        ? `${normC} — ${reg === 'MONODOCENCIA_ASSISTIDA' ? 'Monodocência Assistida' : 'Regime Geral'}`
+        : normC;
+      list.push({ value, classe: normC, regime: reg, label });
+    }
+    return list;
+  }, [hasTeacherScope, teacherAssignedTurmas, safeMetadata.schoolId, safeMetadata.escola]);
 
   const scopedTurmasForClass = useMemo(() => {
     if (!hasTeacherScope || !teacherAssignedTurmas) return null;
@@ -99,11 +136,18 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     return Array.from(
       new Set(
         teacherAssignedTurmas
-          .filter((a) => normalizeClasseName(a.gradeClass) === normC)
+          .filter((a) => {
+            if (normalizeClasseName(a.gradeClass) !== normC) return false;
+            if (isFifthOrSixthClass(normC) && activeRegimePedagogico) {
+              const reg = inferPdfAssignmentRegime(a, normC);
+              if (reg && reg !== activeRegimePedagogico) return false;
+            }
+            return true;
+          })
           .map((a) => normalizeTurmaName(a.turma))
       )
     );
-  }, [hasTeacherScope, teacherAssignedTurmas, selectedClasse]);
+  }, [hasTeacherScope, teacherAssignedTurmas, selectedClasse, activeRegimePedagogico, safeMetadata.schoolId, safeMetadata.escola]);
 
   const classDisciplinas = useMemo(() => {
     if (!hasTeacherScope || !teacherAssignedTurmas) return fullClassDisciplinas;
@@ -570,30 +614,54 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
               <GraduationCap className="w-3.5 h-3.5 text-[#383B42]" />
               <span className="text-xs font-semibold text-[#6E6E73]">Classe:</span>
               <select
-                value={selectedClasse}
+                value={
+                  isFifthOrSixthClass(selectedClasse)
+                    ? `${selectedClasse}::${selectedRegime56}`
+                    : selectedClasse
+                }
                 onChange={(e) => {
-                  const nextC = e.target.value;
+                  const [nextC, rawReg] = e.target.value.split('::');
+                  const explicitReg =
+                    rawReg === 'MONODOCENCIA_ASSISTIDA' || rawReg === 'REGIME_REGULAR'
+                      ? (rawReg as RegimePedagogico)
+                      : undefined;
                   setSelectedClasse(nextC);
+                  if (explicitReg) setSelectedRegime56(explicitReg);
                   if (hasTeacherScope && teacherAssignedTurmas) {
                     const turmasForNext = Array.from(
                       new Set(
                         teacherAssignedTurmas
-                          .filter((a) => normalizeClasseName(a.gradeClass) === normalizeClasseName(nextC))
+                          .filter((a) => {
+                            if (normalizeClasseName(a.gradeClass) !== normalizeClasseName(nextC)) {
+                              return false;
+                            }
+                            if (explicitReg && isFifthOrSixthClass(nextC)) {
+                              const reg = inferPdfAssignmentRegime(a, normalizeClasseName(nextC));
+                              if (reg && reg !== explicitReg) return false;
+                            }
+                            return true;
+                          })
                           .map((a) => normalizeTurmaName(a.turma))
                       )
                     );
                     if (turmasForNext.length > 0 && !turmasForNext.includes(normalizeTurmaName(selectedTurma))) {
                       setSelectedTurma(turmasForNext[0]);
                     }
+                    const nextDiscs = getDisciplinasForClass(nextC, explicitReg);
+                    if (selectedDisciplineFilter !== 'TODAS' && !nextDiscs.includes(selectedDisciplineFilter)) {
+                      setSelectedDisciplineFilter(nextDiscs[0] || 'Língua Portuguesa');
+                    }
                   } else {
                     const nextRegime = isFifthOrSixthClass(nextC)
-                      ? resolveTurmaRegimePedagogico({
+                      ? explicitReg ||
+                        resolveTurmaRegimePedagogico({
                           schoolId: safeMetadata.schoolId,
                           schoolName: safeMetadata.escola,
                           classe: nextC,
                           turma: selectedTurma,
                           fallback: selectedRegime56,
-                        }) || selectedRegime56
+                        }) ||
+                        selectedRegime56
                       : undefined;
                     if (nextRegime) setSelectedRegime56(nextRegime);
                     const nextDiscs = getDisciplinasForClass(nextC, nextRegime);
@@ -604,10 +672,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 }}
                 className="text-xs font-semibold text-[#232529] bg-transparent outline-none cursor-pointer"
               >
-                {scopedClasses && scopedClasses.length > 0 ? (
-                  scopedClasses.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                {scopedClassOptions && scopedClassOptions.length > 0 ? (
+                  scopedClassOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
                     </option>
                   ))
                 ) : (
@@ -622,8 +690,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                       <option value="PRAEER - Etapa 2">PRAEER - Etapa 2</option>
                     </optgroup>
                     <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (0–10 · Anexo I)">
-                      <option value="5ª Classe">5ª Classe</option>
-                      <option value="6ª Classe">6ª Classe</option>
+                      <option value="5ª Classe::REGIME_REGULAR">5ª Classe — Regime Geral (9 disc.)</option>
+                      <option value="5ª Classe::MONODOCENCIA_ASSISTIDA">5ª Classe — Monodocência Assistida (7 disc.)</option>
+                      <option value="6ª Classe::REGIME_REGULAR">6ª Classe — Regime Geral (9 disc.)</option>
+                      <option value="6ª Classe::MONODOCENCIA_ASSISTIDA">6ª Classe — Monodocência Assistida (7 disc.)</option>
                     </optgroup>
                     <optgroup label="PRAEER · Mista 1–10 Valores + Qualitativa (Anexo I)">
                       <option value="PRAEER - Etapa 3">PRAEER - Etapa 3</option>

@@ -340,16 +340,16 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                   {/* Estado online */}
                   <div className="flex items-center justify-between gap-3 px-3.5 py-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white border border-slate-200/70">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white border border-[#E8E8ED]">
                         <span
                           className={`h-3 w-3 rounded-full ${
-                            onlineVisible ? 'bg-emerald-500' : 'bg-slate-300'
+                            onlineVisible ? 'bg-[#f75142]' : 'bg-[#E8E8ED]'
                           }`}
                         />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900">Estado online</p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-sm font-semibold text-[#232529]">Estado online</p>
+                        <p className="text-xs text-[#6E6E73]">
                           {onlineVisible ? 'Ativado' : 'Desativado'}
                         </p>
                       </div>
@@ -362,7 +362,7 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                       aria-label="Alternar estado online"
                       onClick={handleToggleOnline}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                        onlineVisible ? 'bg-emerald-500' : 'bg-slate-300'
+                        onlineVisible ? 'bg-[#f75142]' : 'bg-[#E8E8ED]'
                       }`}
                     >
                       <span
@@ -539,7 +539,7 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                             width={0.84}
                             height={0.84}
                             rx={0.22}
-                            fill="#0F172A"
+                            fill="#232529"
                           />
                         ) : null
                       )
@@ -562,8 +562,8 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                 >
                   {qrResetFeedback ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      <span className="text-emerald-700">Código QR reposto</span>
+                      <Check className="h-3.5 w-3.5 text-[#f75142]" />
+                      <span className="text-[#232529]">Código QR reposto</span>
                     </>
                   ) : (
                     <>

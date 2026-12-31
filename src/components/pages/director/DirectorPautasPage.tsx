@@ -77,27 +77,39 @@ import {
 } from '../../../services/miniPautaWorkflowService';
 import { MobileFilterChips } from '../../mobile-native/MobileFilterChips';
 
-const PAUTA_CLASS_OPTIONS = [
-  'Iniciação',
-  '1ª Classe',
-  '2ª Classe',
-  '3ª Classe',
-  '4ª Classe',
-  '5ª Classe',
-  '6ª Classe',
-  '7ª Classe',
-  '8ª Classe',
-  '9ª Classe',
-  '10ª Classe',
-  '11ª Classe',
-  '12ª Classe',
-  'Módulo 1',
-  'Módulo 2',
-  'Módulo 3',
-  'PRAEER Etapa 1',
-  'PRAEER Etapa 2',
-  'PRAEER Etapa 3',
-] as const;
+const PAUTA_CLASS_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'Iniciação', label: 'Iniciação' },
+  { id: '1ª Classe', label: '1ª Classe' },
+  { id: '2ª Classe', label: '2ª Classe' },
+  { id: '3ª Classe', label: '3ª Classe' },
+  { id: '4ª Classe', label: '4ª Classe' },
+  { id: '5ª Classe::REGIME_REGULAR', label: '5ª Classe (Regime Geral)' },
+  { id: '5ª Classe::MONODOCENCIA_ASSISTIDA', label: '5ª Classe (Monodoc. Assistida)' },
+  { id: '6ª Classe::REGIME_REGULAR', label: '6ª Classe (Regime Geral)' },
+  { id: '6ª Classe::MONODOCENCIA_ASSISTIDA', label: '6ª Classe (Monodoc. Assistida)' },
+  { id: '7ª Classe', label: '7ª Classe' },
+  { id: '8ª Classe', label: '8ª Classe' },
+  { id: '9ª Classe', label: '9ª Classe' },
+  { id: '10ª Classe', label: '10ª Classe' },
+  { id: '11ª Classe', label: '11ª Classe' },
+  { id: '12ª Classe', label: '12ª Classe' },
+  { id: 'Módulo 1', label: 'Módulo 1' },
+  { id: 'Módulo 2', label: 'Módulo 2' },
+  { id: 'Módulo 3', label: 'Módulo 3' },
+  { id: 'PRAEER Etapa 1', label: 'PRAEER Etapa 1' },
+  { id: 'PRAEER Etapa 2', label: 'PRAEER Etapa 2' },
+  { id: 'PRAEER Etapa 3', label: 'PRAEER Etapa 3' },
+];
+
+const parsePautaClassKey = (
+  raw: string
+): { classe: string; regime: RegimePedagogico | null } => {
+  const [rawClasse, rawRegime] = String(raw || '').split('::');
+  if (rawRegime === 'MONODOCENCIA_ASSISTIDA' || rawRegime === 'REGIME_REGULAR') {
+    return { classe: rawClasse, regime: rawRegime };
+  }
+  return { classe: rawClasse, regime: null };
+};
 
 interface DirectorPautasPageProps {
   onOpenGetStarted: () => void;
@@ -1088,11 +1100,16 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 Classe
               </span>
               <MobileFilterChips
-                chips={PAUTA_CLASS_OPTIONS.map((cls) => ({ id: cls, label: cls }))}
-                activeId={selectedClasse}
-                onChange={(cls) => {
-                  setSelectedClasse(cls);
-                  setManualRegime56(null);
+                chips={[...PAUTA_CLASS_OPTIONS]}
+                activeId={
+                  isFifthOrSixthClass(selectedClasse)
+                    ? `${selectedClasse}::${activeRegimePedagogico || 'REGIME_REGULAR'}`
+                    : selectedClasse
+                }
+                onChange={(rawKey) => {
+                  const { classe, regime } = parsePautaClassKey(rawKey);
+                  setSelectedClasse(classe);
+                  setManualRegime56(regime);
                 }}
               />
             </div>
@@ -1298,10 +1315,15 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 </label>
                 <select
                   id="director-pauta-select-classe"
-                  value={selectedClasse}
+                  value={
+                    isFifthOrSixthClass(selectedClasse)
+                      ? `${selectedClasse}::${activeRegimePedagogico || 'REGIME_REGULAR'}`
+                      : selectedClasse
+                  }
                   onChange={(e) => {
-                    setSelectedClasse(e.target.value);
-                    setManualRegime56(null);
+                    const { classe, regime } = parsePautaClassKey(e.target.value);
+                    setSelectedClasse(classe);
+                    setManualRegime56(regime);
                   }}
                   className="w-full bg-[#F3F5F8] border-0 rounded-[14px] px-3 py-2.5 text-xs font-semibold text-[#232529] focus:bg-white focus:ring-2 focus:ring-[#E05A4F]/25 outline-none cursor-pointer transition-colors"
                 >
@@ -1314,9 +1336,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     <option value="PRAEER Etapa 1">PRAEER Etapa 1</option>
                     <option value="PRAEER Etapa 2">PRAEER Etapa 2</option>
                   </optgroup>
-                  <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (Regime por Turma)">
-                    <option value="5ª Classe">5ª Classe</option>
-                    <option value="6ª Classe">6ª Classe</option>
+                  <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (Regime Geral · 9 disc.)">
+                    <option value="5ª Classe::REGIME_REGULAR">5ª Classe — Regime Geral (9 disc.)</option>
+                    <option value="6ª Classe::REGIME_REGULAR">6ª Classe — Regime Geral (9 disc.)</option>
+                  </optgroup>
+                  <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (Monodocência Assistida · 7 disc.)">
+                    <option value="5ª Classe::MONODOCENCIA_ASSISTIDA">5ª Classe — Monodocência Assistida (7 disc.)</option>
+                    <option value="6ª Classe::MONODOCENCIA_ASSISTIDA">6ª Classe — Monodocência Assistida (7 disc.)</option>
                   </optgroup>
                   <optgroup label="PRAEER · Mista 1–10 Valores + Qualitativa (Anexo I)">
                     <option value="PRAEER Etapa 3">PRAEER Etapa 3</option>

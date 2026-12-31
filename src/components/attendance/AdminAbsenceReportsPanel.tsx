@@ -34,12 +34,12 @@ function getStatusVisual(status: AbsenceReportStatus): {
   Icon: React.ComponentType<{ className?: string }>;
 } {
   if (status === 'homologado') {
-    return { label: 'Homologado (Visto)', textClass: 'text-[#16A34A]', Icon: CheckCircle2 };
+    return { label: 'Homologado (Visto)', textClass: 'text-[#232529]', Icon: CheckCircle2 };
   }
   if (status === 'devolvido') {
-    return { label: 'Devolvido à Escola', textClass: 'text-[#DC2626]', Icon: RotateCcw };
+    return { label: 'Devolvido à Escola', textClass: 'text-[#f75142]', Icon: RotateCcw };
   }
-  return { label: 'Aguardando Visto', textClass: 'text-[#D97706]', Icon: Clock };
+  return { label: 'Aguardando Visto', textClass: 'text-[#6E6E73]', Icon: Clock };
 }
 
 export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> = ({
@@ -187,17 +187,17 @@ export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> =
         </div>
         <div className="p-4 sm:p-5">
           <div className="text-xs text-[#6E6E73]">Aguardando Visto DME</div>
-          <div className="text-2xl font-bold text-[#D97706] mt-1">{counts.submetido}</div>
+          <div className="text-2xl font-bold text-[#383B42] mt-1">{counts.submetido}</div>
           <div className="text-[11px] text-[#6E6E73] mt-0.5">Pendentes de despacho</div>
         </div>
         <div className="p-4 sm:p-5">
           <div className="text-xs text-[#6E6E73]">Homologados</div>
-          <div className="text-2xl font-bold text-[#16A34A] mt-1">{counts.homologado}</div>
+          <div className="text-2xl font-bold text-[#232529] mt-1">{counts.homologado}</div>
           <div className="text-[11px] text-[#6E6E73] mt-0.5">Visto oficial concedido</div>
         </div>
         <div className="p-4 sm:p-5">
           <div className="text-xs text-[#6E6E73]">Devolvidos</div>
-          <div className="text-2xl font-bold text-[#DC2626] mt-1">{counts.devolvido}</div>
+          <div className="text-2xl font-bold text-[#f75142] mt-1">{counts.devolvido}</div>
           <div className="text-[11px] text-[#6E6E73] mt-0.5">Em esclarecimento na escola</div>
         </div>
       </div>
@@ -410,7 +410,7 @@ export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> =
                   type="button"
                   onClick={() => handleDecision('homologado')}
                   disabled={isReviewing}
-                  className="h-10 px-4 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                  className="h-10 px-4 rounded-lg bg-[#232529] hover:bg-[#383B42] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   {isReviewing ? 'A registar despacho...' : 'Homologar / Dar Visto DME'}
@@ -497,7 +497,7 @@ export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> =
                           <td className="py-2.5 px-3 text-[#4B5563]">{row.shift}</td>
                           <td className="py-2.5 px-3 text-[#4B5563]">{formatDatePtShort(row.date)}</td>
                           <td className="py-2.5 px-3 font-semibold">
-                            <span className={row.justified ? 'text-[#16A34A]' : 'text-[#DC2626]'}>
+                            <span className={row.justified ? 'text-[#232529]' : 'text-[#f75142]'}>
                               {row.justified ? 'Justificada' : 'Injustificada'}
                             </span>
                           </td>

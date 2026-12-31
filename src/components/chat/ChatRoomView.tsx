@@ -729,8 +729,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                 }
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
                   conversation.status === 'resolved'
-                    ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
-                    : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    ? 'bg-[#F3F5F8] text-[#383B42] hover:bg-[#E8E8ED]'
+                    : 'bg-[#232529] text-white hover:bg-[#383B42]'
                 }`}
               >
                 {conversation.status === 'resolved' ? (
@@ -1021,7 +1021,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                             <div className="flex items-start gap-2.5">
                               <span
                                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                                  isOwn ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-600'
+                                  isOwn ? 'bg-white/20 text-white' : 'bg-[#F3F5F8] text-[#232529]'
                                 }`}
                               >
                                 <MapPin className="h-4.5 w-4.5" />
@@ -1060,7 +1060,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                             <div className="flex items-center gap-2">
                               <span
                                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                                  isOwn ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-700'
+                                  isOwn ? 'bg-white/20 text-white' : 'bg-[#f75142]/10 text-[#f75142]'
                                 }`}
                               >
                                 <GraduationCap className="h-4 w-4" />
@@ -1473,7 +1473,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                     disabled={isSendingLocation}
                     className="flex flex-col items-center gap-1.5 text-slate-700 hover:text-slate-950"
                   >
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm active:scale-95 transition-transform">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#232529] text-white shadow-sm active:scale-95 transition-transform">
                       <MapPin className="h-5 w-5" />
                     </span>
                     <span className="text-[11px] font-semibold">Localização</span>
@@ -1485,7 +1485,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                     disabled={isUploading}
                     className="flex flex-col items-center gap-1.5 text-slate-700 hover:text-slate-950"
                   >
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm active:scale-95 transition-transform">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#383B42] text-white shadow-sm active:scale-95 transition-transform">
                       <Paperclip className="h-5 w-5" />
                     </span>
                     <span className="text-[11px] font-semibold">Ficheiros</span>
@@ -1496,7 +1496,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                     onClick={() => setActiveTray('pautas')}
                     className="flex flex-col items-center gap-1.5 text-slate-700 hover:text-slate-950"
                   >
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500 text-white shadow-sm active:scale-95 transition-transform">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#f75142]/12 text-[#f75142] shadow-sm active:scale-95 transition-transform">
                       <GraduationCap className="h-5 w-5" />
                     </span>
                     <span className="text-[11px] font-semibold">Pautas / Notas</span>
@@ -1577,7 +1577,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                         onClick={() => void handleSharePautaTemplate(tpl)}
                         className="flex items-start gap-2.5 rounded-xl bg-white p-2.5 text-left border border-slate-200/70 hover:border-slate-300 transition-colors"
                       >
-                        <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                        <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-[#f75142]" />
                         <div className="min-w-0">
                           <p className="truncate text-xs font-bold text-slate-900">{tpl.title}</p>
                           <p className="line-clamp-2 text-[11px] text-slate-500">{tpl.detail}</p>

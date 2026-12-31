@@ -50,12 +50,12 @@ function getStatusMeta(status: AbsenceReportRecord['status']): {
   Icon: React.ComponentType<{ className?: string }>;
 } {
   if (status === 'homologado') {
-    return { label: 'Homologado pela DME', colorClass: 'text-[#16A34A]', Icon: CheckCircle2 };
+    return { label: 'Homologado pela DME', colorClass: 'text-[#232529]', Icon: CheckCircle2 };
   }
   if (status === 'devolvido') {
-    return { label: 'Devolvido pela DME', colorClass: 'text-[#DC2626]', Icon: RotateCcw };
+    return { label: 'Devolvido pela DME', colorClass: 'text-[#f75142]', Icon: RotateCcw };
   }
-  return { label: 'Submetido à DME', colorClass: 'text-[#D97706]', Icon: Clock };
+  return { label: 'Submetido à DME', colorClass: 'text-[#6E6E73]', Icon: Clock };
 }
 
 export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProps> = ({
@@ -414,7 +414,7 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
                         <td className="py-2.5 px-3 text-[#4B5563]">{row.shift}</td>
                         <td className="py-2.5 px-3 text-[#4B5563]">{formatDatePtShort(row.date)}</td>
                         <td className="py-2.5 px-3 font-semibold">
-                          <span className={row.justified ? 'text-[#16A34A]' : 'text-[#DC2626]'}>
+                          <span className={row.justified ? 'text-[#232529]' : 'text-[#f75142]'}>
                             {row.justified ? 'Justificada' : 'Injustificada'}
                           </span>
                         </td>
@@ -496,8 +496,8 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
       ) : (
         <div className="space-y-4">
           {lastSubmitted && (
-            <div className="p-3.5 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-xs text-[#14532D]">
+            <div className="p-3.5 rounded-lg border border-[#E8E8ED] bg-[#F3F5F8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-[#232529]">
                 <span className="font-semibold">Envio confirmado · Protocolo {lastSubmitted.protocolo}</span>
                 <span className="mx-1.5">·</span>
                 <span>{lastSubmitted.periodLabel} já disponível no painel da Administração (DME).</span>
@@ -506,7 +506,7 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
                 type="button"
                 onClick={() => handleExportPdf(lastSubmitted)}
                 disabled={Boolean(isExportingId)}
-                className="h-8 px-3 rounded-md bg-[#166534] hover:bg-[#14532D] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="h-8 px-3 rounded-md bg-[#232529] hover:bg-[#383B42] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 Baixar PDF Oficial

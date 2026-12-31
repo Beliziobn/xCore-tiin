@@ -32,7 +32,7 @@ export const EmailLiveGuide: React.FC<EmailLiveGuideProps> = ({
   return (
     <div className={`mt-1.5 space-y-1 text-[11px] leading-snug ${className}`}>
       {analysis.isValid ? (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#15803D]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#232529]">
           <span className="font-medium">✓ E-mail válido</span>
           {analysis.typoSuggestion && onApplySuggestion && (
             <button
@@ -46,15 +46,15 @@ export const EmailLiveGuide: React.FC<EmailLiveGuideProps> = ({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#6E6E73]">
-          <span className={analysis.steps.hasLocal ? 'text-[#15803D] font-medium' : 'text-[#6E6E73]'}>
+          <span className={analysis.steps.hasLocal ? 'text-[#232529] font-medium' : 'text-[#6E6E73]'}>
             {analysis.steps.hasLocal ? '✓' : '○'} Nome
           </span>
           <span aria-hidden="true" className="text-[#C4C7C5]">·</span>
-          <span className={analysis.steps.hasAt ? 'text-[#15803D] font-medium' : 'text-[#6E6E73]'}>
+          <span className={analysis.steps.hasAt ? 'text-[#232529] font-medium' : 'text-[#6E6E73]'}>
             {analysis.steps.hasAt ? '✓' : '○'} @
           </span>
           <span aria-hidden="true" className="text-[#C4C7C5]">·</span>
-          <span className={analysis.steps.hasValidTld ? 'text-[#15803D] font-medium' : 'text-[#6E6E73]'}>
+          <span className={analysis.steps.hasValidTld ? 'text-[#232529] font-medium' : 'text-[#6E6E73]'}>
             {analysis.steps.hasValidTld ? '✓' : '○'} Domínio (.com / .ao)
           </span>
           {!analysis.steps.noSpaces && (
@@ -136,7 +136,7 @@ export const AngolaPhoneLiveGuide: React.FC<AngolaPhoneLiveGuideProps> = ({
   return (
     <div className={`mt-1.5 text-[11px] leading-snug tabular-nums ${className}`}>
       {analysis.isValid ? (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#15803D]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#232529]">
           <span className="font-medium">
             ✓ Padrão Angola ({analysis.detectedType === 'fixo' ? 'fixo' : 'móvel'}): {analysis.formatted}
           </span>

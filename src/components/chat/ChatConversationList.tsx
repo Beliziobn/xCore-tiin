@@ -359,7 +359,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                   isSupport
                     ? 'bg-slate-800'
                     : conv.initiatedByDme
-                      ? 'bg-[#0F2C59]'
+                      ? 'bg-[#232529]'
                       : 'bg-slate-600'
                 }`}
               >
@@ -410,7 +410,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                   {conv.unreadCount > 99 ? '99+' : conv.unreadCount}
                 </span>
               ) : conv.type === 'support' && conv.status === 'resolved' ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#232529]" />
               ) : null}
             </div>
           </div>
@@ -679,7 +679,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                         {getInitials(note.authorName)}
                       </div>
                     )}
-                    <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-emerald-500" />
+                    <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-[#f75142]" />
                   </div>
 
                   <span className="mt-1.5 w-full truncate text-[11px] font-medium text-slate-700">
@@ -713,8 +713,8 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                   <span
                     className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-white ${
                       colleague.online !== false && onlineVisible
-                        ? 'bg-emerald-500'
-                        : 'bg-slate-300'
+                        ? 'bg-[#f75142]'
+                        : 'bg-[#E8E8ED]'
                     }`}
                   />
                 </div>
@@ -967,7 +967,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                     onClick={() => setSupportFilter('resolved')}
                     className={`flex-1 rounded-full py-1.5 text-xs font-semibold transition-colors ${
                       supportFilter === 'resolved'
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-[#232529] text-white'
                         : 'bg-[#F3F5F8] text-slate-600 hover:bg-slate-200/70'
                     }`}
                   >

@@ -525,7 +525,7 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
       {/* Subtle institutional top bar */}
       <div className="relative z-10 flex items-center justify-between px-5 pt-6 pb-3 bg-gradient-to-b from-slate-950/85 to-transparent">
         <div className="flex items-center gap-2 text-xs font-medium text-white/80">
-          <ShieldCheck className="h-4 w-4 text-emerald-400" />
+          <ShieldCheck className="h-4 w-4 text-white/90" />
           <span>Chamada Institucional SIGRE · Encriptada ponto-a-ponto</span>
         </div>
         {phase === 'connected' && (
@@ -616,7 +616,7 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
               onClick={handleAcceptIncoming}
               className="flex flex-col items-center gap-2"
             >
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg hover:bg-emerald-400 active:scale-95 transition-all">
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#232529] ring-2 ring-white/25 text-white shadow-lg hover:bg-[#383B42] active:scale-95 transition-all">
                 {isVideo ? <Video className="h-7 w-7" /> : <Phone className="h-7 w-7" />}
               </span>
               <span className="text-xs font-semibold text-white/85">Aceitar</span>

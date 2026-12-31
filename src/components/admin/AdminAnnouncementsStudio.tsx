@@ -531,10 +531,10 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
 
             {/* Sugestão automática de correcção de artigos / crase */}
             {articleIssues.length > 0 && (
-              <div className="mt-2 rounded-xl bg-[#fff8f0] border border-[#f59e0b]/35 p-3 space-y-2">
+              <div className="mt-2 rounded-xl bg-[#F3F5F8] border border-[#E8E8ED] p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#92400e]">
-                    <Sparkles className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#232529]">
+                    <Sparkles className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                     <span>
                       {articleIssues.length === 1
                         ? 'Sugestão de artigo institucional'
@@ -551,11 +551,11 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                 </div>
                 <div className="space-y-1">
                   {articleIssues.slice(0, 3).map((issue) => (
-                    <p key={issue.id} className="text-[11px] text-[#78350f] leading-snug">
+                    <p key={issue.id} className="text-[11px] text-[#383B42] leading-snug">
                       <span className="line-through opacity-75">{issue.found}</span>
                       {' → '}
                       <strong className="font-semibold text-[#232529]">{issue.suggestion}</strong>
-                      <span className="text-[#92400e]/85"> · {issue.reason}</span>
+                      <span className="text-[#6E6E73]"> · {issue.reason}</span>
                     </p>
                   ))}
                 </div>

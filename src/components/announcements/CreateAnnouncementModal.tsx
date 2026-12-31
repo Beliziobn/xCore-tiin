@@ -436,9 +436,9 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
               const issues = detectInstitutionalArticleIssues(`${title}\n${headline}\n${description}`);
               if (issues.length === 0) return null;
               return (
-                <div className="rounded-[14px] bg-[#FFF8F0] border border-[#F59E0B]/35 px-3.5 py-2.5 space-y-1.5">
+                <div className="rounded-[14px] bg-[#F3F5F8] border border-[#E8E8ED] px-3.5 py-2.5 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-semibold text-[#92400E]">
+                    <span className="text-[12px] font-semibold text-[#232529]">
                       {issues.length === 1
                         ? 'Sugestão de artigo institucional detectada'
                         : `${issues.length} sugestões de artigos institucionais`}
@@ -450,16 +450,16 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                         setHeadline((p) => applyInstitutionalArticleFixes(p));
                         setDescription((p) => applyInstitutionalArticleFixes(p));
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-[#1F1F1F] hover:bg-[#383B42] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-[#232529] hover:bg-[#383B42] text-white text-[11px] font-semibold transition-colors cursor-pointer"
                     >
                       Corrigir artigos
                     </button>
                   </div>
                   {issues.slice(0, 2).map((issue) => (
-                    <p key={issue.id} className="text-[11.5px] text-[#78350F]">
+                    <p key={issue.id} className="text-[11.5px] text-[#383B42]">
                       <span className="line-through opacity-75">{issue.found}</span>
                       {' → '}
-                      <strong className="font-semibold text-[#1F1F1F]">{issue.suggestion}</strong>
+                      <strong className="font-semibold text-[#232529]">{issue.suggestion}</strong>
                     </p>
                   ))}
                 </div>

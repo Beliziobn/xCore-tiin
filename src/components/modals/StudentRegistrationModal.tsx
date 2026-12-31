@@ -528,12 +528,18 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
   const [nivelSelection, setNivelSelection] = useState<SingleLevelSelection | null>(() => {
     if (initialData) {
+      const initReg =
+        (initialData as any).regimePedagogico || (initialData as any).regime_pedagogico;
       const norm = normalizeLegacyEducationLevel({
         levelId: (initialData as any).nivelEnsino,
         modalidade: initialData.tipoEscolaModalidade,
         classe: initialData.classeEtapaModulo || initialData.classe,
         optionId: (initialData as any).opcaoNivel || initialData.cursosCiclo2?.[0] || initialData.classeEtapaModulo || initialData.classe,
         curso: initialData.cursosCiclo2?.[0],
+        regimeClasse:
+          initReg === 'MONODOCENCIA_ASSISTIDA' || initReg === 'monodocencia_coadjuvada'
+            ? 'monodocencia_coadjuvada'
+            : undefined,
       });
       return {
         levelId: norm.levelId,
@@ -1144,12 +1150,18 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       if (initialData.tipoEscolaModalidade) setTipoEscolaModalidade(initialData.tipoEscolaModalidade);
       if (initialData.naturezaEscola) setNaturezaEscola(initialData.naturezaEscola);
       const rawInitClass = initialData.classeEtapaModulo || initialData.classe;
+      const initReg =
+        (initialData as any).regimePedagogico || (initialData as any).regime_pedagogico;
       const normInit = normalizeLegacyEducationLevel({
         levelId: (initialData as any).nivelEnsino,
         modalidade: nextModality,
         classe: rawInitClass,
         optionId: (initialData as any).opcaoNivel || initialData.cursosCiclo2?.[0] || rawInitClass,
         curso: initialData.cursosCiclo2?.[0],
+        regimeClasse:
+          initReg === 'MONODOCENCIA_ASSISTIDA' || initReg === 'monodocencia_coadjuvada'
+            ? 'monodocencia_coadjuvada'
+            : undefined,
       });
       setNivelSelection({
         levelId: normInit.levelId,
@@ -2111,7 +2123,13 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 <span className="text-[12px] font-semibold text-[#E05A4F]">
                   {nivelSelection.levelId === 'secundario_ii_ciclo'
                     ? `${nivelSelection.curso} · ${nivelSelection.classe}`
-                    : nivelSelection.optionId}
+                    : isFifthOrSixthClass(nivelSelection.classe || nivelSelection.optionId)
+                      ? `${nivelSelection.optionId} · ${
+                          nivelSelection.levelId === 'primario_monodocencia_assistida'
+                            ? 'Monodocência Assistida'
+                            : 'Regime Geral'
+                        }`
+                      : nivelSelection.optionId}
                 </span>
               )}
             </div>
@@ -2145,6 +2163,70 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 }}
               />
             </div>
+
+            {/* Escolha explícita entre Regime Geral e Monodocência Assistida para 5.ª e 6.ª Classe */}
+            {isFifthOrSixthClass(classeEtapaModulo) && (
+              <div className="rounded-[18px] bg-[#F8F9FA] ring-1 ring-[#E8E8ED] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold text-[#232529]">
+                    Tipo de {classeEtapaModulo} <span className="text-[#E05A4F]">*</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#6E6E73]">
+                    {selectedRegime56 === 'MONODOCENCIA_ASSISTIDA'
+                      ? '7 disciplinas oficiais'
+                      : '9 disciplinas oficiais'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNivelSelection((prev) => ({
+                        levelId: 'primario_regular',
+                        optionId: prev?.optionId || classeEtapaModulo,
+                        classe: prev?.classe || classeEtapaModulo,
+                        curso: '',
+                      }));
+                      setSelectedTurmaId('');
+                      clearErr('turma');
+                    }}
+                    className={`min-h-[48px] px-3 py-2.5 rounded-[14px] text-left transition-all cursor-pointer border ${
+                      selectedRegime56 !== 'MONODOCENCIA_ASSISTIDA'
+                        ? 'bg-white border-[#E05A4F] ring-2 ring-[#E05A4F]/15 text-[#232529]'
+                        : 'bg-[#F3F5F8] border-transparent text-[#383B42] hover:bg-white hover:border-[#E8E8ED]'
+                    }`}
+                  >
+                    <div className="text-[12.5px] font-bold">Regime Geral</div>
+                    <div className="text-[11px] text-[#6E6E73]">
+                      {classeEtapaModulo} · 9 disciplinas
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNivelSelection((prev) => ({
+                        levelId: 'primario_monodocencia_assistida',
+                        optionId: prev?.optionId || classeEtapaModulo,
+                        classe: prev?.classe || classeEtapaModulo,
+                        curso: '',
+                      }));
+                      setSelectedTurmaId('');
+                      clearErr('turma');
+                    }}
+                    className={`min-h-[48px] px-3 py-2.5 rounded-[14px] text-left transition-all cursor-pointer border ${
+                      selectedRegime56 === 'MONODOCENCIA_ASSISTIDA'
+                        ? 'bg-white border-[#E05A4F] ring-2 ring-[#E05A4F]/15 text-[#232529]'
+                        : 'bg-[#F3F5F8] border-transparent text-[#383B42] hover:bg-white hover:border-[#E8E8ED]'
+                    }`}
+                  >
+                    <div className="text-[12.5px] font-bold">Monodocência Assistida</div>
+                    <div className="text-[11px] text-[#6E6E73]">
+                      {classeEtapaModulo} · 7 disciplinas
+                    </div>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {fieldErrors.classeEtapaModulo && (
               <p role="alert" className="text-[12px] text-[#E05A4F] font-medium">
