@@ -999,7 +999,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 {currentStudent.name}
               </h2>
               <p className="text-[13px] text-[#5F6368] mt-0.5 truncate">
-                {currentStudent.classe} · Turma {currentStudent.turma} · {currentStudent.periodo}
+                {currentStudent.classe}, Turma {currentStudent.turma}, {currentStudent.periodo}
               </p>
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F3F5F8] text-[#1F1F1F] text-[11px] font-semibold">
@@ -1046,7 +1046,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             {
               id: 'mobile-download-boletim',
               title: isExportingBoletim ? 'A gerar boletim PDF...' : officialReportMeta.shortTitle,
-              subtitle: `Ano Lectivo 2026 · ${currentStudent.classe}`,
+              subtitle: `Ano Lectivo 2026, ${currentStudent.classe}`,
               icon: <Download className="w-4 h-4" />,
               showChevron: true,
               disabled: isExportingBoletim,
@@ -1388,9 +1388,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   Pauta de Avaliação Curricular
                 </span>
                 <span className="text-[11px] font-semibold text-[#1F1F1F] bg-white border border-[#E1E3E8] px-2.5 py-0.5 rounded-full max-w-full break-words">
-                  {activeRegime === 'primario_1_6' && '2ª, 5ª e 6ª Classe · Escala Quantitativa 0 a 10 (Positiva ≥ 5)'}
-                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe · Escala 0 a 20 (Positiva ≥ 10)'}
-                  {activeRegime === 'iniciacao' && 'Pré-Escolar, 1ª, 3ª e 4ª Classe · Qualitativa (Anexo I)'}
+                  {activeRegime === 'primario_1_6' && '2ª, 5ª e 6ª Classe, Escala Quantitativa 0 a 10 (Positiva ≥ 5)'}
+                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe, Escala 0 a 20 (Positiva ≥ 10)'}
+                  {activeRegime === 'iniciacao' && 'Pré-Escolar, 1ª, 3ª e 4ª Classe, Qualitativa (Anexo I)'}
                 </span>
               </div>
 
@@ -2055,7 +2055,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               items={classAnnouncements.map((ad) => ({
                 id: `mobile-ad-${ad.id}`,
                 title: ad.title,
-                subtitle: `${ad.category} · Prazo: ${new Date(ad.expirationDate).toLocaleDateString('pt-PT')}`,
+                subtitle: `${ad.category}, Prazo: ${new Date(ad.expirationDate).toLocaleDateString('pt-PT')}`,
                 icon: <Megaphone className="w-4 h-4" />,
                 showChevron: true,
                 onClick: () => setSelectedAnnouncement(ad),

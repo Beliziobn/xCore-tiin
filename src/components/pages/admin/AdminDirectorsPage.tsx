@@ -906,10 +906,10 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                         {d?.schoolName || 'Unidade Escolar'}
                       </p>
                       <p className="font-mono truncate">
-                        B.I.: {dossier?.biNif || '—'} · Mandato desde {d?.appointmentYear || '—'}
+                        B.I.: {dossier?.biNif || '—'}, Mandato desde {d?.appointmentYear || '—'}
                       </p>
                       <p className="tabular-nums truncate">
-                        {d?.teachersCount ?? 0} docentes · {d?.studentsCount ?? 0} alunos · {dossier?.naturezaEscola || 'Pública'}
+                        {d?.teachersCount ?? 0} docentes, {d?.studentsCount ?? 0} alunos, {dossier?.naturezaEscola || 'Pública'}
                       </p>
                     </div>
 

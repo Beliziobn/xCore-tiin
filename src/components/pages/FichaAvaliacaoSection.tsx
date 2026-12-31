@@ -824,7 +824,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                         </p>
                       </div>
                       <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F3F4F6] text-[#1F1F1F]">
-                        {quantLabel} · {qualLabel}
+                        {quantLabel}, {qualLabel}
                       </span>
                     </div>
 
@@ -1071,8 +1071,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             id="ficha-avaliacao-a4-sheet"
             className="bg-white w-full min-w-[640px] md:min-w-0 print:min-w-0 max-w-[210mm] p-6 sm:p-10 md:px-[16mm] md:py-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto font-normal"
             style={{
-              fontFamily:
-                "'Century Gothic', CenturyGothic, AppleGothic, 'URW Gothic L', 'Avant Garde', sans-serif",
+              fontFamily: "'Times New Roman', Times, serif",
               fontSize: '8pt',
               fontWeight: 400,
               lineHeight: 1.4,

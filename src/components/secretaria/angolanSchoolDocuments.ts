@@ -656,7 +656,7 @@ export function buildAngolanDocumentContent(
 
   const bodyParagraphs: string[] = [];
   let title = meta.label.toUpperCase();
-  let subtitle: string | undefined = `Documento n.º ${code} · Ano Lectivo ${academicYear}`;
+  let subtitle: string | undefined = `Documento n.º ${code}, Ano Lectivo ${academicYear}`;
   let showGradesTable = false;
 
   switch (opts.type) {
@@ -675,7 +675,7 @@ export function buildAngolanDocumentContent(
 
     case 'boletim_notas':
       title = 'BOLETIM INDIVIDUAL DE NOTAS TRIMESTRAIS';
-      subtitle = `${gradeClass} · Turma ${turma} · Turno da ${shift} · Ano Lectivo ${academicYear}`;
+      subtitle = `${gradeClass}, Turma ${turma}, Turno da ${shift}, Ano Lectivo ${academicYear}`;
       showGradesTable = true;
       bodyParagraphs.push(
         `Registo oficial das avaliações contínuas e trimestrais do(a) aluno(a) ${studentName} (Proc. ${processNumber}), correspondente ao ${cycleLabel}.`
@@ -684,7 +684,7 @@ export function buildAngolanDocumentContent(
 
     case 'certificado_habilitacoes':
       title = 'CERTIFICADO DE HABILITAÇÕES';
-      subtitle = `Registo n.º ${code} · ${cycleLabel}`;
+      subtitle = `Registo n.º ${code}, ${cycleLabel}`;
       showGradesTable = true;
       bodyParagraphs.push(
         `A Direcção da ${schoolName} certifica que ${studentName}, filho(a) de ${filiation}, nascido(a) em ${birthDate}, natural de ${naturalidade}, portador(a) do documento n.º ${studentBi}, concluiu com aproveitamento a ${gradeClass} (${cycleLabel}) no Ano Lectivo de ${academicYear}, tendo obtido a média final de ${overallAverage.toFixed(1)} valores (${overallAverageWord}).`
@@ -697,7 +697,7 @@ export function buildAngolanDocumentContent(
     case 'guia_transferencia': {
       const dest = pdfSafe(opts.destinationSchool || 'Estabelecimento de Ensino de Destino');
       title = 'GUIA OFICIAL DE TRANSFERÊNCIA';
-      subtitle = `Guia n.º ${code} · Ano Lectivo ${academicYear}`;
+      subtitle = `Guia n.º ${code}, Ano Lectivo ${academicYear}`;
       showGradesTable = true;
       bodyParagraphs.push(
         `A Direcção da ${schoolName} transfere para a ${dest}, a pedido do(a) Encarregado(a) de Educação (${guardianName}), o(a) aluno(a) ${studentName}, filho(a) de ${filiation}, nascido(a) em ${birthDate}, portador(a) do documento n.º ${studentBi}, Processo n.º ${processNumber}.`
@@ -713,7 +713,7 @@ export function buildAngolanDocumentContent(
 
     case 'historico_escolar':
       title = 'HISTÓRICO ESCOLAR CONSOLIDADO';
-      subtitle = `Processo n.º ${processNumber} · Registo n.º ${code}`;
+      subtitle = `Processo n.º ${processNumber}, Registo n.º ${code}`;
       showGradesTable = true;
       bodyParagraphs.push(
         `Apresenta-se o registo consolidado do percurso escolar de ${studentName}, natural de ${naturalidade}, nascido(a) em ${birthDate}, referente à frequência na ${schoolName} (${cycleLabel}).`
@@ -797,7 +797,7 @@ export function buildAngolanDocumentContent(
     rightSignerTitle: pdfSafe(opts.directorTitle || 'O(A) Director(a) da Escola'),
     rightSignerName: pdfSafe(opts.directorName || 'Direcção da Escola'),
     rightSignatureUrl: directorSig,
-    footerNote: `${municipality}, ${issueDateLong} · Emitido via SIGRE (${code})`,
+    footerNote: `${municipality}, ${issueDateLong}, Emitido via SIGRE (${code})`,
   };
 }
 
@@ -903,7 +903,7 @@ export async function exportAngolanOfficialDocumentPdf(
   doc.setFillColor(248, 249, 251);
   doc.roundedRect(marginX, y, innerW, 24, 2, 2, 'FD');
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(95, 99, 104);
   doc.text('NOME DO(A) ALUNO(A)', marginX + 4, y + 5.5);
@@ -912,12 +912,12 @@ export async function exportAngolanOfficialDocumentPdf(
   doc.text('TURNO', marginX + 70, y + 15);
   doc.text('PROCESSO N.º', marginX + 106, y + 15);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(31, 31, 31);
   doc.text(pdfSafe(content.studentName), marginX + 4, y + 10.2);
   doc.text(pdfSafe(content.studentBi), marginX + 106, y + 10.2);
-  doc.text(pdfSafe(`${content.gradeClass} · Turma ${content.turma}`), marginX + 4, y + 19.8);
+  doc.text(pdfSafe(`${content.gradeClass}, Turma ${content.turma}`), marginX + 4, y + 19.8);
   doc.text(pdfSafe(content.shift), marginX + 70, y + 19.8);
   doc.text(pdfSafe(content.processNumber), marginX + 106, y + 19.8);
   y += 32;
@@ -950,7 +950,7 @@ export async function exportAngolanOfficialDocumentPdf(
     doc.setFillColor(243, 245, 248);
     doc.setDrawColor(180, 185, 192);
     doc.rect(marginX, y, innerW, 7.5, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(8.2);
     doc.setTextColor(31, 31, 31);
     let cx = marginX;
@@ -961,7 +961,7 @@ export async function exportAngolanOfficialDocumentPdf(
     });
     y += 7.5;
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8.5);
     content.subjects.forEach((row) => {
       if (y > pageH - 65) {
@@ -981,7 +981,7 @@ export async function exportAngolanOfficialDocumentPdf(
       ];
       cols.forEach((c, idx) => {
         const tx = c.align === 'left' ? rx + 2.5 : rx + c.w / 2;
-        doc.setFont('helvetica', idx === 4 ? 'bold' : 'normal');
+        doc.setFont('times', idx === 4 ? 'bold' : 'normal');
         doc.text(vals[idx], tx, y + 4.7, { align: c.align });
         rx += c.w;
       });
@@ -992,7 +992,7 @@ export async function exportAngolanOfficialDocumentPdf(
     doc.setFillColor(248, 249, 251);
     doc.setDrawColor(180, 185, 192);
     doc.rect(marginX, y, innerW, 8, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(8.5);
     doc.text(
       `Média Geral: ${content.overallAverage.toFixed(1)} (${pdfSafe(content.overallAverageWord)})`,
@@ -1010,7 +1010,7 @@ export async function exportAngolanOfficialDocumentPdf(
     doc.setDrawColor(224, 90, 79);
     doc.setFillColor(254, 246, 245);
     doc.roundedRect(marginX, y, innerW, 20, 2, 2, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(31, 31, 31);
     doc.text(`Data: ${pdfSafe(content.meetingDate || content.issueDateNumeric)}`, marginX + 5, y + 7);
@@ -1059,7 +1059,7 @@ export async function exportAngolanOfficialDocumentPdf(
   // Rodapé com barra coral
   doc.setFillColor(224, 90, 79);
   doc.rect(marginX, pageH - 14, 1.3, 5, 'F');
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(95, 99, 104);
   doc.text(pdfSafe(content.footerNote), marginX + 4, pageH - 10.3);

@@ -554,16 +554,16 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               <p className="text-xs text-[#6E6E73] mt-1 m-0 tabular-nums">
                 <span className="font-semibold text-[#232529]">{totalSchools}</span>{' '}
                 {totalSchools === 1 ? 'escola' : 'escolas'}
-                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span className="mx-1.5" aria-hidden="true">—</span>
                 <span className="font-semibold text-[#232529]">{totalStudents}</span>{' '}
                 {totalStudents === 1 ? 'aluno' : 'alunos'}
-                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span className="mx-1.5" aria-hidden="true">—</span>
                 <span className="font-semibold text-[#232529]">{totalTeachers}</span>{' '}
                 {totalTeachers === 1 ? 'docente' : 'docentes'}
-                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span className="mx-1.5" aria-hidden="true">—</span>
                 <span className="font-semibold text-[#232529]">{uniqueTurmas}</span>{' '}
                 {uniqueTurmas === 1 ? 'turma' : 'turmas'}
-                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span className="mx-1.5" aria-hidden="true">—</span>
                 <span>{ACADEMIC_CALENDAR_SUMMARY_SHORT}</span>
               </p>
             </div>
@@ -846,13 +846,13 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
 
                     <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug tabular-nums">
                       <p className="truncate">
-                        {row.school?.directorName || 'Sem director'} · {row.school?.codigoSIGE || 'SIGE'}
+                        {row.school?.directorName || 'Sem director'}, {row.school?.codigoSIGE || 'SIGE'}
                       </p>
                       <p>
-                        Alunos: <strong className="text-[#1F1F1F]">{row.studentsCount}</strong> ({row.femaleCount} F) · Docentes: <strong className="text-[#1F1F1F]">{row.teachersCount}</strong>
+                        Alunos: <strong className="text-[#1F1F1F]">{row.studentsCount}</strong> ({row.femaleCount} F), Docentes: <strong className="text-[#1F1F1F]">{row.teachersCount}</strong>
                       </p>
                       <p>
-                        Turmas {row.turmasCount} · Salas {row.roomsCount} · Docs {row.withDocs}/{row.withoutDocs} pend.
+                        Turmas {row.turmasCount}, Salas {row.roomsCount}, Docs {row.withDocs}/{row.withoutDocs} pend.
                       </p>
                     </div>
 
@@ -939,7 +939,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                           </p>
                           <p className="text-[11px] text-[#6E6E73] truncate m-0 mt-0.5 leading-snug">
                             <span>{row.school.directorName || 'Sem director'}</span>
-                            <span className="mx-1.5" aria-hidden="true">·</span>
+                            <span className="mx-1.5" aria-hidden="true">—</span>
                             <span className="font-mono text-[11px]">
                               {row.school.codigoSIGE || 'SIGE'}
                             </span>

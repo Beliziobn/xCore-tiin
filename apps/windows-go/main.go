@@ -698,6 +698,20 @@ func buildNativeInitScript() string {
       print: function() { try { window.print(); } catch(e) {} return Promise.resolve({ ok: true }); },
       printCurrentPage: function() { try { window.print(); } catch(e) {} return Promise.resolve({ ok: true }); },
       reload: function() { window.location.reload(); },
+      promoteLivePortal: function() {
+        var cur = String((window.location && window.location.origin) || '').toLowerCase();
+        if (cur.indexOf('sigredmedoquessua.com') !== -1) return Promise.resolve(false);
+        if (typeof window.sigreNativeCheckLivePortal === 'function') {
+          return window.sigreNativeCheckLivePortal().then(function(ok) {
+            if (ok) {
+              window.location.replace('https://sigredmedoquessua.com/?platform=exe');
+              return true;
+            }
+            return false;
+          }).catch(function() { return false; });
+        }
+        return Promise.resolve(false);
+      },
       saveBase64File: saveNative
     };
 
@@ -921,6 +935,10 @@ func main() {
 		return map[string]any{"ok": true, "filePath": savedPath}
 	})
 
+	_ = w.Bind("sigreNativeCheckLivePortal", func() bool {
+		return resolveStartupPortalURL("") != ""
+	})
+
 	startupURL := resolveStartupPortalURL(targetURL)
 	applyWindowIconAndMaximize(w.Window())
 	w.SetTitle(appTitle)
@@ -931,7 +949,7 @@ func main() {
 }
 
 func resolveStartupPortalURL(fallbackURL string) string {
-	client := &http.Client{Timeout: 1800 * time.Millisecond}
+	client := &http.Client{Timeout: 3500 * time.Millisecond}
 	probeURL := fmt.Sprintf("%s/version.json?t=%d", livePortalOrigin, time.Now().UnixMilli())
 	resp, err := client.Get(probeURL)
 	if err != nil {

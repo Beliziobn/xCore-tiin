@@ -763,7 +763,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                           {r.nome}
                         </h3>
                         <p className="text-xs text-[#5F6368] mt-0.5 truncate">
-                          {r.funcao} · {r.cat} ({r.grau})
+                          {r.funcao}, {r.cat} ({r.grau})
                         </p>
                       </div>
                       <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-[#F3F4F6] text-[#1F1F1F]">
@@ -773,7 +773,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
 
                     <div className="space-y-1 text-xs text-[#1F1F1F]">
                       <p className="font-mono">
-                        Agente <strong className="text-[#1F1F1F]">{r.agente}</strong> · {r.dias} dias
+                        Agente <strong className="text-[#1F1F1F]">{r.agente}</strong>, {r.dias} dias
                       </p>
                       <p className="text-[#5F6368] line-clamp-1">
                         {escLabel}

@@ -40,7 +40,7 @@ export async function exportTurmaStudentListToPDF(
 
   return runWithActionProgress(
     {
-      label: `A emitir Lista Nominal (${data.metadata.classe} · ${data.metadata.turma})`,
+      label: `A emitir Lista Nominal (${data.metadata.classe}, ${data.metadata.turma})`,
       detail: 'A carregar motor PDF e insígnia oficial...',
       doneDetail: 'Lista nominal descarregada em PDF.',
       category: 'pdf',
@@ -132,7 +132,7 @@ export async function exportTurmaStudentListToPDF(
     y += 8;
   }
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.setFontSize(10);
   pdf.setTextColor(0, 0, 0);
   pdf.text('REPÚBLICA DE ANGOLA', centerX, y, { align: 'center' });
@@ -154,54 +154,47 @@ export async function exportTurmaStudentListToPDF(
   y += 5.5;
 
   // =========================================================================
-  // 2. IDENTIFICAÇÃO DA ESCOLA E DA TURMA (a), b), c) — BORDAS 0.3mm PRETAS)
+  // 2. CABEÇALHO RESUMIDO SEM TABELA NEM RÓTULOS REDUNDANTES
   // =========================================================================
-  const idRowH = 6.8;
-  pdf.setLineWidth(0.3);
+  const scopeParts = [
+    !/todas/i.test(data.metadata.classe) ? data.metadata.classe : '',
+    !/todas/i.test(data.metadata.turma) ? `Turma ${cleanTurma}` : '',
+    !/todos/i.test(data.metadata.turno) ? data.metadata.turno : '',
+    !/todas/i.test(data.metadata.sala) ? `Sala ${cleanSala}` : '',
+  ].filter(Boolean);
+  const escolaLabel = /todas/i.test(data.metadata.escola)
+    ? 'Quêssua, Malanje — Todas as Escolas'
+    : `${data.metadata.escola}, Quêssua`;
+  const showProfessor =
+    data.metadata.professorTitular &&
+    !/equipa docente|sem docente/i.test(data.metadata.professorTitular);
+  const summaryLine =
+    (scopeParts.length > 0 ? scopeParts.join(', ') : 'Todas as classes e turmas') +
+    (showProfessor ? ` — Prof.: ${data.metadata.professorTitular}` : '');
 
-  // Linha 1: a) Malanje | b) Quêssua
-  const halfW = usableWidth / 2;
-  pdf.rect(marginX, y, halfW, idRowH);
-  pdf.rect(marginX + halfW, y, halfW, idRowH);
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8);
-  pdf.text('a) Província: Malanje', marginX + 3, y + 4.6);
-  pdf.text('b) Município: Quêssua', marginX + halfW + 3, y + 4.6);
-  y += idRowH;
-
-  // Linha 2: c) Escola / Instituição
-  pdf.rect(marginX, y, usableWidth, idRowH);
-  pdf.text(`c) Escola / Instituição: ${data.metadata.escola}`, marginX + 3, y + 4.6);
-  y += idRowH;
-
-  // Linha 3: Classe | Turma | Período | Sala
-  const metaWidths = [42, 32, 68, 36]; // sum = 178
-  const metaTexts = [
-    `Classe: ${data.metadata.classe}`,
-    `Turma: ${cleanTurma}`,
-    `Período: ${data.metadata.turno}`,
-    `Sala: ${cleanSala}`,
-  ];
-  let mx = marginX;
-  for (let i = 0; i < metaWidths.length; i++) {
-    pdf.rect(mx, y, metaWidths[i], idRowH);
-    pdf.text(metaTexts[i], mx + 3, y + 4.6);
-    mx += metaWidths[i];
-  }
-  y += idRowH;
-
-  // Linha 4: Professor da Turma | Data de Emissão
-  pdf.rect(marginX, y, halfW, idRowH);
-  pdf.rect(marginX + halfW, y, halfW, idRowH);
-  pdf.text(`Professor(a) da Turma: ${data.metadata.professorTitular}`, marginX + 3, y + 4.6);
-  pdf.text(`Data de Emissão: ${data.metadata.dataEmissao}`, marginX + halfW + 3, y + 4.6);
-  y += idRowH + 6;
+  pdf.setFont('times', 'bold');
+  pdf.setFontSize(9);
+  pdf.text(escolaLabel, marginX, y);
+  pdf.setFont('times', 'normal');
+  pdf.text(data.metadata.dataEmissao, marginX + usableWidth, y, { align: 'right' });
+  y += 4.5;
+  pdf.text(summaryLine, marginX, y);
+  pdf.text(
+    `${data.students.length} aluno${data.students.length === 1 ? '' : 's'}`,
+    marginX + usableWidth,
+    y,
+    { align: 'right' }
+  );
+  y += 2.2;
+  pdf.setLineWidth(0.35);
+  pdf.line(marginX, y, marginX + usableWidth, y);
+  y += 6;
 
   // =========================================================================
   // 3. TABELA NOMINAL DOS ALUNOS
   // =========================================================================
   const drawSectionTitle = (title: string) => {
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.setFontSize(10);
     pdf.setTextColor(0, 0, 0);
     pdf.text(title, marginX, y);
@@ -212,7 +205,7 @@ export async function exportTurmaStudentListToPDF(
     const headerH = 7;
     let cx = marginX;
     pdf.setLineWidth(0.3);
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.setFontSize(10);
     pdf.setTextColor(0, 0, 0);
 
@@ -234,7 +227,7 @@ export async function exportTurmaStudentListToPDF(
     const rowH = 6.5;
     let cx = marginX;
     pdf.setLineWidth(0.3);
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont('times', 'normal');
     pdf.setFontSize(8);
     pdf.setTextColor(0, 0, 0);
 
@@ -248,7 +241,7 @@ export async function exportTurmaStudentListToPDF(
       } else if (col.key === 'classeTurma') {
         const c = (student.classe || '').replace(/\s*Classe/i, '');
         const t = (student.turma || '').replace(/^Turma\s+/i, 'T.');
-        val = [c, t].filter(Boolean).join(' · ') || '—';
+        val = [c, t].filter(Boolean).join(', ') || '—';
       } else if (col.key === 'genero') {
         val = student.genero;
       } else if (col.key === 'dataNascimento') {
@@ -286,7 +279,7 @@ export async function exportTurmaStudentListToPDF(
 
   if (data.students.length === 0) {
     pdf.rect(marginX, y, usableWidth, 10);
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont('times', 'normal');
     pdf.setFontSize(8);
     pdf.text('Nenhum aluno registado para os critérios selecionados.', centerX, y + 6.5, {
       align: 'center',
@@ -297,7 +290,7 @@ export async function exportTurmaStudentListToPDF(
       if (y + rowH > maxPageY) {
         pdf.addPage('a4', 'portrait');
         y = marginTop + 2;
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(10);
         pdf.text(
           `${data.metadata.escola.toUpperCase()} — ${data.metadata.classe} (${data.metadata.turma}) — Continuação`,
@@ -330,7 +323,7 @@ export async function exportTurmaStudentListToPDF(
 
   pdf.setTextColor(0, 0, 0);
   pdf.setDrawColor(0, 0, 0);
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.setFontSize(10);
   pdf.text('O(A) Professor(a) da Turma', colCenter1, y, { align: 'center' });
   pdf.text('O(A) Subdirector(a) Pedagógico(a)', colCenter2, y, { align: 'center' });
@@ -354,7 +347,7 @@ export async function exportTurmaStudentListToPDF(
   pdf.line(colCenter2 - 38, y, colCenter2 + 38, y);
   y += 4.8;
 
-  pdf.setFont('helvetica', 'normal');
+  pdf.setFont('times', 'normal');
   pdf.setFontSize(8.5);
   pdf.text(data.metadata.professorTitular, colCenter1, y, { align: 'center' });
   pdf.text(data.metadata.subdiretorPedagogico, colCenter2, y, { align: 'center' });

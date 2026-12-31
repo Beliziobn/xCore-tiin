@@ -188,7 +188,7 @@ function getMessagePreviewText(m: ChatMessageRecord): string {
 }
 
 function parseLocationMessage(body: string): { label: string; coords?: string; mapUrl?: string } | null {
-  if (!body.startsWith('📍 Localização · ')) return null;
+  if (!body.startsWith('📍 Localização, ')) return null;
   const lines = body.split('\n').map((l) => l.trim()).filter(Boolean);
   const label = lines[0].replace('📍 Localização · ', '').trim();
   const coordsLine = lines.find((l) => l.startsWith('Coordenadas:'));
@@ -201,7 +201,7 @@ function parseLocationMessage(body: string): { label: string; coords?: string; m
 }
 
 function parsePautaMessage(body: string): { title: string; school: string; detail: string } | null {
-  if (!body.startsWith('📊 SIGRE Pautas · ')) return null;
+  if (!body.startsWith('📊 SIGRE Pautas, ')) return null;
   const lines = body.split('\n').map((l) => l.trim()).filter(Boolean);
   const title = lines[0].replace('📊 SIGRE Pautas · ', '').trim();
   const school = (lines[1] || '').replace(/^Unidade:\s*/i, '').trim();
@@ -487,7 +487,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     const sendFormattedLocation = async (coords: string, label: string) => {
       const cleanCoords = coords.replace(/\s+/g, '');
       const payload = [
-        `📍 Localização · ${label}`,
+        `📍 Localização, ${label}`,
         `Coordenadas: ${coords}`,
         `https://maps.google.com/?q=${cleanCoords}`,
       ].join('\n');
@@ -523,7 +523,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     setActiveTray('none');
     const unitLabel = currentActor.schoolName || 'Direcção Municipal da Educação de Quêssua';
     const payload = [
-      `📊 SIGRE Pautas · ${template.title}`,
+      `📊 SIGRE Pautas, ${template.title}`,
       `Unidade: ${unitLabel}`,
       template.detail,
     ].join('\n');
@@ -632,14 +632,14 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       ? isDme && conversation.otherParticipant
         ? `${getActorCargoLabel(conversation.otherParticipant)}${
             conversation.otherParticipant.schoolName
-              ? ` · ${conversation.otherParticipant.schoolName}`
+              ? `, ${conversation.otherParticipant.schoolName}`
               : ''
           }`
-        : 'Canal Oficial DME · Atendimento Técnico'
+        : 'Canal Oficial DME, Atendimento Técnico'
       : conversation.otherParticipant
         ? `${getActorCargoLabel(conversation.otherParticipant)}${
             conversation.otherParticipant.schoolName
-              ? ` · ${conversation.otherParticipant.schoolName}`
+              ? `, ${conversation.otherParticipant.schoolName}`
               : ''
           }`
         : 'Conversa Institucional';
@@ -844,7 +844,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                         )}
                         <span>{msg.body}</span>
                         <span className="text-[10px] text-slate-400">
-                          · {formatMessageTime(msg.createdAt)}
+                         , {formatMessageTime(msg.createdAt)}
                         </span>
                       </div>
                     </div>
@@ -1616,7 +1616,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
                         >
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[11px] font-bold text-slate-700">
-                              {sm.senderName} · {formatMessageTime(sm.createdAt)}
+                              {sm.senderName}, {formatMessageTime(sm.createdAt)}
                             </p>
                             <p className="truncate text-xs text-slate-600">
                               {getMessagePreviewText(sm)}
@@ -1658,7 +1658,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
               <div>
                 <h4 className="text-sm font-bold text-slate-950">Enviar fotografia</h4>
                 <p className="text-[11px] text-slate-500">
-                  {pendingGalleryImage.file.name} · {formatFileSize(pendingGalleryImage.file.size)}
+                  {pendingGalleryImage.file.name}, {formatFileSize(pendingGalleryImage.file.size)}
                 </p>
               </div>
               <button

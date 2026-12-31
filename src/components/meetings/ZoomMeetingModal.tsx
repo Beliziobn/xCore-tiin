@@ -1153,7 +1153,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
         zIndexClass="z-[100]"
         closeOnBackdrop={false}
         title={roomTitle}
-        subtitle={`WebRTC Directo · ${formatDuration(durationSeconds)}`}
+        subtitle={`WebRTC Directo, ${formatDuration(durationSeconds)}`}
         headerRight={
           <button
             type="button"

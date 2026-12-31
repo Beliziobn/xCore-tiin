@@ -598,7 +598,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
 
                           <span className="text-[11px] text-[#6E6E73] font-mono">
                             {recordedAt
-                              ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} · ${recordedBy || 'Docente'}`
+                              ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}, ${recordedBy || 'Docente'}`
                               : 'Registo definitivo'}
                           </span>
                         </div>
@@ -670,7 +670,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
         isOpen={confirmModalOpen}
         onClose={() => setConfirmModalOpen(false)}
         title="Confirmar Gravação Definitiva"
-        subtitle={`${formattedDateFriendly} · ${Object.keys(pendingMarks).length} aluno(s)`}
+        subtitle={`${formattedDateFriendly}, ${Object.keys(pendingMarks).length} aluno(s)`}
         icon="lock"
         maxWidthClass="max-w-md"
         footer={

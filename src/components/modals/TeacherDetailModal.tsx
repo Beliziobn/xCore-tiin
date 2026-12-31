@@ -297,7 +297,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                   />
                 </div>
                 <p className="text-[13px] text-[#5F6368] mt-0.5 truncate">
-                  {[funcaoLabel, schoolName].filter(Boolean).join(' · ') || pedagogicalSummary}
+                  {[funcaoLabel, schoolName].filter(Boolean).join(', ') || pedagogicalSummary}
                 </p>
                 <p className="text-[12px] font-medium text-[#5F6368] mt-0.5 truncate">
                   {pedagogicalSummary}
@@ -563,7 +563,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
         isOpen={contactSheetOpen}
         onClose={() => setContactSheetOpen(false)}
         name={fullName}
-        subtitle={[funcaoLabel, schoolName].filter(Boolean).join(' · ') || undefined}
+        subtitle={[funcaoLabel, schoolName].filter(Boolean).join(', ') || undefined}
         phone={current.telefone}
         email={current.email}
       />

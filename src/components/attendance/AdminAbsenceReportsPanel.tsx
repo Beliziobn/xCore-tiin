@@ -307,7 +307,7 @@ export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> =
                       <td className="py-3 px-3.5">
                         <div className="font-semibold text-[#1E2024]">{rep.schoolName}</div>
                         <div className="text-[11px] text-[#6E6E73]">
-                          {rep.submittedBy} · {formatDatePtShort(rep.submittedAt)}
+                          {rep.submittedBy}, {formatDatePtShort(rep.submittedAt)}
                         </div>
                       </td>
                       <td className="py-3 px-3.5 text-[#374151] whitespace-nowrap">
@@ -375,12 +375,12 @@ export const AdminAbsenceReportsPanel: React.FC<AdminAbsenceReportsPanelProps> =
         mobileFullScreen
         title={
           selectedReport
-            ? `Relatório Oficial de Faltas · ${selectedReport.protocolo}`
+            ? `Relatório Oficial de Faltas, ${selectedReport.protocolo}`
             : 'Relatório Oficial de Faltas'
         }
         subtitle={
           selectedReport
-            ? `${selectedReport.schoolName} · ${selectedReport.periodLabel} · Remetido por ${selectedReport.submittedBy}`
+            ? `${selectedReport.schoolName}, ${selectedReport.periodLabel}, Remetido por ${selectedReport.submittedBy}`
             : undefined
         }
         footer={

@@ -44,7 +44,7 @@ export const Hero: React.FC<HeroProps> = React.memo(({
     'Serviços Rápidos — Pedidos dos Utilizadores': 'Serviços Rápidos e Pedidos',
     'Registo e Declarações Oficiais': 'Declarações e Registo Oficial',
   };
-  const pillParts = [roleLabel, unitLabel].filter(Boolean).join(' · ');
+  const pillParts = [roleLabel, unitLabel].filter(Boolean).join(', ');
 
   /* =====================================================================
    * 1. VERSÃO APP NATIVO (Material Design 3 Light — #FFFFFF / #E05A4F)

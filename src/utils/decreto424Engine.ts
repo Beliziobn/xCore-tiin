@@ -688,7 +688,7 @@ export function getOfficialReportMetadata(classe: string = ''): OfficialReportMe
       code: 'RDEC',
       title: 'RELATÓRIO DE DESEMPENHO ESCOLAR DA CRIANÇA (RDEC)',
       shortTitle: 'Emitir RDEC (PDF)',
-      legalBasis: 'Art. 20.º · Decreto Executivo n.º 424/25',
+      legalBasis: 'Art. 20.º, Decreto Executivo n.º 424/25',
     };
   }
   if (level === 'primario_ciclo_1_2' || level === 'primario_ciclo_3') {
@@ -696,14 +696,14 @@ export function getOfficialReportMetadata(classe: string = ''): OfficialReportMe
       code: 'RDEA',
       title: 'RELATÓRIO DE DESEMPENHO ESCOLAR DO ALUNO (RDEA)',
       shortTitle: 'Emitir RDEA (PDF)',
-      legalBasis: 'Art. 23.º · Decreto Executivo n.º 424/25',
+      legalBasis: 'Art. 23.º, Decreto Executivo n.º 424/25',
     };
   }
   return {
     code: 'RELATORIO',
     title: 'RELATÓRIO DE AVALIAÇÃO DO ALUNO',
     shortTitle: 'Relatório de Avaliação (PDF)',
-    legalBasis: 'Art. 26.º · Decreto Executivo n.º 424/25',
+    legalBasis: 'Art. 26.º, Decreto Executivo n.º 424/25',
   };
 }
 

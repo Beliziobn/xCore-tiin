@@ -240,7 +240,7 @@ export function formatNewStudentNotification(student: {
   const studentName = (student.name || student.nome || 'Novo aluno').trim();
   const grade = (student.grade || student.classe || '').trim();
   return {
-    title: `Novo aluno registado • ${school}`,
+    title: `Novo aluno registado, ${school}`,
     message: grade
       ? `${school} cadastrou ${studentName} (${grade}). Clique para abrir a lista de alunos.`
       : `${school} cadastrou ${studentName}. Clique para abrir a lista de alunos.`,

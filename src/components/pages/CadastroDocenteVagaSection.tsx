@@ -1208,7 +1208,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
 
                     <div className="space-y-1 text-xs text-[#1F1F1F]">
                       <p className="font-mono">
-                        <strong className="text-[#1F1F1F]">{r.id}</strong> · Agente{' '}
+                        <strong className="text-[#1F1F1F]">{r.id}</strong>, Agente{' '}
                         <strong className="text-[#1F1F1F]">{r.agente}</strong> ·{' '}
                         {formatColocacaoDateShort(r.dataParecer || r.criado)}
                       </p>
@@ -1554,7 +1554,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             id="cadastro-docente-a4-sheet"
             className="bg-white w-full min-w-[640px] md:min-w-0 print:min-w-0 max-w-[210mm] min-h-[297mm] p-6 sm:p-10 md:px-[22mm] md:pt-[14mm] md:pb-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto flex flex-col justify-between"
             style={{
-              fontFamily: "'Century Gothic', CenturyGothic, AppleGothic, 'URW Gothic L', sans-serif",
+              fontFamily: "'Times New Roman', Times, serif",
             }}
           >
             {(() => {

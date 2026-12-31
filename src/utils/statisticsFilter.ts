@@ -507,7 +507,7 @@ export function applyAdvancedFilters(
     contextParts.push(filters.shift);
   }
 
-  const contextLabel = contextParts.join(' · ');
+  const contextLabel = contextParts.join(', ');
 
   // Human-readable feedback
   const schoolCount = filteredSchools.length;

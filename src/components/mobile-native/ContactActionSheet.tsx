@@ -84,7 +84,7 @@ export const ContactActionSheet: React.FC<ContactActionSheetProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Contactar"
-      subtitle={subtitle ? `${name} · ${subtitle}` : name}
+      subtitle={subtitle ? `${name}, ${subtitle}` : name}
       desktopMaxWidth="md:max-w-md"
       zIndexClass={zIndexClass}
     >

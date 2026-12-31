@@ -456,29 +456,34 @@ export function installChunkLoadErrorRecovery(): void {
   );
 
   // 4. Listener global para Promises rejeitadas em import() dinâmicos (React.lazy) e falhas transitórias de rede do iframe interno do Firebase Auth
-  window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
-    const reason = event.reason;
-    const reasonCode = String((reason as any)?.code || '');
-    const reasonMsg =
-      reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : String(reason || '');
+  window.addEventListener(
+    'unhandledrejection',
+    (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      const reasonCode = String((reason as any)?.code || '');
+      const reasonMsg =
+        reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : String(reason || '');
 
-    if (
-      reasonCode === 'auth/network-request-failed' ||
-      reasonMsg.includes('auth/network-request-failed')
-    ) {
-      try {
-        event.preventDefault();
-      } catch {}
-      return;
-    }
+      if (
+        reasonCode === 'auth/network-request-failed' ||
+        reasonMsg.includes('auth/network-request-failed')
+      ) {
+        try {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        } catch {}
+        return;
+      }
 
-    if (isChunkOrModuleLoadError(reason)) {
-      try {
-        event.preventDefault();
-      } catch {}
-      triggerControlledCacheBustingReload(reasonMsg);
-    }
-  });
+      if (isChunkOrModuleLoadError(reason)) {
+        try {
+          event.preventDefault();
+        } catch {}
+        triggerControlledCacheBustingReload(reasonMsg);
+      }
+    },
+    true
+  );
 }
 
 /**

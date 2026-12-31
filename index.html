@@ -58,6 +58,21 @@
           },
           true
         );
+        window.addEventListener(
+          'unhandledrejection',
+          function (ev) {
+            try {
+              var r = ev && ev.reason;
+              var code = r && r.code ? String(r.code) : '';
+              var msg = r && r.message ? String(r.message) : String(r || '');
+              if (code === 'auth/network-request-failed' || msg.indexOf('auth/network-request-failed') !== -1) {
+                ev.preventDefault();
+                ev.stopImmediatePropagation();
+              }
+            } catch (e) {}
+          },
+          true
+        );
       })();
     </script>
 

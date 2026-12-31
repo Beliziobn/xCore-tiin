@@ -1861,7 +1861,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             preRegisteredDetails:
               institutionalScope === 'escola'
                 ? (approvedLinkTarget
-                    ? `Pedido de vínculo à ficha docente existente (${approvedLinkTarget.name} • ${approvedLinkTarget.schoolName || resolvedSchoolName})`
+                    ? `Pedido de vínculo à ficha docente existente (${approvedLinkTarget.name}, ${approvedLinkTarget.schoolName || resolvedSchoolName})`
                     : preRegResult?.details)
                 : undefined,
             linkedTeacherId: approvedLinkTarget?.id,

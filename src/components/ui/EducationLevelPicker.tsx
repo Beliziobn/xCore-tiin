@@ -163,7 +163,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                     </div>
                     {hasSelection && !isExpanded && (
                       <div className="text-[11.5px] font-medium text-[#E05A4F] truncate mt-0.5">
-                        {selectedOptions.join(' · ')}
+                        {selectedOptions.join(', ')}
                       </div>
                     )}
                     {showEvaluationHint && !hasSelection && !isExpanded && level.evaluationNote && (
@@ -211,7 +211,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11.5px] font-semibold text-[#6E6E73]">
                       {level.optionGroupLabel}
-                      {showEvaluationHint && level.evaluationNote ? ` · ${level.evaluationNote}` : ''}
+                      {showEvaluationHint && level.evaluationNote ? `, ${level.evaluationNote}` : ''}
                     </span>
                     {level.options.length > 1 && (
                       <button
@@ -310,7 +310,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
           ? level.id === 'secundario_ii_ciclo'
             ? [value.curso || value.optionId, requireCiclo2Class ? value.classe : '']
                 .filter(Boolean)
-                .join(' · ')
+                .join(', ')
             : level.id === 'primario_regular' &&
                 (value.optionId === '5.ª Classe' || value.optionId === '6.ª Classe')
               ? `${value.optionId} (Regime Geral)`
@@ -405,7 +405,7 @@ export const EducationLevelPicker: React.FC<EducationLevelPickerProps> = (props)
                 <div className="space-y-2">
                   <span className="block text-[11.5px] font-semibold text-[#6E6E73]">
                     {level.optionGroupLabel}
-                    {showEvaluationHint && level.evaluationNote ? ` · ${level.evaluationNote}` : ''}
+                    {showEvaluationHint && level.evaluationNote ? `, ${level.evaluationNote}` : ''}
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {level.options.map((opt) => {

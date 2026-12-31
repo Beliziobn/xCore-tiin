@@ -400,7 +400,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                   hasUnread ? 'font-semibold text-slate-800' : 'text-slate-500'
                 }`}
               >
-                {conv.initiatedByDme && !isDme ? 'Direcção Municipal · ' : ''}
+                {conv.initiatedByDme && !isDme ? 'Direcção Municipal, ' : ''}
                 {conv.lastMessagePreview || 'Toque para abrir a conversa'}
               </p>
               {hasUnread ? (
@@ -766,7 +766,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                 {drawerFilter === 'communities' && communitySchoolColleagues.length > 0 && (
                   <div className="pt-3">
                     <div className="px-3.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Colegas da Unidade Escolar · {communitySchoolColleagues.length}
+                      Colegas da Unidade Escolar, {communitySchoolColleagues.length}
                     </div>
                     <div className="space-y-0.5">
                       {communitySchoolColleagues.map((contact) => (
@@ -794,7 +794,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                             </p>
                             <p className="truncate text-xs text-slate-500">
                               {getActorCargoLabel(contact)}
-                              {contact.schoolName ? ` · ${contact.schoolName}` : ''}
+                              {contact.schoolName ? `, ${contact.schoolName}` : ''}
                             </p>
                           </div>
                         </button>
@@ -825,7 +825,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
               groupedContacts.map(([groupLabel, list]) => (
                 <div key={groupLabel} className="pb-2">
                   <div className="px-3.5 pt-2 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    {groupLabel} · {list.length}
+                    {groupLabel}, {list.length}
                   </div>
                   <div className="space-y-0.5">
                     {list.map((contact) => (
@@ -853,7 +853,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                           </p>
                           <p className="truncate text-xs text-slate-500">
                             {getActorCargoLabel(contact)}
-                            {contact.schoolName ? ` · ${contact.schoolName}` : ''}
+                            {contact.schoolName ? `, ${contact.schoolName}` : ''}
                           </p>
                         </div>
                         <span className="shrink-0 rounded-full bg-[#F3F5F8] px-2.5 py-1 text-[11px] font-semibold text-slate-700">
@@ -1169,7 +1169,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
                       </p>
                       <p className="truncate text-xs text-slate-500">
                         {getActorCargoLabel(contact)}
-                        {contact.schoolName ? ` · ${contact.schoolName}` : ''}
+                        {contact.schoolName ? `, ${contact.schoolName}` : ''}
                       </p>
                     </div>
                   </button>

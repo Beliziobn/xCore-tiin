@@ -322,10 +322,10 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
       <div className="pt-3 mt-1 border-t border-[#E8E8ED] flex items-center justify-between gap-3 text-xs">
         <span className="text-[#6E6E73] truncate tabular-nums">
           {hasRecords && selectedItem
-            ? `${selectedItem.year} · ${selectedItem.presencial}% · Meta 95%${
-                effectiveRange === 'Anual' && currentData.length === 1 ? ' · Período actual' : ''
+            ? `${selectedItem.year}, ${selectedItem.presencial}%, Meta 95%${
+                effectiveRange === 'Anual' && currentData.length === 1 ? ', Período actual' : ''
               }`
-            : 'Meta 95% · Aguardar registos de frequência'}
+            : 'Meta 95%, Aguardar registos de frequência'}
         </span>
         {onOpenDrillDown && selectedItem && hasRecords && (
           <button

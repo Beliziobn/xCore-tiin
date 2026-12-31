@@ -2005,16 +2005,64 @@ html.lenis.lenis-stopped {
   border-radius: var(--radius-control);
 }
 
-/* Official A4 Document Typography: Google Sans on screen, Times New Roman strictly on print */
-@media print {
-  #oficial-a4-sheet,
-  #oficial-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
-  #official-modal-print-sheet,
-  #official-modal-print-sheet *:not(.material-symbols-rounded):not(.ms-icon),
-  #boletim-a4-document,
-  #boletim-a4-document *:not(.material-symbols-rounded):not(.ms-icon) {
-    font-family: 'Times New Roman', Times, serif !important;
-  }
+/* Official A4 Document Typography: Times New Roman on screen AND in print, cleanly aligned */
+#oficial-a4-sheet,
+#oficial-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+#official-modal-print-sheet,
+#official-modal-print-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+#declaracao-servico-a4-sheet,
+#declaracao-servico-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+#guia-ferias-a4-sheet,
+#guia-ferias-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+#guia-colocacao-a4-sheet,
+#guia-colocacao-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+#cadastro-docente-a4-sheet,
+#cadastro-docente-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+#ficha-avaliacao-a4-sheet,
+#ficha-avaliacao-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+#turma-lista-a4-sheet,
+#turma-lista-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+#boletim-a4-document,
+#boletim-a4-document *:not(.material-symbols-rounded):not(.ms-icon),
+#pauta-pdf-export-sheet,
+#pauta-pdf-export-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+#quick-service-official-receipt,
+#quick-service-official-receipt *:not(.material-symbols-rounded):not(.ms-icon),
+#sige-official-print-root,
+#sige-official-print-root *:not(.material-symbols-rounded):not(.ms-icon) {
+  font-family: 'Times New Roman', Times, serif !important;
+}
+
+#oficial-a4-sheet table,
+#official-modal-print-sheet table,
+#declaracao-servico-a4-sheet table,
+#guia-ferias-a4-sheet table,
+#guia-colocacao-a4-sheet table,
+#cadastro-docente-a4-sheet table,
+#ficha-avaliacao-a4-sheet table,
+#turma-lista-a4-sheet table,
+#boletim-a4-document table,
+#pauta-pdf-export-sheet table,
+#quick-service-official-receipt table,
+#sige-official-print-root table {
+  border-collapse: collapse;
+}
+
+#oficial-a4-sheet th,
+#oficial-a4-sheet td,
+#official-modal-print-sheet th,
+#official-modal-print-sheet td,
+#turma-lista-a4-sheet th,
+#turma-lista-a4-sheet td,
+#boletim-a4-document th,
+#boletim-a4-document td,
+#pauta-pdf-export-sheet th,
+#pauta-pdf-export-sheet td,
+#ficha-avaliacao-a4-sheet th,
+#ficha-avaliacao-a4-sheet td {
+  vertical-align: middle;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 /* Ficha de Avaliação de Desempenho Docente (Anexo III) & Listas por Turma */
@@ -2028,10 +2076,30 @@ html.lenis.lenis-stopped {
 }
 
 @media print {
+  #oficial-a4-sheet,
+  #oficial-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+  #official-modal-print-sheet,
+  #official-modal-print-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+  #declaracao-servico-a4-sheet,
+  #declaracao-servico-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+  #guia-ferias-a4-sheet,
+  #guia-ferias-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+  #guia-colocacao-a4-sheet,
+  #guia-colocacao-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+  #cadastro-docente-a4-sheet,
+  #cadastro-docente-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
   #ficha-avaliacao-a4-sheet,
   #ficha-avaliacao-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
   #turma-lista-a4-sheet,
-  #turma-lista-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon) {
+  #turma-lista-a4-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+  #boletim-a4-document,
+  #boletim-a4-document *:not(.material-symbols-rounded):not(.ms-icon),
+  #pauta-pdf-export-sheet,
+  #pauta-pdf-export-sheet *:not(.material-symbols-rounded):not(.ms-icon),
+  #quick-service-official-receipt,
+  #quick-service-official-receipt *:not(.material-symbols-rounded):not(.ms-icon),
+  #sige-official-print-root,
+  #sige-official-print-root *:not(.material-symbols-rounded):not(.ms-icon) {
     font-family: 'Times New Roman', Times, serif !important;
   }
 }

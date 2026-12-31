@@ -868,8 +868,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                       chips={submittedTurmaCards.map((card) => ({
                         id: card.key,
                         label: card.regime56
-                          ? `${card.classe} · ${card.turma} (${card.regime56 === 'MONODOCENCIA_ASSISTIDA' ? 'Assistida' : 'Regular'})`
-                          : `${card.classe} · ${card.turma}`,
+                          ? `${card.classe}, ${card.turma} (${card.regime56 === 'MONODOCENCIA_ASSISTIDA' ? 'Assistida' : 'Regular'})`
+                          : `${card.classe}, ${card.turma}`,
                         count: card.studentCount,
                       }))}
                       activeId={
@@ -913,7 +913,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                               {card.classe}, {card.turma}
                               {card.regime56 && (
                                 <span className={`ml-1.5 text-[10px] font-bold ${isSelected ? 'text-white/90' : 'text-[#6E6E73]'}`}>
-                                  · {card.regime56 === 'MONODOCENCIA_ASSISTIDA' ? 'Assistida' : 'Regular'}
+                                 , {card.regime56 === 'MONODOCENCIA_ASSISTIDA' ? 'Assistida' : 'Regular'}
                                 </span>
                               )}
                             </div>
@@ -969,9 +969,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                               {normalizeClasseName(mp.classe)}, {normalizeTurmaName(mp.turma)}
                               {(() => {
                                 const mpReg56 = inferRecordRegime56(mp);
-                                return mpReg56 ? ` · ${getRegimePedagogicoShortLabel(mpReg56)}` : '';
+                                return mpReg56 ? `, ${getRegimePedagogicoShortLabel(mpReg56)}` : '';
                               })()}{' '}
-                              — {trim}º Trimestre · Prof. {mp.teacherName}
+                              — {trim}º Trimestre, Prof. {mp.teacherName}
                             </p>
                           </div>
 
@@ -1336,15 +1336,15 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     <option value="PRAEER Etapa 1">PRAEER Etapa 1</option>
                     <option value="PRAEER Etapa 2">PRAEER Etapa 2</option>
                   </optgroup>
-                  <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (Regime Geral · 9 disc.)">
+                  <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (Regime Geral, 9 disc.)">
                     <option value="5ª Classe::REGIME_REGULAR">5ª Classe — Regime Geral (9 disc.)</option>
                     <option value="6ª Classe::REGIME_REGULAR">6ª Classe — Regime Geral (9 disc.)</option>
                   </optgroup>
-                  <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (Monodocência Assistida · 7 disc.)">
+                  <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (Monodocência Assistida, 7 disc.)">
                     <option value="5ª Classe::MONODOCENCIA_ASSISTIDA">5ª Classe — Monodocência Assistida (7 disc.)</option>
                     <option value="6ª Classe::MONODOCENCIA_ASSISTIDA">6ª Classe — Monodocência Assistida (7 disc.)</option>
                   </optgroup>
-                  <optgroup label="PRAEER · Mista 1–10 Valores + Qualitativa (Anexo I)">
+                  <optgroup label="PRAEER, Mista 1–10 Valores + Qualitativa (Anexo I)">
                     <option value="PRAEER Etapa 3">PRAEER Etapa 3</option>
                   </optgroup>
                   <optgroup label="Escala 0–20 Valores + Qualitativa (Anexo II)">
@@ -1583,7 +1583,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
               {isFifthOrSixthClass(selectedClasse) && activeRegimePedagogico && (
                 <>
                   <StatusPill variant={activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA' ? 'coral' : 'neutral'}>
-                    {selectedClasse} • {getRegimePedagogicoShortLabel(activeRegimePedagogico)} ({safeConsolidatedDisciplinas.length} disc.)
+                    {selectedClasse}, {getRegimePedagogicoShortLabel(activeRegimePedagogico)} ({safeConsolidatedDisciplinas.length} disc.)
                   </StatusPill>
                   <div className="hidden md:inline-flex items-center gap-1 bg-[#F3F5F8] p-0.5 rounded-full print:hidden">
                     <button
@@ -1606,7 +1606,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           : 'text-[#6E6E73] hover:text-[#232529]'
                       }`}
                     >
-                      Monodocência Assistida (7){hasCoexistingRegimesForSelection ? ' • Turma separada' : ''}
+                      Monodocência Assistida (7){hasCoexistingRegimesForSelection ? ', Turma separada' : ''}
                     </button>
                   </div>
                 </>
@@ -2260,7 +2260,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                                     key={`${stu.studentId}-${disc}-${vIdx}`}
                                     title={
                                       isQualScale && v > 0
-                                        ? `${formatNumericScoreClean(v)} · ${resolvedQual}`
+                                        ? `${formatNumericScoreClean(v)}, ${resolvedQual}`
                                         : `${formatNumericScoreClean(v)}`
                                     }
                                     className={`border border-neutral-300 px-1.5 py-1.5 text-center ${
@@ -2291,7 +2291,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                               {overallVal <= 0
                                 ? '—'
                                 : isQualScale
-                                ? `${formatNumericScoreClean(overallVal)} · ${numericToQualitativeLabel(overallVal)}`
+                                ? `${formatNumericScoreClean(overallVal)}, ${numericToQualitativeLabel(overallVal)}`
                                 : formatNumericScoreClean(overallVal)}
                             </td>
                             <td className="border border-neutral-300 px-2.5 py-1.5 text-center">
@@ -2438,7 +2438,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 </span>
               </div>
               <p className="text-[12px] text-[#5F6368]">
-                {consolidated.classe} · {consolidated.turma} · {consolidated.sala || 'Sala por confirmar'} · Prof.: {activeResponsibleTeacher}
+                {consolidated.classe}, {consolidated.turma}, {consolidated.sala || 'Sala por confirmar'}, Prof.: {activeResponsibleTeacher}
               </p>
             </div>
 
@@ -2513,7 +2513,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           {stu.nomeCompleto}
                         </span>
                         <p className="text-[12px] text-[#5F6368] mt-0.5 tabular-nums">
-                          {stu.codigo || '—'} · Gén. {stu.genero || '—'}
+                          {stu.codigo || '—'}, Gén. {stu.genero || '—'}
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
@@ -2529,7 +2529,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           {primaryMetric <= 0
                             ? '—'
                             : isQualScale
-                            ? `${formatNumericScoreClean(primaryMetric)} · ${numericToQualitativeSigla(primaryMetric)}`
+                            ? `${formatNumericScoreClean(primaryMetric)}, ${numericToQualitativeSigla(primaryMetric)}`
                             : formatGradeForClass(primaryMetric, selectedClasse, 'full')}
                         </span>
                         <span
@@ -2708,7 +2708,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                 </span>
               </div>
               <p className="text-[12px] text-[#5F6368]">
-                {consolidated.classe} · {consolidated.turma} · {consolidated.sala || 'Sala por confirmar'} · Prof.: {activeResponsibleTeacher}
+                {consolidated.classe}, {consolidated.turma}, {consolidated.sala || 'Sala por confirmar'}, Prof.: {activeResponsibleTeacher}
               </p>
             </div>
 
@@ -2783,7 +2783,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           {stu.nomeCompleto}
                         </span>
                         <p className="text-[12px] text-[#5F6368] mt-0.5 tabular-nums">
-                          {stu.codigo || '—'} · Gén. {stu.genero || '—'}
+                          {stu.codigo || '—'}, Gén. {stu.genero || '—'}
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
@@ -2799,7 +2799,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                           {primaryMetric <= 0
                             ? '—'
                             : isQualScale
-                            ? `${formatNumericScoreClean(primaryMetric)} · ${numericToQualitativeSigla(primaryMetric)}`
+                            ? `${formatNumericScoreClean(primaryMetric)}, ${numericToQualitativeSigla(primaryMetric)}`
                             : formatGradeForClass(primaryMetric, selectedClasse, 'full')}
                         </span>
                         <span

@@ -247,7 +247,7 @@ export function generateBoletimHTML(
       print-color-adjust: exact !important;
     }
     body {
-      font-family: 'Segoe UI', Arial, sans-serif;
+      font-family: 'Times New Roman', Times, serif;
       margin: 0;
       padding: 16px;
       color: #0f172a;
@@ -483,7 +483,7 @@ export function generateBoletimHTML(
 
       <div class="header-text" style="flex: 1;">
         <h4>República de Angola</h4>
-        <h4>Governo da Província de ${student.provincia || 'Malanje'} • Direcção Municipal da Educação do Quéssua</h4>
+        <h4>Governo da Província de ${student.provincia || 'Malanje'}, Direcção Municipal da Educação do Quéssua</h4>
         <h2>${student.escola || 'Unidade Escolar Registada'}</h2>
         <div class="header-badge">Boletim Oficial de Matrícula e Confirmação</div>
       </div>
@@ -628,7 +628,7 @@ export function generateBoletimHTML(
       <!-- Carimbo Oficial Circular -->
       <div class="director-stamp">
         <span style="font-size: 5.5px;">REPÚBLICA DE ANGOLA</span>
-        <span style="font-size: 5px; color: #64748b;">DME • QUÉSSUA</span>
+        <span style="font-size: 5px; color: #64748b;">DME, QUÉSSUA</span>
         <span style="color: #d97706; margin: 1px 0;">★ ★ ★</span>
         <span style="font-size: 6px; color: #0891b2;">DIRECÇÃO GERAL</span>
         <span style="font-size: 5px;">HOMOLOGADO</span>
@@ -657,7 +657,7 @@ export function generateBoletimHTML(
         <div style="font-weight: 700; border-bottom: 1px solid #a7f3d0; padding-bottom: 2px; margin-bottom: 3px; display: flex; align-items: center; gap: 4px;">
           <span>🔒 REGISTO OFICIAL VERIFICADO</span>
         </div>
-        <div>Sistema: SIGRE • DME Quêssua</div>
+        <div>Sistema: SIGRE, DME Quêssua</div>
         <div>Processo: ${student.codigoMatricula || student.id || 'MAT-2026'}</div>
         <div>Emissão: ${new Date().toLocaleDateString('pt-AO')} ${new Date().toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' })}</div>
         <div style="color: #059669; font-weight: 700; margin-top: 2px;">● DOCUMENTO AUTÊNTICO</div>
@@ -683,8 +683,8 @@ export function generateBoletimHTML(
     </div>
 
     <div class="footer-note">
-      Documento processado por computador via <strong>SIGRE • Direcção Municipal da Educação do Quêssua</strong>.<br>
-      Código Oficial de Matrícula: <code>${student.codigoMatricula || `VAL-${student.id}`}</code> • Conservar este comprovativo durante todo o ano lectivo.
+      Documento processado por computador via <strong>SIGRE, Direcção Municipal da Educação do Quêssua</strong>.<br>
+      Código Oficial de Matrícula: <code>${student.codigoMatricula || `VAL-${student.id}`}</code>, Conservar este comprovativo durante todo o ano lectivo.
     </div>
   </div>
 

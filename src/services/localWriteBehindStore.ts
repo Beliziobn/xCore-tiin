@@ -290,8 +290,12 @@ function attachDirtyLifecycleHooks(): void {
   const triggerFlush = () => {
     void flushAllDirtyEdits();
   };
-  window.addEventListener('online', triggerFlush);
-  window.addEventListener('pagehide', triggerFlush);
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('online', triggerFlush);
+    window.addEventListener('sigre-network-reconnected', triggerFlush);
+    window.addEventListener('sigre-supabase-ready', triggerFlush);
+    window.addEventListener('pagehide', triggerFlush);
+  }
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
@@ -330,6 +334,17 @@ export function getDirtyEntriesForTable(table: string): DirtyBufferEntry[] {
     }
   }
   return results;
+}
+
+export function getPendingDirtyCount(): number {
+  const uid = getActiveCacheUid();
+  let count = 0;
+  for (const entry of dirtyMem.values()) {
+    if (entry.uid === uid && (entry.status === 'dirty' || entry.status === 'flushing')) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export async function hydrateDirtyBufferFromIdb(): Promise<DirtyBufferEntry[]> {

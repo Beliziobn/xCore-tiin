@@ -128,7 +128,7 @@ const DocumentSheetBody: React.FC<{ content: OfficialDocumentContent }> = ({ con
           Classe / Turma
         </p>
         <p className="text-[12px] text-[#1F1F1F] mt-0.5">
-          {content.gradeClass} · Turma {content.turma}
+          {content.gradeClass}, Turma {content.turma}
         </p>
       </div>
       <div className="sm:col-span-3">

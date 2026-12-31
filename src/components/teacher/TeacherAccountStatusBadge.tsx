@@ -48,7 +48,7 @@ export function getTeacherAccountStatusMeta(teacher: any): TeacherAccountStatusM
   if (effectiveStatus === 'completa') {
     return {
       key: 'completa',
-      label: 'Conta ligada · Completa',
+      label: 'Conta ligada, Completa',
       shortLabel: 'Completa',
       percent: Math.max(effectivePercent, 92),
       hasAccount: true,
@@ -58,7 +58,7 @@ export function getTeacherAccountStatusMeta(teacher: any): TeacherAccountStatusM
 
   return {
     key: 'parcial',
-    label: 'Conta ligada · Parcial',
+    label: 'Conta ligada, Parcial',
     shortLabel: 'Parcial',
     percent: effectivePercent,
     hasAccount: true,

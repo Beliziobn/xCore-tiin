@@ -737,7 +737,7 @@ export async function submitAbsenceReportToAdmin(
     schoolName: officialRecord.schoolName,
     tipo: 'relatorio_faltas_submetido',
     entidadeId: officialRecord.id,
-    titulo: `Relatório de Faltas Recebido · ${officialRecord.schoolName}`,
+    titulo: `Relatório de Faltas Recebido, ${officialRecord.schoolName}`,
     mensagem: `Protocolo ${officialRecord.protocolo} (${officialRecord.periodLabel}): ${officialRecord.summary.faltasDocentes} falta(s) docente(s) e ${officialRecord.summary.faltasDiscentes} falta(s) discente(s). Enviado por ${officialRecord.submittedBy}.`,
     classe: officialRecord.periodLabel,
     turma: officialRecord.protocolo,
@@ -754,7 +754,7 @@ export async function submitAbsenceReportToAdmin(
     targetId: officialRecord.id,
     targetType: 'relatorio_faltas',
     schoolId: officialRecord.schoolId,
-    details: `Relatório Oficial de Faltas (${officialRecord.protocolo} · ${officialRecord.periodLabel}) reencaminhado à DME pela escola ${officialRecord.schoolName}.`,
+    details: `Relatório Oficial de Faltas (${officialRecord.protocolo}, ${officialRecord.periodLabel}) reencaminhado à DME pela escola ${officialRecord.schoolName}.`,
     metadata: {
       protocolo: officialRecord.protocolo,
       periodMonth: officialRecord.periodMonth,
@@ -846,7 +846,7 @@ export async function reviewAbsenceReportByAdmin(params: {
     targetId: updated.id,
     targetType: 'relatorio_faltas',
     schoolId: updated.schoolId,
-    details: `Despacho DME (${params.decision.toUpperCase()}) no Relatório de Faltas ${updated.protocolo} (${updated.schoolName} · ${updated.periodLabel}).`,
+    details: `Despacho DME (${params.decision.toUpperCase()}) no Relatório de Faltas ${updated.protocolo} (${updated.schoolName}, ${updated.periodLabel}).`,
     metadata: {
       protocolo: updated.protocolo,
       decision: params.decision,

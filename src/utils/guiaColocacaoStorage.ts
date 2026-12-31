@@ -1,6 +1,6 @@
 /**
  * Storage and helper utilities for Guia de Colocação (Serviços SIGRE)
- * República de Angola · Governo Provincial de Malanje · Direcção Municipal de Educação
+ * República de Angola, Governo Provincial de Malanje, Direcção Municipal de Educação
  */
 import {
   saveGuiaColocacaoToFirestore,

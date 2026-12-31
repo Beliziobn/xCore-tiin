@@ -275,10 +275,10 @@ export const SigreLocationSelect: React.FC<SigreLocationSelectProps> = ({
     kind === 'provincia'
       ? 'Províncias de Angola (21)'
       : kind === 'municipio'
-      ? `Municípios · ${normalizedProvince} (${baseOptions.length})`
+      ? `Municípios, ${normalizedProvince} (${baseOptions.length})`
       : normalizedMunicipality === 'Quêssua'
       ? `Bairros do Quêssua (${baseOptions.length})`
-      : `Bairros · ${normalizedMunicipality}`;
+      : `Bairros, ${normalizedMunicipality}`;
 
   return (
     <>

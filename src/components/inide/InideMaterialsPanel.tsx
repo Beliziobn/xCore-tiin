@@ -1083,7 +1083,7 @@ export const InideMaterialsPanel: React.FC<InideMaterialsPanelProps> = ({
                         <div className="min-w-0">
                           <p className="text-[11px] font-semibold text-[#6E6E73] mb-0.5">
                             {res.source}
-                            {res.alreadyInLibrary ? ' · Já existe no acervo' : ''}
+                            {res.alreadyInLibrary ? ', Já existe no acervo' : ''}
                           </p>
                           <p className="text-sm font-bold text-[#232529] line-clamp-2">{res.title}</p>
                           {res.snippet && (

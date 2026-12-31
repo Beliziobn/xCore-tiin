@@ -121,7 +121,7 @@ export const DeleteTurmaConfirmModal: React.FC<DeleteTurmaConfirmModalProps> = (
             {target.classe} — {target.turmaName}
           </p>
           <p className="text-xs text-[#6E6E73]">
-            {[target.shift, target.room].filter(Boolean).join(' · ') || 'Estrutura escolar'}
+            {[target.shift, target.room].filter(Boolean).join(', ') || 'Estrutura escolar'}
           </p>
         </div>
 

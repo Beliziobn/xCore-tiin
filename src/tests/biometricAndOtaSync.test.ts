@@ -270,5 +270,96 @@ describe('Dynamic Supabase Hydration, Live Portal OTA Sync, and Android Face ID 
     assert.match(javaSrc, /BIOMETRIC_WEAK/);
     assert.match(javaSrc, /weakAvailable/);
     assert.match(javaSrc, /isLivePortalHost/);
+    assert.match(javaSrc, /promoteToLivePortal/);
+
+    assert.match(winMain, /sigre:promote-live/);
+    assert.match(winMain, /3500/);
+    assert.match(winGo, /promoteLivePortal/);
+    assert.match(winGo, /3500 \* time\.Millisecond/);
+    assert.match(ktSrc, /promoteToLivePortal/);
+    assert.match(ktSrc, /3500/);
+  });
+
+  test('Standalone offline bundle promotes back to live portal once online and only when outbox is clean', async () => {
+    const origWindow = (globalThis as any).window;
+    const origFetch = globalThis.fetch;
+    const ls = createMemoryStorage();
+    const ss = createMemoryStorage();
+    let promotedCalls = 0;
+
+    (globalThis as any).window = {
+      localStorage: ls,
+      sessionStorage: ss,
+      __SIGRE_NATIVE__: 'android',
+      __SIGRE_STANDALONE_PLATFORM__: 'apk',
+      SigreNative: {
+        promoteToLivePortal: () => {
+          promotedCalls += 1;
+        },
+      },
+      location: {
+        origin: 'https://appassets.androidplatform.net',
+        hostname: 'appassets.androidplatform.net',
+        protocol: 'https:',
+        reload: () => {},
+        replace: () => {},
+      },
+      dispatchEvent: () => true,
+    };
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          ok: true,
+          version: '2.4.1',
+          buildId: 'build-live-003',
+          liveOrigin: 'https://sigredmedoquessua.com',
+          supabaseUrl: 'https://ota-hydrated.supabase.co',
+          supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.ota.anon',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )) as typeof fetch;
+
+    try {
+      // 1. With pending outbox items, promotion must wait so local edits flush before switching origin
+      ls.setItem('sigre_pending_outbox', JSON.stringify([{ id: 'op1', failed: false }]));
+      const blocked = await checkForLivePortalUpdate({ reloadIfChanged: true });
+      assert.equal(blocked.updated, false);
+      assert.equal(promotedCalls, 0);
+
+      // 2. Once outbox is clean, promotion invokes native bridge
+      ls.removeItem('sigre_pending_outbox');
+      ss.clear();
+      const promoted = await checkForLivePortalUpdate({ reloadIfChanged: true });
+      assert.equal(promoted.updated, true);
+      await new Promise((r) => setTimeout(r, 240));
+      assert.equal(promotedCalls, 1);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (origWindow === undefined) {
+        delete (globalThis as any).window;
+      } else {
+        (globalThis as any).window = origWindow;
+      }
+    }
+  });
+
+  test('Supabase runtime hydration, outbox, dirty buffer, and realtime sync all wire sigre-network-reconnected and sigre-supabase-ready', () => {
+    const supaSrc = fs.readFileSync(path.resolve('src/supabase.ts'), 'utf8');
+    assert.match(supaSrc, /attachSupabaseNetworkHydration/);
+    assert.match(supaSrc, /sigre-network-reconnected/);
+
+    const dirtySrc = fs.readFileSync(path.resolve('src/services/localWriteBehindStore.ts'), 'utf8');
+    assert.match(dirtySrc, /sigre-network-reconnected/);
+    assert.match(dirtySrc, /sigre-supabase-ready/);
+    assert.match(dirtySrc, /getPendingDirtyCount/);
+
+    const syncSrc = fs.readFileSync(path.resolve('src/utils/supabaseSync.ts'), 'utf8');
+    assert.match(syncSrc, /sigre-network-reconnected/);
+    assert.match(syncSrc, /sigre-supabase-ready/);
+
+    const updaterSrc = fs.readFileSync(path.resolve('src/utils/nativeLiveUpdater.ts'), 'utf8');
+    assert.match(updaterSrc, /sigre-network-reconnected/);
+    assert.match(updaterSrc, /hydrateSupabaseRuntimeConfig/);
   });
 });

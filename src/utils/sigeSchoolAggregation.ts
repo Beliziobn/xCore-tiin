@@ -841,7 +841,7 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
     escolasConsolidadas.push({
       escola: schoolName,
       categoria: `${cat} (${schoolNatureza})`,
-      abrangencia: `${sc.location} · ${salasTot} Salas · Alunos: ${schoolTotalMatMF}/${quotaAlunosDeclarada} (${alunosPendentesEscola} Pend.) · Docentes: ${docTotalMF}/${quotaDeclarada} (${pendentesEscola} Pend.)`,
+      abrangencia: `${sc.location}, ${salasTot} Salas, Alunos: ${schoolTotalMatMF}/${quotaAlunosDeclarada} (${alunosPendentesEscola} Pend.), Docentes: ${docTotalMF}/${quotaDeclarada} (${pendentesEscola} Pend.)`,
       natureza: schoolNatureza,
       matriculados: { mf: schoolTotalMatMF, f: schoolTotalMatF },
       aprovados: { mf: schoolTotalAprMF, f: schoolTotalAprF },
@@ -855,7 +855,7 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
       docentesPendentes: pendentesEscola,
       status:
         alunosPendentesEscola > 0 || pendentesEscola > 0
-          ? `Alunos Pend: ${alunosPendentesEscola} · Docentes Pend: ${pendentesEscola}`
+          ? `Alunos Pend: ${alunosPendentesEscola}, Docentes Pend: ${pendentesEscola}`
           : 'Quadro Discente & Docente Completo (Homologado)'
     });
   });

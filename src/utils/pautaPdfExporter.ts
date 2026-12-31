@@ -691,13 +691,13 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
 
     if (isAllDisciplines) {
       // All disciplines for the chosen periodo (I, II, III, or FINAL)
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont('times', 'bold');
       pdf.setFontSize(isManySubjects ? 5.8 : 6.5);
       pdf.setTextColor(COLOR_PRIMARY[0], COLOR_PRIMARY[1], COLOR_PRIMARY[2]);
       pdf.text(String(student.numeroChamada || index + 1), colX + fixedNumW / 2, currentY + 4.2, { align: 'center' });
       colX += fixedNumW;
 
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont('times', 'bold');
       pdf.setFontSize(isManySubjects ? 5.8 : 6.8);
       pdf.setTextColor(COLOR_TEXT[0], COLOR_TEXT[1], COLOR_TEXT[2]);
       const maxNameChars = isManySubjects ? 26 : 34;
@@ -705,7 +705,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       pdf.text(truncatedName, colX + 1.5, currentY + 4.2);
       colX += fixedNameW;
 
-      pdf.setFont('helvetica', 'normal');
+      pdf.setFont('times', 'normal');
       pdf.setFontSize(isManySubjects ? 5.8 : 6.5);
       pdf.setTextColor(COLOR_MUTED[0], COLOR_MUTED[1], COLOR_MUTED[2]);
       pdf.text(student.genero || 'M', colX + fixedSexoW / 2, currentY + 4.2, { align: 'center' });
@@ -716,7 +716,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       classDisciplinas.forEach((subj) => {
         const val = getActivePeriodScore(student, subj);
         if (val === null) {
-          pdf.setFont('helvetica', 'normal');
+          pdf.setFont('times', 'normal');
           pdf.setFontSize(isManySubjects ? 5.6 : 6.5);
           pdf.setTextColor(COLOR_MUTED[0], COLOR_MUTED[1], COLOR_MUTED[2]);
           pdf.text('—', colX + dynamicSubjW / 2, currentY + 4.2, { align: 'center' });
@@ -727,7 +727,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
         validSubjCount++;
         const valStr = formatGradeForClass(val, defaultMeta.classe, 'compact');
 
-        pdf.setFont('helvetica', val < minPass ? 'bold' : 'normal');
+        pdf.setFont('times', val < minPass ? 'bold' : 'normal');
         pdf.setFontSize(isManySubjects ? 5.6 : 6.5);
         if (val < minPass) {
           pdf.setTextColor(COLOR_DANGER[0], COLOR_DANGER[1], COLOR_DANGER[2]);
@@ -741,7 +741,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       });
 
       if (validSubjCount === 0) {
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont('times', 'normal');
         pdf.setFontSize(isManySubjects ? 5.8 : 6.5);
         pdf.setTextColor(COLOR_MUTED[0], COLOR_MUTED[1], COLOR_MUTED[2]);
         pdf.text('—', colX + fixedMediaW / 2, currentY + 4.2, { align: 'center' });
@@ -770,7 +770,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
           : 'NEGATIVA';
         const isObsRed = isArt35NegativeMention(obsLabel);
 
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(isManySubjects ? 6.2 : 7);
         if (!passed) {
           pdf.setTextColor(COLOR_DANGER[0], COLOR_DANGER[1], COLOR_DANGER[2]);
@@ -780,7 +780,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
         pdf.text(avgStr, colX + fixedMediaW / 2, currentY + 4.2, { align: 'center' });
         colX += fixedMediaW;
 
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(isManySubjects ? 5.5 : 6.2);
         if (isObsRed) {
           pdf.setTextColor(COLOR_DANGER[0], COLOR_DANGER[1], COLOR_DANGER[2]);
@@ -793,26 +793,26 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       // Single Discipline + Single Trimester (I, II, or III): ONLY that trimester's MAC, NT, MT
       const m = getStudentDisciplineMetrics(student, selectedDiscipline);
 
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont('times', 'bold');
       pdf.setFontSize(7);
       pdf.setTextColor(COLOR_PRIMARY[0], COLOR_PRIMARY[1], COLOR_PRIMARY[2]);
       pdf.text(String(student.numeroChamada || index + 1), colX + 5, currentY + 4.2, { align: 'center' });
       colX += 10;
 
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont('times', 'bold');
       pdf.setFontSize(7);
       pdf.setTextColor(COLOR_TEXT[0], COLOR_TEXT[1], COLOR_TEXT[2]);
       pdf.text(student.name, colX + 2, currentY + 4.2);
       colX += 80;
 
-      pdf.setFont('helvetica', 'normal');
+      pdf.setFont('times', 'normal');
       pdf.setFontSize(7);
       pdf.setTextColor(COLOR_MUTED[0], COLOR_MUTED[1], COLOR_MUTED[2]);
       pdf.text(student.genero || 'M', colX + 6, currentY + 4.2, { align: 'center' });
       colX += 12;
 
       if (!m) {
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont('times', 'normal');
         pdf.setTextColor(COLOR_MUTED[0], COLOR_MUTED[1], COLOR_MUTED[2]);
         pdf.text('—', colX + 10, currentY + 4.2, { align: 'center' });
         colX += 20;
@@ -826,7 +826,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
         const triNt = triObj.nt ?? triObj.npt ?? 0;
         const passed = isPassingGradeForClass(triObj.mt, defaultMeta.classe);
 
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont('times', 'normal');
         pdf.setFontSize(7);
         pdf.setTextColor(COLOR_TEXT[0], COLOR_TEXT[1], COLOR_TEXT[2]);
         pdf.text(formatGradeForClass(triObj.mac, defaultMeta.classe, 'compact'), colX + 10, currentY + 4.2, { align: 'center' });
@@ -835,7 +835,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
         pdf.text(formatGradeForClass(triNt, defaultMeta.classe, 'compact'), colX + 10, currentY + 4.2, { align: 'center' });
         colX += 20;
 
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         if (!passed) {
           pdf.setTextColor(COLOR_DANGER[0], COLOR_DANGER[1], COLOR_DANGER[2]);
         } else {
@@ -851,27 +851,27 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       // Single Discipline + Pauta Final: Iº, IIº, IIIº Trimestre + MFD of ONLY selectedDiscipline
       const m = getStudentDisciplineMetrics(student, selectedDiscipline);
 
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont('times', 'bold');
       pdf.setFontSize(6.5);
       pdf.setTextColor(COLOR_PRIMARY[0], COLOR_PRIMARY[1], COLOR_PRIMARY[2]);
       pdf.text(String(student.numeroChamada || index + 1), colX + 4.5, currentY + 4.2, { align: 'center' });
       colX += 9;
 
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont('times', 'bold');
       pdf.setFontSize(6.8);
       pdf.setTextColor(COLOR_TEXT[0], COLOR_TEXT[1], COLOR_TEXT[2]);
       const truncatedName = student.name.length > 38 ? student.name.substring(0, 36) + '…' : student.name;
       pdf.text(truncatedName, colX + 1.5, currentY + 4.2);
       colX += 67;
 
-      pdf.setFont('helvetica', 'normal');
+      pdf.setFont('times', 'normal');
       pdf.setFontSize(6.5);
       pdf.setTextColor(COLOR_MUTED[0], COLOR_MUTED[1], COLOR_MUTED[2]);
       pdf.text(student.genero || 'M', colX + 5, currentY + 4.2, { align: 'center' });
       colX += 10;
 
       if (!m) {
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont('times', 'normal');
         pdf.setFontSize(6.2);
         pdf.setTextColor(COLOR_MUTED[0], COLOR_MUTED[1], COLOR_MUTED[2]);
         for (let b = 0; b < 3; b++) {
@@ -890,7 +890,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
 
         const drawTriBlock = (tri: { mac: number; nt?: number; npt?: number; mt: number }) => {
           const triNt = tri.nt ?? tri.npt ?? 0;
-          pdf.setFont('helvetica', 'normal');
+          pdf.setFont('times', 'normal');
           pdf.setFontSize(6.2);
           pdf.setTextColor(COLOR_TEXT[0], COLOR_TEXT[1], COLOR_TEXT[2]);
           pdf.text(formatGradeForClass(tri.mac, defaultMeta.classe, 'compact'), colX + 8, currentY + 4.2, { align: 'center' });
@@ -898,7 +898,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
           pdf.text(formatGradeForClass(triNt, defaultMeta.classe, 'compact'), colX + 8, currentY + 4.2, { align: 'center' });
           colX += 16;
 
-          pdf.setFont('helvetica', 'bold');
+          pdf.setFont('times', 'bold');
           const triPass = isPassingGradeForClass(tri.mt, defaultMeta.classe);
           pdf.setTextColor(
             triPass ? COLOR_PRIMARY[0] : COLOR_DANGER[0],
@@ -913,7 +913,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
         drawTriBlock(m.t2);
         drawTriBlock(m.t3);
 
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(7);
         pdf.setTextColor(
           passed ? COLOR_SUCCESS[0] : COLOR_DANGER[0],

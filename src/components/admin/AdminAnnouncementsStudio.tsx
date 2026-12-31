@@ -555,7 +555,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
                       <span className="line-through opacity-75">{issue.found}</span>
                       {' → '}
                       <strong className="font-semibold text-[#232529]">{issue.suggestion}</strong>
-                      <span className="text-[#6E6E73]"> · {issue.reason}</span>
+                      <span className="text-[#6E6E73]">, {issue.reason}</span>
                     </p>
                   ))}
                 </div>

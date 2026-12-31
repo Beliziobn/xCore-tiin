@@ -1219,7 +1219,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
         #cadastro-docente-a4-sheet *,
         #ficha-avaliacao-a4-sheet,
         #ficha-avaliacao-a4-sheet * {
-          font-family: 'Century Gothic', CenturyGothic, AppleGothic, 'URW Gothic L', sans-serif !important;
+          font-family: 'Times New Roman', Times, serif !important;
         }
         #oficial-a4-sheet .a4-cadastrado-nome,
         #declaracao-servico-a4-sheet .a4-cadastrado-nome,
@@ -1585,7 +1585,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
           #cadastro-docente-a4-sheet *,
           #ficha-avaliacao-a4-sheet,
           #ficha-avaliacao-a4-sheet * {
-            font-family: 'Century Gothic', CenturyGothic, AppleGothic, 'URW Gothic L', sans-serif !important;
+            font-family: 'Times New Roman', Times, serif !important;
           }
           #oficial-a4-sheet,
           #declaracao-servico-a4-sheet,
@@ -2087,7 +2087,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
                             <div className="space-y-1 text-xs text-[#1F1F1F]">
                               <p className="font-mono">
-                                Agente <strong className="text-[#1F1F1F]">{item.agente || '—'}</strong> · B.I. {item.bi || '—'}
+                                Agente <strong className="text-[#1F1F1F]">{item.agente || '—'}</strong>, B.I. {item.bi || '—'}
                               </p>
                               <p className="line-clamp-2 text-[#5F6368]">
                                 {item.escola || 'Escola não especificada'}
@@ -3228,7 +3228,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   {item.nome}
                                 </h3>
                                 <p className="text-xs text-[#5F6368] mt-0.5 truncate">
-                                  {item.funcao} · {item.grau}
+                                  {item.funcao}, {item.grau}
                                 </p>
                               </div>
                               <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F3F4F6] text-[#1F1F1F]">
@@ -3238,7 +3238,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
                             <div className="space-y-1 text-xs text-[#1F1F1F]">
                               <p className="font-mono">
-                                Agente <strong className="text-[#1F1F1F]">{item.agente}</strong> · B.I. {item.bi}
+                                Agente <strong className="text-[#1F1F1F]">{item.agente}</strong>, B.I. {item.bi}
                               </p>
                               <p className="line-clamp-2 text-[#5F6368]">{item.escola}</p>
                               <p className="text-[11px] text-[#5F6368]">Registado em {item.cadastradoEm}</p>
@@ -3455,7 +3455,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         if (att.total === 0 || att.rate === null) return null;
                         return (
                           <p className="text-[11px] font-semibold text-[#232529] mt-0.5 tabular-nums">
-                            Livro de Ponto: <span className="text-[#E05A4F]">{att.rate}%</span> ({att.presentes} presença{att.presentes === 1 ? '' : 's'} · {att.faltas} falta{att.faltas === 1 ? '' : 's'})
+                            Livro de Ponto: <span className="text-[#E05A4F]">{att.rate}%</span> ({att.presentes} presença{att.presentes === 1 ? '' : 's'}, {att.faltas} falta{att.faltas === 1 ? '' : 's'})
                           </p>
                         );
                       })()}

@@ -480,15 +480,15 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
       y += 4;
     }
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(11);
     doc.text('REPÚBLICA DE ANGOLA', pageWidth / 2, y, { align: 'center' });
     y += 5;
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(9.5);
     doc.text('ADMINISTRAÇÃO MUNICIPAL DO QUÊSSUA', pageWidth / 2, y, { align: 'center' });
     y += 4.5;
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.text('DIRECÇÃO MUNICIPAL DE EDUCAÇÃO DO QUÊSSUA (DME)', pageWidth / 2, y, { align: 'center' });
     y += 12;
 
@@ -499,7 +499,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
     doc.setFontSize(13);
     doc.text('COMPROVATIVO DE PEDIDO', marginX, y);
     y += 7;
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(10);
     doc.setTextColor(90, 90, 95);
     const serviceLabel =
@@ -522,15 +522,15 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
       ['Local e data de emissão', `${submittedItem.issuePlace}, ${submittedItem.issueDate}`],
     ];
     if (submittedItem.serviceType === 'servico') {
-      rows.push(['Banco / Conta', `${submittedItem.bank || '—'} · ${submittedItem.bankAccount || '—'}`]);
+      rows.push(['Banco / Conta', `${submittedItem.bank || '—'}, ${submittedItem.bankAccount || '—'}`]);
       rows.push(['Salário líquido', submittedItem.netSalary || '—']);
     }
 
     for (const [label, value] of rows) {
-      doc.setFont('helvetica', 'bold');
+      doc.setFont('times', 'bold');
       doc.setFontSize(9.5);
       doc.text(`${label}:`, marginX, y);
-      doc.setFont('helvetica', 'normal');
+      doc.setFont('times', 'normal');
       const lines = doc.splitTextToSize(String(value || '—'), pageWidth - marginX - 72);
       doc.text(lines, 72, y);
       y += Math.max(6.5, lines.length * 5 + 1.5);
@@ -1296,7 +1296,7 @@ export const QuickServicesView: React.FC<QuickServicesViewProps> = ({
                           <div className="min-w-0">
                             <p className="text-sm font-semibold text-[#232529] truncate">{entry.title}</p>
                             <p className="text-[11px] text-[#8E8E93] mt-0.5 tabular-nums">
-                              {entry.code} · {entry.deliveryInfo}
+                              {entry.code}, {entry.deliveryInfo}
                             </p>
                           </div>
                           <ArrowRight className="w-4 h-4 text-[#6E6E73] shrink-0" />

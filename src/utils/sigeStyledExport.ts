@@ -111,7 +111,7 @@ function buildStyledCapaSheet(
 
   ws.mergeCells('B4:H4');
   const subCell = ws.getCell('B4');
-  subCell.value = 'GABINETE DE ESTUDOS, PLANEAMENTO E ESTATÍSTICA (GEPE) · OALE / SIGE';
+  subCell.value = 'GABINETE DE ESTUDOS, PLANEAMENTO E ESTATÍSTICA (GEPE), OALE / SIGE';
   subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.petroleumMedium } };
   subCell.font = { name: 'Segoe UI', size: 10.5, bold: true, color: { argb: SIGE_COLORS.white } };
   subCell.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -119,7 +119,7 @@ function buildStyledCapaSheet(
 
   ws.mergeCells('B5:H5');
   const instCell = ws.getCell('B5');
-  instCell.value = `INSTRUMENTO COMPLEMENTAR DE ESTATÍSTICA OFICIAL ${report.meta.anoLectivo} · MUNICÍPIO DE ${report.meta.municipio.toUpperCase()} (${report.meta.provincia.toUpperCase()})`;
+  instCell.value = `INSTRUMENTO COMPLEMENTAR DE ESTATÍSTICA OFICIAL ${report.meta.anoLectivo}, MUNICÍPIO DE ${report.meta.municipio.toUpperCase()} (${report.meta.provincia.toUpperCase()})`;
   instCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.cyanAccent } };
   instCell.font = { name: 'Segoe UI', size: 10, bold: true, color: { argb: SIGE_COLORS.white } };
   instCell.alignment = { vertical: 'middle', horizontal: 'center' };
@@ -653,7 +653,7 @@ function generateStandaloneHtmlDocument(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SIGE 2026/2027 · Estatística Oficial — Quêssua</title>
+  <title>SIGE 2026/2027 — Estatística Oficial, Quêssua</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -669,7 +669,7 @@ function generateStandaloneHtmlDocument(
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      font-family: 'Times New Roman', Times, serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -866,7 +866,7 @@ function generateStandaloneHtmlDocument(
       <div class="sige-badge">SIGE</div>
       <div class="header-title">
         <h1>Instrumento Complementar 2026/2027</h1>
-        <p>Estatística Oficial · Município de ${report.meta.municipio} · Província de ${report.meta.provincia}</p>
+        <p>Estatística Oficial, Município de ${report.meta.municipio}, Província de ${report.meta.provincia}</p>
       </div>
     </div>
     <div class="meta-pills">
@@ -879,15 +879,15 @@ function generateStandaloneHtmlDocument(
 
   <nav id="nav-tabs">
     <button class="tab-btn active" onclick="switchTab('capa')">CAPA</button>
-    <button class="tab-btn" onclick="switchTab('alunos')">1 · Alunos Matriculados</button>
-    <button class="tab-btn" onclick="switchTab('docentes')">2 · Pessoal Docente</button>
-    <button class="tab-btn" onclick="switchTab('infra')">3 · Infraestruturas</button>
-    <button class="tab-btn" onclick="switchTab('aprov')">4 · Aproveitamento</button>
-    <button class="tab-btn" onclick="switchTab('rep')">5 · Repetentes</button>
-    <button class="tab-btn" onclick="switchTab('nee')">6 · NEE</button>
-    <button class="tab-btn" onclick="switchTab('naodoc')">7 · Pessoal Não Docente</button>
-    <button class="tab-btn" onclick="switchTab('vagas')">8 · Vagas Aprovadas</button>
-    <button class="tab-btn" onclick="switchTab('consol')">9 · Consolidado</button>
+    <button class="tab-btn" onclick="switchTab('alunos')">1, Alunos Matriculados</button>
+    <button class="tab-btn" onclick="switchTab('docentes')">2, Pessoal Docente</button>
+    <button class="tab-btn" onclick="switchTab('infra')">3, Infraestruturas</button>
+    <button class="tab-btn" onclick="switchTab('aprov')">4, Aproveitamento</button>
+    <button class="tab-btn" onclick="switchTab('rep')">5, Repetentes</button>
+    <button class="tab-btn" onclick="switchTab('nee')">6, NEE</button>
+    <button class="tab-btn" onclick="switchTab('naodoc')">7, Pessoal Não Docente</button>
+    <button class="tab-btn" onclick="switchTab('vagas')">8, Vagas Aprovadas</button>
+    <button class="tab-btn" onclick="switchTab('consol')">9, Consolidado</button>
   </nav>
 
   <div class="controls" id="table-controls">
@@ -905,8 +905,8 @@ function generateStandaloneHtmlDocument(
     <div class="print-official-header">
       <img src="${emblemSrc}" alt="Insígnia da República de Angola" />
       <div style="font-size:12px;font-weight: 700;text-transform:uppercase;color:#0b3d5c;">REPÚBLICA DE ANGOLA</div>
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1e293b;">${report.meta.ministerio} · ${report.meta.direccao}</div>
-      <div style="font-size:10px;font-weight:600;color:#475569;">Província de ${report.meta.provincia} · Município de ${report.meta.municipio} · Ano Lectivo ${report.meta.anoLectivo}</div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1e293b;">${report.meta.ministerio}, ${report.meta.direccao}</div>
+      <div style="font-size:10px;font-weight:600;color:#475569;">Província de ${report.meta.provincia}, Município de ${report.meta.municipio}, Ano Lectivo ${report.meta.anoLectivo}</div>
     </div>
 
     <!-- CAPA -->
@@ -920,7 +920,7 @@ function generateStandaloneHtmlDocument(
             <div style="font-size:11px;font-weight:500;color:#64748b;margin-top:3px;">${report.meta.direccao}</div>
             <div style="width:56px;height:2px;background:#0891b2;border-radius:999px;margin:12px auto;"></div>
             <h2 style="margin:0;font-size:20px;color:#0b3d5c;">Instrumento Estatístico Oficial — OALE / SIGE</h2>
-            <div style="font-size:12px;color:#475569;margin-top:6px;">Município de ${report.meta.municipio} · Província de ${report.meta.provincia} · Ano Lectivo ${report.meta.anoLectivo}</div>
+            <div style="font-size:12px;color:#475569;margin-top:6px;">Município de ${report.meta.municipio}, Província de ${report.meta.provincia}, Ano Lectivo ${report.meta.anoLectivo}</div>
           </div>
           <div class="info-grid">
             <div class="info-item"><span class="label">País</span><span class="val">${report.meta.pais}</span></div>
@@ -952,54 +952,54 @@ function generateStandaloneHtmlDocument(
       </div>
     </div>
 
-    <!-- 1 · ALUNOS -->
+    <!-- 1, ALUNOS -->
     <div id="pane-alunos" class="tab-pane">
       <div class="table-container"><table>${renderTableRows(alunosRows)}</table></div>
     </div>
 
-    <!-- 2 · DOCENTES -->
+    <!-- 2, DOCENTES -->
     <div id="pane-docentes" class="tab-pane">
       <div class="table-container"><table>${renderTableRows(docentesRows)}</table></div>
     </div>
 
-    <!-- 3 · INFRAESTRUTURAS -->
+    <!-- 3, INFRAESTRUTURAS -->
     <div id="pane-infra" class="tab-pane">
       <div class="table-container"><table>${renderTableRows(infraRows)}</table></div>
     </div>
 
-    <!-- 4 · APROVEITAMENTO -->
+    <!-- 4, APROVEITAMENTO -->
     <div id="pane-aprov" class="tab-pane">
       <div class="table-container"><table>${renderTableRows(aprovRows)}</table></div>
     </div>
 
-    <!-- 5 · REPETENTES -->
+    <!-- 5, REPETENTES -->
     <div id="pane-rep" class="tab-pane">
       <div class="table-container"><table>${renderTableRows(repRows)}</table></div>
     </div>
 
-    <!-- 6 · NEE -->
+    <!-- 6, NEE -->
     <div id="pane-nee" class="tab-pane">
       <div class="table-container"><table>${renderTableRows(neeRows)}</table></div>
     </div>
 
-    <!-- 7 · NAO DOCENTE -->
+    <!-- 7, NAO DOCENTE -->
     <div id="pane-naodoc" class="tab-pane">
       <div class="table-container"><table>${renderTableRows(naoDocRows)}</table></div>
     </div>
 
-    <!-- 8 · VAGAS APROVADAS -->
+    <!-- 8, VAGAS APROVADAS -->
     <div id="pane-vagas" class="tab-pane">
       <div class="table-container"><table>${renderTableRows(vagasRows)}</table></div>
     </div>
 
-    <!-- 9 · CONSOLIDADO -->
+    <!-- 9, CONSOLIDADO -->
     <div id="pane-consol" class="tab-pane">
       <div class="table-container"><table>${renderTableRows(consolidadoRows)}</table></div>
     </div>
   </main>
 
   <footer>
-    Documento oficial emitido em conformidade com as directrizes estatísticas do Ministério da Educação de Angola (GEPE/DME) · Estritamente Agregado
+    Documento oficial emitido em conformidade com as directrizes estatísticas do Ministério da Educação de Angola (GEPE/DME), Estritamente Agregado
   </footer>
 
   <script>

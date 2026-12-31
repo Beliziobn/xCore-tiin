@@ -905,7 +905,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                         {r.nome}
                       </h3>
                       <p className="text-xs text-[#5F6368] font-mono mt-0.5">
-                        Ref. {r.ref} · Agente {r.agente}
+                        Ref. {r.ref}, Agente {r.agente}
                       </p>
                     </div>
                     <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F3F4F6] text-[#1F1F1F]">
@@ -915,7 +915,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
                   <div className="space-y-1 text-xs text-[#1F1F1F]">
                     <p className="font-mono">
-                      Conta {r.conta || '—'} · B.I. {r.bi || '—'}
+                      Conta {r.conta || '—'}, B.I. {r.bi || '—'}
                     </p>
                     <p className="font-semibold text-[#1F1F1F] tabular-nums">
                       Salário: {typeof r.salarioKz === 'number' ? fmtKz(r.salarioKz) : r.salario} Kz

@@ -741,9 +741,9 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
               </h1>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[#5F6368] tabular-nums">
                 <span>Versão {activeVersion}</span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true">—</span>
                 <span>Sigre Tech</span>
-                <span aria-hidden="true">·</span>
+                <span aria-hidden="true">—</span>
                 <span>Atualização automática sincronizada</span>
               </div>
             </div>
@@ -895,8 +895,8 @@ export const AdminAplicativosPage: React.FC<AdminAplicativosPageProps> = ({
                     <span className="shrink-0">
                       {isBinaryReady
                         ? sizeLabel
-                          ? `Validado · ${sizeLabel}`
-                          : `Pronto · v${activeVersion}`
+                          ? `Validado, ${sizeLabel}`
+                          : `Pronto, v${activeVersion}`
                         : loadingCatalog
                         ? 'A verificar...'
                         : `v${activeVersion}`}

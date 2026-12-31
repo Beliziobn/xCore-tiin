@@ -109,7 +109,7 @@ async function generateClientExtractPdfBlob(
   const issuedStr = formatAuditDateTimePt(Date.now()).split(',')[0];
 
   const drawHeader = () => {
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(14);
     doc.setTextColor(224, 90, 79);
     doc.text('SIGRE', marginX, 20);
@@ -644,7 +644,7 @@ export const ScopedAuditPanel: React.FC<ScopedAuditPanelProps> = ({
                       {isDmeq && (
                         <p className="text-[11.5px] text-[#5F6368] mt-0.5">
                           {row.actorName || row.actor}
-                          {row.actorRole ? ` · ${row.actorRole}` : ''}
+                          {row.actorRole ? `, ${row.actorRole}` : ''}
                         </p>
                       )}
                     </td>

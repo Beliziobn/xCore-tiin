@@ -1,6 +1,6 @@
 /**
  * Storage and helper utilities for Guia de Férias (Serviços SIGRE)
- * República de Angola · Governo Provincial de Malanje · Administração Municipal do Quêssua
+ * República de Angola, Governo Provincial de Malanje, Administração Municipal do Quêssua
  */
 import {
   saveGuiaFeriasToFirestore,

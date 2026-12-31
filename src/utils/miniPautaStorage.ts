@@ -439,7 +439,7 @@ export function getGradingScaleForClass(
       badgeLabel: 'Escala Quantitativa de 0 a 20 Valores (Positiva ≥ 10)',
       badgeText: '0 a 20 valores',
       shortScaleLabel: '0–20 valores',
-      description: `${rule.optionId || classe || 'Secundário'} · Quantitativa 0–20 (Positiva ≥ 10)`,
+      description: `${rule.optionId || classe || 'Secundário'}, Quantitativa 0–20 (Positiva ≥ 10)`,
     };
   }
 
@@ -462,7 +462,7 @@ export function getGradingScaleForClass(
       badgeLabel: 'Qualitativa (Excelente, Bom, Suficiente, Insuficiente) + Quantitativa (0–10)',
       badgeText: 'Qualitativa + 0–10',
       shortScaleLabel: 'Qualitativa + 0–10',
-      description: `${rule.optionId || classe} · Qualitativa + Quantitativa 0–10`,
+      description: `${rule.optionId || classe}, Qualitativa + Quantitativa 0–10`,
     };
   }
 
@@ -484,7 +484,7 @@ export function getGradingScaleForClass(
     badgeLabel: 'Escala Quantitativa de 0 a 10 Valores (Positiva ≥ 5)',
     badgeText: '0 a 10 valores',
     shortScaleLabel: '0–10 valores',
-    description: `${rule.optionId || classe || 'Ensino Primário'} · Quantitativa 0–10 (Positiva ≥ 5)`,
+    description: `${rule.optionId || classe || 'Ensino Primário'}, Quantitativa 0–10 (Positiva ≥ 5)`,
   };
 }
 
@@ -612,7 +612,7 @@ export function formatGradeForClass(
         : '';
       return numStr && sigla ? `${numStr} (${sigla})` : numStr || sigla || '—';
     }
-    return numStr && qual ? `${numStr} · ${qual}` : qual || numStr || '—';
+    return numStr && qual ? `${numStr}, ${qual}` : qual || numStr || '—';
   }
   return formatNumericScoreClean(score);
 }
@@ -2495,7 +2495,7 @@ export async function exportConsolidatedPautaToPDF(options: {
   }
 
   // Header (Standardized Hierarchy & Rules)
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.setFontSize(8.5);
   pdf.setTextColor(15, 23, 42);
   pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, headerY, { align: 'center' });
@@ -2546,7 +2546,7 @@ export async function exportConsolidatedPautaToPDF(options: {
       safeContributingTeachers[0]?.teacherName ||
       'Sem docente atribuído'
     : safeContributingTeachers.length > 0
-    ? safeContributingTeachers.map((t) => t?.teacherName || '').filter(Boolean).join(' · ')
+    ? safeContributingTeachers.map((t) => t?.teacherName || '').filter(Boolean).join(', ')
     : consolidated?.responsibleTeacherName || 'Sem docente atribuído';
 
   // Quadro Estruturado MED Angola (1 linha limpa x 6 células delimitadas, sem Escala e sem Professor)
@@ -2622,7 +2622,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     let x = marginX;
     pdf.setFillColor(235, 235, 235);
     pdf.rect(marginX, y, contentWidth, rowH, 'F');
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.setFontSize(6.8);
     cols.forEach((c) => {
       pdf.rect(x, y, c.w, rowH, 'S');
@@ -2631,7 +2631,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     });
     y += rowH;
 
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont('times', 'normal');
     pdf.setFontSize(6.8);
     if (consolidated.students.length === 0) {
       for (let i = 0; i < 8; i++) {
@@ -2737,7 +2737,7 @@ export async function exportConsolidatedPautaToPDF(options: {
               isNegativeGrade(numericCheck[idx - 4])) ||
             (showQualCol && idx === 7 && v === 'Insuficiente') ||
             (idx === vals.length - 1 && isArt35NegativeMention(v));
-          pdf.setFont('helvetica', isSummary || isRedNeg ? 'bold' : 'normal');
+          pdf.setFont('times', isSummary || isRedNeg ? 'bold' : 'normal');
           if (isRedNeg) {
             pdf.setTextColor(185, 28, 28);
           } else {
@@ -2789,7 +2789,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     let x = marginX;
     pdf.setFillColor(235, 235, 235);
     pdf.rect(marginX, y, contentWidth, rowH, 'F');
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.setFontSize(6.5);
     cols.forEach((c) => {
       pdf.rect(x, y, c.w, rowH, 'S');
@@ -2798,7 +2798,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     });
     y += rowH;
 
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont('times', 'normal');
     if (consolidated.students.length === 0) {
       for (let i = 0; i < 8; i++) {
         let cx = marginX;
@@ -2878,7 +2878,7 @@ export async function exportConsolidatedPautaToPDF(options: {
           const isRedNeg =
             (idx >= 2 && idx <= 11 && isNegativeGrade(rawScores[idx - 2])) ||
             (idx === 12 && isArt35NegativeMention(v));
-          pdf.setFont('helvetica', isSummaryCol || isRedNeg ? 'bold' : 'normal');
+          pdf.setFont('times', isSummaryCol || isRedNeg ? 'bold' : 'normal');
           if (isRedNeg) {
             pdf.setTextColor(185, 28, 28);
           } else {
@@ -2948,7 +2948,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     let x = marginX;
     pdf.setFillColor(235, 235, 235);
     pdf.rect(marginX, y, contentWidth, rowH * 2, 'F');
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.setFontSize(isManySubjects ? 4.8 : 6);
 
     pdf.rect(x, y, wNum, rowH * 2, 'S');
@@ -2996,7 +2996,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     pdf.text('OBSERV.', x + fixedRight / 2, y + 7, { align: 'center' });
     y += rowH * 2;
 
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont('times', 'normal');
     pdf.setFontSize(isManySubjects ? 4.8 : 6);
     if (consolidated.students.length === 0) {
       for (let i = 0; i < 8; i++) {
@@ -3084,7 +3084,7 @@ export async function exportConsolidatedPautaToPDF(options: {
             } else {
               pdf.rect(cx + nIdx * cellW, y, cellW, rowH, 'S');
             }
-            pdf.setFont('helvetica', isSummaryCell || isRedCell ? 'bold' : 'normal');
+            pdf.setFont('times', isSummaryCell || isRedCell ? 'bold' : 'normal');
             if (isRedCell) {
               pdf.setTextColor(185, 28, 28);
             } else {
@@ -3120,7 +3120,7 @@ export async function exportConsolidatedPautaToPDF(options: {
 
         pdf.setFillColor(242, 242, 242);
         pdf.rect(cx, y, fixedMediaW, rowH, 'FD');
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         if (isAvgRed) {
           pdf.setTextColor(185, 28, 28);
         } else {
@@ -3131,7 +3131,7 @@ export async function exportConsolidatedPautaToPDF(options: {
 
         pdf.setFillColor(242, 242, 242);
         pdf.rect(cx, y, fixedRight, rowH, 'FD');
-        pdf.setFont('helvetica', isObsRed ? 'bold' : 'bold');
+        pdf.setFont('times', isObsRed ? 'bold' : 'bold');
         if (isObsRed) {
           pdf.setTextColor(185, 28, 28);
         } else {
@@ -3140,18 +3140,18 @@ export async function exportConsolidatedPautaToPDF(options: {
         pdf.text(periodObs.slice(0, 18), cx + fixedRight / 2, y + 4, {
           align: 'center',
         });
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont('times', 'normal');
         y += rowH;
       });
     }
   }
 
   if (isQual) {
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.setFontSize(6.5);
     pdf.setTextColor(71, 85, 105);
     pdf.text(
-      'LEGENDA QUALITATIVA (Anexo I · Decreto Executivo n.º 424/25): E = Excelente  |  B = Bom  |  S = Suficiente  |  I = Insuficiente',
+      'LEGENDA QUALITATIVA (Anexo I, Decreto Executivo n.º 424/25): E = Excelente  |  B = Bom  |  S = Suficiente  |  I = Insuficiente',
       marginX,
       y + 5
     );
@@ -3167,7 +3167,7 @@ export async function exportConsolidatedPautaToPDF(options: {
   const resolvedSubDirector = resolveSchoolSubdirectorPedagogicoName(null, consolidated.schoolName);
 
   pdf.setTextColor(0, 0, 0);
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.setFontSize(7.8);
 
   if (isSingleDiscipline && resolvedPeriodo !== 'FINAL') {
@@ -3182,7 +3182,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     pdf.line(leftSigX - 38, sigY + 12, leftSigX + 38, sigY + 12);
     pdf.line(rightSigX - 38, sigY + 12, rightSigX + 38, sigY + 12);
 
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.text(profLabel.slice(0, 42), leftSigX, sigY + 16.5, { align: 'center' });
     pdf.text(resolvedSubDirector.slice(0, 42), rightSigX, sigY + 16.5, { align: 'center' });
   } else {
@@ -3197,7 +3197,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     pdf.line(leftSigX - 38, sigY + 12, leftSigX + 38, sigY + 12);
     pdf.line(rightSigX - 38, sigY + 12, rightSigX + 38, sigY + 12);
 
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.text(resolvedSubDirector.slice(0, 42), leftSigX, sigY + 16.5, { align: 'center' });
     pdf.text(resolvedSchoolDirector.slice(0, 42), rightSigX, sigY + 16.5, { align: 'center' });
   }

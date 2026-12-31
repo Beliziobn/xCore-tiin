@@ -788,7 +788,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                       </p>
                       <p className="truncate">{school?.location || 'Quêssua, Malanje'}</p>
                       <p className="tabular-nums">
-                        Docentes {q.registeredCount}/{q.declaredTotal} · Turmas {schoolRealTurmasMap.get(school?.id) ?? 0}/{school?.turmasCount || 0} · Alunos {sq.registeredCount}/{sq.declaredTotal}
+                        Docentes {q.registeredCount}/{q.declaredTotal}, Turmas {schoolRealTurmasMap.get(school?.id) ?? 0}/{school?.turmasCount || 0}, Alunos {sq.registeredCount}/{sq.declaredTotal}
                       </p>
                     </div>
 
@@ -936,7 +936,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = React.memo(({
                       <div className="space-y-0.5 text-xs text-[#6E6E73] min-w-0 leading-relaxed">
                         <p className="font-medium text-[#383B42] break-words">{school.directorName || '—'}</p>
                         <p className="text-[#6E6E73] break-words">
-                          {school.location || '—'} · {regData.natureza}
+                          {school.location || '—'}, {regData.natureza}
                         </p>
                       </div>
                     </div>

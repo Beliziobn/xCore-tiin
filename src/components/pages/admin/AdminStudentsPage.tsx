@@ -482,12 +482,12 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
                         </span>
                       </div>
                       <div className="space-y-1 text-[13px] text-[#5F6368] tabular-nums">
-                        <p>{school?.category} · {school?.natureza || 'Pública'}</p>
+                        <p>{school?.category}, {school?.natureza || 'Pública'}</p>
                         <p>
                           Registados: <strong className="text-[#1F1F1F]">{quota.registeredCount.toLocaleString('pt-AO')}</strong> (F: {quota.registeredFemaleCount} / M: {quota.registeredMaleCount})
                         </p>
                         <p>
-                          Quota: {quota.declaredTotal.toLocaleString('pt-AO')} · Albinismo: {quota.registeredAlbinoCount}
+                          Quota: {quota.declaredTotal.toLocaleString('pt-AO')}, Albinismo: {quota.registeredAlbinoCount}
                         </p>
                       </div>
                       <div className="pt-2 border-t border-[#E1E3E8]/70">
@@ -723,10 +723,10 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
                           {st?.schoolName || 'Unidade Escolar'}
                         </p>
                         <p className="truncate">
-                          {st?.gradeClass || '—'} · {st?.turma || '—'} · {st?.room || '—'}
+                          {st?.gradeClass || '—'}, {st?.turma || '—'}, {st?.room || '—'}
                         </p>
                         <p className="truncate">
-                          Enc.: {st?.guardianName || '—'} · Nota{' '}
+                          Enc.: {st?.guardianName || '—'}, Nota{' '}
                           {Number.isFinite(Number(st?.performanceScore))
                             ? Number(st.performanceScore).toFixed(1)
                             : '0.0'}
@@ -845,7 +845,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = React.memo(({
                             <td className="text-[#232529] font-medium max-w-[210px] truncate" title={st.schoolName}>{st.schoolName}</td>
                             <td className="whitespace-nowrap">
                               <span className="block font-semibold text-[#232529]">{st.gradeClass}</span>
-                              <span className="text-[11px] text-[#6E6E73]">{st.room} · {st.turma}</span>
+                              <span className="text-[11px] text-[#6E6E73]">{st.room}, {st.turma}</span>
                             </td>
                             <td className="text-[#383B42] max-w-[180px] truncate hidden 2xl:table-cell" title={st.guardianName}>{st.guardianName}</td>
                             <td>

@@ -599,7 +599,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
                 <SigreIcon name="menu_book" size={16} className="text-[#E05A4F]" />
                 <span className="font-semibold text-[#232529] text-sm truncate">{inspectedItem.subject}</span>
                 <span className={`text-[11px] font-medium ${inspectedItem.status === 'Aprovado' ? 'text-[#6E6E73]' : 'text-[#E05A4F]'}`}>
-                  · {inspectedItem.status}
+                 , {inspectedItem.status}
                 </span>
               </div>
 
@@ -633,7 +633,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
               <div>
                 <div className="text-[11px] text-[#6E6E73]">Composição</div>
                 <div className="text-xs font-medium text-[#383B42] mt-0.5 truncate">
-                  MAC {inspectedItem.p1} · NPT {inspectedItem.trabalho}
+                  MAC {inspectedItem.p1}, NPT {inspectedItem.trabalho}
                 </div>
               </div>
             </div>

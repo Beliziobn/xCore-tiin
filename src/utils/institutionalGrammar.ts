@@ -363,7 +363,7 @@ export function resolveTargetSchoolsAddress(names?: string[]): TargetSchoolsAddr
       headingTarget: defaultTarget,
       inlineAddressee: 'a todas as escolas do município',
       displayPhrase: 'A Todas as Escolas do Município',
-      articleBadge: 'A · Sem crase antes de "Todas"',
+      articleBadge: 'A, Sem crase antes de "Todas"',
       grammarHint: profile.grammarHint,
       primaryProfile: profile,
     };
@@ -384,8 +384,8 @@ export function resolveTargetSchoolsAddress(names?: string[]): TargetSchoolsAddr
       inlineAddressee,
       displayPhrase,
       articleBadge: profile.isQuantified
-        ? `${profile.prepAHeading} · Sem crase`
-        : `${profile.prepAHeading} · ${profile.termLabel}`,
+        ? `${profile.prepAHeading}, Sem crase`
+        : `${profile.prepAHeading}, ${profile.termLabel}`,
       grammarHint: profile.grammarHint,
       primaryProfile: profile,
     };
@@ -423,10 +423,10 @@ export function resolveTargetSchoolsAddress(names?: string[]): TargetSchoolsAddr
       : `${capitalizeFirst(allComplexos ? 'aos Complexos Escolares' : allEscolas ? 'às Escolas' : 'às Unidades Escolares')} (${list.length})`;
 
   const articleBadge = allComplexos
-    ? `AOS · ${list.length} Complexos Escolares`
+    ? `AOS, ${list.length} Complexos Escolares`
     : allEscolas
-    ? `ÀS · ${list.length} Escolas`
-    : `ÀS · ${list.length} Unidades Escolares`;
+    ? `ÀS, ${list.length} Escolas`
+    : `ÀS, ${list.length} Unidades Escolares`;
 
   const grammarHint = allComplexos
     ? 'Vários complexos escolares (masculino plural) — usa-se "Aos" ou "Às Direcções dos Complexos Escolares".'

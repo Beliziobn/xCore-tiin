@@ -268,12 +268,12 @@ export const DuplicateTeachersBanner: React.FC<DuplicateTeachersBannerProps> = (
                           <p className="truncate">{getRecordDisplaySchool(rec)}</p>
                           <p className="font-mono text-[#383B42]">
                             BI: {getRecordDisplayBi(rec)}
-                            {agentNo ? ` · Ag.: ${agentNo}` : ''}
+                            {agentNo ? `, Ag.: ${agentNo}` : ''}
                           </p>
                           {email && <p className="truncate">{email}</p>}
                           <p className="font-semibold text-[#232529]">
                             Completude: {meta.percent}%
-                            {isMaster ? ' · Ficha principal' : ''}
+                            {isMaster ? ', Ficha principal' : ''}
                           </p>
                         </div>
                       </label>

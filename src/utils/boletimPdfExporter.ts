@@ -251,7 +251,7 @@ export async function exportStudentBoletimNotasToPDF(
   }
 
   // Cabeçalho institucional limpo (Administração Municipal e Direcção Municipal em linhas separadas)
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.setFontSize(8.5);
   pdf.setTextColor(...COLOR_INK);
   pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, headerY, { align: 'center' });
@@ -278,29 +278,29 @@ export async function exportStudentBoletimNotasToPDF(
 
   pdf.setTextColor(...COLOR_INK);
   pdf.setFontSize(8.5);
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.text('ALUNO(A):', marginX + 4, y + 6);
-  pdf.setFont('helvetica', 'normal');
+  pdf.setFont('times', 'normal');
   pdf.text(options.studentName || 'Estudante', marginX + 24, y + 6);
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.text('ANO LECTIVO:', marginX + 128, y + 6);
-  pdf.setFont('helvetica', 'normal');
+  pdf.setFont('times', 'normal');
   pdf.text(anoLectivo, marginX + 153, y + 6);
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.text('CLASSE:', marginX + 4, y + 12.8);
-  pdf.setFont('helvetica', 'normal');
+  pdf.setFont('times', 'normal');
   pdf.text(options.classe || '---', marginX + 24, y + 12.8);
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.text('TURMA:', marginX + 76, y + 12.8);
-  pdf.setFont('helvetica', 'normal');
+  pdf.setFont('times', 'normal');
   pdf.text(options.turma || '---', marginX + 92, y + 12.8);
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.text('SALA:', marginX + 128, y + 12.8);
-  pdf.setFont('helvetica', 'normal');
+  pdf.setFont('times', 'normal');
   pdf.text(options.sala || '---', marginX + 141, y + 12.8);
 
   // Cabeçalho da tabela de notas (Iniciação & 1.ª Classe: Numérica 0–10 + Qualitativa; Restantes: Numérica apenas)
@@ -316,7 +316,7 @@ export async function exportStudentBoletimNotasToPDF(
   pdf.setDrawColor(140, 140, 140);
   pdf.rect(marginX, y, contentW, 7.5, 'FD');
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.setFontSize(8);
   pdf.setTextColor(...COLOR_INK);
   let cx = marginX;
@@ -396,10 +396,10 @@ export async function exportStudentBoletimNotasToPDF(
 
       if (isNegativeCell || isNegativeSubScore) {
         pdf.setTextColor(...COLOR_DANGER);
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
       } else {
         pdf.setTextColor(...COLOR_INK);
-        pdf.setFont('helvetica', cIdx === 0 || cIdx === 3 ? 'bold' : 'normal');
+        pdf.setFont('times', cIdx === 0 || cIdx === 3 ? 'bold' : 'normal');
       }
 
       pdf.setFontSize(8);
@@ -428,7 +428,7 @@ export async function exportStudentBoletimNotasToPDF(
   pdf.setDrawColor(170, 170, 170);
   pdf.rect(marginX, y, contentW, 12, 'FD');
 
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.setFontSize(9);
   pdf.setTextColor(...COLOR_INK);
   const avgSummaryText =
@@ -461,11 +461,11 @@ export async function exportStudentBoletimNotasToPDF(
     pdf.setFillColor(255, 255, 255);
     pdf.setDrawColor(180, 180, 180);
     pdf.rect(marginX, y, contentW, boxH, 'FD');
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.setFontSize(8);
     pdf.setTextColor(...COLOR_INK);
     pdf.text('APRECIAÇÃO PEDAGÓGICA DESCRITIVA (Art. 16.º, n.º 3)', marginX + 4, y + 5);
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont('times', 'normal');
     pdf.setFontSize(8);
     pdf.setTextColor(...COLOR_MUTED);
     pdf.text(lines, marginX + 4, y + 9.5);
@@ -485,11 +485,11 @@ export async function exportStudentBoletimNotasToPDF(
     pdf.setFillColor(250, 250, 250);
     pdf.setDrawColor(160, 160, 160);
     pdf.rect(marginX, y, contentW, boxH, 'FD');
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('times', 'bold');
     pdf.setFontSize(8);
     pdf.setTextColor(...COLOR_INK);
     pdf.text('ADAPTAÇÕES DE AVALIAÇÃO — ART. 29.º (EDUCAÇÃO ESPECIAL / ALBINISMO)', marginX + 4, y + 5);
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont('times', 'normal');
     pdf.setFontSize(7.8);
     pdf.setTextColor(...COLOR_INK);
     pdf.text(bulletLines, marginX + 4, y + 9.5);
@@ -503,7 +503,7 @@ export async function exportStudentBoletimNotasToPDF(
   }
   const roleY = Math.max(y + 12, 246);
   const sigY = roleY + 13;
-  pdf.setFont('helvetica', 'bold');
+  pdf.setFont('times', 'bold');
   pdf.setFontSize(8.5);
   pdf.setTextColor(0, 0, 0);
   pdf.text('O(A) Professor(a) Titular', marginX + 41, roleY, { align: 'center' });
@@ -528,7 +528,7 @@ export async function exportStudentBoletimNotasToPDF(
   pdf.line(marginX + 4, sigY, marginX + 78, sigY);
   pdf.line(marginX + contentW - 78, sigY, marginX + contentW - 4, sigY);
 
-  pdf.setFont('helvetica', 'normal');
+  pdf.setFont('times', 'normal');
   pdf.setFontSize(8);
   if (options.teacherName) {
     pdf.text(options.teacherName, marginX + 41, sigY + 4.8, { align: 'center' });
@@ -541,7 +541,7 @@ export async function exportStudentBoletimNotasToPDF(
   pdf.setTextColor(120, 120, 120);
   pdf.setFontSize(7);
   pdf.text(
-    `Emitido pelo SIGRE em ${emittedAt} · ${reportMeta.legalBasis} · MT = (MAC + NPT) / 2`,
+    `Emitido pelo SIGRE em ${emittedAt}, ${reportMeta.legalBasis}, MT = (MAC + NPT) / 2`,
     pageWidth / 2,
     288,
     { align: 'center' }

@@ -936,7 +936,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                 {nivelSelection && (
                   <span className="text-[11.5px] font-semibold text-[#E05A4F]">
                     {nivelSelection.levelId === 'secundario_ii_ciclo'
-                      ? `${nivelSelection.curso} · ${nivelSelection.classe}`
+                      ? `${nivelSelection.curso}, ${nivelSelection.classe}`
                       : nivelSelection.optionId}
                   </span>
                 )}

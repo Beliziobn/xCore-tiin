@@ -505,8 +505,8 @@ class MainActivity : AppCompatActivity() {
             val url = URL("$versionCheckUrl?t=${System.currentTimeMillis()}")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 1800
-                readTimeout = 1800
+                connectTimeout = 3500
+                readTimeout = 3500
                 useCaches = false
             }
             val code = conn.responseCode
@@ -549,7 +549,11 @@ class MainActivity : AppCompatActivity() {
                         val onOfflineUi = errorContainer.visibility == View.VISIBLE || currentUrl.isBlank()
                         if (onOfflineUi) {
                             probeLivePortalAndLoad()
-                        } else if (currentUrl.startsWith("https://$localAppHost")) {
+                        } else if (
+                            currentUrl.startsWith("https://$localAppHost") ||
+                            currentUrl.startsWith(livePortalOrigin) ||
+                            currentUrl.startsWith("https://www.sigredmedoquessua.com")
+                        ) {
                             webView.evaluateJavascript(
                                 "window.dispatchEvent(new CustomEvent('sigre-network-reconnected'));",
                                 null
@@ -1478,6 +1482,13 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun reloadApp() {
+            activity.runOnUiThread {
+                activity.probeLivePortalAndLoad()
+            }
+        }
+
+        @JavascriptInterface
+        fun promoteToLivePortal() {
             activity.runOnUiThread {
                 activity.probeLivePortalAndLoad()
             }

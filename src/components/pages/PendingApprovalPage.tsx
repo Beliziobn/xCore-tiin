@@ -618,7 +618,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                 Responsável pela Homologação
               </span>
               <span className="font-semibold text-[#232529] mt-1 text-sm block break-words">
-                {`Administrador Central (DME) · ${OFFICIAL_DME_ADMIN_EMAIL}`}
+                {`Administrador Central (DME), ${OFFICIAL_DME_ADMIN_EMAIL}`}
               </span>
             </div>
 

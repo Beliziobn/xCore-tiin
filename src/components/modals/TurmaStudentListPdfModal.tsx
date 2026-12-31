@@ -571,7 +571,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                           </td>
                           {isMultiScope && (
                             <td className="px-3.5 py-2.5 text-center text-[#383B42]">
-                              {[student.classe, student.turma].filter(Boolean).join(' · ') || '—'}
+                              {[student.classe, student.turma].filter(Boolean).join(', ') || '—'}
                             </td>
                           )}
                           <td className="px-3.5 py-2.5 text-center font-semibold text-[#383B42]">
@@ -611,9 +611,8 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                 id="turma-lista-a4-sheet"
                 className="bg-white w-full max-w-[210mm] p-6 sm:p-10 md:px-[16mm] md:py-[14mm] ring-1 ring-[#E8E8ED] print:ring-0 shadow-xs print:shadow-none text-black mx-auto font-normal"
                 style={{
-                  fontFamily:
-                    "'Century Gothic', CenturyGothic, AppleGothic, 'URW Gothic L', 'Avant Garde', sans-serif",
-                  fontSize: '8pt',
+                  fontFamily: "'Times New Roman', Times, serif",
+                  fontSize: '9.5pt',
                   fontWeight: 400,
                   lineHeight: 1.4,
                   color: '#000000',
@@ -712,71 +711,66 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   </h1>
                 </div>
 
-                {/* 2. Identificação: a), b), c) e Dados da Turma (Tabela 1px #000000) */}
-                <div
-                  className="a4-eval-section"
-                  style={{
-                    marginBottom: '12px',
-                    pageBreakInside: 'avoid',
-                    breakInside: 'avoid',
-                  }}
-                >
-                  <table
-                    style={{
-                      width: '100%',
-                      borderCollapse: 'collapse',
-                      border: '1px solid #000000',
-                      tableLayout: 'fixed',
-                    }}
-                  >
-                    <tbody>
-                      <tr>
-                        <td colSpan={2} style={{ ...cellNormalStyle, textAlign: 'left' }}>
-                          <span style={{ marginRight: '6px' }}>a) Província:</span>
-                          <span>Malanje</span>
-                        </td>
-                        <td colSpan={2} style={{ ...cellNormalStyle, textAlign: 'left' }}>
-                          <span style={{ marginRight: '6px' }}>b) Município:</span>
-                          <span>Quêssua</span>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td colSpan={4} style={{ ...cellNormalStyle, textAlign: 'left' }}>
-                          <span style={{ marginRight: '6px' }}>c) Escola / Instituição:</span>
-                          <span>{metadata.escola}</span>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td style={{ ...cellNormalStyle, textAlign: 'left', width: '24%' }}>
-                          <span style={{ marginRight: '4px' }}>Classe:</span>
-                          <span>{metadata.classe}</span>
-                        </td>
-                        <td style={{ ...cellNormalStyle, textAlign: 'left', width: '18%' }}>
-                          <span style={{ marginRight: '4px' }}>Turma:</span>
-                          <span>{cleanTurma}</span>
-                        </td>
-                        <td style={{ ...cellNormalStyle, textAlign: 'left', width: '38%' }}>
-                          <span style={{ marginRight: '4px' }}>Período:</span>
-                          <span>{metadata.turno}</span>
-                        </td>
-                        <td style={{ ...cellNormalStyle, textAlign: 'left', width: '20%' }}>
-                          <span style={{ marginRight: '4px' }}>Sala:</span>
-                          <span>{cleanSala}</span>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td colSpan={2} style={{ ...cellNormalStyle, textAlign: 'left' }}>
-                          <span style={{ marginRight: '4px' }}>Professor(a) da Turma:</span>
-                          <span>{metadata.professorTitular}</span>
-                        </td>
-                        <td colSpan={2} style={{ ...cellNormalStyle, textAlign: 'left' }}>
-                          <span style={{ marginRight: '4px' }}>Data de Emissão:</span>
-                          <span>{metadata.dataEmissao}</span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                {/* 2. Cabeçalho resumido sem tabela nem rótulos redundantes */}
+                {(() => {
+                  const scopeParts = [
+                    !/todas/i.test(metadata.classe) ? metadata.classe : '',
+                    !/todas/i.test(metadata.turma) ? `Turma ${cleanTurma}` : '',
+                    !/todos/i.test(metadata.turno) ? metadata.turno : '',
+                    !/todas/i.test(metadata.sala) ? `Sala ${cleanSala}` : '',
+                  ].filter(Boolean);
+                  const escolaLabel = /todas/i.test(metadata.escola)
+                    ? 'Quêssua, Malanje — Todas as Escolas'
+                    : `${metadata.escola}, Quêssua`;
+                  const showProfessor =
+                    metadata.professorTitular &&
+                    !/equipa docente|sem docente/i.test(metadata.professorTitular);
+                  const summaryLine =
+                    scopeParts.length > 0 ? scopeParts.join(', ') : 'Todas as classes e turmas';
+                  return (
+                    <div
+                      className="a4-eval-section"
+                      style={{
+                        marginBottom: '12px',
+                        paddingBottom: '6px',
+                        borderBottom: '1px solid #000000',
+                        fontSize: '9pt',
+                        lineHeight: 1.35,
+                        pageBreakInside: 'avoid',
+                        breakInside: 'avoid',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'baseline',
+                          gap: '12px',
+                        }}
+                      >
+                        <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{escolaLabel}</span>
+                        <span style={{ whiteSpace: 'nowrap' }}>{metadata.dataEmissao}</span>
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'baseline',
+                          gap: '12px',
+                          marginTop: '2px',
+                        }}
+                      >
+                        <span>
+                          {summaryLine}
+                          {showProfessor ? ` — Prof.: ${metadata.professorTitular}` : ''}
+                        </span>
+                        <span style={{ whiteSpace: 'nowrap' }}>
+                          {displayedStudents.length} aluno{displayedStudents.length === 1 ? '' : 's'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* 3. Relação Nominal dos Alunos */}
                 <div style={{ marginBottom: '14px' }}>
@@ -845,7 +839,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                             </td>
                             {isMultiScope && (
                               <td style={{ ...cellNormalStyle, textAlign: 'center' }}>
-                                {[student.classe, student.turma].filter(Boolean).join(' · ') || '—'}
+                                {[student.classe, student.turma].filter(Boolean).join(', ') || '—'}
                               </td>
                             )}
                             <td style={{ ...cellNormalStyle, textAlign: 'center' }}>

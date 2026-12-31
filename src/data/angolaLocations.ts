@@ -74,7 +74,7 @@ export const ANGOLA_PROVINCIAS_NAMES: string[] = [
 ];
 
 /**
- * 27 Municípios oficiais da Província de Malanje (NDPA · Lei n.º 14/24)
+ * 27 Municípios oficiais da Província de Malanje (NDPA, Lei n.º 14/24)
  */
 export const MALANJE_MUNICIPIOS: MunicipalityOption[] = [
   { name: 'Quêssua', province: 'Malanje', tag: 'Sede da Rede Municipal', featured: true },
@@ -140,19 +140,19 @@ export const BAIRROS_QUESSUA: BairroOption[] = [
   { name: 'Ambeque', municipality: 'Quêssua', zone: 'Sede e Centro', comuna: 'Quêssua Sede' },
 
   { name: 'Carreira de Tiro', municipality: 'Quêssua', zone: 'Carreira de Tiro e Expansão', comuna: 'Quêssua Sede', featured: true },
-  { name: 'Carreira de Tiro · Zona N.º 3', municipality: 'Quêssua', zone: 'Carreira de Tiro e Expansão', comuna: 'Quêssua Sede' },
-  { name: 'Carreira de Tiro · Zona N.º 6', municipality: 'Quêssua', zone: 'Carreira de Tiro e Expansão', comuna: 'Quêssua Sede' },
-  { name: 'Carreira de Tiro · Zona N.º 7', municipality: 'Quêssua', zone: 'Carreira de Tiro e Expansão', comuna: 'Quêssua Sede' },
+  { name: 'Carreira de Tiro, Zona N.º 3', municipality: 'Quêssua', zone: 'Carreira de Tiro e Expansão', comuna: 'Quêssua Sede' },
+  { name: 'Carreira de Tiro, Zona N.º 6', municipality: 'Quêssua', zone: 'Carreira de Tiro e Expansão', comuna: 'Quêssua Sede' },
+  { name: 'Carreira de Tiro, Zona N.º 7', municipality: 'Quêssua', zone: 'Carreira de Tiro e Expansão', comuna: 'Quêssua Sede' },
   { name: 'Centralidade Norte', municipality: 'Quêssua', zone: 'Carreira de Tiro e Expansão', comuna: 'Quêssua Sede', featured: true },
   { name: 'Complexo Habitacional 500 Casas', municipality: 'Quêssua', zone: 'Carreira de Tiro e Expansão', comuna: 'Quêssua Sede' },
 
   { name: 'Vila Matilde', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quêssua Sede', featured: true },
   { name: 'Quizanga', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quizenga', featured: true },
-  { name: 'Quizanga · Zona 6', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quizenga' },
-  { name: 'Quizanga · Zona 11', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quizenga' },
+  { name: 'Quizanga, Zona 6', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quizenga' },
+  { name: 'Quizanga, Zona 11', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quizenga' },
   { name: 'Catepa', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quêssua Sede', featured: true },
-  { name: 'Catepa · Zona N.º 8', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quêssua Sede' },
-  { name: 'Catepa · Zona N.º 9', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quêssua Sede' },
+  { name: 'Catepa, Zona N.º 8', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quêssua Sede' },
+  { name: 'Catepa, Zona N.º 9', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quêssua Sede' },
   { name: 'Alto Guiné', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quêssua Sede' },
   { name: 'Cassembele', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quêssua Sede' },
   { name: 'Caezo', municipality: 'Quêssua', zone: 'Bairros Históricos e Zonas', comuna: 'Quêssua Sede' },

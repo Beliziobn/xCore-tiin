@@ -8,8 +8,8 @@
  * - I Trimestre: 1 de Setembro a 31 de Dezembro de 2026 (16 semanas lectivas)
  * - II Trimestre: 4 de Janeiro a 23 de Abril de 2027 (13 semanas lectivas)
  * - III Trimestre: 26 de Abril a Junho / Julho de 2027 (10 semanas lectivas)
- *   • Classes de transição (Iniciação, 1.ª–5.ª, 7.ª, 8.ª, 10.ª e 11.ª): encerram em Junho
- *   • Classes de exame (6.ª, 9.ª e 12.ª): exames até Julho (encerramento geral a 30/07/2027)
+ *  , Classes de transição (Iniciação, 1.ª–5.ª, 7.ª, 8.ª, 10.ª e 11.ª): encerram em Junho
+ *  , Classes de exame (6.ª, 9.ª e 12.ª): exames até Julho (encerramento geral a 30/07/2027)
  */
 
 export const ACADEMIC_YEAR_CURRENT = '2026/2027';
@@ -48,7 +48,7 @@ export const ACADEMIC_TRIMESTERS_2026_2027: AcademicTrimester[] = [
     startDate: '2027-04-26',
     endDate: '2027-07-30',
     weeks: 10,
-    note: 'Junho (transição) · Julho (exames: 6.ª, 9.ª e 12.ª)',
+    note: 'Junho (transição), Julho (exames: 6.ª, 9.ª e 12.ª)',
   },
 ];
 
@@ -79,4 +79,4 @@ export function getClassEndMonthLabel(classe?: string | null): 'Junho' | 'Julho'
 }
 
 export const ACADEMIC_CALENDAR_SUMMARY_SHORT =
-  'Set–Jun (transição) · Set–Jul (exames: 6.ª, 9.ª e 12.ª)';
+  'Set–Jun (transição), Set–Jul (exames: 6.ª, 9.ª e 12.ª)';

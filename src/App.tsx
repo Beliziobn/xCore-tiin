@@ -636,7 +636,7 @@ export default function App() {
       if (detail?.code && !baseMsg.includes(String(detail.code))) {
         prefixParts.push(String(detail.code));
       }
-      const formatted = prefixParts.length > 0 ? `[${prefixParts.join(' · ')}] ${baseMsg}` : baseMsg;
+      const formatted = prefixParts.length > 0 ? `[${prefixParts.join(', ')}] ${baseMsg}` : baseMsg;
       setCloudWriteErrorBanner(formatted);
     };
     const handleStatsUpdated = (ev: Event) => {

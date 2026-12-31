@@ -270,7 +270,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                 </h2>
                 <p className="text-[13px] text-[#5F6368] mt-0.5 truncate">
                   {natureza}
-                  {directorName ? ` · Dir. ${directorName}` : ''}
+                  {directorName ? `, Dir. ${directorName}` : ''}
                 </p>
                 {(data.situacao?.regimeComplexoEscolar || data.oferta?.ensinoEspecial?.activo) && (
                   <p className="text-[12px] font-medium text-[#C94237] mt-1 truncate">
@@ -279,7 +279,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                       data.oferta?.ensinoEspecial?.activo ? 'Educação Especial' : null,
                     ]
                       .filter(Boolean)
-                      .join(' · ')}
+                      .join(', ')}
                   </p>
                 )}
               </div>

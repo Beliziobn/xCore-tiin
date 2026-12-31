@@ -943,7 +943,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       setInlineCreateTurmaOpen(false);
       showGlobalSaveToast(
         'success',
-        `${created.classe} · ${created.nome} (${created.salaNome}, ${created.turno}) criada e guardada em Minhas Salas.`
+        `${created.classe}, ${created.nome} (${created.salaNome}, ${created.turno}) criada e guardada em Minhas Salas.`
       );
     } finally {
       setIsSavingQuickTurma(false);
@@ -2122,9 +2122,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
               {nivelSelection && (
                 <span className="text-[12px] font-semibold text-[#E05A4F]">
                   {nivelSelection.levelId === 'secundario_ii_ciclo'
-                    ? `${nivelSelection.curso} · ${nivelSelection.classe}`
+                    ? `${nivelSelection.curso}, ${nivelSelection.classe}`
                     : isFifthOrSixthClass(nivelSelection.classe || nivelSelection.optionId)
-                      ? `${nivelSelection.optionId} · ${
+                      ? `${nivelSelection.optionId}, ${
                           nivelSelection.levelId === 'primario_monodocencia_assistida'
                             ? 'Monodocência Assistida'
                             : 'Regime Geral'
@@ -2198,7 +2198,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   >
                     <div className="text-[12.5px] font-bold">Regime Geral</div>
                     <div className="text-[11px] text-[#6E6E73]">
-                      {classeEtapaModulo} · 9 disciplinas
+                      {classeEtapaModulo}, 9 disciplinas
                     </div>
                   </button>
                   <button
@@ -2221,7 +2221,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   >
                     <div className="text-[12.5px] font-bold">Monodocência Assistida</div>
                     <div className="text-[11px] text-[#6E6E73]">
-                      {classeEtapaModulo} · 7 disciplinas
+                      {classeEtapaModulo}, 7 disciplinas
                     </div>
                   </button>
                 </div>
@@ -2331,7 +2331,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                   readOnly
                   value={
                     selectedRealTurma
-                      ? `${selectedRealTurma.turma.salaNome} · ${selectedRealTurma.turma.turno}`
+                      ? `${selectedRealTurma.turma.salaNome}, ${selectedRealTurma.turma.turno}`
                       : 'Definida pela turma'
                   }
                   className="w-full h-11 px-3.5 rounded-[14px] bg-white text-[13.5px] font-medium text-[#383B42] cursor-default select-none"
@@ -2781,7 +2781,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         icon="meeting_room"
         title={`Criar ${logicalNextTurma.nextTurmaName}`}
         subtitle={`${classeEtapaModulo || 'Turma'}${
-          isCiclo2Modality(tipoEscolaModalidade) && cursosCiclo2[0] ? ` · ${cursosCiclo2[0]}` : ''
+          isCiclo2Modality(tipoEscolaModalidade) && cursosCiclo2[0] ? `, ${cursosCiclo2[0]}` : ''
         }`}
         footer={
           <div className="w-full flex items-center justify-end gap-2">
@@ -2814,10 +2814,10 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 </span>
                 <div>
                   <div className="text-sm font-bold text-[#232529]">
-                    {classeEtapaModulo} · {logicalNextTurma.nextTurmaName}
+                    {classeEtapaModulo}, {logicalNextTurma.nextTurmaName}
                   </div>
                   <div className="text-[11.5px] text-[#6E6E73]">
-                    Limite padrão: {DEFAULT_TURMA_CAPACITY} alunos · Ano {DEFAULT_ANO_LECTIVO}
+                    Limite padrão: {DEFAULT_TURMA_CAPACITY} alunos, Ano {DEFAULT_ANO_LECTIVO}
                   </div>
                 </div>
               </div>

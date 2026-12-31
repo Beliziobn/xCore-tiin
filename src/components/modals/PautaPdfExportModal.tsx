@@ -695,7 +695,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                       <option value="6ª Classe::REGIME_REGULAR">6ª Classe — Regime Geral (9 disc.)</option>
                       <option value="6ª Classe::MONODOCENCIA_ASSISTIDA">6ª Classe — Monodocência Assistida (7 disc.)</option>
                     </optgroup>
-                    <optgroup label="PRAEER · Mista 1–10 Valores + Qualitativa (Anexo I)">
+                    <optgroup label="PRAEER, Mista 1–10 Valores + Qualitativa (Anexo I)">
                       <option value="PRAEER - Etapa 3">PRAEER - Etapa 3</option>
                     </optgroup>
                     <optgroup label="Escala 0–20 Valores + Qualitativa (Anexo II)">

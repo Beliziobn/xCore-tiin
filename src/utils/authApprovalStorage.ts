@@ -3331,7 +3331,7 @@ export function checkDuplicateRegistration(
     if (normEmail && app.email && app.email.trim().toLowerCase() === normEmail) {
       return {
         duplicate: true,
-        reason: `O e-mail "${email.trim()}" já possui uma conta registada (${app.fullName} • ${app.roleRequested || 'Utilizador'}). Por segurança, não é permitido registar nem aceder à conta de outro utilizador.`,
+        reason: `O e-mail "${email.trim()}" já possui uma conta registada (${app.fullName}, ${app.roleRequested || 'Utilizador'}). Por segurança, não é permitido registar nem aceder à conta de outro utilizador.`,
       };
     }
     if (normBi && normalizeBiKey(app.biNumber) === normBi) {
@@ -3354,7 +3354,7 @@ export function checkDuplicateRegistration(
           if (normEmail && m.email && m.email.trim().toLowerCase() === normEmail) {
             return {
               duplicate: true,
-              reason: `Este e-mail já está registado no quadro da Direcção Municipal (${m.name} • ${m.cargoTitle}).`,
+              reason: `Este e-mail já está registado no quadro da Direcção Municipal (${m.name}, ${m.cargoTitle}).`,
             };
           }
           if (normBi && normalizeBiKey(m.biNumber) === normBi) {

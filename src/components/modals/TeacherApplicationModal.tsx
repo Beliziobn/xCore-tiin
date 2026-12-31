@@ -97,7 +97,7 @@ export const TeacherApplicationModal: React.FC<TeacherApplicationModalProps> = (
         size="md"
         icon="school"
         title="Homologação de Professor(a) Titular"
-        subtitle="Candidatura Docente · Revisão de dossiê e lotação pedagógica"
+        subtitle="Candidatura Docente, Revisão de dossiê e lotação pedagógica"
         headerRight={<StatusPill tone={statusTone}>{statusLabel}</StatusPill>}
         footer={
           <div className="w-full flex flex-wrap items-center justify-between gap-3">

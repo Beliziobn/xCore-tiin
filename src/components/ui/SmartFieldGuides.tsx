@@ -49,17 +49,17 @@ export const EmailLiveGuide: React.FC<EmailLiveGuideProps> = ({
           <span className={analysis.steps.hasLocal ? 'text-[#232529] font-medium' : 'text-[#6E6E73]'}>
             {analysis.steps.hasLocal ? '✓' : '○'} Nome
           </span>
-          <span aria-hidden="true" className="text-[#C4C7C5]">·</span>
+          <span aria-hidden="true" className="text-[#C4C7C5]">—</span>
           <span className={analysis.steps.hasAt ? 'text-[#232529] font-medium' : 'text-[#6E6E73]'}>
             {analysis.steps.hasAt ? '✓' : '○'} @
           </span>
-          <span aria-hidden="true" className="text-[#C4C7C5]">·</span>
+          <span aria-hidden="true" className="text-[#C4C7C5]">—</span>
           <span className={analysis.steps.hasValidTld ? 'text-[#232529] font-medium' : 'text-[#6E6E73]'}>
             {analysis.steps.hasValidTld ? '✓' : '○'} Domínio (.com / .ao)
           </span>
           {!analysis.steps.noSpaces && (
             <>
-              <span aria-hidden="true" className="text-[#C4C7C5]">·</span>
+              <span aria-hidden="true" className="text-[#C4C7C5]">—</span>
               <span className="text-[#E05A4F] font-medium">Sem espaços</span>
             </>
           )}
@@ -153,7 +153,7 @@ export const AngolaPhoneLiveGuide: React.FC<AngolaPhoneLiveGuideProps> = ({
       ) : (
         <div className="flex flex-wrap items-center gap-x-1.5 text-[#6E6E73]">
           <span className="font-mono text-[10.5px] text-[#8E8E93]">+244</span>
-          <span aria-hidden="true" className="text-[#C4C7C5]">·</span>
+          <span aria-hidden="true" className="text-[#C4C7C5]">—</span>
           <span className={analysis.localDigits.length > 9 ? 'text-[#E05A4F]' : 'text-[#6E6E73]'}>
             {analysis.hint || analysis.error}
           </span>
@@ -209,13 +209,13 @@ export const SalaryKzLiveGuide: React.FC<SalaryKzLiveGuideProps> = ({
           <span className="font-medium text-[#383B42] tabular-nums">
             {analysis.formattedKz} Kz
           </span>
-          <span aria-hidden="true" className="mx-1.5 text-[#C4C7C5]">·</span>
+          <span aria-hidden="true" className="mx-1.5 text-[#C4C7C5]">—</span>
         </>
       )}
       <span className="italic">{analysis.extensoLower}</span>
       {analysis.wasAutoConvertedFromShort && (
         <>
-          <span aria-hidden="true" className="mx-1.5 text-[#C4C7C5]">·</span>
+          <span aria-hidden="true" className="mx-1.5 text-[#C4C7C5]">—</span>
           {onApplyNormalized ? (
             <button
               type="button"

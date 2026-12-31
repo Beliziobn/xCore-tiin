@@ -1665,7 +1665,13 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   </div>
 
                   <div className="a4-title-wrap">
-                    <h1>GUIA DE COLOCAÇÃO N.º {rec.num || '_______'}/{rec.ano || '____'}</h1>
+                    <h1>
+                      GUIA DE COLOCAÇÃO N.º{' '}
+                      {rec.num || (
+                        <span className="inline-block w-14 border-b border-black align-baseline" />
+                      )}
+                      /{rec.ano || String(new Date().getFullYear())}
+                    </h1>
                   </div>
 
                   <div className="a4-body-copy mt-6 space-y-5" style={{ lineHeight: 1.5 }}>

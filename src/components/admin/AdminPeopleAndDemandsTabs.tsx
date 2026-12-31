@@ -293,7 +293,7 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-[#232529] truncate">{selectedItem.referenceCode}</p>
                         <p className="text-[11px] text-[#6E6E73] truncate">
-                          {formatAudienceLabel(selectedItem.targetAudiences)} · Prazo: {formatDatePt(selectedItem.dueDate)}
+                          {formatAudienceLabel(selectedItem.targetAudiences)}, Prazo: {formatDatePt(selectedItem.dueDate)}
                         </p>
                       </div>
                     </div>

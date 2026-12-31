@@ -1395,7 +1395,7 @@ export function formatSupabaseError(
   }
 
   const parts: string[] = [];
-  if (table && code) parts.push(`[${table} · ${code}]`);
+  if (table && code) parts.push(`[${table}, ${code}]`);
   else if (code) parts.push(`[${code}]`);
   else if (table) parts.push(`[${table}]`);
   parts.push(message);
@@ -1877,9 +1877,9 @@ function isNonRetryableOutboxErrorText(errText?: string): boolean {
 
 if (typeof window !== 'undefined') {
   const w = window as any;
-  if (!w.__sigreOutboxListenerAttached) {
+  if (!w.__sigreOutboxListenerAttached && typeof window.addEventListener === 'function') {
     w.__sigreOutboxListenerAttached = true;
-    window.addEventListener('online', () => {
+    const reopenAndFlushOutbox = () => {
       outboxRetryDelayMs = 1_000;
       const items = readOutbox();
       let reopened = 0;
@@ -1897,7 +1897,10 @@ if (typeof window !== 'undefined') {
       if (next.some((e) => !e.failed)) {
         void flushSigrePendingOutbox();
       }
-    });
+    };
+    window.addEventListener('online', reopenAndFlushOutbox);
+    window.addEventListener('sigre-network-reconnected', reopenAndFlushOutbox);
+    window.addEventListener('sigre-supabase-ready', reopenAndFlushOutbox);
     window.addEventListener('sigre-firebase-auth-changed', (evt: Event) => {
       const uid = (evt as CustomEvent)?.detail?.uid;
       if (!uid) return;
@@ -3132,8 +3135,9 @@ function attachVisibilityFallbackPolling(
     debounceTimer = setTimeout(safePull, 300);
   };
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('online', onOnline);
+    window.addEventListener('sigre-network-reconnected', onOnline);
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibility);
@@ -3142,8 +3146,9 @@ function attachVisibilityFallbackPolling(
   return () => {
     if (timer) clearInterval(timer);
     if (debounceTimer) clearTimeout(debounceTimer);
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('sigre-network-reconnected', onOnline);
     }
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibility);
@@ -3732,8 +3737,9 @@ export function supabaseSubscribeCollection<T = any>(
     void pull(currentItems.length === 0 || !lastPullUpdatedAtIso);
   };
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('online', onBrowserOnline);
+    window.addEventListener('sigre-network-reconnected', onBrowserOnline);
     window.addEventListener(FORCE_SYNC_REFRESH_EVENT, onForceSyncRefresh);
   }
 
@@ -3742,8 +3748,9 @@ export function supabaseSubscribeCollection<T = any>(
     unsubDeltaBus();
     if (reconnectTimer) clearTimeout(reconnectTimer);
     stopPolling();
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('online', onBrowserOnline);
+      window.removeEventListener('sigre-network-reconnected', onBrowserOnline);
       window.removeEventListener(FORCE_SYNC_REFRESH_EVENT, onForceSyncRefresh);
     }
     if (channel) {
@@ -3877,8 +3884,9 @@ export function supabaseSubscribeSingleDoc<T = any>(
       void pull();
     }
   };
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('online', onBrowserOnline);
+    window.addEventListener('sigre-network-reconnected', onBrowserOnline);
   }
 
   return () => {
@@ -3886,8 +3894,9 @@ export function supabaseSubscribeSingleDoc<T = any>(
     unsubDeltaBus();
     if (reconnectTimer) clearTimeout(reconnectTimer);
     stopPolling();
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('online', onBrowserOnline);
+      window.removeEventListener('sigre-network-reconnected', onBrowserOnline);
     }
     if (channel) {
       const currentChannel = channel;
@@ -4269,8 +4278,9 @@ export function subscribeSigreGlobalRealtime(
     connect();
     options?.onReconnect?.();
   };
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('online', onBrowserOnline);
+    window.addEventListener('sigre-network-reconnected', onBrowserOnline);
   }
 
   return () => {
@@ -4283,8 +4293,9 @@ export function subscribeSigreGlobalRealtime(
     unsubLocalBroadcast();
     if (retryTimer) clearTimeout(retryTimer);
     if (stopPolling) stopPolling();
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('online', onBrowserOnline);
+      window.removeEventListener('sigre-network-reconnected', onBrowserOnline);
     }
     if (channel) {
       const current = channel;
@@ -4324,9 +4335,10 @@ export function attachWindowFocusRevalidation(
     }, Math.max(100, debounceMs));
   };
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('focus', trigger);
     window.addEventListener('online', trigger);
+    window.addEventListener('sigre-network-reconnected', trigger);
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', trigger);
@@ -4334,9 +4346,10 @@ export function attachWindowFocusRevalidation(
 
   return () => {
     if (timer) clearTimeout(timer);
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('focus', trigger);
       window.removeEventListener('online', trigger);
+      window.removeEventListener('sigre-network-reconnected', trigger);
     }
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', trigger);
@@ -4352,8 +4365,7 @@ let lastKeepAliveWarmAt = 0;
  * Sem pings periódicos em setInterval e sem force em focus/visibilitychange, protegendo Egress e Log Ingestion.
  */
 export function startSupabaseKeepAlive(intervalMs: number = MIN_KEEP_ALIVE_COOLDOWN_MS): () => void {
-  const client = getSupabaseClient();
-  if (!client || typeof window === 'undefined') return () => {};
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return () => {};
 
   let active = true;
   const cooldownMs = Math.max(MIN_KEEP_ALIVE_COOLDOWN_MS, intervalMs);
@@ -4362,27 +4374,33 @@ export function startSupabaseKeepAlive(intervalMs: number = MIN_KEEP_ALIVE_COOLD
     if (!active || isGlobalRealtimeConnected) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const currentClient = getSupabaseClient();
+    if (!currentClient) return;
     const now = Date.now();
     if (lastKeepAliveWarmAt > 0 && now - lastKeepAliveWarmAt < cooldownMs) return;
     lastKeepAliveWarmAt = now;
     try {
-      await client.from('stats').select('id', { count: 'estimated', head: true }).limit(1);
+      await currentClient.from('stats').select('id', { count: 'estimated', head: true }).limit(1);
     } catch {
       // Best-effort on-demand warm-up
     }
   };
 
-  // Apenas aquecimento sob demanda ao recuperar rede (respeitando cooldown >= 10 min; sem focus/visibilitychange)
+  // Apenas aquecimento sob demanda ao recuperar rede ou hidratar cliente (respeitando cooldown >= 10 min)
   const onOnline = () => {
     if (!active) return;
     void warmRestConnection();
   };
 
   window.addEventListener('online', onOnline);
+  window.addEventListener('sigre-network-reconnected', onOnline);
+  window.addEventListener('sigre-supabase-ready', onOnline);
 
   return () => {
     active = false;
     window.removeEventListener('online', onOnline);
+    window.removeEventListener('sigre-network-reconnected', onOnline);
+    window.removeEventListener('sigre-supabase-ready', onOnline);
   };
 }
 

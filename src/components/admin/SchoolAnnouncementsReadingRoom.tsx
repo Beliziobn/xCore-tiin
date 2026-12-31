@@ -221,7 +221,7 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
             </span>
 
             <span className="hidden md:inline-block text-xs text-[#8E8E93] tabular-nums">
-              A4 · 210 × 297 mm
+              A4, 210 × 297 mm
             </span>
           </div>
 

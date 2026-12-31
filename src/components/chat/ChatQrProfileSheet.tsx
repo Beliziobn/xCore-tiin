@@ -162,7 +162,7 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
   };
 
   const handleShareCard = async () => {
-    const shareTitle = `${actor.name} · SIGRE Quêssua`;
+    const shareTitle = `${actor.name}, SIGRE Quêssua`;
     const shareText = `${actor.name} — ${cargoLabel}${
       actor.schoolName ? ` (${actor.schoolName})` : ''
     }\nCódigo SIGRE: ${qrPayload}`;
@@ -517,7 +517,7 @@ export const ChatQrProfileSheet: React.FC<ChatQrProfileSheetProps> = ({
                 <h4 className="mt-2.5 text-base font-bold text-slate-950">{actor.name}</h4>
                 <p className="mt-0.5 text-xs font-medium text-slate-500">
                   {cargoLabel}
-                  {actor.schoolName ? ` · ${actor.schoolName}` : ''}
+                  {actor.schoolName ? `, ${actor.schoolName}` : ''}
                 </p>
 
                 {/* Matriz QR 21×21 com BrandFlameIcon oficial em coral no centro */}

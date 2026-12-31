@@ -21,7 +21,7 @@ export const CargoReadOnlyBanner: React.FC<CargoReadOnlyBannerProps> = ({
     </div>
     <div className="min-w-0">
       <p className="text-xs font-semibold text-[#232529]">
-        Modo de consulta{cargoLabel ? ` · ${cargoLabel}` : ''}
+        Modo de consulta{cargoLabel ? `, ${cargoLabel}` : ''}
       </p>
       <p className="text-[11px] leading-relaxed text-[#6E6E73] mt-0.5">
         {description ||

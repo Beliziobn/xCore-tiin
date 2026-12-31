@@ -1679,7 +1679,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                           ? 'Directivo'
                           : hasNoTurma
                             ? 'Sem turma'
-                            : `${rowAssignments[0]?.gradeClass || teacher?.gradeClass} · ${rowAssignments[0]?.turma || teacher?.turma}`}
+                            : `${rowAssignments[0]?.gradeClass || teacher?.gradeClass}, ${rowAssignments[0]?.turma || teacher?.turma}`}
                       </span>
                     </div>
 
@@ -1688,10 +1688,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                         {roleProf.isNonTeaching ? roleProf.cargoLabel : teacher?.subject || 'Ensino Geral'}
                       </p>
                       <p className="truncate">
-                        {roleProf.isNonTeaching ? roleProf.gabinete : teacher?.room || 'Sala a definir'} · Turno {teacher?.shift || 'Manhã'}
+                        {roleProf.isNonTeaching ? roleProf.gabinete : teacher?.room || 'Sala a definir'}, Turno {teacher?.shift || 'Manhã'}
                       </p>
                       <p className="truncate tabular-nums">
-                        {teacher?.phone ? `Tel: ${teacher.phone} · ` : ''}Assiduidade: {teacher?.presenceRate || 98.5}%
+                        {teacher?.phone ? `Tel: ${teacher.phone}, ` : ''}Assiduidade: {teacher?.presenceRate || 98.5}%
                       </p>
                     </div>
 
@@ -2218,11 +2218,11 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                         </h4>
                         <div className="flex flex-wrap items-center gap-x-2 text-xs text-[#5F6368] min-w-0">
                           <span className="truncate">{currentTeacher.name}</span>
-                          <span>·</span>
+                          <span>—</span>
                           <span>{currentTeacher.gradeClass}</span>
                           {currentTeacher.room && currentTeacher.room !== 'A definir' && (
                             <>
-                              <span>·</span>
+                              <span>—</span>
                               <span>{currentTeacher.room}</span>
                             </>
                           )}
@@ -2273,9 +2273,9 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                             {item.gradeClass && item.turma && (
                               <>
                                 <span className="font-medium text-[#1F1F1F]/80">
-                                  {item.gradeClass} · {item.turma}
+                                  {item.gradeClass}, {item.turma}
                                 </span>
-                                <span>·</span>
+                                <span>—</span>
                               </>
                             )}
                             <span>{item.room}</span>
@@ -2289,7 +2289,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = React.m
                 <div className="mt-5 pt-3.5 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between text-xs text-[#5F6368] gap-2 tabular-nums">
                   <span className="font-medium">
                     Carga horária: <strong className="text-[#1F1F1F]">{formatWeeklyHours(weeklyHours)}</strong>
-                    {liveSchedule.length > 0 && ` · ${liveSchedule.length} ${liveSchedule.length === 1 ? 'aula' : 'aulas'}`}
+                    {liveSchedule.length > 0 && `, ${liveSchedule.length} ${liveSchedule.length === 1 ? 'aula' : 'aulas'}`}
                   </span>
                   <span className="font-medium text-[#1F1F1F]">
                     Disciplina principal: <strong className="text-[#C94237]">{currentTeacher.subject}</strong>

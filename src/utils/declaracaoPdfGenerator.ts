@@ -269,8 +269,7 @@ async function captureMultiPageFichaDomToPdf(
       pageContainer.style.boxShadow = 'none';
       pageContainer.style.backgroundColor = '#ffffff';
       pageContainer.style.boxSizing = 'border-box';
-      pageContainer.style.fontFamily =
-        "'Century Gothic', CenturyGothic, AppleGothic, 'URW Gothic L', 'Avant Garde', sans-serif";
+      pageContainer.style.fontFamily = "'Times New Roman', Times, serif";
       pageContainer.style.fontSize = '8pt';
       pageContainer.style.color = '#000000';
 
@@ -772,11 +771,7 @@ export function printSinglePageA4Clean(elementId: string = 'oficial-a4-sheet'): 
       box-sizing: border-box !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
-      font-family: ${
-        isCenturyGothicA4
-          ? "'Century Gothic', CenturyGothic, AppleGothic, sans-serif"
-          : "'Times New Roman', Times, serif"
-      } !important;
+      font-family: 'Times New Roman', Times, serif !important;
     }
     html, body {
       width: ${isFichaStyleA4 ? '100%' : '210mm'} !important;
@@ -1521,7 +1516,7 @@ async function _downloadQuickServiceDocumentPdfImpl(
       {
         text: `, da `,
       },
-      { text: `${resolvedClasse} (${resolvedTurma} • ${resolvedPeriodo})`, bold: true },
+      { text: `${resolvedClasse} (${resolvedTurma}, ${resolvedPeriodo})`, bold: true },
       {
         text: `, obteve o seguinte rendimento pedagógico extraído das Mini-Pautas e Pautas Oficiais referente ao `,
       },
@@ -1614,7 +1609,7 @@ async function _downloadQuickServiceDocumentPdfImpl(
       {
         text: `, encontra-se devidamente ${matriculadoMatriculada} e a frequentar regularmente as aulas curriculares normais na `,
       },
-      { text: `${resolvedClasse} (${resolvedTurma} • ${resolvedSala} • Período da ${resolvedPeriodo})`, bold: true },
+      { text: `${resolvedClasse} (${resolvedTurma}, ${resolvedSala}, Período da ${resolvedPeriodo})`, bold: true },
       { text: ` durante o Ano Lectivo de ` },
       { text: `${details.academicYear || '2025/2026'}.`, bold: true },
     ];
@@ -1648,7 +1643,7 @@ async function _downloadQuickServiceDocumentPdfImpl(
       { text: `, com o N.º de Matrícula / BI ` },
       { text: resolvedProcesso, bold: true },
       { text: `, proveniente da ` },
-      { text: `${resolvedClasse} (${resolvedTurma} • ${resolvedPeriodo})`, bold: true },
+      { text: `${resolvedClasse} (${resolvedTurma}, ${resolvedPeriodo})`, bold: true },
       { text: `, para transferência com destino a ` },
       { text: `${destSchool}.`, bold: true },
     ];
@@ -1659,7 +1654,7 @@ async function _downloadQuickServiceDocumentPdfImpl(
             text: `Consta confirmada e reservada a vaga na escola receptora na `,
           },
           {
-            text: `${details.reservedTurma} (${details.reservedTurno || 'Manhã'}${details.reservedSala ? ` • ${details.reservedSala}` : ''})`,
+            text: `${details.reservedTurma} (${details.reservedTurno || 'Manhã'}${details.reservedSala ? `, ${details.reservedSala}` : ''})`,
             bold: true,
           },
           {
@@ -1735,7 +1730,7 @@ async function _downloadQuickServiceDocumentPdfImpl(
 }
 
 /**
- * Gera e descarrega a Declaração de Serviço (Módulo Independente • Conta Bancária e Salário)
+ * Gera e descarrega a Declaração de Serviço (Módulo Independente, Conta Bancária e Salário)
  * em formato PDF nativo, garantido em 1 única página A4, 100% Times New Roman (14pt títulos / 12pt texto).
  */
 export async function downloadDeclaracaoServicoPdf(
@@ -2194,8 +2189,8 @@ async function _downloadGuiaColocacaoPdfImpl(
 
   doc.setFont('times', 'bold');
   doc.setFontSize(14);
-  const num = record.num?.trim() || '_______';
-  const ano = record.ano?.trim() || '____';
+  const num = record.num?.trim() || 'S/N';
+  const ano = record.ano?.trim() || String(new Date().getFullYear());
   const titleText = `GUIA DE COLOCAÇÃO Nº ${num}/${ano}`;
   doc.text(titleText, centerX, y, { align: 'center' });
   const titleW = doc.getTextWidth(titleText);
@@ -2397,24 +2392,24 @@ async function _downloadCadastroDocenteVagaPdfImpl(
 
   // Cabeçalho Institucional Centrado
   doc.setTextColor(0, 0, 0);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(10.5);
   doc.text('REPÚBLICA DE ANGOLA', centerX, y, { align: 'center' });
   y += 4.6;
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(10.5);
   doc.text('GOVERNO PROVINCIAL DE MALANJE', centerX, y, { align: 'center' });
   y += 4.8;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.8);
   doc.text(`Administração Municipal ${prepDateMun} ${munDest}`, centerX, y, {
     align: 'center',
   });
   y += 4.8;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.8);
   doc.text('DIRECÇÃO MUNICIPAL DA EDUCAÇÃO', centerX, y, {
     align: 'center',
@@ -2469,16 +2464,16 @@ async function _downloadCadastroDocenteVagaPdfImpl(
       : 'À';
 
   doc.setTextColor(0, 0, 0);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.5);
   doc.text(destPrepLabel, boxX + 6, boxY + 7.5);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(10);
   doc.text(destBodyText, boxX + 6, boxY + 17);
 
   const destMunUpper = (record.destinatarioLocal?.trim() || munDest).toUpperCase();
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.5);
   const destCenterX = boxX + boxW / 2;
   doc.text(destMunUpper, destCenterX, boxY + 26.5, { align: 'center' });
@@ -2497,7 +2492,7 @@ async function _downloadCadastroDocenteVagaPdfImpl(
   const rawNotaSuf = (record.notaSufixo || '/DMEQuéssua - 2026').trim() || '/DMEQuéssua - 2026';
   const notaSuf = rawNotaSuf.startsWith('/') ? rawNotaSuf : `/${rawNotaSuf}`;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.8);
   if (!notaNumClean) {
     doc.setTextColor(0, 0, 0);
@@ -2524,12 +2519,12 @@ async function _downloadCadastroDocenteVagaPdfImpl(
     : `ASSUNTO: ${rawAssunto}`;
   const saudacaoText = record.saudacao?.trim() || 'Cordiais saudações.';
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.8);
   doc.text(assuntoText, marginX, y);
   y += 8.5;
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(10.8);
   doc.text(saudacaoText, marginX, y);
   y += 8.5;
@@ -2701,12 +2696,12 @@ async function _downloadCadastroDocenteVagaPdfImpl(
   const dateLine = `${localVal}, aos ${dataExt}.`;
   const cargoDirText = record.cargoDirector?.trim() || 'O Director Municipal';
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.8);
   doc.text(dateLine, centerX, y, { align: 'center' });
   y += 6.2;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10.8);
   doc.text(cargoDirText, centerX, y, { align: 'center' });
 
@@ -2724,7 +2719,7 @@ async function _downloadCadastroDocenteVagaPdfImpl(
   const dirName = record.director?.trim() || 'Belízio Miguel dos Santos António';
   if (dirName) {
     y += 6;
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(10.8);
     doc.text(dirName, centerX, y, { align: 'center' });
   }
@@ -2736,19 +2731,19 @@ async function _downloadCadastroDocenteVagaPdfImpl(
   const footerEmailText = record.rodapeEmail?.trim() || 'dmedoquessua@gmail.com';
 
   doc.setTextColor(17, 24, 39);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(7.5);
   doc.text(`Direcção Municipal da Educação ${prepDateMun} ${munDest}`, marginX, footerY);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(7.5);
   doc.text(footerAddrText, marginX, footerY + 3.6);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(7.5);
   doc.text('E-mail: ', marginX, footerY + 7.5);
   const emailLabelW = doc.getTextWidth('E-mail: ');
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(9.2);
   doc.text(footerEmailText, marginX + emailLabelW, footerY + 7.5);
 
@@ -2766,12 +2761,12 @@ async function _downloadCadastroDocenteVagaPdfImpl(
 
   // Texto GOVERNO DE ANGOLA
   doc.setTextColor(75, 85, 99);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(5.2);
   doc.text('GOVERNO DE', badgeStartX + 11, footerY + 2.2);
 
   doc.setTextColor(31, 41, 55);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(11.5);
   doc.text('ANGOLA', badgeStartX + 11, footerY + 7.2);
 
@@ -2782,7 +2777,7 @@ async function _downloadCadastroDocenteVagaPdfImpl(
 
   // malanje.gov.ao
   doc.setTextColor(17, 24, 39);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(8.2);
   doc.text('malanje', badgeStartX + 32.5, footerY + 4.5);
   const malanjeW = doc.getTextWidth('malanje');
@@ -2790,7 +2785,7 @@ async function _downloadCadastroDocenteVagaPdfImpl(
   doc.text('.gov.ao', badgeStartX + 32.5 + malanjeW, footerY + 4.5);
 
   doc.setTextColor(107, 114, 128);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(4.3);
   doc.text('Portal Oficial do Governo Provincial', badgeStartX + 32.5, footerY + 7.2);
 
@@ -2871,7 +2866,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
     y += 10;
   }
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
   doc.text('REPÚBLICA DE ANGOLA', centerX, y, { align: 'center' });
@@ -2901,14 +2896,14 @@ async function _downloadFichaAvaliacaoPdfImpl(
     curY: number,
     totalW: number
   ) => {
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(10);
     doc.text(label, startX, curY);
     const lw = doc.getTextWidth(label) + 2.5;
     const lineStart = startX + lw;
     const lineEnd = startX + totalW;
     if (val) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont('times', 'normal');
       doc.setFontSize(8);
       doc.text(val, lineStart + 2, curY - 0.5);
     }
@@ -2926,11 +2921,11 @@ async function _downloadFichaAvaliacaoPdfImpl(
     boldLabel: boolean = false
   ) => {
     const [d, m, a] = splitAvaliacaoDateParts(isoDate);
-    doc.setFont('helvetica', boldLabel ? 'bold' : 'normal');
+    doc.setFont('times', boldLabel ? 'bold' : 'normal');
     doc.setFontSize(boldLabel ? 10 : 8);
     const labelW = prefixLabel ? doc.getTextWidth(prefixLabel) + 2.5 : 0;
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8);
     const slashW = doc.getTextWidth(' / ');
     const yearW = segW + 4;
@@ -2938,13 +2933,13 @@ async function _downloadFichaAvaliacaoPdfImpl(
     let x = centered ? centerX - totalW / 2 : startX;
 
     if (prefixLabel) {
-      doc.setFont('helvetica', boldLabel ? 'bold' : 'normal');
+      doc.setFont('times', boldLabel ? 'bold' : 'normal');
       doc.setFontSize(boldLabel ? 10 : 8);
       doc.text(prefixLabel, x, curY);
       x += labelW;
     }
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8);
     doc.setLineWidth(0.3);
     if (d) doc.text(d, x + segW / 2, curY - 0.5, { align: 'center' });
@@ -2977,18 +2972,18 @@ async function _downloadFichaAvaliacaoPdfImpl(
   doc.setLineWidth(0.3);
   for (const row of idRows) {
     doc.rect(marginX, y, usableWidth, idRowH);
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(0, 0, 0);
     doc.text(row.label, marginX + 3, y + 4.6);
     const lw = doc.getTextWidth(row.label) + 2.5;
     if (row.value) {
       if (row.label === 'Nome Completo:') {
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('times', 'bold');
         doc.setTextColor(192, 0, 0);
       }
       doc.text(row.value, marginX + 3 + lw, y + 4.6);
-      doc.setFont('helvetica', 'normal');
+      doc.setFont('times', 'normal');
       doc.setTextColor(0, 0, 0);
     }
     y += idRowH;
@@ -3003,7 +2998,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   const perBodyH = 7.6;
   doc.setLineWidth(0.3);
   doc.rect(marginX, y, usableWidth, perHeaderH);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Período a que respeita avaliação', centerX, y + 4.9, { align: 'center' });
   y += perHeaderH;
@@ -3014,7 +3009,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   y += perBodyH + 6;
 
   // Classificação dos Indicadores Anual Trimestral
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Classificação dos Indicadores Anual Trimestral', marginX, y);
   y += 3.0;
@@ -3023,7 +3018,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   const rowH3 = 6.8;
   const headers3 = ['Nº', 'Indicadores', 'Iº Trim', 'IIº Trim', 'IIIº Trim', 'Média'];
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   let cx = marginX;
   for (let i = 0; i < headers3.length; i++) {
@@ -3035,7 +3030,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   }
   y += rowH3;
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   for (let r = 0; r < INDICADORES_AVALIACAO.length; r++) {
     cx = marginX;
@@ -3062,7 +3057,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   doc.rect(cx, y, colW3[0], rowH3);
   cx += colW3[0];
   doc.rect(cx, y, colW3[1], rowH3);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Classificação Quantitativa', cx + 2.5, y + 4.7);
   cx += colW3[1];
@@ -3072,7 +3067,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
     formatAvaliacaoNumber(metrics.quantTrim[2]),
     formatAvaliacaoNumber(metrics.quantMedia),
   ];
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   for (let c = 0; c < 4; c++) {
     doc.rect(cx, y, colW3[c + 2], rowH3);
@@ -3086,11 +3081,11 @@ async function _downloadFichaAvaliacaoPdfImpl(
   doc.rect(cx, y, colW3[0], rowH3);
   cx += colW3[0];
   doc.rect(cx, y, colW3[1], rowH3);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Classificação Qualitativa', cx + 2.5, y + 4.7);
   cx += colW3[1];
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   for (let c = 0; c < 4; c++) {
     doc.rect(cx, y, colW3[c + 2], rowH3);
@@ -3105,11 +3100,11 @@ async function _downloadFichaAvaliacaoPdfImpl(
   y += rowH3 + 5;
 
   // Nota: 1 a 6 (na Página 1)
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Nota:', marginX, y);
   y += 4.2;
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   const notasExplicativas = [
     '1. A pontuação trimestral é a nota atribuída pelo avaliador, resultado da soma de todos indicadores.',
@@ -3133,7 +3128,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   doc.addPage();
   y = marginTop + 2;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Classificação Anual dos Indicadores', marginX, y);
   y += 3.0;
@@ -3142,7 +3137,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   const rowH4 = 6.8;
   const headers4 = ['Nº', 'Indicadores', 'Média Final'];
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   cx = marginX;
   for (let i = 0; i < headers4.length; i++) {
@@ -3154,7 +3149,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   }
   y += rowH4;
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   for (let pos = 0; pos < ANUAL_INDICADORES_ORDER.length; pos++) {
     const indIdx = ANUAL_INDICADORES_ORDER[pos];
@@ -3176,22 +3171,22 @@ async function _downloadFichaAvaliacaoPdfImpl(
   y += 6;
 
   // Classificação Final
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Classificação Final', marginX, y);
   y += 3.0;
 
   // Row 1: Quantitativa
   doc.rect(marginX, y, colW4[0], rowH4);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   doc.text('1', marginX + colW4[0] / 2, y + 4.6, { align: 'center' });
   doc.rect(marginX + colW4[0], y, colW4[1], rowH4);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Quantitativa', marginX + colW4[0] + 2.5, y + 4.7);
   doc.rect(marginX + colW4[0] + colW4[1], y, colW4[2], rowH4);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   doc.text(
     formatAvaliacaoNumber(metrics.finalQuant),
@@ -3203,15 +3198,15 @@ async function _downloadFichaAvaliacaoPdfImpl(
 
   // Row 2: Qualitativa
   doc.rect(marginX, y, colW4[0], rowH4);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   doc.text('2', marginX + colW4[0] / 2, y + 4.6, { align: 'center' });
   doc.rect(marginX + colW4[0], y, colW4[1], rowH4);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Qualitativa', marginX + colW4[0] + 2.5, y + 4.7);
   doc.rect(marginX + colW4[0] + colW4[1], y, colW4[2], rowH4);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   doc.text(
     metrics.finalQual || record.finalQual || '',
@@ -3222,24 +3217,24 @@ async function _downloadFichaAvaliacaoPdfImpl(
   y += rowH4 + 7;
 
   // Apreciação Geral (Comentários dos Avaliadores)
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Apreciação Geral', marginX, y);
   y += 4.2;
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('times', 'normal');
   doc.setFontSize(8);
   doc.text('(Comentários dos Avaliadores)', marginX, y);
   y += 6.0;
 
   const drawCommentBlock = (title: string, textVal: string) => {
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
     doc.setFontSize(10);
     doc.text(title, marginX, y);
     y += 5.5;
     const lineSpacing = 5.6;
     const startY = y;
     if (textVal && textVal.trim()) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont('times', 'normal');
       doc.setFontSize(8);
       const splitLines = doc.splitTextToSize(textVal.trim(), usableWidth - 4).slice(0, 5);
       for (const sl of splitLines) {
@@ -3271,12 +3266,12 @@ async function _downloadFichaAvaliacaoPdfImpl(
   doc.setLineWidth(0.3);
   // Linha 1: Nome
   doc.rect(marginX, y, usableWidth, avRowH);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Nome:', marginX + 3, y + 5.0);
   const nomeLw = doc.getTextWidth('Nome:') + 2.5;
   if (record.avNome) {
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8);
     doc.text(record.avNome, marginX + 3 + nomeLw, y + 5.0);
   }
@@ -3284,12 +3279,12 @@ async function _downloadFichaAvaliacaoPdfImpl(
 
   // Linha 2: Função
   doc.rect(marginX, y, usableWidth, avRowH);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Função:', marginX + 3, y + 5.0);
   const funcLw = doc.getTextWidth('Função:') + 2.5;
   if (record.avFuncao) {
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8);
     doc.text(record.avFuncao, marginX + 3 + funcLw, y + 5.0);
   }
@@ -3300,7 +3295,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   drawSlashDateLine('Data:', record.avData, marginX + 3, y + 5.0, 18, false, true);
   y += avRowH + 10;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('O Avaliador', centerX, y, { align: 'center' });
   y += 14;
@@ -3309,26 +3304,26 @@ async function _downloadFichaAvaliacaoPdfImpl(
   doc.line(centerX - 42, y, centerX + 42, y);
   if (record.avNome) {
     y += 4.5;
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8);
     doc.text(record.avNome, centerX, y, { align: 'center' });
   }
   y += 16;
 
   // Concordância com Avaliação e Homologação
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('Concordância com Avaliação', marginX, y);
   y += 9;
 
   const drawBoxOption = (label: string, checked: boolean, bx: number, by: number) => {
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8);
     doc.text(label, bx, by);
     const lw = doc.getTextWidth(label) + 2.5;
     doc.rect(bx + lw, by - 3.6, 5.0, 5.0);
     if (checked) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont('times', 'normal');
       doc.setFontSize(8);
       doc.text('X', bx + lw + 2.5, by - 0.3, { align: 'center' });
     }
@@ -3340,7 +3335,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   drawBoxOption('Não concordo', record.conc === 'Não', nextX, y);
   y += 15;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('O Avaliado', centerX, y, { align: 'center' });
   y += 14;
@@ -3352,7 +3347,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   drawSlashDateLine('Data', record.avdData, marginX, y, 16, true, true);
   y += 15;
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont('times', 'bold');
   doc.setFontSize(10);
   doc.text('O Homologante', centerX, y, { align: 'center' });
   y += 14;
@@ -3364,7 +3359,7 @@ async function _downloadFichaAvaliacaoPdfImpl(
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
-    doc.setFont('helvetica', 'normal');
+    doc.setFont('times', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(80, 80, 80);
     doc.text(`Página ${p} de ${totalPages}`, pageWidth - marginX, pageHeight - 10, {
@@ -3511,7 +3506,7 @@ async function _downloadQuickServiceReceiptPdfImpl(
   if (d.employeeBi) rows.push(['Bilhete de Identidade', d.employeeBi, undefined]);
   if (d.employeeAgente) rows.push(['N.º de Agente', d.employeeAgente, undefined]);
   if (d.employeeCategory || d.funcao) {
-    rows.push(['Função / Categoria', [d.funcao, d.employeeCategory, d.grau].filter(Boolean).join(' · '), undefined]);
+    rows.push(['Função / Categoria', [d.funcao, d.employeeCategory, d.grau].filter(Boolean).join(', '), undefined]);
   }
   if (d.employeeSchoolOrDepartment || request.targetSchoolName) {
     rows.push([
@@ -3524,7 +3519,7 @@ async function _downloadQuickServiceReceiptPdfImpl(
   if (d.studentClasse || d.studentTurma) {
     rows.push([
       'Classe / Turma / Turno',
-      [d.studentClasse, d.studentTurma, d.studentPeriodo].filter(Boolean).join(' · '),
+      [d.studentClasse, d.studentTurma, d.studentPeriodo].filter(Boolean).join(', '),
       undefined,
     ]);
   }

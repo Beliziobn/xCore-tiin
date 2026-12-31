@@ -497,7 +497,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
         targetId: selectedStudent.id,
         targetType: 'secretaria_documento',
         schoolId: currentUser?.schoolId,
-        details: `Emitido ${meta.label} (${code}) para ${selectedStudent.name} · Protocolo ${protCode}`,
+        details: `Emitido ${meta.label} (${code}) para ${selectedStudent.name}, Protocolo ${protCode}`,
       });
 
       showToast(
@@ -776,7 +776,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
             Secretaria Escolar
           </h1>
           <p className="text-[13px] text-[#5F6368] mt-0.5">
-            {schoolName} · Emissão oficial, protocolo, dossiês e arquivo digital
+            {schoolName}, Emissão oficial, protocolo, dossiês e arquivo digital
           </p>
         </div>
 
@@ -1089,7 +1089,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                         <td className="py-2.5 pr-3 text-[#1F1F1F]">{d.typeLabel}</td>
                         <td className="py-2.5 pr-3 font-medium text-[#1F1F1F]">{d.studentName}</td>
                         <td className="py-2.5 pr-3 text-[#5F6368]">
-                          {d.gradeClass} · {d.shift}
+                          {d.gradeClass}, {d.shift}
                         </td>
                         <td className="py-2.5 text-[#5F6368] whitespace-nowrap">
                           {formatAngolanNumericDate(d.issuedAt)}
@@ -1200,7 +1200,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                       </p>
                       <p className="text-[12px] text-[#5F6368]">
                         Solicitante: {p.requesterName}
-                        {p.requesterPhone ? ` · ${p.requesterPhone}` : ''} ·{' '}
+                        {p.requesterPhone ? `, ${p.requesterPhone}` : ''} ·{' '}
                         {formatAngolanNumericDate(p.requestedAt)}
                       </p>
                     </div>
@@ -1281,7 +1281,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                         {stu.name}
                       </p>
                       <p className="text-[12px] text-[#5F6368]">
-                        {stu.gradeClass || '—'} · Turma {stu.turma || 'A'}
+                        {stu.gradeClass || '—'}, Turma {stu.turma || 'A'}
                       </p>
                     </button>
                   );
@@ -1303,8 +1303,8 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                       {activeDossierStudent.name}
                     </h2>
                     <p className="text-[12.5px] text-[#5F6368] mt-0.5">
-                      {activeDossierStudent.gradeClass || '—'} · Turma{' '}
-                      {activeDossierStudent.turma || 'A'} · Situação:{' '}
+                      {activeDossierStudent.gradeClass || '—'}, Turma{' '}
+                      {activeDossierStudent.turma || 'A'}, Situação:{' '}
                       <strong className="text-[#1F1F1F]">
                         {activeDossierStudent.status || 'Activo'}
                       </strong>
@@ -1507,8 +1507,8 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
                       {entry.title}
                     </p>
                     <p className="text-[12px] text-[#5F6368]">
-                      {formatAngolanNumericDate(entry.archivedAt)} · por {entry.archivedBy}
-                      {entry.notes ? ` · ${entry.notes}` : ''}
+                      {formatAngolanNumericDate(entry.archivedAt)}, por {entry.archivedBy}
+                      {entry.notes ? `, ${entry.notes}` : ''}
                     </p>
                   </div>
 
@@ -1633,7 +1633,7 @@ export const SchoolSecretariatHub: React.FC<SchoolSecretariatHubProps> = ({
           <div className="pt-3 border-t border-[#E1E3E8] flex items-center justify-between gap-3">
             <span className="text-[12px] text-[#5F6368]">
               <FileCheck className="w-3.5 h-3.5 inline mr-1" />
-              {issuedDocs.length} documentos emitidos · {protocols.length} protocolos ·{' '}
+              {issuedDocs.length} documentos emitidos, {protocols.length} protocolos ·{' '}
               {archives.length} itens arquivados
             </span>
             <button

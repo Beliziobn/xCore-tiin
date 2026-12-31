@@ -669,7 +669,7 @@ function collectLocalFallbackDirectoryPool(schoolIdx: SchoolIndex): ChatActorPro
           role: 'professor',
           scope: 'escola',
           schoolRole: 'professor',
-          cargoTitle: t.disciplina ? `Professor(a) · ${t.disciplina}` : 'Professor(a)',
+          cargoTitle: t.disciplina ? `Professor(a), ${t.disciplina}` : 'Professor(a)',
           roleSnapshot: 'professor',
           schoolId: t.schoolId || t.escolaId,
           schoolName: t.school || t.schoolName || t.escola || t.nomeEscola,
@@ -888,7 +888,7 @@ export async function fetchInstitutionalDirectory(
             role: 'professor',
             scope: 'escola',
             schoolRole: d.schoolRole || 'professor',
-            cargoTitle: d.disciplina ? `Professor(a) · ${d.disciplina}` : d.cargoTitle || 'Professor(a)',
+            cargoTitle: d.disciplina ? `Professor(a), ${d.disciplina}` : d.cargoTitle || 'Professor(a)',
             roleSnapshot: resolveActorRoleSnapshot({
               role: 'professor',
               schoolRole: d.schoolRole || 'professor',
@@ -956,7 +956,7 @@ function buildPinnedSupportConversation(actor: ChatActorProfile): ChatConversati
     title: SUPPORT_CHANNEL_TITLE,
     status: 'open',
     createdBy: actor.id,
-    lastMessagePreview: 'Canal oficial de apoio técnico SIGRE · Envie texto, foto, áudio ou documento',
+    lastMessagePreview: 'Canal oficial de apoio técnico SIGRE, Envie texto, foto, áudio ou documento',
     lastMessageAt: now,
     createdAt: now,
     participants: [
@@ -977,7 +977,7 @@ function buildPinnedSupportConversation(actor: ChatActorProfile): ChatConversati
       id: 'sigre-support-desk',
       name: SUPPORT_CHANNEL_TITLE,
       role: 'admin',
-      cargoTitle: 'Equipa Técnica DME · Atendimento Oficial',
+      cargoTitle: 'Equipa Técnica DME, Atendimento Oficial',
       roleSnapshot: 'dme_staff',
       schoolName: 'Direcção Municipal da Educação de Quêssua',
       online: true,
@@ -1011,7 +1011,7 @@ function mapSupabaseConversationRow(
         id: 'sigre-support-desk',
         name: SUPPORT_CHANNEL_TITLE,
         role: 'admin',
-        cargoTitle: 'Equipa Técnica DME · Atendimento Oficial',
+        cargoTitle: 'Equipa Técnica DME, Atendimento Oficial',
         roleSnapshot: 'dme_staff',
         schoolName: 'Direcção Municipal da Educação de Quêssua',
         online: true,
@@ -1031,7 +1031,7 @@ function mapSupabaseConversationRow(
   const displayTitle =
     type === 'support'
       ? classifyChatActor(actor) === 'dme' && otherPart
-        ? `${otherPart.displayName || 'Utilizador'} · Suporte`
+        ? `${otherPart.displayName || 'Utilizador'}, Suporte`
         : SUPPORT_CHANNEL_TITLE
       : otherPart?.displayName || row.title || 'Conversa Institucional';
 

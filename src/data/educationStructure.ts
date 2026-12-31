@@ -355,7 +355,7 @@ export const EDUCATION_LEVELS: readonly EducationLevelDefinition[] = [
     ],
     allowsMultipleTeachersPerTurma: false,
     defaultModalidadeKey: 'primario_regular',
-    evaluationNote: '1.ª: Qualitativa + 0–10 · 2.ª–6.ª: 0–10',
+    evaluationNote: '1.ª: Qualitativa + 0–10, 2.ª–6.ª: 0–10',
   },
   {
     id: 'primario_monodocencia_assistida',
@@ -369,7 +369,7 @@ export const EDUCATION_LEVELS: readonly EducationLevelDefinition[] = [
     ],
     allowsMultipleTeachersPerTurma: true,
     defaultModalidadeKey: 'primario_regular',
-    evaluationNote: '0–10 · Permite coadjuvação docente',
+    evaluationNote: '0–10, Permite coadjuvação docente',
   },
   {
     id: 'primario_adultos',
@@ -967,7 +967,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: 'Iniciação',
       classe: 'Iniciação',
       modalidadeKey: 'pre_escolar',
-      displayLabel: 'Pré-escolar · Iniciação',
+      displayLabel: 'Pré-escolar, Iniciação',
     };
   }
   if (age === 6) {
@@ -977,7 +977,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: '1.ª Classe',
       classe: '1.ª Classe',
       modalidadeKey: 'primario_regular',
-      displayLabel: 'Ensino Primário Regular · 1.ª Classe',
+      displayLabel: 'Ensino Primário Regular, 1.ª Classe',
     };
   }
   if (age === 7) {
@@ -987,7 +987,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: '2.ª Classe',
       classe: '2.ª Classe',
       modalidadeKey: 'primario_regular',
-      displayLabel: 'Ensino Primário Regular · 2.ª Classe',
+      displayLabel: 'Ensino Primário Regular, 2.ª Classe',
     };
   }
   if (age === 8) {
@@ -997,7 +997,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: '3.ª Classe',
       classe: '3.ª Classe',
       modalidadeKey: 'primario_regular',
-      displayLabel: 'Ensino Primário Regular · 3.ª Classe',
+      displayLabel: 'Ensino Primário Regular, 3.ª Classe',
     };
   }
   if (age === 9) {
@@ -1007,7 +1007,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: '4.ª Classe',
       classe: '4.ª Classe',
       modalidadeKey: 'primario_regular',
-      displayLabel: 'Ensino Primário Regular · 4.ª Classe',
+      displayLabel: 'Ensino Primário Regular, 4.ª Classe',
     };
   }
   if (age === 10) {
@@ -1017,7 +1017,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: '5.ª Classe',
       classe: '5.ª Classe',
       modalidadeKey: 'primario_regular',
-      displayLabel: 'Ensino Primário Regular · 5.ª Classe',
+      displayLabel: 'Ensino Primário Regular, 5.ª Classe',
     };
   }
   if (age === 11) {
@@ -1027,7 +1027,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: '6.ª Classe',
       classe: '6.ª Classe',
       modalidadeKey: 'primario_regular',
-      displayLabel: 'Ensino Primário Regular · 6.ª Classe',
+      displayLabel: 'Ensino Primário Regular, 6.ª Classe',
     };
   }
   if (age === 12) {
@@ -1037,7 +1037,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: '7.ª Classe',
       classe: '7.ª Classe',
       modalidadeKey: 'ciclo1_geral',
-      displayLabel: 'Ensino Secundário (I.º Ciclo) · 7.ª Classe',
+      displayLabel: 'Ensino Secundário (I.º Ciclo), 7.ª Classe',
     };
   }
   if (age === 13) {
@@ -1047,7 +1047,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: '8.ª Classe',
       classe: '8.ª Classe',
       modalidadeKey: 'ciclo1_geral',
-      displayLabel: 'Ensino Secundário (I.º Ciclo) · 8.ª Classe',
+      displayLabel: 'Ensino Secundário (I.º Ciclo), 8.ª Classe',
     };
   }
   if (age === 14) {
@@ -1057,7 +1057,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       optionId: '9.ª Classe',
       classe: '9.ª Classe',
       modalidadeKey: 'ciclo1_geral',
-      displayLabel: 'Ensino Secundário (I.º Ciclo) · 9.ª Classe',
+      displayLabel: 'Ensino Secundário (I.º Ciclo), 9.ª Classe',
     };
   }
   if (age === 15) {
@@ -1068,7 +1068,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       classe: '10.ª Classe',
       curso: II_CICLO_COURSES[0],
       modalidadeKey: 'ciclo2_geral',
-      displayLabel: 'Ensino Secundário (II.º Ciclo) · 10.ª Classe',
+      displayLabel: 'Ensino Secundário (II.º Ciclo), 10.ª Classe',
     };
   }
   if (age === 16) {
@@ -1079,7 +1079,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       classe: '11.ª Classe',
       curso: II_CICLO_COURSES[0],
       modalidadeKey: 'ciclo2_geral',
-      displayLabel: 'Ensino Secundário (II.º Ciclo) · 11.ª Classe',
+      displayLabel: 'Ensino Secundário (II.º Ciclo), 11.ª Classe',
     };
   }
   if (age === 17) {
@@ -1090,7 +1090,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
       classe: '12.ª Classe',
       curso: II_CICLO_COURSES[0],
       modalidadeKey: 'ciclo2_geral',
-      displayLabel: 'Ensino Secundário (II.º Ciclo) · 12.ª Classe',
+      displayLabel: 'Ensino Secundário (II.º Ciclo), 12.ª Classe',
     };
   }
   return {
@@ -1099,7 +1099,7 @@ export function getSuggestedEducationForAge(age: number): AgeEducationSuggestion
     optionId: 'I.º Ano do EJA',
     classe: 'I.º Ano do EJA',
     modalidadeKey: 'ciclo1_adultos_eja',
-    displayLabel: 'Ensino Secundário de Adultos (I.º Ciclo) · I.º Ano do EJA',
+    displayLabel: 'Ensino Secundário de Adultos (I.º Ciclo), I.º Ano do EJA',
   };
 }
 

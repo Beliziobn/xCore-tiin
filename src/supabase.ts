@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { onIdTokenChanged } from 'firebase/auth';
 import { auth } from './firebase';
+import { guardFirebasePopupResolverProactiveInit } from './utils/googleAuth';
 
 const RUNTIME_SUPABASE_STORAGE_KEY = 'sigre_supabase_runtime_config_v1';
 const PRODUCTION_PORTAL_ORIGIN = 'https://sigredmedoquessua.com';
@@ -108,6 +109,7 @@ let cachedFirebaseJwt: { uid: string; token: string; expMs: number } | null = nu
 let supabaseInstance: SupabaseClient | null = null;
 let activeClientKey = '';
 let authListenerAttached = false;
+let networkHydrationListenerAttached = false;
 let hydratePromise: Promise<boolean> | null = null;
 export let supabase: SupabaseClient | null = null;
 
@@ -197,6 +199,7 @@ function injectSupabasePreconnect(url: string): void {
 function attachFirebaseAuthStateBridge(): void {
   if (authListenerAttached || typeof window === 'undefined' || !auth) return;
   authListenerAttached = true;
+  guardFirebasePopupResolverProactiveInit(auth);
   try {
     let lastDispatchedUid: string | null | undefined = undefined;
     onIdTokenChanged(
@@ -361,12 +364,27 @@ export function configureSupabaseRuntime(config: {
   return Boolean(client);
 }
 
+export function attachSupabaseNetworkHydration(): void {
+  if (networkHydrationListenerAttached || typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return;
+  }
+  networkHydrationListenerAttached = true;
+  const onReconnect = () => {
+    if (!hasSupabaseCredentials() || !getSupabaseClient()) {
+      void hydrateSupabaseRuntimeConfig();
+    }
+  };
+  window.addEventListener('online', onReconnect);
+  window.addEventListener('sigre-network-reconnected', onReconnect);
+}
+
 /**
  * Garante que o cache local de credenciais públicas fica sincronizado quando o bundle web já traz VITE_SUPABASE_*.
  * Caso contrário, tenta descobrir as credenciais públicas a partir de `/version.json` ou `/api/runtime-config`
  * (local ou em `https://sigredmedoquessua.com`), desbloqueando o Supabase em APK e EXE standalone.
  */
 export async function hydrateSupabaseRuntimeConfig(): Promise<boolean> {
+  attachSupabaseNetworkHydration();
   if (hasSupabaseCredentials()) {
     const url = getSupabaseUrl();
     const key = getSupabaseAnonKey();

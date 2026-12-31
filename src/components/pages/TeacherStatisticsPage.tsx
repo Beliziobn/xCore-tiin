@@ -256,7 +256,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
               openFilter({
                 type: 'performance',
                 value: 'aprovados',
-                title: `Desempenho Académico · ${period}`,
+                title: `Desempenho Académico, ${period}`,
                 subtitle: `Alunos da turma avaliados com notas de aproveitamento curricular`,
               });
             }}
@@ -283,7 +283,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
               openFilter({
                 type: 'attendance',
                 value: 'alto',
-                title: `Frequência Escolar · ${period}`,
+                title: `Frequência Escolar, ${period}`,
                 subtitle: `Detalhamento de presença e assiduidade dos estudantes`,
               });
             }}

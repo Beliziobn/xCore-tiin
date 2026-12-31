@@ -1337,8 +1337,8 @@ public class MainActivity extends Activity {
             URL url = new URL(VERSION_CHECK_URL + "?t=" + System.currentTimeMillis());
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(1800);
-            conn.setReadTimeout(1800);
+            conn.setConnectTimeout(3500);
+            conn.setReadTimeout(3500);
             conn.setUseCaches(false);
             int code = conn.getResponseCode();
             String ct = conn.getContentType() != null ? conn.getContentType().toLowerCase(Locale.ROOT) : "";
@@ -1387,7 +1387,9 @@ public class MainActivity extends Activity {
                             probeLivePortalAndLoad();
                         } else {
                             String cur = webView.getUrl() != null ? webView.getUrl() : "";
-                            if (cur.startsWith("https://" + LOCAL_ASSET_HOST)) {
+                            if (cur.startsWith("https://" + LOCAL_ASSET_HOST)
+                                    || cur.startsWith("https://" + LIVE_HOST)
+                                    || cur.startsWith("https://" + LIVE_WWW_HOST)) {
                                 webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('sigre-network-reconnected'));", null);
                             }
                         }
@@ -1571,6 +1573,11 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void reloadApp() {
+            probeLivePortalAndLoad();
+        }
+
+        @JavascriptInterface
+        public void promoteToLivePortal() {
             probeLivePortalAndLoad();
         }
 

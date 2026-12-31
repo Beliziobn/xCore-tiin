@@ -938,7 +938,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                   }}
                   className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] cursor-pointer"
                 >
-                  Ensino Primário Regular (5ª e 6ª Classe · 9 disc.)
+                  Ensino Primário Regular (5ª e 6ª Classe, 9 disc.)
                 </button>
                 <button
                   onClick={() => {
@@ -948,7 +948,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                   }}
                   className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-[#F3F5F8] text-[#383B42] cursor-pointer"
                 >
-                  Monodocência Assistida / Coadjuvada (5ª e 6ª · 7 disc.)
+                  Monodocência Assistida / Coadjuvada (5ª e 6ª, 7 disc.)
                 </button>
                 <button
                   onClick={() => {
@@ -1336,7 +1336,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = React.mem
                                   : 'bg-[#F3F5F8] text-[#1F1F1F]'
                               }`}
                             >
-                              {getRegimePedagogicoShortLabel(turmaRegime56)} • {turmaDiscCount56} disc.
+                              {getRegimePedagogicoShortLabel(turmaRegime56)}, {turmaDiscCount56} disc.
                             </span>
                             <button
                               type="button"

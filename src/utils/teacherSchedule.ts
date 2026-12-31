@@ -452,7 +452,7 @@ export function deriveScheduleShiftSummary(
 
   const shiftLabel = Array.from(shifts).join(' e ') || fallbackPeriodo || 'Regular';
   if (Number.isFinite(minStart) && Number.isFinite(maxEnd) && maxEnd > minStart) {
-    return `${shiftLabel} · ${formatMinutesAsClock(minStart)} às ${formatMinutesAsClock(maxEnd)}`;
+    return `${shiftLabel}, ${formatMinutesAsClock(minStart)} às ${formatMinutesAsClock(maxEnd)}`;
   }
   return shiftLabel;
 }

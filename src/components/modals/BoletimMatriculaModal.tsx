@@ -447,7 +447,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
         printClean
         zIndexClass="z-[100]"
         title="Boletim de Matrícula"
-        subtitle={`${student.nomeCompleto || student.name} · ${student.codigoMatricula || 'MAT-2026'}`}
+        subtitle={`${student.nomeCompleto || student.name}, ${student.codigoMatricula || 'MAT-2026'}`}
         bodyClassName="flex-1 flex flex-col min-h-0 overflow-hidden p-0 bg-[#F2F2F7]"
         footer={
           <div className="flex items-center gap-2 w-full">

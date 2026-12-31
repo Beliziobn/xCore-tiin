@@ -163,7 +163,7 @@ describe('teacherSchedule helpers', () => {
     assert.equal(grouped[1].day, 'Quarta');
 
     const summary = deriveScheduleShiftSummary(items);
-    assert.equal(summary, 'Manhã e Tarde · 07h30 às 14h40');
+    assert.equal(summary, 'Manhã e Tarde, 07h30 às 14h40');
     assert.equal(deriveScheduleShiftSummary([], 'Tarde'), 'Tarde');
   });
 

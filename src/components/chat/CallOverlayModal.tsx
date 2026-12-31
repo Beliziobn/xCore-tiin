@@ -526,7 +526,7 @@ export const CallOverlayModal: React.FC<CallOverlayModalProps> = ({
       <div className="relative z-10 flex items-center justify-between px-5 pt-6 pb-3 bg-gradient-to-b from-slate-950/85 to-transparent">
         <div className="flex items-center gap-2 text-xs font-medium text-white/80">
           <ShieldCheck className="h-4 w-4 text-white/90" />
-          <span>Chamada Institucional SIGRE · Encriptada ponto-a-ponto</span>
+          <span>Chamada Institucional SIGRE, Encriptada ponto-a-ponto</span>
         </div>
         {phase === 'connected' && (
           <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold tabular-nums">

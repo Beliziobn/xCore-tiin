@@ -38,6 +38,62 @@ export async function getActiveSupabaseGoogleUser(): Promise<{
   return null;
 }
 
+let popupResolverGuarded = false;
+
+/**
+ * Evita que o Firebase Auth abra proativamente o iframe GAPI (`__/auth/iframe`)
+ * no arranque em navegadores móveis quando dentro de iframes de pré-visualização,
+ * domínios dev (*.run.app/localhost) ou offline — onde o ping falha com
+ * `auth/network-request-failed` sem acção do utilizador.
+ * O início de sessão explícito (clique no botão Google) continua a funcionar normalmente.
+ */
+export function guardFirebasePopupResolverProactiveInit(authInstance: any = auth): void {
+  if (popupResolverGuarded || typeof window === 'undefined' || !authInstance) return;
+  try {
+    const resolver = authInstance?._popupRedirectResolver;
+    if (!resolver || typeof resolver !== 'object') return;
+    popupResolverGuarded = true;
+
+    const shouldSkipProactive = (): boolean => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+      try {
+        if (window.self !== window.top) return true;
+      } catch {
+        return true;
+      }
+      const host = (window.location?.hostname || '').toLowerCase();
+      return (
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        host === '0.0.0.0' ||
+        host.endsWith('.run.app') ||
+        host.endsWith('.web.app') ||
+        host.endsWith('.firebaseapp.com') ||
+        host.includes('ai.studio')
+      );
+    };
+
+    const origDescriptor =
+      Object.getOwnPropertyDescriptor(resolver, '_shouldInitProactively') ||
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(resolver) || {}, '_shouldInitProactively');
+
+    Object.defineProperty(resolver, '_shouldInitProactively', {
+      configurable: true,
+      get() {
+        if (shouldSkipProactive()) return false;
+        if (origDescriptor && typeof origDescriptor.get === 'function') {
+          return Boolean(origDescriptor.get.call(this));
+        }
+        return false;
+      },
+    });
+  } catch {
+    // Nunca interrompe o arranque se o resolver interno tiver propriedades não configuráveis
+  }
+}
+
+guardFirebasePopupResolverProactiveInit(auth);
+
 /**
  * Initialize Firebase Auth state listener without acquiring Supabase GoTrue Web Locks.
  */
@@ -45,6 +101,7 @@ export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
 ) => {
+  guardFirebasePopupResolverProactiveInit(auth);
   return onAuthStateChanged(
     auth,
     async (user: User | null) => {
@@ -84,6 +141,14 @@ export interface GoogleSignInResult {
  * ("Unsupported provider: provider is not enabled") whenever Google OAuth is not enabled in Supabase.
  */
 export const googleSignIn = async (): Promise<GoogleSignInResult | null> => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      user: null,
+      accessToken: '',
+      error:
+        'Sem ligação à internet para autenticar com Google. Verifique a sua rede ou entre com o seu e-mail e palavra-passe institucionais.',
+    };
+  }
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, googleProvider);

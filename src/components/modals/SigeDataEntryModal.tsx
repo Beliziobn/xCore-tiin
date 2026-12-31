@@ -831,14 +831,14 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
                 <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-xs flex items-center justify-between gap-2">
                   <span className="text-[#6E6E73]">Educadores de Creche</span>
                   <span className="font-bold text-[#232529] tabular-nums">
-                    MF {data.docentes?.pre_escolar?.PÚBLICA?.educadores_creche?.MF || 0} · F{' '}
+                    MF {data.docentes?.pre_escolar?.PÚBLICA?.educadores_creche?.MF || 0}, F{' '}
                     {data.docentes?.pre_escolar?.PÚBLICA?.educadores_creche?.F || 0}
                   </span>
                 </div>
                 <div className="p-3 bg-white rounded-[14px] ring-1 ring-[#E8E8ED] text-xs flex items-center justify-between gap-2">
                   <span className="text-[#6E6E73]">Educadores de Jardim</span>
                   <span className="font-bold text-[#232529] tabular-nums">
-                    MF {data.docentes?.pre_escolar?.PÚBLICA?.educadores_jardim?.MF || 0} · F{' '}
+                    MF {data.docentes?.pre_escolar?.PÚBLICA?.educadores_jardim?.MF || 0}, F{' '}
                     {data.docentes?.pre_escolar?.PÚBLICA?.educadores_jardim?.F || 0}
                   </span>
                 </div>
@@ -853,7 +853,7 @@ export const SigeDataEntryModal: React.FC<SigeDataEntryModalProps> = ({ isOpen, 
                 </span>
                 <div className="font-bold text-[#232529] tabular-nums">
                   MF {data.docentes?.primario?.PÚBLICA?.['Com Magistério e Com IMNE Completo']?.ate_6a?.MF || 0}{' '}
-                  · F{' '}
+                 , F{' '}
                   {data.docentes?.primario?.PÚBLICA?.['Com Magistério e Com IMNE Completo']?.ate_6a?.F || 0}
                 </div>
               </div>

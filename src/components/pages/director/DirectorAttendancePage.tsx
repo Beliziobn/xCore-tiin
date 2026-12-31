@@ -711,16 +711,16 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
                 <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug">
                   <p className="font-medium text-[#1F1F1F]/80 truncate">
-                    {teacher?.subject || 'Disciplina'} · Turma {teacher?.turma || '—'}
+                    {teacher?.subject || 'Disciplina'}, Turma {teacher?.turma || '—'}
                   </p>
                   <p className="truncate">
-                    Turno {teacher?.shift || 'Manhã'} · {teacher?.gradeClass || '—'} · {teacher?.room || '—'}
+                    Turno {teacher?.shift || 'Manhã'}, {teacher?.gradeClass || '—'}, {teacher?.room || '—'}
                   </p>
                   {observacao && <p className="text-[#1F1F1F] truncate">Obs: {observacao}</p>}
                   {isLocked && (
                     <p className="text-[11px] font-mono text-[#5F6368] truncate">
                       {recordedAt
-                        ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} · ${recordedBy || 'Direcção'}`
+                        ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}, ${recordedBy || 'Direcção'}`
                         : 'Registo definitivo'}
                     </p>
                   )}
@@ -874,7 +874,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
                         <span className="text-[11px] text-[#6E6E73] font-mono">
                           {recordedAt
-                            ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} · ${recordedBy || 'Direcção'}`
+                            ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}, ${recordedBy || 'Direcção'}`
                             : 'Registo definitivo'}
                         </span>
                       </div>

@@ -690,8 +690,8 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
             >
               <option value="all">Todas as contas</option>
               <option value="sem_conta">Sem conta</option>
-              <option value="parcial">Conta ligada · Parcial</option>
-              <option value="completa">Conta ligada · Completa</option>
+              <option value="parcial">Conta ligada, Parcial</option>
+              <option value="completa">Conta ligada, Completa</option>
             </select>
           </div>
         </div>
@@ -818,7 +818,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
                       {t?.nomeEscola || 'Escola não indicada'}
                     </p>
                     <p className="font-mono truncate">
-                      B.I.: {t?.biNif || '—'} · {t?.nivelAcademico === 'Outro' ? t?.nivelAcademicoOutro : t?.nivelAcademico || '—'}
+                      B.I.: {t?.biNif || '—'}, {t?.nivelAcademico === 'Outro' ? t?.nivelAcademicoOutro : t?.nivelAcademico || '—'}
                     </p>
                     <p className="truncate">
                       {t?.disciplinas || t?.funcaoCategoria || t?.classificacaoPedagogica || 'Docente'}
@@ -1136,8 +1136,8 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = React.memo(({
             >
               <option value="all">Todas as contas</option>
               <option value="sem_conta">Sem conta</option>
-              <option value="parcial">Conta ligada · Parcial</option>
-              <option value="completa">Conta ligada · Completa</option>
+              <option value="parcial">Conta ligada, Parcial</option>
+              <option value="completa">Conta ligada, Completa</option>
             </select>
           </div>
         </div>

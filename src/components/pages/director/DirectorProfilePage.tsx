@@ -468,19 +468,19 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                   {
                     id: 'dir-school-name',
                     title: profile.schoolName,
-                    subtitle: 'Rede Pública · Unidade Central Sigre',
+                    subtitle: 'Rede Pública, Unidade Central Sigre',
                     icon: <School className="w-4 h-4" />,
                   },
                   {
                     id: 'dir-students-teachers',
-                    title: `${profile.studentsCount} alunos · ${profile.teachersCount} professores`,
+                    title: `${profile.studentsCount} alunos, ${profile.teachersCount} professores`,
                     subtitle: 'Efectivo escolar e quadro docente activo',
                     icon: <GraduationCap className="w-4 h-4" />,
                   },
                   {
                     id: 'dir-capacity',
-                    title: `${profile.roomsCount} salas · ${profile.turmasCount} turmas`,
-                    subtitle: `${profile.periods} períodos · ${profile.classesCount} classes`,
+                    title: `${profile.roomsCount} salas, ${profile.turmasCount} turmas`,
+                    subtitle: `${profile.periods} períodos, ${profile.classesCount} classes`,
                     icon: <Users className="w-4 h-4" />,
                   },
                   {

@@ -1002,8 +1002,11 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
 
               <div className="a4-title-wrap">
                 <h1>
-                  GUIA DE COLOCAÇÃO N.º {livePreviewRecord.num || '_______'}/
-                  {livePreviewRecord.ano || '____'}
+                  GUIA DE COLOCAÇÃO N.º{' '}
+                  {livePreviewRecord.num || (
+                    <span className="inline-block w-14 border-b border-black align-baseline" />
+                  )}
+                  /{livePreviewRecord.ano || String(new Date().getFullYear())}
                 </h1>
               </div>
 

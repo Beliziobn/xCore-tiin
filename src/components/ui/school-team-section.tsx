@@ -350,7 +350,7 @@ export default function SchoolTeamSection({
           contactMember
             ? [contactMember.subject || contactMember.role, contactMember.schoolName]
                 .filter(Boolean)
-                .join(" · ") || undefined
+                .join(", ") || undefined
             : undefined
         }
         phone={contactMember?.phone}

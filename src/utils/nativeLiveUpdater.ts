@@ -1,4 +1,5 @@
-import { configureSupabaseRuntime } from '../supabase';
+import { configureSupabaseRuntime, getSupabaseClient, hydrateSupabaseRuntimeConfig } from '../supabase';
+import { flushAllDirtyEdits, getPendingDirtyCount } from '../services/localWriteBehindStore';
 
 export const LIVE_PORTAL_ORIGIN = 'https://sigredmedoquessua.com';
 export const OTA_RELOAD_GUARD_KEY = 'sigre_ota_reload_guard_ts';
@@ -51,10 +52,16 @@ function isLocalStandaloneOrigin(): boolean {
   if (typeof window === 'undefined' || !window.location) return false;
   const host = (window.location.hostname || '').toLowerCase();
   const protocol = (window.location.protocol || '').toLowerCase();
+  const hasNativeBridge = Boolean(
+    (window as any).__SIGRE_NATIVE__ ||
+      (window as any).SigreNative ||
+      (window as any).sigreDesktop
+  );
   return (
     host === 'appassets.androidplatform.net' ||
     protocol === 'sigre-app:' ||
-    protocol === 'file:'
+    protocol === 'file:' ||
+    (hasNativeBridge && (host === '127.0.0.1' || host === 'localhost'))
   );
 }
 
@@ -68,6 +75,44 @@ function isLocalDevPreviewHost(): boolean {
     host === '0.0.0.0' ||
     host.endsWith('.run.app')
   );
+}
+
+function resolveNativePlatformParam(): 'apk' | 'exe' {
+  if (typeof window === 'undefined') return 'exe';
+  const win = window as any;
+  const explicit = String(win.__SIGRE_STANDALONE_PLATFORM__ || '').trim().toLowerCase();
+  if (explicit === 'apk' || explicit === 'exe') return explicit;
+  const nativeTarget = String(win.__SIGRE_NATIVE__ || '').trim().toLowerCase();
+  if (nativeTarget === 'android' || win.SigreNative) return 'apk';
+  if (nativeTarget === 'windows' || win.sigreDesktop) return 'exe';
+  const host = (window.location?.hostname || '').toLowerCase();
+  if (host === 'appassets.androidplatform.net') return 'apk';
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  return /android/i.test(ua) ? 'apk' : 'exe';
+}
+
+function hasPendingOfflineOutboxItems(): boolean {
+  const ls = getSafeStorage('localStorage');
+  if (!ls) return false;
+  try {
+    const raw = ls.getItem('sigre_pending_outbox');
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.some((item) => !item?.failed);
+  } catch {
+    return false;
+  }
+}
+
+async function ensureSafeToPromoteFromStandalone(): Promise<boolean> {
+  try {
+    await flushAllDirtyEdits();
+  } catch {
+    return false;
+  }
+  if (getPendingDirtyCount() > 0) return false;
+  if (hasPendingOfflineOutboxItems()) return false;
+  return true;
 }
 
 function getRunningBuildId(): string {
@@ -154,27 +199,63 @@ export async function checkForLivePortalUpdate(options?: {
       anonKey: manifest.supabaseAnonKey,
       firebaseJwtAuth: manifest.supabaseFirebaseAuth,
     });
+  } else if (!getSupabaseClient()) {
+    void hydrateSupabaseRuntimeConfig();
   }
 
   const remoteBuildId = String(manifest.buildId || '').trim();
-  if (!remoteBuildId) {
-    return { updated: false, manifest };
-  }
-
   const runningBuildId = getRunningBuildId();
-  if (!runningBuildId) {
+  const isBuildChanged = Boolean(remoteBuildId && runningBuildId && runningBuildId !== remoteBuildId);
+
+  if (remoteBuildId && !runningBuildId) {
     persistActiveBuildId(remoteBuildId);
-    return { updated: false, manifest };
   }
 
-  if (runningBuildId === remoteBuildId) {
-    return { updated: false, manifest };
+  if (isBuildChanged) {
+    try {
+      window.dispatchEvent(new CustomEvent('sigre-ota-update-detected', { detail: manifest }));
+    } catch {}
+    options?.onUpdateDetected?.(manifest);
   }
 
-  try {
-    window.dispatchEvent(new CustomEvent('sigre-ota-update-detected', { detail: manifest }));
-  } catch {}
-  options?.onUpdateDetected?.(manifest);
+  // Promote offline standalone wrapper back to the live portal origin once online and local writes are flushed
+  if (
+    standaloneLocal &&
+    options?.reloadIfChanged !== false &&
+    manifest.ok !== false &&
+    canTriggerOtaReload()
+  ) {
+    const safeToPromote = await ensureSafeToPromoteFromStandalone();
+    if (safeToPromote) {
+      const rawLiveOrigin = String(manifest.liveOrigin || LIVE_PORTAL_ORIGIN).trim().replace(/\/+$/, '');
+      const safeLiveOrigin = /^https:\/\//i.test(rawLiveOrigin) ? rawLiveOrigin : LIVE_PORTAL_ORIGIN;
+      const targetLiveUrl = `${safeLiveOrigin}/?platform=${resolveNativePlatformParam()}`;
+      markOtaReloadTriggered();
+      if (remoteBuildId) persistActiveBuildId(remoteBuildId);
+      try {
+        window.dispatchEvent(new CustomEvent('sigre-ota-promoting-live', { detail: { targetLiveUrl } }));
+      } catch {}
+      const win = window as any;
+      setTimeout(() => {
+        try {
+          if (typeof win.SigreNative?.promoteToLivePortal === 'function') {
+            win.SigreNative.promoteToLivePortal();
+          } else if (typeof win.sigreDesktop?.promoteLivePortal === 'function') {
+            void win.sigreDesktop.promoteLivePortal();
+          } else if (typeof window.location?.replace === 'function') {
+            window.location.replace(targetLiveUrl);
+          } else {
+            window.location.href = targetLiveUrl;
+          }
+        } catch {}
+      }, 180);
+      return { updated: true, manifest };
+    }
+  }
+
+  if (!remoteBuildId || !runningBuildId || !isBuildChanged) {
+    return { updated: false, manifest };
+  }
 
   const shouldReloadSameOrigin =
     options?.reloadIfChanged !== false && !standaloneLocal && !isLocalDevPreviewHost();
@@ -201,16 +282,22 @@ export function startNativeLiveUpdater(options?: {
 
   const intervalMs = Math.max(5 * 60_000, options?.intervalMs ?? 15 * 60_000);
   const MIN_CHECK_COOLDOWN_MS = 5 * 60_000;
+  const RECONNECT_COOLDOWN_MS = 10_000;
   let lastCheckAt = 0;
   let stopped = false;
 
-  const runCheck = () => {
+  const runCheck = (isReconnect = false) => {
     if (stopped) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const now = Date.now();
-    if (now - lastCheckAt < MIN_CHECK_COOLDOWN_MS) return;
+    const needsUrgentLink = isLocalStandaloneOrigin() || !getSupabaseClient();
+    const cooldown = isReconnect && needsUrgentLink ? RECONNECT_COOLDOWN_MS : MIN_CHECK_COOLDOWN_MS;
+    if (now - lastCheckAt < cooldown) return;
     lastCheckAt = now;
+    if (!getSupabaseClient()) {
+      void hydrateSupabaseRuntimeConfig();
+    }
     void checkForLivePortalUpdate({
       reloadIfChanged: true,
       onUpdateDetected: options?.onUpdateDetected,
@@ -218,20 +305,24 @@ export function startNativeLiveUpdater(options?: {
   };
 
   // Adiado 8s após o arranque para nunca competir com o primeiro carregamento/hidratação
-  const bootTimer = window.setTimeout(runCheck, 8_000);
-  const pollTimer = window.setInterval(runCheck, intervalMs);
+  const bootTimer = window.setTimeout(() => runCheck(false), 8_000);
+  const pollTimer = window.setInterval(() => runCheck(false), intervalMs);
 
   const onVisibility = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-      runCheck();
+      runCheck(false);
     }
   };
-  const onOnline = () => runCheck();
+  const onOnline = () => runCheck(true);
+  const onNativeReconnect = () => runCheck(true);
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibility);
   }
-  window.addEventListener('online', onOnline);
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('online', onOnline);
+    window.addEventListener('sigre-network-reconnected', onNativeReconnect);
+  }
 
   return () => {
     stopped = true;
@@ -240,6 +331,9 @@ export function startNativeLiveUpdater(options?: {
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibility);
     }
-    window.removeEventListener('online', onOnline);
+    if (typeof window.removeEventListener === 'function') {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('sigre-network-reconnected', onNativeReconnect);
+    }
   };
 }

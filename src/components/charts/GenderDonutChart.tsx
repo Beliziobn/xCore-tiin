@@ -123,7 +123,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
         icon={<SigreIcon name="group" size={16} className="text-[#232529]" />}
         highlightMetric={{
           value: calculatedTotal.toLocaleString('pt-AO'),
-          status: `${femalePercent}% F · ${malePercent}% M`,
+          status: `${femalePercent}% F, ${malePercent}% M`,
           trend: 'neutral',
         }}
         segmentedControl={{

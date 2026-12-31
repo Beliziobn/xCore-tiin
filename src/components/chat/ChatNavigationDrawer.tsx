@@ -402,7 +402,7 @@ export const ChatNavigationDrawer: React.FC<ChatNavigationDrawerProps> = ({
         {/* Rodapé discreto institucional */}
         <div className="border-t border-slate-100 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <p className="text-[11px] font-medium text-slate-400">
-            Bate-Papo Institucional SIGRE · DME Quêssua
+            Bate-Papo Institucional SIGRE, DME Quêssua
           </p>
         </div>
       </aside>

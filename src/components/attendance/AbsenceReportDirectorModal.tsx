@@ -109,7 +109,7 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
           id: s.id,
           name: s.nomeCompleto,
           nomeCompleto: s.nomeCompleto,
-          turma: [s.classe, s.turma].filter(Boolean).join(' · ') || s.turma || 'Turma',
+          turma: [s.classe, s.turma].filter(Boolean).join(', ') || s.turma || 'Turma',
           schoolId: (s as any).schoolId || (s as any).escolaId,
           schoolName: s.nomeEscola || (s as any).escola || schoolName,
         }));
@@ -201,8 +201,8 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
       onClose={onClose}
       size="xl"
       mobileFullScreen
-      title="Relatório Oficial de Faltas · Envio à DME"
-      subtitle={`${schoolName || 'Unidade Escolar'} · Livro de Ponto Docente e Discente`}
+      title="Relatório Oficial de Faltas, Envio à DME"
+      subtitle={`${schoolName || 'Unidade Escolar'}, Livro de Ponto Docente e Discente`}
       headerRight={
         <div className="inline-flex items-center gap-1 p-1 bg-[#F3F5F8] rounded-lg shrink-0">
           <button
@@ -287,8 +287,8 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
             <div>
               <h3 className="text-sm font-semibold text-[#1E2024]">Período de Referência</h3>
               <p className="text-xs text-[#6E6E73] mt-0.5 tabular-nums">
-                {compiledPreview.periodLabel} · {formatDatePtShort(compiledPreview.periodStart)} a{' '}
-                {formatDatePtShort(compiledPreview.periodEnd)} · Ano Lectivo {compiledPreview.anoLectivo}
+                {compiledPreview.periodLabel}, {formatDatePtShort(compiledPreview.periodStart)} a{' '}
+                {formatDatePtShort(compiledPreview.periodEnd)}, Ano Lectivo {compiledPreview.anoLectivo}
               </p>
             </div>
 
@@ -498,8 +498,8 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
           {lastSubmitted && (
             <div className="p-3.5 rounded-lg border border-[#E8E8ED] bg-[#F3F5F8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="text-xs text-[#232529]">
-                <span className="font-semibold">Envio confirmado · Protocolo {lastSubmitted.protocolo}</span>
-                <span className="mx-1.5">·</span>
+                <span className="font-semibold">Envio confirmado, Protocolo {lastSubmitted.protocolo}</span>
+                <span className="mx-1.5">—</span>
                 <span>{lastSubmitted.periodLabel} já disponível no painel da Administração (DME).</span>
               </div>
               <button
@@ -545,9 +545,9 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
                         <span className="font-mono font-bold text-[#1E2024] tabular-nums">
                           {rep.protocolo}
                         </span>
-                        <span className="text-[#9CA3AF]" aria-hidden="true">·</span>
+                        <span className="text-[#9CA3AF]" aria-hidden="true">—</span>
                         <span className="font-semibold text-[#1E2024]">{rep.periodLabel}</span>
-                        <span className="text-[#9CA3AF]" aria-hidden="true">·</span>
+                        <span className="text-[#9CA3AF]" aria-hidden="true">—</span>
                         <span className={`inline-flex items-center gap-1 font-semibold ${st.colorClass}`}>
                           <StatusIcon className="w-3.5 h-3.5" />
                           {st.label}
@@ -556,9 +556,9 @@ export const AbsenceReportDirectorModal: React.FC<AbsenceReportDirectorModalProp
 
                       <div className="text-xs text-[#6E6E73] tabular-nums">
                         Faltas Docentes: <strong className="text-[#1E2024]">{rep.summary.faltasDocentes}</strong>
-                        <span className="mx-1.5">·</span>
+                        <span className="mx-1.5">—</span>
                         Faltas Discentes: <strong className="text-[#1E2024]">{rep.summary.faltasDiscentes}</strong>
-                        <span className="mx-1.5">·</span>
+                        <span className="mx-1.5">—</span>
                         Enviado por {rep.submittedBy} em {formatDatePtShort(rep.submittedAt)}
                       </div>
 

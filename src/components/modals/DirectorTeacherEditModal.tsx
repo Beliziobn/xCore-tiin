@@ -255,7 +255,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       const key = `${g}::${t}`;
       map.set(key, {
         key,
-        label: `${g} · ${t} (Atribuída)`,
+        label: `${g}, ${t} (Atribuída)`,
         gradeClass: g,
         turma: t,
         room: a.room && a.room !== 'A definir' ? a.room : '',
@@ -272,7 +272,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       if (map.has(key)) return;
       map.set(key, {
         key,
-        label: `${g} · ${t}`,
+        label: `${g}, ${t}`,
         gradeClass: g,
         turma: t,
         room: rt.salaNome || '',
@@ -1102,7 +1102,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       isOpen={isOpen}
       onClose={onClose}
       title={teacher.name}
-      subtitle={`Atribuir Turmas ao Professor · ${
+      subtitle={`Atribuir Turmas ao Professor, ${
         assignedTurmas.length === 0
           ? 'Ainda sem turma'
           : `${assignedTurmas.length} ${assignedTurmas.length === 1 ? 'turma atribuída' : 'turmas atribuídas'}`
@@ -1280,7 +1280,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                   <span>{asg.room}</span>
                                   <span>· Turno da {asg.shift}</span>
                                   <span className="truncate max-w-full">
-                                    · {turmaDiscsActive.length > 0
+                                   , {turmaDiscsActive.length > 0
                                       ? turmaDiscsActive.join(', ')
                                       : NO_DISCIPLINES_LABEL}
                                   </span>
@@ -1895,22 +1895,22 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                             <span className="font-mono font-semibold text-[#1F1F1F] tabular-nums">
                               {item.period}
                             </span>
-                            <span className="text-[#5F6368]">·</span>
+                            <span className="text-[#5F6368]">—</span>
                             <span className="font-bold text-[#1F1F1F]">{item.subject}</span>
                           </div>
                           <div className="text-xs text-[#5F6368] flex flex-wrap items-center gap-x-2">
                             {item.gradeClass && item.turma && (
                               <>
                                 <span>
-                                  {item.gradeClass} · {item.turma}
+                                  {item.gradeClass}, {item.turma}
                                 </span>
-                                <span>·</span>
+                                <span>—</span>
                               </>
                             )}
                             <span>{item.room}</span>
                             {item.shift && (
                               <>
-                                <span>·</span>
+                                <span>—</span>
                                 <span>{item.shift}</span>
                               </>
                             )}

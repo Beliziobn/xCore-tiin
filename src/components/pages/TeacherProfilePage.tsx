@@ -497,11 +497,11 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                       </h2>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#5F6368] font-medium mt-0.5">
                         <span className="break-words">{teacher.escola}</span>
-                        <span>·</span>
+                        <span>—</span>
                         <span>{shiftSummary}</span>
                         {liveSchedule.length > 0 && (
                           <>
-                            <span>·</span>
+                            <span>—</span>
                             <span className="tabular-nums font-semibold text-[#1F1F1F]">
                               {formatWeeklyHours(totalWeeklyHours)}
                             </span>
@@ -576,15 +576,15 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                             {slot.gradeClass && slot.turma && (
                               <>
                                 <span className="text-[#1F1F1F]/80">
-                                  {slot.gradeClass} · {slot.turma}
+                                  {slot.gradeClass}, {slot.turma}
                                 </span>
-                                <span>·</span>
+                                <span>—</span>
                               </>
                             )}
                             <span className="truncate">{slot.room}</span>
                             {slot.shift && (
                               <>
-                                <span>·</span>
+                                <span>—</span>
                                 <span className="shrink-0">{slot.shift}</span>
                               </>
                             )}

@@ -136,14 +136,14 @@ export async function exportAbsenceReportOfficialPdf(
         pdf.setFont('times', 'bold');
         pdf.setFontSize(8);
         pdf.text(
-          `REPÚBLICA DE ANGOLA · DME ${(report.municipio || 'QUÊSSUA').toUpperCase()} · MAPA DE ASSIDUIDADE E FALTAS`,
+          `REPÚBLICA DE ANGOLA, DME ${(report.municipio || 'QUÊSSUA').toUpperCase()}, MAPA DE ASSIDUIDADE E FALTAS`,
           marginX,
           marginTop
         );
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont('times', 'normal');
         pdf.setFontSize(7.5);
         pdf.text(
-          `Protocolo: ${report.protocolo} · ${report.periodLabel}`,
+          `Protocolo: ${report.protocolo}, ${report.periodLabel}`,
           pageWidth - marginX,
           marginTop,
           { align: 'right' }
@@ -246,7 +246,7 @@ export async function exportAbsenceReportOfficialPdf(
       pdf.setFont('times', 'normal');
       pdf.setFontSize(9);
       pdf.text(
-        `Período de Referência: ${report.periodLabel} (${formatDatePtShort(report.periodStart)} a ${formatDatePtShort(report.periodEnd)})  ·  Ano Lectivo ${report.anoLectivo}`,
+        `Período de Referência: ${report.periodLabel} (${formatDatePtShort(report.periodStart)} a ${formatDatePtShort(report.periodEnd)}) ,  Ano Lectivo ${report.anoLectivo}`,
         centerX,
         y,
         { align: 'center' }
@@ -277,38 +277,38 @@ export async function exportAbsenceReportOfficialPdf(
         } else {
           pdf.rect(x, top, w, h);
         }
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(7.4);
         pdf.text(label, x + 2.2, top + 4.4);
         const labelW = pdf.getTextWidth(label) + 1.2;
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont('times', 'normal');
         pdf.setFontSize(7.8);
         const val = truncateCellText(pdf, value, Math.max(10, w - labelW - 4.2));
         pdf.text(val, x + 2.2 + labelW, top + 4.4);
       };
 
-      drawMetaCell(marginX, y, w1[0], idRowH, 'a) Província:', report.provincia || 'Malanje');
-      drawMetaCell(marginX + w1[0], y, w1[1], idRowH, 'b) Município:', report.municipio || 'Quêssua');
-      drawMetaCell(marginX + w1[0] + w1[1], y, w1[2], idRowH, 'c) Protocolo N.º:', report.protocolo, true);
+      drawMetaCell(marginX, y, w1[0], idRowH, 'Província:', report.provincia || 'Malanje');
+      drawMetaCell(marginX + w1[0], y, w1[1], idRowH, 'Município:', report.municipio || 'Quêssua');
+      drawMetaCell(marginX + w1[0] + w1[1], y, w1[2], idRowH, 'Protocolo N.º:', report.protocolo, true);
       y += idRowH;
 
       // Linha 2: Unidade Escolar | Estado DME
-      drawMetaCell(marginX, y, 110, idRowH, 'd) Unidade Escolar:', report.schoolName);
+      drawMetaCell(marginX, y, 110, idRowH, 'Escola:', report.schoolName);
       drawMetaCell(
         marginX + 110,
         y,
         70,
         idRowH,
-        'e) Estado DME:',
+        'Estado DME:',
         getStatusInstitutionalLabel(report.status),
         true
       );
       y += idRowH;
 
       // Linha 3: Subscritor | Cargo | Emissão
-      drawMetaCell(marginX, y, 76, idRowH, 'f) Remetente:', report.submittedBy);
-      drawMetaCell(marginX + 76, y, 50, idRowH, 'g) Cargo:', report.submittedByRole || 'Direcção Escolar');
-      drawMetaCell(marginX + 126, y, 54, idRowH, 'h) Data/Hora:', formatDateTimePt(report.submittedAt));
+      drawMetaCell(marginX, y, 76, idRowH, 'Remetente:', report.submittedBy);
+      drawMetaCell(marginX + 76, y, 50, idRowH, 'Cargo:', report.submittedByRole || 'Direcção Escolar');
+      drawMetaCell(marginX + 126, y, 54, idRowH, 'Data/Hora:', formatDateTimePt(report.submittedAt));
       y += idRowH + 5;
 
       // =========================================================================
@@ -348,15 +348,15 @@ export async function exportAbsenceReportOfficialPdf(
         const cx = marginX + idx * kpiW;
         pdf.setFillColor(242, 243, 245);
         pdf.rect(cx, y, kpiW, kpiHeaderH, 'FD');
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(6.2);
         pdf.text(col.label, cx + kpiW / 2, y + 3.7, { align: 'center' });
 
         pdf.rect(cx, y + kpiHeaderH, kpiW, kpiBodyH);
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(10.5);
         pdf.text(col.value, cx + kpiW / 2, y + kpiHeaderH + 5.2, { align: 'center' });
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont('times', 'normal');
         pdf.setFontSize(6.5);
         pdf.setTextColor(75, 75, 75);
         pdf.text(truncateCellText(pdf, col.sub, kpiW - 2.5), cx + kpiW / 2, y + kpiHeaderH + 8.9, {
@@ -388,7 +388,7 @@ export async function exportAbsenceReportOfficialPdf(
         let cx = marginX;
         pdf.setLineWidth(0.3);
         pdf.setDrawColor(0, 0, 0);
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(7.6);
         cols.forEach((c) => {
           pdf.setFillColor(246, 246, 248);
@@ -418,7 +418,7 @@ export async function exportAbsenceReportOfficialPdf(
         y += 8.5;
       } else {
         report.teacherAbsenceRows.forEach((row, index) => {
-          pdf.setFont('helvetica', 'normal');
+          pdf.setFont('times', 'normal');
           pdf.setFontSize(7.5);
           const obsLines: string[] = pdf.splitTextToSize(row.observacao || '—', tCols[5].w - 3.6);
           const lineCount = Math.min(3, Math.max(1, obsLines.length));
@@ -444,7 +444,7 @@ export async function exportAbsenceReportOfficialPdf(
                 pdf.text(ln, cx + 1.8, y + 4.1 + li * 3.4);
               });
             } else {
-              pdf.setFont('helvetica', ci === 4 && !row.justified ? 'bold' : 'normal');
+              pdf.setFont('times', ci === 4 && !row.justified ? 'bold' : 'normal');
               pdf.setFontSize(7.5);
               const tx =
                 col.align === 'center'
@@ -465,10 +465,10 @@ export async function exportAbsenceReportOfficialPdf(
         ensureSpace(6.8);
         pdf.setFillColor(246, 246, 248);
         pdf.rect(marginX, y, usableW, 6.4, 'FD');
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(7.6);
         pdf.text(
-          `TOTAL DE FALTAS DOCENTES NO PERÍODO: ${s.faltasDocentes}   (Justificadas: ${s.faltasDocentesJustificadas}  ·  Injustificadas: ${s.faltasDocentesInjustificadas})`,
+          `TOTAL DE FALTAS DOCENTES NO PERÍODO: ${s.faltasDocentes}   (Justificadas: ${s.faltasDocentesJustificadas} ,  Injustificadas: ${s.faltasDocentesInjustificadas})`,
           marginX + 2.5,
           y + 4.3
         );
@@ -509,7 +509,7 @@ export async function exportAbsenceReportOfficialPdf(
           ];
           tsCols.forEach((col, ci) => {
             pdf.rect(cx, y, col.w, rowH);
-            pdf.setFont('helvetica', ci === 5 && row.faltas > 0 ? 'bold' : 'normal');
+            pdf.setFont('times', ci === 5 && row.faltas > 0 ? 'bold' : 'normal');
             pdf.setFontSize(7.5);
             const tx =
               col.align === 'center' ? cx + col.w / 2 : col.align === 'right' ? cx + col.w - 2 : cx + 2;
@@ -566,7 +566,7 @@ export async function exportAbsenceReportOfficialPdf(
           ];
           stCols.forEach((col, ci) => {
             pdf.rect(cx, y, col.w, rowH);
-            pdf.setFont('helvetica', ci === 5 && row.faltas > 0 ? 'bold' : 'normal');
+            pdf.setFont('times', ci === 5 && row.faltas > 0 ? 'bold' : 'normal');
             pdf.setFontSize(7.5);
             const tx =
               col.align === 'center' ? cx + col.w / 2 : col.align === 'right' ? cx + col.w - 2 : cx + 2;
@@ -617,7 +617,7 @@ export async function exportAbsenceReportOfficialPdf(
           ];
           saCols.forEach((col, ci) => {
             pdf.rect(cx, y, col.w, rowH);
-            pdf.setFont('helvetica', ci === 3 ? 'bold' : 'normal');
+            pdf.setFont('times', ci === 3 ? 'bold' : 'normal');
             pdf.setFontSize(7.3);
             const tx =
               col.align === 'center' ? cx + col.w / 2 : col.align === 'right' ? cx + col.w - 2 : cx + 2;
@@ -652,7 +652,7 @@ export async function exportAbsenceReportOfficialPdf(
       const dirText =
         report.directorObservations?.trim() ||
         'Sem ocorrências ou observações extraordinárias a declarar pela Direcção Escolar no período.';
-      pdf.setFont('helvetica', 'normal');
+      pdf.setFont('times', 'normal');
       pdf.setFontSize(8);
       const dirLines: string[] = pdf.splitTextToSize(dirText, usableW - 6);
       const dirBoxH = Math.max(15, 7 + dirLines.length * 3.8 + 4);
@@ -661,10 +661,10 @@ export async function exportAbsenceReportOfficialPdf(
       pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.3);
       pdf.rect(marginX, y, usableW, dirBoxH);
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont('times', 'bold');
       pdf.setFontSize(7.8);
       pdf.text('1. Observações e Enquadramento da Direcção Escolar:', marginX + 2.5, y + 4.8);
-      pdf.setFont('helvetica', 'normal');
+      pdf.setFont('times', 'normal');
       pdf.setFontSize(8);
       dirLines.forEach((ln, idx) => {
         pdf.text(ln, marginX + 2.5, y + 9.2 + idx * 3.8);
@@ -681,23 +681,23 @@ export async function exportAbsenceReportOfficialPdf(
 
       ensureSpace(dmeBoxH);
       pdf.rect(marginX, y, usableW, dmeBoxH);
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont('times', 'bold');
       pdf.setFontSize(7.8);
       pdf.text(
         `2. Despacho da Direcção Municipal da Educação (DME) — [${getStatusInstitutionalLabel(report.status)}]:`,
         marginX + 2.5,
         y + 4.8
       );
-      pdf.setFont('helvetica', hasDmeDecision ? 'normal' : 'italic');
+      pdf.setFont('times', hasDmeDecision ? 'normal' : 'italic');
       pdf.setFontSize(8);
       dmeLines.forEach((ln, idx) => {
         pdf.text(ln, marginX + 2.5, y + 9.4 + idx * 3.8);
       });
       if (hasDmeDecision && report.dmeReviewedBy) {
-        pdf.setFont('helvetica', 'bold');
+        pdf.setFont('times', 'bold');
         pdf.setFontSize(7.2);
         pdf.text(
-          `Despachado por: ${report.dmeReviewedBy} · Data: ${formatDateTimePt(report.dmeReviewedAt)}`,
+          `Despachado por: ${report.dmeReviewedBy}, Data: ${formatDateTimePt(report.dmeReviewedAt)}`,
           marginX + 2.5,
           y + dmeBoxH - 2.6
         );
@@ -752,7 +752,7 @@ export async function exportAbsenceReportOfficialPdf(
       pdf.line(rightCenter - 36, y, rightCenter + 36, y);
       y += 4.5;
 
-      pdf.setFont('helvetica', 'bold');
+      pdf.setFont('times', 'bold');
       pdf.setFontSize(8.2);
       pdf.text(truncateCellText(pdf, report.submittedBy || 'Direcção Escolar', 72), leftCenter, y, {
         align: 'center',
@@ -787,11 +787,11 @@ export async function exportAbsenceReportOfficialPdf(
         pdf.setLineWidth(0.2);
         pdf.line(marginX, footerY - 3, pageWidth - marginX, footerY - 3);
 
-        pdf.setFont('helvetica', 'normal');
+        pdf.setFont('times', 'normal');
         pdf.setFontSize(7);
         pdf.setTextColor(75, 75, 75);
         pdf.text(
-          `SIGRE Quêssua · Documento Oficial · Protocolo ${report.protocolo}`,
+          `SIGRE Quêssua, Documento Oficial, Protocolo ${report.protocolo}`,
           marginX,
           footerY
         );

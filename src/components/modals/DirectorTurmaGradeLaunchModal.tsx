@@ -547,7 +547,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
 
     const validationRes = validateMiniPautaRows(evalRule, validationRows, { isSubmitting: true });
     if (!validationRes.valid) {
-      setSaveError(validationRes.errors.slice(0, 3).join(' · '));
+      setSaveError(validationRes.errors.slice(0, 3).join(', '));
       return;
     }
 
@@ -612,7 +612,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     );
 
     if (!sanitizedPayload.ok || !sanitizedPayload.sanitizedRecord) {
-      const errMsg = sanitizedPayload.errors.join(' · ') || 'Dados de notas inválidos antes do envio.';
+      const errMsg = sanitizedPayload.errors.join(', ') || 'Dados de notas inválidos antes do envio.';
       setSaveError(errMsg);
       showGlobalSaveToast('error', errMsg);
       return;
@@ -682,14 +682,14 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       isOpen={isOpen}
       onClose={onClose}
       title={`Lançar Notas — ${normClasse} (${normTurma})`}
-      subtitle={`${sala || rosterInfo?.sala || 'Sala por confirmar'} · ${turno || rosterInfo?.turno || 'Manhã'} · Prof.: ${displayTeacherName}`}
+      subtitle={`${sala || rosterInfo?.sala || 'Sala por confirmar'}, ${turno || rosterInfo?.turno || 'Manhã'}, Prof.: ${displayTeacherName}`}
       icon={<ShieldCheck className="w-5 h-5" />}
       size="lg"
       headerRight={
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {is5Or6 && activeRegimePedagogico && (
             <StatusPill variant={activeRegimePedagogico === 'MONODOCENCIA_ASSISTIDA' ? 'coral' : 'neutral'}>
-              {normClasse} • {getRegimePedagogicoShortLabel(activeRegimePedagogico)}
+              {normClasse}, {getRegimePedagogicoShortLabel(activeRegimePedagogico)}
             </StatusPill>
           )}
           <StatusPill tone="neutral">{leadershipRoleLabel}</StatusPill>
@@ -865,7 +865,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
             </span>
             <span className="tabular-nums font-mono text-[#1F1F1F] md:text-[#383B42]">
               {isExamThirdTrim
-                ? `MT3 = (MT1 + MT2 + MAC3) ÷ 3 · MFED = ${isTwelfth ? '50/50' : '60/40'}`
+                ? `MT3 = (MT1 + MT2 + MAC3) ÷ 3, MFED = ${isTwelfth ? '50/50' : '60/40'}`
                 : 'MT = (MAC + NPT) ÷ 2'}
             </span>
           </div>
@@ -1126,7 +1126,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                             {stu.nomeCompleto}
                           </span>
                           <p className="text-[12px] text-[#5F6368] mt-0.5 tabular-nums">
-                            {stu.codigo || '—'} · Gén. {stu.genero || '—'}
+                            {stu.codigo || '—'}, Gén. {stu.genero || '—'}
                           </p>
                         </div>
                         <div className="flex flex-col items-end gap-1 shrink-0">

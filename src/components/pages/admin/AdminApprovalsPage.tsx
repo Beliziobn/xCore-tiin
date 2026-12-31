@@ -1167,10 +1167,10 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
                   <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug">
                     <p className="font-medium text-[#1F1F1F]/80 truncate">
-                      {roleLabel} · {app?.schoolName || 'Rede DME'}
+                      {roleLabel}, {app?.schoolName || 'Rede DME'}
                     </p>
                     <p className="font-mono truncate">
-                      B.I.: {app?.biNumber || '—'} · {app?.phone || 'Sem telefone'}
+                      B.I.: {app?.biNumber || '—'}, {app?.phone || 'Sem telefone'}
                     </p>
                     {isRejected && app?.rejectionReason && (
                       <p className="text-[#C94237] truncate">Motivo: {app.rejectionReason}</p>

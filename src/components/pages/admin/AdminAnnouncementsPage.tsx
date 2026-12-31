@@ -75,7 +75,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
     let token: string | undefined;
     try {
       const { auth } = await import('../../../firebase');
-      if (auth?.currentUser) {
+      if (auth?.currentUser && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         token = await auth.currentUser.getIdToken();
       }
     } catch {

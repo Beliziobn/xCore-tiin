@@ -97,7 +97,7 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
         size="md"
         icon="account_balance"
         title="Homologação de Director(a) Escolar"
-        subtitle="Candidatura de Direcção · Validação institucional e termo de posse"
+        subtitle="Candidatura de Direcção, Validação institucional e termo de posse"
         headerRight={<StatusPill tone={statusTone}>{statusLabel}</StatusPill>}
         footer={
           <div className="w-full flex flex-wrap items-center justify-between gap-3">

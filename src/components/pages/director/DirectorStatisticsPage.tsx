@@ -239,7 +239,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
         ead: 0,
         totalPresentes: drillDownStudentProfiles.filter((s) => (s.presencaPercent ?? 100) >= 75).length,
         totalFaltas: drillDownStudentProfiles.filter((s) => (s.presencaPercent ?? 100) < 75).length,
-        detalhe: `${totalStudentsCount} alunos activos · Sem chamadas diárias registadas ainda`,
+        detalhe: `${totalStudentsCount} alunos activos, Sem chamadas diárias registadas ainda`,
       },
     ];
   }, [schoolDataset.students, totalStudentsCount, schoolAttendanceRate, drillDownStudentProfiles, attendanceTick]);
@@ -481,7 +481,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                   openFilter({
                     type: 'performance',
                     value: 'aprovados',
-                    title: `Desempenho Académico · ${item.label}`,
+                    title: `Desempenho Académico, ${item.label}`,
                     subtitle: `Rendimento escolar em ${resolvedSchoolName}`,
                   });
                 }}

@@ -1,7 +1,7 @@
 /**
  * Storage and helper utilities for Ficha de Avaliação de Desempenho Docente (Serviços SIGRE)
  * Modelo Oficial: Diário da República, I Série — N.º 18, de 27 de Janeiro de 2022, Anexo III
- * República de Angola · Governo Provincial de Malanje · Direcção Municipal de Educação do Quêssua
+ * República de Angola, Governo Provincial de Malanje, Direcção Municipal de Educação do Quêssua
  */
 import {
   saveFichaAvaliacaoToFirestore,

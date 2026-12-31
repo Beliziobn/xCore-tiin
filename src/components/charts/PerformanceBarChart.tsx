@@ -383,7 +383,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span className="font-semibold text-[#232529]">{selectedItem.period}</span>
                 <span className="text-[11px] font-medium text-[#6E6E73] tabular-nums">
-                  {selectedItem.aprovacao}% · {selectedItem.aprovacao >= targetRate ? 'Acima da meta' : 'Abaixo da meta'}
+                  {selectedItem.aprovacao}%, {selectedItem.aprovacao >= targetRate ? 'Acima da meta' : 'Abaixo da meta'}
                 </span>
               </div>
 

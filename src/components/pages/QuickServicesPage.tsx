@@ -2940,7 +2940,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             : editingDraftId
             ? 'Editar rascunho'
             : 'Ficha Oficial de Registo SIGRE'
-        } · Destino: ${activeService.destination}`}
+        }, Destino: ${activeService.destination}`}
         icon={<FileCheck className="w-5 h-5" />}
         size="lg"
         zIndexClass="z-[150]"

@@ -851,7 +851,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
                           </h5>
                           <p className="text-[12px] font-mono text-[#5F6368] mt-0.5 truncate">
                             {st?.registrationData?.codigoMatricula || st?.id}
-                            {st?.idade ? ` · ${st.idade} anos` : ''}
+                            {st?.idade ? `, ${st.idade} anos` : ''}
                           </p>
                         </div>
                         <span
@@ -867,7 +867,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
 
                       <div className="space-y-1 text-[13px] text-[#5F6368] leading-snug">
                         <p className="font-medium text-[#1F1F1F]/80 truncate">
-                          {st?.gradeClass || '—'} · {st?.turma || 'Turma A'} · {st?.room || 'Sala 01'}
+                          {st?.gradeClass || '—'}, {st?.turma || 'Turma A'}, {st?.room || 'Sala 01'}
                         </p>
                         <p className="truncate">
                           Encarregado: {st?.guardianName || '—'}

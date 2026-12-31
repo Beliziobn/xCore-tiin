@@ -1624,8 +1624,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     const regSuffix =
                       hasSibling && asgReg
                         ? asgReg === 'MONODOCENCIA_ASSISTIDA'
-                          ? ' · Assistida'
-                          : ' · Regular'
+                          ? ', Assistida'
+                          : ', Regular'
                         : '';
                     return {
                       id: asg.id || `${normC}::${normT}::${asgReg || idx}`,
@@ -1687,8 +1687,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   const regSuffix =
                     hasSibling && asgReg
                       ? asgReg === 'MONODOCENCIA_ASSISTIDA'
-                        ? ' · Assistida'
-                        : ' · Regular'
+                        ? ', Assistida'
+                        : ', Regular'
                       : '';
                   const isCurrent =
                     normC === normalizeClasseName(selectedMiniPautaClasse) &&
@@ -2788,9 +2788,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                   allowedModalDisciplines.map((d) => {
                     const st = disciplineStatusBySubject.get(d);
                     const suffix = st?.hasUnsaved
-                      ? ' • (por guardar)'
+                      ? ', (por guardar)'
                       : st?.isLocked
-                        ? ' · Bloqueada'
+                        ? ', Bloqueada'
                         : st?.isSubmitted
                           ? ' ✓'
                           : '';
@@ -4477,7 +4477,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
                     isSubmitting: true,
                   });
                   if (!validationResult.valid) {
-                    setGradeSaveError(validationResult.errors.slice(0, 3).join(' · '));
+                    setGradeSaveError(validationResult.errors.slice(0, 3).join(', '));
                     return;
                   }
 
@@ -4540,7 +4540,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
 
                   if (!sanitizedPayload.ok || !sanitizedPayload.sanitizedRecord) {
                     const errMsg =
-                      sanitizedPayload.errors.join(' · ') ||
+                      sanitizedPayload.errors.join(', ') ||
                       'Dados de notas inválidos antes da gravação.';
                     setGradeSaveError(errMsg);
                     showGlobalSaveToast('error', errMsg);

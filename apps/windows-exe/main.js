@@ -413,7 +413,7 @@ function createMainWindow() {
   // Failsafe de arranque: garante exibição mesmo se o splash demorar em hardware antigo
   setTimeout(() => {
     closeSplashSafely();
-  }, 3500);
+  }, 5000);
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
@@ -458,7 +458,7 @@ function createMainWindow() {
   void loadBestAvailableEntry(mainWindow);
 }
 
-async function isLivePortalReachable(timeoutMs = 1800) {
+async function isLivePortalReachable(timeoutMs = 3500) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
@@ -479,7 +479,7 @@ async function isLivePortalReachable(timeoutMs = 1800) {
 
 async function loadBestAvailableEntry(win) {
   if (!win || win.isDestroyed()) return;
-  const liveOk = await isLivePortalReachable(1800);
+  const liveOk = await isLivePortalReachable(3500);
   if (!win || win.isDestroyed()) return;
   if (liveOk) {
     win.loadURL(LIVE_PORTAL_ENTRY_URL);
@@ -540,6 +540,17 @@ ipcMain.on('sigre:reload', (event) => {
   if (!isTrustedSender(event)) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
     void loadBestAvailableEntry(mainWindow);
+  }
+});
+
+ipcMain.on('sigre:promote-live', async (event) => {
+  if (!isTrustedSender(event)) return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const curUrl = mainWindow.webContents?.getURL() || '';
+  if (curUrl.startsWith(LIVE_PORTAL_ORIGIN) || curUrl.startsWith(LIVE_PORTAL_WWW_ORIGIN)) return;
+  const liveOk = await isLivePortalReachable(3500);
+  if (liveOk && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.loadURL(LIVE_PORTAL_ENTRY_URL);
   }
 });
 

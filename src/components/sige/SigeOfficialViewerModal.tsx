@@ -703,7 +703,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             {report.meta.direccao}
           </p>
           <p className="text-[11px] font-semibold uppercase text-[#383B42] mt-1 m-0">
-            {report.meta.provincia} · {report.meta.municipio} · Ano Lectivo {ACADEMIC_YEAR_CURRENT}
+            {report.meta.provincia}, {report.meta.municipio}, Ano Lectivo {ACADEMIC_YEAR_CURRENT}
           </p>
         </div>
 
@@ -739,7 +739,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             ],
             [
               'Alunos Matriculados (MF)',
-              `Decl.: ${report.totaisGerais.totalAlunosDeclarados ?? report.totaisGerais.totalAlunosMatriculados.mf} · Pend.: ${report.totaisGerais.totalAlunosPendentes ?? 0}`,
+              `Decl.: ${report.totaisGerais.totalAlunosDeclarados ?? report.totaisGerais.totalAlunosMatriculados.mf}, Pend.: ${report.totaisGerais.totalAlunosPendentes ?? 0}`,
               report.totaisGerais.totalAlunosMatriculados.mf,
               `${report.totaisGerais.totalAlunosMatriculados.f} F (${alunosFemPct}%)`,
             ],
@@ -757,7 +757,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             ],
             [
               'Pessoal Docente (MF)',
-              `Decl.: ${report.totaisGerais.totalDocentesDeclarados ?? report.totaisGerais.totalDocentes.mf} · Pend.: ${report.totaisGerais.totalDocentesPendentes ?? 0}`,
+              `Decl.: ${report.totaisGerais.totalDocentesDeclarados ?? report.totaisGerais.totalDocentes.mf}, Pend.: ${report.totaisGerais.totalDocentesPendentes ?? 0}`,
               report.totaisGerais.totalDocentes.mf,
               `${report.totaisGerais.totalDocentes.f} F (${docentesFemPct}%)`,
             ],
@@ -799,17 +799,17 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
                     <p className="text-[12px] sm:text-[13px] font-medium text-[#383B42] mt-2 m-0">
                       <span>Município de {report.meta.municipio}</span>
-                      <span className="mx-2 text-[#6E6E73]/50" aria-hidden="true">·</span>
+                      <span className="mx-2 text-[#6E6E73]/50" aria-hidden="true">—</span>
                       <span>Província de {report.meta.provincia}</span>
-                      <span className="mx-2 text-[#6E6E73]/50" aria-hidden="true">·</span>
+                      <span className="mx-2 text-[#6E6E73]/50" aria-hidden="true">—</span>
                       <span>Ano Lectivo {ACADEMIC_YEAR_CURRENT}</span>
                     </p>
 
                     <p className="text-[11px] sm:text-[12px] text-[#6E6E73] mt-1 m-0">
                       <span>{isSchoolDirector ? resolvedSchoolName : 'Rede Escolar Municipal Consolidada'}</span>
-                      <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">·</span>
+                      <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">—</span>
                       <span>{ACADEMIC_CALENDAR_SUMMARY_SHORT}</span>
-                      <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">·</span>
+                      <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">—</span>
                       <span>Emitido em {report.meta.dataEmissao}</span>
                     </p>
                   </div>
@@ -871,7 +871,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                       {report.totaisGerais.totalTurmas.toLocaleString('pt-AO')}
                     </p>
                     <p className="text-[11px] text-[#6E6E73] mt-1 m-0">
-                      Salas de aula · Turmas activas
+                      Salas de aula, Turmas activas
                     </p>
                   </button>
                 </div>
@@ -885,7 +885,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                     <div className="border-b border-[#F1F2F6] pb-2">
                       <dt className="text-[11px] text-[#6E6E73]">Província / Município</dt>
                       <dd className="text-[13px] font-semibold text-[#232529] mt-0.5 m-0">
-                        {report.meta.provincia} · {report.meta.municipio}
+                        {report.meta.provincia}, {report.meta.municipio}
                       </dd>
                     </div>
                     <div className="border-b border-[#F1F2F6] pb-2">
@@ -928,7 +928,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                       2. Quadro Resumo Estatístico da Rede
                     </h3>
                     <span className="text-[11px] text-[#6E6E73]">
-                      Dados agregados em tempo real · Clique numa célula para inspeccionar
+                      Dados agregados em tempo real, Clique numa célula para inspeccionar
                     </span>
                   </div>
 
@@ -973,9 +973,9 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 {/* ── RODAPÉ INSTITUCIONAL DE CONFORMIDADE ── */}
                 <div className="px-6 sm:px-8 py-3.5 bg-[#FAFBFD] border-t border-[#E8E8ED] text-center text-[11px] text-[#6E6E73]">
                   <span>Conformidade SIGE / GEPE</span>
-                  <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">·</span>
+                  <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">—</span>
                   <span>Instrumento estritamente agregado (zero dados nominais, B.I. ou contactos pessoais)</span>
-                  <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">·</span>
+                  <span className="mx-2 text-[#6E6E73]/45" aria-hidden="true">—</span>
                   <span>MED Angola</span>
                 </div>
               </article>
