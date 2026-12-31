@@ -26,12 +26,17 @@ let recoveryInstalled = false;
  */
 export function isChunkOrModuleLoadError(errOrMessage: unknown): boolean {
   if (!errOrMessage) return false;
-  const raw =
-    typeof errOrMessage === 'string'
-      ? errOrMessage
-      : errOrMessage instanceof Error
-      ? `${errOrMessage.name}: ${errOrMessage.message}`
-      : String((errOrMessage as any)?.message || errOrMessage);
+  let raw = '';
+  try {
+    raw =
+      typeof errOrMessage === 'string'
+        ? errOrMessage
+        : errOrMessage instanceof Error
+        ? `${errOrMessage.name}: ${errOrMessage.message}`
+        : String((errOrMessage as any)?.message ?? errOrMessage);
+  } catch {
+    return false;
+  }
 
   const msg = raw.toLowerCase();
   return (

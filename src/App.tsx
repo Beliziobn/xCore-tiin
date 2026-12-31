@@ -2312,6 +2312,25 @@ export default function App() {
 
         const affectedId = String(payload.row?.id || payload.oldRow?.id || '');
         const isSelfEcho = Boolean(affectedId && wasEntityRecentlyCloudSynced(payload.table, affectedId));
+        const COUNT_AFFECTING_INSERT_DELETE = new Set([
+          'schools',
+          'teachers',
+          'students',
+          'directors',
+          'applications',
+          'quick_requests',
+          'staff',
+          'users',
+          'efectividade',
+          'declaracao_servico',
+        ]);
+        const COUNT_AFFECTING_UPDATE_STATUS = new Set(['applications', 'quick_requests']);
+        const shouldRefreshCounts =
+          (COUNT_AFFECTING_INSERT_DELETE.has(payload.table) &&
+            (payload.eventType === 'INSERT' || payload.eventType === 'DELETE')) ||
+          (COUNT_AFFECTING_UPDATE_STATUS.has(payload.table) &&
+            (payload.eventType === 'UPDATE' || payload.eventType === 'UPSERT'));
+
         if (!isSelfEcho) {
           patchLocalStorageMirrorSurgically(payload.table, payload.eventType, payload.row, payload.oldRow);
           // Marca o recibo leve da tabela afectada (ou avança cursor se o delta foi aplicado cirurgicamente)
@@ -2319,11 +2338,13 @@ export default function App() {
             updatedAtIso: rowUpdatedIso,
             appliedLocally: Boolean(TABLE_LOCAL_STORAGE_MIRRORS[payload.table]),
           });
-          notifySyncReceiptRealtimeEvent('stats', { appliedLocally: false });
-          // Atualiza contadores leves (sem force) com debounce de 3s para evitar tempestade de COUNT(*)
-          scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 3_000);
-        } else {
-          scheduleLightweightCountsRefresh(`realtime-self:${payload.table}:${payload.eventType}`, 3_500);
+          if (shouldRefreshCounts) {
+            notifySyncReceiptRealtimeEvent('stats', { appliedLocally: false });
+            // Atualiza contadores leves apenas quando uma tabela que altera totais muda (debounce 12s)
+            scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 12_000);
+          }
+        } else if (shouldRefreshCounts) {
+          scheduleLightweightCountsRefresh(`realtime-self:${payload.table}:${payload.eventType}`, 15_000);
         }
       },
       {

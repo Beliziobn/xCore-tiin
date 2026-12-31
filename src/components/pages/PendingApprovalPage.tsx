@@ -149,10 +149,14 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
     promoteIfApproved();
 
     const intervalId = window.setInterval(() => {
-      if (!promoted && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
-        pollStatus(true);
+      if (
+        !promoted &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+        (typeof document === 'undefined' || document.visibilityState === 'visible')
+      ) {
+        pollStatus(false);
       }
-    }, 120_000);
+    }, 300_000);
 
     return () => {
       isMounted = false;

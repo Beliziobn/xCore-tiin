@@ -306,10 +306,15 @@ export function subscribeSupabaseParticipants(
 
   connect();
   const pollTimer = setInterval(() => {
-    if (active && !isConnected && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+    if (
+      active &&
+      !isConnected &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+      (typeof document === 'undefined' || document.visibilityState === 'visible')
+    ) {
       void pull();
     }
-  }, 20_000);
+  }, 45_000);
 
   return () => {
     active = false;
@@ -415,10 +420,15 @@ export function subscribeSupabaseSignals(
 
   connect();
   const pollTimer = setInterval(() => {
-    if (active && !isConnected && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+    if (
+      active &&
+      !isConnected &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+      (typeof document === 'undefined' || document.visibilityState === 'visible')
+    ) {
       void pullSignals();
     }
-  }, 5000);
+  }, 15_000);
 
   return () => {
     active = false;
@@ -535,10 +545,15 @@ export function subscribeSupabaseMeetingChat(
 
   connect();
   const pollTimer = setInterval(() => {
-    if (active && !isConnected && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+    if (
+      active &&
+      !isConnected &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+      (typeof document === 'undefined' || document.visibilityState === 'visible')
+    ) {
       void pull();
     }
-  }, 20_000);
+  }, 45_000);
 
   return () => {
     active = false;
@@ -624,10 +639,15 @@ export function subscribeSupabaseRoomMeta(
 
   connect();
   const pollTimer = setInterval(() => {
-    if (active && !isConnected && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+    if (
+      active &&
+      !isConnected &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+      (typeof document === 'undefined' || document.visibilityState === 'visible')
+    ) {
       void pullMeta();
     }
-  }, 20_000);
+  }, 45_000);
 
   return () => {
     active = false;

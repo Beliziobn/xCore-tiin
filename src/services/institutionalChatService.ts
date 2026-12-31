@@ -176,6 +176,14 @@ function isMissingTableError(err: any): boolean {
   );
 }
 
+function isRecursivePolicyError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string };
+  const code = String(e.code || '').toUpperCase();
+  const msg = String(e.message || '').toLowerCase();
+  return code === '42P17' || msg.includes('infinite recursion');
+}
+
 export function canQueryRemoteChat(): boolean {
   if (!isSupabaseConfigured()) return false;
   return Date.now() >= remoteRetryAfterMs;
@@ -184,7 +192,11 @@ export function canQueryRemoteChat(): boolean {
 export function noteRemoteChatFailure(err?: unknown): void {
   const stepIdx = Math.min(remoteBackoffAttempts, REMOTE_BACKOFF_SCHEDULE_MS.length - 1);
   const baseDelay = REMOTE_BACKOFF_SCHEDULE_MS[stepIdx];
-  const delay = isMissingTableError(err) ? baseDelay : Math.min(baseDelay, 15_000);
+  const delay = isRecursivePolicyError(err)
+    ? 30 * 60_000
+    : isMissingTableError(err)
+      ? baseDelay
+      : Math.min(baseDelay, 60_000);
   remoteBackoffAttempts = Math.min(remoteBackoffAttempts + 1, REMOTE_BACKOFF_SCHEDULE_MS.length);
   remoteRetryAfterMs = Date.now() + delay;
 }

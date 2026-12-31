@@ -54,6 +54,8 @@ function isDevAuditEnv(): boolean {
 export class AuditLogger {
   private static memoryCache: AuditLog[] | null = null;
   private static persistTimer: ReturnType<typeof setTimeout> | null = null;
+  private static recentCloudLogAt = new Map<string, number>();
+  private static readonly CLOUD_DEDUPE_WINDOW_MS = 60_000;
   /**
    * Gera checksum determinístico para verificar integridade e detectar adulteração
    */
@@ -121,8 +123,23 @@ export class AuditLogger {
     // 1. Guardar localmente para visualização instantânea no painel
     this.saveToLocalCache(logItem);
 
-    // 2. Enviar para a API Express apenas quando o servidor Express estiver ativo
-    if (typeof window !== 'undefined' && typeof fetch === 'function' && isExpressApiAvailable()) {
+    // Evita flood de Log Ingestion por eventos repetidos idênticos dentro de 60s
+    const dedupeKey = `${logItem.action}|${logItem.actorId}|${logItem.targetId || ''}|${logItem.details.slice(0, 120)}`;
+    const nowMs = Date.now();
+    const lastSentAt = this.recentCloudLogAt.get(dedupeKey) || 0;
+    const isDuplicateBurst = nowMs - lastSentAt < this.CLOUD_DEDUPE_WINDOW_MS;
+    if (!isDuplicateBurst) {
+      this.recentCloudLogAt.set(dedupeKey, nowMs);
+      if (this.recentCloudLogAt.size > 200) {
+        const cutoff = nowMs - this.CLOUD_DEDUPE_WINDOW_MS;
+        for (const [k, ts] of this.recentCloudLogAt.entries()) {
+          if (ts < cutoff) this.recentCloudLogAt.delete(k);
+        }
+      }
+    }
+
+    // 2. Enviar para a API Express apenas quando o servidor Express estiver ativo e não for rajada duplicada
+    if (!isDuplicateBurst && typeof window !== 'undefined' && typeof fetch === 'function' && isExpressApiAvailable()) {
       try {
         fetch('/api/audit/log', {
           method: 'POST',
@@ -136,8 +153,8 @@ export class AuditLogger {
       } catch {}
     }
 
-    // 3. Persistir no Supabase apenas eventos críticos (cadastro, matrícula, emissão, permissões, alertas)
-    if (typeof window !== 'undefined' && isSupabaseConfigured() && shouldPersistAuditToSupabase(logItem)) {
+    // 3. Persistir no Supabase apenas eventos críticos e sem repetição em rajada
+    if (!isDuplicateBurst && typeof window !== 'undefined' && isSupabaseConfigured() && shouldPersistAuditToSupabase(logItem)) {
       void supabaseSetDocDetailed(
         'audit_logs',
         id,

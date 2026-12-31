@@ -1102,7 +1102,7 @@ let lastStatsServerRefreshAt = 0;
 let lastSecondaryStatsFetchAt = 0;
 let refreshStatsInFlight: Promise<DashboardStats | null> | null = null;
 const MIN_FORCE_STATS_REFRESH_MS = 15_000;
-const MIN_SECONDARY_STATS_REFRESH_MS = 60_000;
+const MIN_SECONDARY_STATS_REFRESH_MS = 5 * 60_000;
 
 export async function refreshDashboardStatsFromServerCounts(force: boolean = false): Promise<DashboardStats | null> {
   const now = Date.now();

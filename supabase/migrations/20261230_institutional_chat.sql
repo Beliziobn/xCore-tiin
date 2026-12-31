@@ -466,6 +466,25 @@ BEGIN
   DROP POLICY IF EXISTS "sigre_chat_notes_delete" ON public.chat_notes;
 END $$;
 
+-- Helper SECURITY DEFINER para verificar participação sem recursão RLS (evita erro 42P17)
+CREATE OR REPLACE FUNCTION public.sigre_chat_is_participant(
+  p_conversation_id TEXT,
+  p_user_id TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.chat_participants cp
+    WHERE cp.conversation_id = p_conversation_id
+      AND cp.user_id = p_user_id
+  );
+$$;
+
 -- Políticas chat_conversations
 CREATE POLICY "sigre_chat_conversations_select"
   ON public.chat_conversations FOR SELECT
@@ -474,11 +493,7 @@ CREATE POLICY "sigre_chat_conversations_select"
     OR type = 'support'
     OR created_by = public.sigre_chat_jwt_uid()
     OR public.sigre_chat_resolve_user_tier(public.sigre_chat_jwt_uid()) = 'dme'
-    OR EXISTS (
-      SELECT 1 FROM public.chat_participants cp
-      WHERE cp.conversation_id = chat_conversations.id
-        AND cp.user_id = public.sigre_chat_jwt_uid()
-    )
+    OR public.sigre_chat_is_participant(chat_conversations.id, public.sigre_chat_jwt_uid())
   );
 
 CREATE POLICY "sigre_chat_conversations_insert"
@@ -493,25 +508,17 @@ CREATE POLICY "sigre_chat_conversations_update"
   USING (
     public.sigre_chat_jwt_uid() IS NULL
     OR public.sigre_chat_resolve_user_tier(public.sigre_chat_jwt_uid()) = 'dme'
-    OR EXISTS (
-      SELECT 1 FROM public.chat_participants cp
-      WHERE cp.conversation_id = chat_conversations.id
-        AND cp.user_id = public.sigre_chat_jwt_uid()
-    )
+    OR public.sigre_chat_is_participant(chat_conversations.id, public.sigre_chat_jwt_uid())
   );
 
--- Políticas chat_participants
+-- Políticas chat_participants (sem auto-referência recursiva — evita erro 42P17)
 CREATE POLICY "sigre_chat_participants_select"
   ON public.chat_participants FOR SELECT
   USING (
     public.sigre_chat_jwt_uid() IS NULL
     OR user_id = public.sigre_chat_jwt_uid()
     OR public.sigre_chat_resolve_user_tier(public.sigre_chat_jwt_uid()) = 'dme'
-    OR EXISTS (
-      SELECT 1 FROM public.chat_participants self_cp
-      WHERE self_cp.conversation_id = chat_participants.conversation_id
-        AND self_cp.user_id = public.sigre_chat_jwt_uid()
-    )
+    OR public.sigre_chat_is_participant(chat_participants.conversation_id, public.sigre_chat_jwt_uid())
   );
 
 CREATE POLICY "sigre_chat_participants_insert"
@@ -533,11 +540,7 @@ CREATE POLICY "sigre_chat_messages_select"
     public.sigre_chat_jwt_uid() IS NULL
     OR sender_id = public.sigre_chat_jwt_uid()
     OR public.sigre_chat_resolve_user_tier(public.sigre_chat_jwt_uid()) = 'dme'
-    OR EXISTS (
-      SELECT 1 FROM public.chat_participants cp
-      WHERE cp.conversation_id = chat_messages.conversation_id
-        AND cp.user_id = public.sigre_chat_jwt_uid()
-    )
+    OR public.sigre_chat_is_participant(chat_messages.conversation_id, public.sigre_chat_jwt_uid())
   );
 
 CREATE POLICY "sigre_chat_messages_insert"
@@ -552,11 +555,7 @@ CREATE POLICY "sigre_chat_messages_update"
     public.sigre_chat_jwt_uid() IS NULL
     OR sender_id = public.sigre_chat_jwt_uid()
     OR public.sigre_chat_resolve_user_tier(public.sigre_chat_jwt_uid()) = 'dme'
-    OR EXISTS (
-      SELECT 1 FROM public.chat_participants cp
-      WHERE cp.conversation_id = chat_messages.conversation_id
-        AND cp.user_id = public.sigre_chat_jwt_uid()
-    )
+    OR public.sigre_chat_is_participant(chat_messages.conversation_id, public.sigre_chat_jwt_uid())
   );
 
 -- Políticas chat_notes (Notas 24h)

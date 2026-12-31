@@ -1039,9 +1039,7 @@ DECLARE
     'declaracao_servico', 'grades', 'attendance', 'announcements',
     'rooms', 'classes', 'chat_messages', 'guias_ferias',
     'guias_colocacao', 'fichas_avaliacao', 'cadastro_docente',
-    'audit_logs', 'tombstones', 'stats', 'meetings',
-    'meeting_participants', 'meeting_signals', 'meeting_chat',
-    'system_health'
+    'meetings', 'meeting_participants', 'meeting_signals', 'meeting_chat'
   ];
 BEGIN
   FOREACH rt_tbl IN ARRAY rt_tables

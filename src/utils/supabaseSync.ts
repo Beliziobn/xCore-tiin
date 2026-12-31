@@ -2699,6 +2699,49 @@ export async function supabaseDeleteAllFiltered(
   }
 }
 
+const readErrorBackoffUntil = new Map<string, number>();
+
+function getReadBackoffMs(error: any): number {
+  const code = String(error?.code || '').toUpperCase();
+  const msg = String(error?.message || '').toLowerCase();
+  if (
+    code === '42P01' ||
+    code === '42P17' ||
+    code === '42703' ||
+    code === 'PGRST205' ||
+    code === 'PGRST204' ||
+    msg.includes('does not exist') ||
+    msg.includes('schema cache') ||
+    msg.includes('infinite recursion')
+  ) {
+    return 30 * 60_000;
+  }
+  if (
+    code === '42501' ||
+    code === '401' ||
+    code === '403' ||
+    msg.includes('permission denied') ||
+    msg.includes('row-level security') ||
+    msg.includes('unauthorized') ||
+    msg.includes('forbidden')
+  ) {
+    return 5 * 60_000;
+  }
+  return 60_000;
+}
+
+function isReadBackedOff(key: string): boolean {
+  const until = readErrorBackoffUntil.get(key);
+  if (!until) return false;
+  if (Date.now() < until) return true;
+  readErrorBackoffUntil.delete(key);
+  return false;
+}
+
+function markReadBackoff(key: string, error: any): void {
+  readErrorBackoffUntil.set(key, Date.now() + getReadBackoffMs(error));
+}
+
 export async function supabaseFetchCollectionCount(
   colName: string,
   filters?: SupabaseFilter[],
@@ -2706,8 +2749,10 @@ export async function supabaseFetchCollectionCount(
 ): Promise<number> {
   const errSentinel = options?.returnNegativeOnError ? -1 : 0;
   const client = getSupabaseClient();
-  if (!client) return errSentinel;
+  if (!client || isBrowserOffline()) return errSentinel;
   const table = resolveSupabaseTable(colName);
+  const backoffKey = `count::${table}`;
+  if (isReadBackedOff(backoffKey)) return errSentinel;
   const countMode = options?.estimated && (!filters || filters.length === 0) ? 'estimated' : 'exact';
   const dedupeKey = `count::${buildSwrKey(table, {
     countMode,
@@ -2724,11 +2769,16 @@ export async function supabaseFetchCollectionCount(
         }
       }
       const { count, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
-      if (error || count === null || count === undefined) return errSentinel;
+      if (error || count === null || count === undefined) {
+        if (error) markReadBackoff(backoffKey, error);
+        return errSentinel;
+      }
+      readErrorBackoffUntil.delete(backoffKey);
       const parsed = Number(count);
       if (!Number.isFinite(parsed) || parsed < 0) return errSentinel;
       return parsed;
-    } catch {
+    } catch (err) {
+      markReadBackoff(backoffKey, err);
       return errSentinel;
     }
   });
@@ -3060,7 +3110,7 @@ function attachVisibilityFallbackPolling(
   let lastVisibilityWakeAt = 0;
 
   const safePull = () => {
-    if (!isActive()) return;
+    if (!isActive() || isBrowserOffline()) return;
     if (shouldPoll && !shouldPoll()) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     void pull();
@@ -3070,16 +3120,16 @@ function attachVisibilityFallbackPolling(
 
   const onOnline = () => {
     if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(safePull, 200);
+    debounceTimer = setTimeout(safePull, 400);
   };
 
   const onVisibility = () => {
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     const now = Date.now();
-    if (now - lastVisibilityWakeAt < 15_000) return;
+    if (now - lastVisibilityWakeAt < 60_000) return;
     lastVisibilityWakeAt = now;
     if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(safePull, 250);
+    debounceTimer = setTimeout(safePull, 300);
   };
 
   if (typeof window !== 'undefined') {
@@ -3229,7 +3279,11 @@ export async function fetchIncrementalRowsSince<T = any>(
   const client = getSupabaseClient();
   const table = resolveSupabaseTable(colName);
   const parsedSinceMs = sinceIso ? Date.parse(sinceIso) : Number.NaN;
-  if (!client || !sinceIso || !Number.isFinite(parsedSinceMs)) {
+  if (!client || isBrowserOffline() || !sinceIso || !Number.isFinite(parsedSinceMs)) {
+    return { ok: false, items: [], maxUpdatedAtIso: sinceIso || '' };
+  }
+  const backoffKey = `delta::${table}`;
+  if (isReadBackedOff(backoffKey)) {
     return { ok: false, items: [], maxUpdatedAtIso: sinceIso || '' };
   }
   const normalizedSinceIso = new Date(parsedSinceMs).toISOString();
@@ -3256,8 +3310,10 @@ export async function fetchIncrementalRowsSince<T = any>(
       }
       const { data, error } = await withSupabaseWriteTimeout(q, SUPABASE_READ_TIMEOUT_MS);
       if (error || !Array.isArray(data)) {
+        if (error) markReadBackoff(backoffKey, error);
         return { ok: false, items: [], maxUpdatedAtIso: normalizedSinceIso };
       }
+      readErrorBackoffUntil.delete(backoffKey);
       let maxIso = normalizedSinceIso;
       const items: T[] = [];
       for (const row of data) {
@@ -3270,7 +3326,8 @@ export async function fetchIncrementalRowsSince<T = any>(
         }
       }
       return { ok: true, items, maxUpdatedAtIso: maxIso };
-    } catch {
+    } catch (err) {
+      markReadBackoff(backoffKey, err);
       return { ok: false, items: [], maxUpdatedAtIso: sinceIso };
     }
   });
@@ -3597,6 +3654,17 @@ export function supabaseSubscribeCollection<T = any>(
 
   const connectChannel = () => {
     if (!active) return;
+    // Se o canal global já está ligado, evita abrir subscrição WebSocket duplicada para esta tabela
+    if (isGlobalRealtimeConnected || globalRealtimeActiveCount > 0) {
+      if (channel) {
+        const oldChannel = channel;
+        channel = null;
+        try {
+          void client.removeChannel(oldChannel);
+        } catch {}
+      }
+      return;
+    }
     if (channel) {
       const oldChannel = channel;
       channel = null;
@@ -3631,7 +3699,7 @@ export function supabaseSubscribeCollection<T = any>(
   };
 
   // Carga orientada a recibo + reutilização do canal global sigre-sync (evita canais duplicados por tabela)
-  const reuseGlobalChannel = globalRealtimeActiveCount > 0;
+  const reuseGlobalChannel = globalRealtimeActiveCount > 0 || isGlobalRealtimeConnected;
   void bootstrapFromLocalAndReceipt();
   if (!reuseGlobalChannel) {
     connectChannel();
@@ -3647,10 +3715,12 @@ export function supabaseSubscribeCollection<T = any>(
     if (!active) return;
     wasDisconnected = true;
     reconnectAttempts = 0;
-    if (!reuseGlobalChannel && globalRealtimeActiveCount === 0) {
+    if (!reuseGlobalChannel && globalRealtimeActiveCount === 0 && !isGlobalRealtimeConnected) {
       connectChannel();
     }
-    void pull(false);
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+      void pull(false);
+    }
   };
 
   const onForceSyncRefresh = (ev: Event) => {
@@ -3728,6 +3798,16 @@ export function supabaseSubscribeSingleDoc<T = any>(
 
   const connectChannel = () => {
     if (!active) return;
+    if (isGlobalRealtimeConnected || globalRealtimeActiveCount > 0) {
+      if (channel) {
+        const oldChannel = channel;
+        channel = null;
+        try {
+          void client.removeChannel(oldChannel);
+        } catch {}
+      }
+      return;
+    }
     if (channel) {
       const oldChannel = channel;
       channel = null;
@@ -3775,7 +3855,7 @@ export function supabaseSubscribeSingleDoc<T = any>(
     }
   });
 
-  const reuseGlobalChannel = globalRealtimeActiveCount > 0;
+  const reuseGlobalChannel = globalRealtimeActiveCount > 0 || isGlobalRealtimeConnected;
   void pull();
   if (!reuseGlobalChannel) {
     connectChannel();
@@ -3791,9 +3871,9 @@ export function supabaseSubscribeSingleDoc<T = any>(
     if (!active) return;
     wasDisconnected = true;
     reconnectAttempts = 0;
-    if (!reuseGlobalChannel && globalRealtimeActiveCount === 0) {
+    if (!reuseGlobalChannel && globalRealtimeActiveCount === 0 && !isGlobalRealtimeConnected) {
       connectChannel();
-    } else {
+    } else if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
       void pull();
     }
   };
@@ -3923,7 +4003,8 @@ export function invalidateBadgeCountsCache(): void {
 }
 
 export async function supabaseFetchBadgeCounts(force: boolean = false): Promise<SigreBadgeCounts | null> {
-  if (isRpcMarkedUnavailable('get_sigre_badge_counts')) return null;
+  if (isRpcMarkedUnavailable('get_sigre_badge_counts') || isBrowserOffline()) return null;
+  if (isReadBackedOff('rpc::get_sigre_badge_counts')) return null;
   if (!force && cachedBadgeCounts && cachedBadgeCounts.expiresAt > Date.now()) {
     return cachedBadgeCounts.value;
   }
@@ -3938,9 +4019,12 @@ export async function supabaseFetchBadgeCounts(force: boolean = false): Promise<
       if (error) {
         if (isRpcMissingError(error)) {
           markRpcUnavailable('get_sigre_badge_counts');
+        } else {
+          markReadBackoff('rpc::get_sigre_badge_counts', error);
         }
         return null;
       }
+      readErrorBackoffUntil.delete('rpc::get_sigre_badge_counts');
       if (!data || typeof data !== 'object') return null;
       const counts: SigreBadgeCounts = {
         escolas: Number((data as any).escolas || 0),
@@ -3952,9 +4036,10 @@ export async function supabaseFetchBadgeCounts(force: boolean = false): Promise<
       };
       const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
       trackSupabaseQuery('rpc:get_sigre_badge_counts', elapsed, 256);
-      cachedBadgeCounts = { value: counts, expiresAt: Date.now() + 60_000 };
+      cachedBadgeCounts = { value: counts, expiresAt: Date.now() + 120_000 };
       return counts;
-    } catch {
+    } catch (err) {
+      markReadBackoff('rpc::get_sigre_badge_counts', err);
       return null;
     } finally {
       inFlightBadgeCounts = null;
@@ -4274,7 +4359,7 @@ export function startSupabaseKeepAlive(intervalMs: number = MIN_KEEP_ALIVE_COOLD
   const cooldownMs = Math.max(MIN_KEEP_ALIVE_COOLDOWN_MS, intervalMs);
 
   const warmRestConnection = async () => {
-    if (!active) return;
+    if (!active || isGlobalRealtimeConnected) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const now = Date.now();

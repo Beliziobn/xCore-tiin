@@ -15,18 +15,32 @@ if (typeof window !== 'undefined') {
   const origConsoleError = console.error;
   console.error = (...args: unknown[]) => {
     origConsoleError.apply(console, args);
-    const msg = args.map((a) => String(a)).join(' ');
-    const isStorageQuotaError =
-      msg.includes("on 'Storage'") ||
-      msg.includes('firestore_') ||
-      msg.includes('localStorage');
-    const isMapsQuotaErr =
-      msg.includes('OverQuotaMapError') ||
-      msg.includes('Google Maps JavaScript API error: OverQuota') ||
-      msg.includes('Google Maps JavaScript API warning: NoApiKeys') ||
-      (msg.includes('Google Maps') && msg.includes('Quota'));
-    if (!isStorageQuotaError && isMapsQuotaErr) {
-      window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+    try {
+      const msg = args
+        .map((a) => {
+          try {
+            if (typeof a === 'string') return a;
+            if (a instanceof Error) return a.message || a.name;
+            return String(a);
+          } catch {
+            return '';
+          }
+        })
+        .join(' ');
+      const isStorageQuotaError =
+        msg.includes("on 'Storage'") ||
+        msg.includes('firestore_') ||
+        msg.includes('localStorage');
+      const isMapsQuotaErr =
+        msg.includes('OverQuotaMapError') ||
+        msg.includes('Google Maps JavaScript API error: OverQuota') ||
+        msg.includes('Google Maps JavaScript API warning: NoApiKeys') ||
+        (msg.includes('Google Maps') && msg.includes('Quota'));
+      if (!isStorageQuotaError && isMapsQuotaErr) {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+      }
+    } catch {
+      // Never let the error monitor itself throw
     }
   };
 }
