@@ -230,7 +230,7 @@ export function getDisciplinasForClass(
 
   // PRAEER Etapa 1, 2, 3
   if (norm.includes('praeer') || norm.includes('praaer') || norm.includes('etapa')) {
-    if (norm.includes('3')) {
+    if (/(?:\b3\b|3\s*[.ªaºo]|etapa\s*3|\biii\b)/i.test(norm)) {
       return [
         'Língua Portuguesa',
         'Matemática',
@@ -372,6 +372,8 @@ export function getAssignableDisciplinasForClass(
     norm.startsWith('3') ||
     norm.startsWith('4') ||
     norm.includes('praeer') ||
+    norm.includes('praaer') ||
+    norm.includes('etapa') ||
     norm.includes('modulo');
 
   if (!isPrimaryOrMono || official.length >= 7) {

@@ -51,11 +51,44 @@ export function isChunkOrModuleLoadError(errOrMessage: unknown): boolean {
     msg.includes('expected a javascript module script') ||
     msg.includes('mime type of "text/html"') ||
     msg.includes('outdated optimize dep') ||
+    msg.includes('invalid hook call') ||
     msg.includes("cannot read properties of null (reading 'usestate')") ||
     msg.includes("cannot read properties of null (reading 'useeffect')") ||
     msg.includes("cannot read properties of null (reading 'usecontext')") ||
     msg.includes("cannot read properties of null (reading 'usememo')")
   );
+}
+
+let bootViteReactDepsHash: string | null = null;
+let viteReactDepsHashMismatched = false;
+
+function inspectViteDepsResourceUrl(url: string): void {
+  if (!url || !url.includes('/.vite/deps/react')) return;
+  try {
+    const parsed = new URL(url, window.location.origin);
+    const v = parsed.searchParams.get('v');
+    if (!v) return;
+    if (!bootViteReactDepsHash) {
+      bootViteReactDepsHash = v;
+    } else if (v !== bootViteReactDepsHash) {
+      viteReactDepsHashMismatched = true;
+    }
+  } catch {}
+}
+
+function checkViteDevReactHashMismatch(): boolean {
+  if (viteReactDepsHashMismatched) return true;
+  if (typeof window === 'undefined' || typeof performance === 'undefined') return false;
+  try {
+    const isDev = Boolean((import.meta as any).env?.DEV);
+    if (!isDev) return false;
+    const entries = performance.getEntriesByType('resource');
+    for (let i = 0; i < entries.length; i++) {
+      inspectViteDepsResourceUrl(entries[i].name);
+      if (viteReactDepsHashMismatched) return true;
+    }
+  } catch {}
+  return viteReactDepsHashMismatched;
 }
 
 /**
@@ -412,6 +445,23 @@ export function installChunkLoadErrorRecovery(): void {
     }
   } catch {}
 
+  // 0. Em modo dev, vigia alterações de hash de pré-bundle do Vite (.vite/deps/react?v=...)
+  // para evitar que abas abertas carreguem módulos lazy com uma segunda instância do React
+  try {
+    if ((import.meta as any).env?.DEV) {
+      checkViteDevReactHashMismatch();
+      if (typeof PerformanceObserver === 'function') {
+        const obs = new PerformanceObserver((list) => {
+          const entries = list.getEntries();
+          for (let i = 0; i < entries.length; i++) {
+            inspectViteDepsResourceUrl(entries[i].name);
+          }
+        });
+        obs.observe({ type: 'resource', buffered: true });
+      }
+    }
+  } catch {}
+
   // 1. Defer localStorage hygiene & SW cache cleanup until idle (once per session, sliced to never drop frames)
   const runDeferredRecoveryHygiene = () => {
     runIdleSlicedStorageHygieneOnce();
@@ -502,6 +552,12 @@ export function lazyWithChunkRetry<T extends ComponentType<any>>(
     for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
       try {
         const mod = await importer();
+        if (checkViteDevReactHashMismatch()) {
+          const reloaded = await triggerControlledCacheBustingReload('Vite dev React deps hash mismatch');
+          if (reloaded) {
+            return new Promise<{ default: T }>(() => {});
+          }
+        }
         return mod;
       } catch (error) {
         lastError = error;

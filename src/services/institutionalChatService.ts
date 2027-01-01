@@ -4,6 +4,8 @@ import { compressImageFileToDataUrl } from '../utils/imageCompressor';
 import { normalizeSchoolText } from '../utils/schoolMatcher';
 import { buildIdbKey, idbGet, idbGetSync, idbSet } from './idbCache';
 import {
+  BROADCAST_CHANNEL_TITLE,
+  BROADCAST_CONVERSATION_ID,
   type ChatActorProfile,
   type ChatConversationAccessContext,
   type ChatConversationType,
@@ -985,6 +987,45 @@ function buildPinnedSupportConversation(actor: ChatActorProfile): ChatConversati
   };
 }
 
+function buildPinnedBroadcastConversation(actor: ChatActorProfile): ChatConversationRecord {
+  const now = new Date().toISOString();
+  return {
+    id: BROADCAST_CONVERSATION_ID,
+    type: 'broadcast',
+    schoolId: null,
+    initiatedByDme: true,
+    title: BROADCAST_CHANNEL_TITLE,
+    status: 'open',
+    createdBy: 'dme-quessua',
+    lastMessagePreview: 'Canal oficial de comunicados e editais da Direcção Municipal da Educação',
+    lastMessageAt: now,
+    createdAt: now,
+    participants: [
+      {
+        conversationId: BROADCAST_CONVERSATION_ID,
+        userId: actor.id,
+        roleSnapshot: resolveActorRoleSnapshot(actor),
+        displayName: actor.name,
+        schoolId: actor.schoolId,
+        schoolName: actor.schoolName,
+        avatarUrl: actor.avatarUrl,
+        unreadCount: 0,
+        muted: false,
+      },
+    ],
+    unreadCount: 0,
+    otherParticipant: {
+      id: 'dme-quessua-broadcast',
+      name: BROADCAST_CHANNEL_TITLE,
+      role: 'admin',
+      cargoTitle: 'Direcção Municipal da Educação de Quêssua',
+      roleSnapshot: 'dme_staff',
+      schoolName: 'Direcção Municipal da Educação de Quêssua',
+      online: true,
+    },
+  };
+}
+
 function mapSupabaseConversationRow(
   row: any,
   participants: ChatParticipantRecord[],
@@ -995,7 +1036,17 @@ function mapSupabaseConversationRow(
   const type = (row.type || 'direct') as ChatConversationType;
 
   let otherActor: ChatActorProfile | null = null;
-  if (type === 'support') {
+  if (type === 'broadcast') {
+    otherActor = {
+      id: 'dme-quessua-broadcast',
+      name: row.title || BROADCAST_CHANNEL_TITLE,
+      role: 'admin',
+      cargoTitle: 'Direcção Municipal da Educação de Quêssua',
+      roleSnapshot: 'dme_staff',
+      schoolName: 'Direcção Municipal da Educação de Quêssua',
+      online: true,
+    };
+  } else if (type === 'support') {
     const actorTier = classifyChatActor(actor);
     if (actorTier === 'dme' && otherPart) {
       otherActor = {
@@ -1029,11 +1080,13 @@ function mapSupabaseConversationRow(
   }
 
   const displayTitle =
-    type === 'support'
-      ? classifyChatActor(actor) === 'dme' && otherPart
-        ? `${otherPart.displayName || 'Utilizador'}, Suporte`
-        : SUPPORT_CHANNEL_TITLE
-      : otherPart?.displayName || row.title || 'Conversa Institucional';
+    type === 'broadcast'
+      ? row.title || BROADCAST_CHANNEL_TITLE
+      : type === 'support'
+        ? classifyChatActor(actor) === 'dme' && otherPart
+          ? `${otherPart.displayName || 'Utilizador'}, Suporte`
+          : SUPPORT_CHANNEL_TITLE
+        : otherPart?.displayName || row.title || 'Conversa Institucional';
 
   return {
     id: String(row.id),
@@ -1113,11 +1166,18 @@ export function getCachedLocalConversations(actor: ChatActorProfile): ChatConver
   const actorTier = classifyChatActor(actor);
 
   const visible = all.filter((c) => {
+    if (c.type === 'broadcast') {
+      return true;
+    }
     if (c.type === 'support') {
       return actorTier === 'dme' || c.id === getSupportConversationId(actor.id);
     }
     return c.participants?.some((p) => p.userId === actor.id) || c.createdBy === actor.id;
   });
+
+  if (!visible.some((c) => c.id === BROADCAST_CONVERSATION_ID)) {
+    visible.unshift(buildPinnedBroadcastConversation(actor));
+  }
 
   const ownSupportId = getSupportConversationId(actor.id);
   if (!visible.some((c) => c.id === ownSupportId)) {
@@ -1154,6 +1214,9 @@ function mergeConversationsById(
   if (!map.has(ownSupportId)) {
     map.set(ownSupportId, buildPinnedSupportConversation(actor));
   }
+  if (!map.has(BROADCAST_CONVERSATION_ID)) {
+    map.set(BROADCAST_CONVERSATION_ID, buildPinnedBroadcastConversation(actor));
+  }
   const merged = sortConversationsForUser(Array.from(map.values()), actor);
   saveConversationsLocally(merged);
   emitUnreadCount(merged);
@@ -1174,10 +1237,10 @@ export function sortConversationsForUser(
 ): ChatConversationRecord[] {
   const ownSupportId = getSupportConversationId(actor.id);
   return [...list].sort((a, b) => {
-    // Canal Oficial Suporte Técnico SIGRE sempre fixado no topo
-    const aPinned = a.id === ownSupportId ? 1 : 0;
-    const bPinned = b.id === ownSupportId ? 1 : 0;
-    if (aPinned !== bPinned) return bPinned - aPinned;
+    // Canais oficiais fixados: Suporte Técnico SIGRE -> Comunicados Oficiais DME -> restantes
+    const aPinRank = a.id === ownSupportId ? 2 : a.id === BROADCAST_CONVERSATION_ID ? 1 : 0;
+    const bPinRank = b.id === ownSupportId ? 2 : b.id === BROADCAST_CONVERSATION_ID ? 1 : 0;
+    if (aPinRank !== bPinRank) return bPinRank - aPinRank;
     return new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime();
   });
 }
@@ -1221,9 +1284,21 @@ export async function fetchConversationsForUser(
 
     const convIds = new Set<string>((myPartRows || []).map((r: any) => String(r.conversation_id)));
     convIds.add(getSupportConversationId(actor.id));
+    convIds.add(BROADCAST_CONVERSATION_ID);
 
-    // Se DME, também carrega todos os tickets de suporte para a aba "Atendimento Suporte"
+    // Canal Broadcast oficial e, se DME, tickets de suporte
     let convRows: any[] = [];
+    const { data: broadcastRows } = await client
+      .from('chat_conversations')
+      .select('*')
+      .eq('type', 'broadcast')
+      .order('last_message_at', { ascending: false })
+      .limit(10);
+    if (broadcastRows) {
+      convRows.push(...broadcastRows);
+      broadcastRows.forEach((r: any) => convIds.add(String(r.id)));
+    }
+
     if (actorTier === 'dme') {
       const { data: supportRows } = await client
         .from('chat_conversations')
@@ -1232,8 +1307,11 @@ export async function fetchConversationsForUser(
         .order('last_message_at', { ascending: false })
         .limit(80);
       if (supportRows) {
-        convRows.push(...supportRows);
-        supportRows.forEach((r: any) => convIds.add(String(r.id)));
+        const seen = new Set(convRows.map((c) => String(c.id)));
+        supportRows.forEach((r: any) => {
+          if (!seen.has(String(r.id))) convRows.push(r);
+          convIds.add(String(r.id));
+        });
       }
     }
 
@@ -1530,6 +1608,73 @@ export async function ensureSupportConversationInDb(
   return conv;
 }
 
+export async function ensureBroadcastConversationInDb(
+  actor: ChatActorProfile,
+  existingConv?: ChatConversationRecord
+): Promise<ChatConversationRecord> {
+  const conv = existingConv || buildPinnedBroadcastConversation(actor);
+  saveConversationsLocally([conv]);
+
+  const client = canQueryRemoteChat() ? getSupabaseClient() : null;
+  if (client) {
+    try {
+      const { error } = await client.from('chat_conversations').upsert(
+        {
+          id: conv.id,
+          type: 'broadcast',
+          school_id: null,
+          initiated_by_dme: true,
+          title: BROADCAST_CHANNEL_TITLE,
+          status: 'open',
+          created_by: conv.createdBy || actor.id,
+          last_message_at: conv.lastMessageAt,
+        },
+        { onConflict: 'id', ignoreDuplicates: false }
+      );
+      if (error) {
+        noteRemoteChatFailure(error);
+      } else {
+        noteRemoteChatSuccess();
+      }
+    } catch (err) {
+      noteRemoteChatFailure(err);
+    }
+  }
+  return conv;
+}
+
+export async function publishOfficialBroadcastAnnouncement(params: {
+  actor: ChatActorProfile;
+  title: string;
+  referenceCode?: string;
+  kind?: 'demanda' | 'edital';
+  dueDate?: string;
+  priority?: string;
+  targetSchoolsLabel?: string;
+  body: string;
+}): Promise<ChatMessageRecord | null> {
+  const { actor, title, referenceCode, kind, dueDate, priority, targetSchoolsLabel, body } = params;
+  if (classifyChatActor(actor) !== 'dme') {
+    return null;
+  }
+
+  const conv = await ensureBroadcastConversationInDb(actor);
+  const headerPrefix = kind === 'edital' ? 'EDITAL OFICIAL DME' : 'COMUNICADO OFICIAL DME';
+  const refPart = referenceCode ? ` (${referenceCode})` : '';
+  const duePart = dueDate ? `\nPrazo: ${dueDate}` : '';
+  const scopePart = targetSchoolsLabel ? `\nDestinatários: ${targetSchoolsLabel}` : '';
+  const urgencyPart = priority === 'urgente' ? '\nPrioridade: Carácter Urgente' : '';
+  const trimmedDesc = body.trim();
+  const formattedBody = `[${headerPrefix}${refPart}]\n${title.trim()}${scopePart}${duePart}${urgencyPart}\n\n${trimmedDesc}`.trim();
+
+  return sendInstitutionalMessage({
+    actor,
+    conversation: conv,
+    contentType: 'text',
+    body: formattedBody,
+  });
+}
+
 function dataUrlToBlob(dataUrl: string): Blob {
   const [header, base64] = dataUrl.split(',');
   const mimeMatch = header.match(/data:([^;]+);/);
@@ -1666,6 +1811,8 @@ export async function sendInstitutionalMessage(params: {
 
   if (conversation.type === 'support') {
     await ensureSupportConversationInDb(actor, conversation);
+  } else if (conversation.type === 'broadcast') {
+    await ensureBroadcastConversationInDb(actor, conversation);
   }
 
   const now = new Date().toISOString();

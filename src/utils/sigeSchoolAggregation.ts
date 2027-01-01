@@ -21,6 +21,12 @@ function norm(str?: string): string {
 function normalizeClasseLabel(raw?: string): string {
   if (!raw) return '1ª Classe';
   const s = raw.trim();
+  const low = s.toLowerCase();
+  if (low.includes('praeer') || low.includes('praaer') || low.includes('etapa')) {
+    if (/(?:\b3\b|3\s*[.ªaºo]|etapa\s*3|\biii\b)/i.test(s)) return 'PRAEER Etapa 3';
+    if (/(?:\b2\b|2\s*[.ªaºo]|etapa\s*2|\bii\b)/i.test(s)) return 'PRAEER Etapa 2';
+    return 'PRAEER Etapa 1';
+  }
   const matchNum = s.match(/^(\d{1,2})\.?ª?\s*classe/i);
   if (matchNum) {
     return `${matchNum[1]}ª Classe`;
@@ -333,7 +339,9 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
                       schoolName.toLowerCase().includes('infância') || 
                       schoolName.toLowerCase().includes('creche') || 
                       schoolName.toLowerCase().includes('jardim');
-    const isPraeer = schoolName.toLowerCase().includes('praeer');
+    const isPraeer =
+      schoolName.toLowerCase().includes('praeer') ||
+      Boolean(sc.registrationData?.oferta?.primario?.praeerEtapas);
     const isEja = schoolName.toLowerCase().includes('eja') || schoolName.toLowerCase().includes('adulto');
 
     if (cat === 'Ensino Primário') {
@@ -350,9 +358,9 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
       );
       if (isPraeer) {
         schoolClasses.push(
-          { nivel: 'Ensino Primário - PRAEER', classe: 'Módulo 1 (Eq. 1ª/2ª Classes)' },
-          { nivel: 'Ensino Primário - PRAEER', classe: 'Módulo 2 (Eq. 3ª/4ª Classes)' },
-          { nivel: 'Ensino Primário - PRAEER', classe: 'Módulo 3 (Eq. 5ª/6ª Classes)' }
+          { nivel: 'Ensino Primário - PRAEER', classe: 'PRAEER Etapa 1' },
+          { nivel: 'Ensino Primário - PRAEER', classe: 'PRAEER Etapa 2' },
+          { nivel: 'Ensino Primário - PRAEER', classe: 'PRAEER Etapa 3' }
         );
       }
       if (isEja) {
@@ -433,12 +441,15 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
     // Garantir que todas as categorias/modalidades (A-O) e classes dos alunos cadastrados nesta escola existam em schoolClasses
     realStudentsForSchool.forEach(st => {
       const d = st.registrationData || detailedStudentMap.get(st.id) || detailedStudentMap.get(norm(st.name));
+      const studentClasse = normalizeClasseLabel(d?.classeEtapaModulo || d?.classe || st.gradeClass || '1ª Classe');
+      const effectiveMod =
+        d?.modalidadeKey ||
+        (studentClasse.startsWith('PRAEER') ? 'praeer' : undefined);
       const studentNivel = mapStudentModalityToSigeNivel(
-        d?.modalidadeKey,
+        effectiveMod,
         d?.categoriaEscola || cat,
         schoolName
       );
-      const studentClasse = normalizeClasseLabel(d?.classeEtapaModulo || d?.classe || st.gradeClass || '1ª Classe');
       const alreadyExists = schoolClasses.some(
         scCl => norm(scCl.nivel) === norm(studentNivel) && norm(scCl.classe) === norm(studentClasse)
       );
@@ -469,12 +480,15 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
       // Alunos reais matriculados especificamente nesta categoria (nível) e classe desta escola
       const realInClass = realStudentsForSchool.filter(st => {
         const d = st.registrationData || detailedStudentMap.get(st.id) || detailedStudentMap.get(norm(st.name));
+        const stClasse = normalizeClasseLabel(d?.classeEtapaModulo || d?.classe || st.gradeClass || '1ª Classe');
+        const effectiveStMod =
+          d?.modalidadeKey ||
+          (stClasse.startsWith('PRAEER') ? 'praeer' : undefined);
         const stNivel = mapStudentModalityToSigeNivel(
-          d?.modalidadeKey,
+          effectiveStMod,
           d?.categoriaEscola || cat,
           schoolName
         );
-        const stClasse = normalizeClasseLabel(d?.classeEtapaModulo || d?.classe || st.gradeClass || '1ª Classe');
         return norm(stNivel) === norm(scClass.nivel) && norm(stClasse) === norm(scClass.classe);
       });
 
@@ -502,6 +516,18 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
         primaryAge = '< 5 anos';
       } else if (clName.includes('Inicia') || clName.includes('Jardim')) {
         primaryAge = '5 anos';
+      } else if (clName.includes('PRAEER') || clName.includes('Etapa')) {
+        primaryAge = clName.includes('3') ? '12 anos' : clName.includes('2') ? '10 anos' : '8 anos';
+      } else if (clName.includes('EJA') || clName.includes('Módulo') || clName.includes('Ano')) {
+        primaryAge = '17 anos';
+      } else if (clName.includes('10ª')) {
+        primaryAge = '15 anos';
+      } else if (clName.includes('11ª')) {
+        primaryAge = '16 anos';
+      } else if (clName.includes('12ª')) {
+        primaryAge = '17 anos';
+      } else if (clName.includes('13ª')) {
+        primaryAge = '18 anos';
       } else if (clName.includes('1ª')) {
         primaryAge = '6 anos';
       } else if (clName.includes('2ª')) {
@@ -520,18 +546,6 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
         primaryAge = '13 anos';
       } else if (clName.includes('9ª')) {
         primaryAge = '14 anos';
-      } else if (clName.includes('10ª')) {
-        primaryAge = '15 anos';
-      } else if (clName.includes('11ª')) {
-        primaryAge = '16 anos';
-      } else if (clName.includes('12ª')) {
-        primaryAge = '17 anos';
-      } else if (clName.includes('13ª')) {
-        primaryAge = '18 anos';
-      } else if (clName.includes('PRAEER') || clName.includes('Etapa')) {
-        primaryAge = '10 anos';
-      } else if (clName.includes('EJA') || clName.includes('Módulo') || clName.includes('Ano')) {
-        primaryAge = '17 anos';
       }
 
       // Contabilizar cada aluno efectivamente cadastrado na sua coluna de idade exacta e género exacto

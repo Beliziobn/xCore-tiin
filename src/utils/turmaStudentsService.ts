@@ -121,6 +121,28 @@ export function normalizeClasseName(c: unknown): string {
     return 'Iniciação';
   }
 
+  // PRAEER (1.ª, 2.ª e 3.ª Etapa) — MUST run BEFORE numeric 1ª–13ª classe regexes
+  // so "1.ª Etapa", "2.ª Etapa", "3.ª Etapa" never collapse into "1ª/2ª/3ª Classe"
+  if (low.includes('praeer') || low.includes('praaer') || low.includes('etapa')) {
+    if (/(?:\b3\b|3\s*[.ªaºo]|etapa\s*3|\biii\b)/i.test(clean)) return 'PRAEER Etapa 3';
+    if (/(?:\b2\b|2\s*[.ªaºo]|etapa\s*2|\bii\b)/i.test(clean)) return 'PRAEER Etapa 2';
+    return 'PRAEER Etapa 1';
+  }
+
+  // Módulos (Ensino Primário de Adultos) — run BEFORE numeric regexes too
+  if (low.includes('módulo') || low.includes('modulo')) {
+    if (/(?:\b3\b|3\s*[.ºoªa]|m[oó]dulo\s*3|\biii\b)/i.test(clean)) return 'Módulo 3';
+    if (/(?:\b2\b|2\s*[.ºoªa]|m[oó]dulo\s*2|\bii\b)/i.test(clean)) return 'Módulo 2';
+    return 'Módulo 1';
+  }
+
+  if (low.includes('1.º ano') || low.includes('1º ano') || /\b(?:1|i)\s*[.ºo°]?\s*ano\b/i.test(clean)) {
+    return '1.º Ano';
+  }
+  if (low.includes('2.º ano') || low.includes('2º ano') || /\b(?:2|ii)\s*[.ºo°]?\s*ano\b/i.test(clean)) {
+    return '2.º Ano';
+  }
+
   // Check two-digit classes BEFORE single-digit classes so "11.ª" never matches "1ª"
   if (/\b13[ªaºo.]*/i.test(clean)) return '13ª Classe';
   if (/\b12[ªaºo.]*/i.test(clean)) return '12ª Classe';
@@ -141,15 +163,6 @@ export function normalizeClasseName(c: unknown): string {
   if (/^\d{1,2}$/.test(clean)) {
     return `${clean}ª Classe`;
   }
-
-  if (low.includes('módulo 1') || low.includes('modulo 1')) return 'Módulo 1';
-  if (low.includes('módulo 2') || low.includes('modulo 2')) return 'Módulo 2';
-  if (low.includes('módulo 3') || low.includes('modulo 3')) return 'Módulo 3';
-  if (low.includes('etapa 1')) return 'PRAEER Etapa 1';
-  if (low.includes('etapa 2')) return 'PRAEER Etapa 2';
-  if (low.includes('etapa 3')) return 'PRAEER Etapa 3';
-  if (low.includes('1.º ano') || low.includes('1º ano')) return '1.º Ano';
-  if (low.includes('2.º ano') || low.includes('2º ano')) return '2.º Ano';
 
   return clean;
 }

@@ -1333,8 +1333,6 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     <option value="2ª Classe">2ª Classe</option>
                     <option value="3ª Classe">3ª Classe</option>
                     <option value="4ª Classe">4ª Classe</option>
-                    <option value="PRAEER Etapa 1">PRAEER Etapa 1</option>
-                    <option value="PRAEER Etapa 2">PRAEER Etapa 2</option>
                   </optgroup>
                   <optgroup label="Ensino Primário — 5.ª e 6.ª Classes (Regime Geral, 9 disc.)">
                     <option value="5ª Classe::REGIME_REGULAR">5ª Classe — Regime Geral (9 disc.)</option>
@@ -1344,7 +1342,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = React.memo(
                     <option value="5ª Classe::MONODOCENCIA_ASSISTIDA">5ª Classe — Monodocência Assistida (7 disc.)</option>
                     <option value="6ª Classe::MONODOCENCIA_ASSISTIDA">6ª Classe — Monodocência Assistida (7 disc.)</option>
                   </optgroup>
-                  <optgroup label="PRAEER, Mista 1–10 Valores + Qualitativa (Anexo I)">
+                  <optgroup label="PRAEER — Escala 0–10 Valores (Positiva ≥ 5)">
+                    <option value="PRAEER Etapa 1">PRAEER Etapa 1</option>
+                    <option value="PRAEER Etapa 2">PRAEER Etapa 2</option>
                     <option value="PRAEER Etapa 3">PRAEER Etapa 3</option>
                   </optgroup>
                   <optgroup label="Escala 0–20 Valores + Qualitativa (Anexo II)">

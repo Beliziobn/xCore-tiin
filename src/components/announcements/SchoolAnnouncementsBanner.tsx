@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Megaphone, ChevronDown, ChevronUp } from 'lucide-react';
 import { SchoolAnnouncement, SchoolDemandType } from '../../types';
 import { getStoredAnnouncements, isAnnouncementExpired } from '../../utils/announcementStorage';
+import {
+  ANNOUNCEMENTS_UPDATED_EVENT,
+  fetchUnifiedAnnouncements,
+} from '../../services/announcementsUnifiedService';
 import { GoogleAnnouncementCard } from './GoogleAnnouncementCard';
 import { AnnouncementDetailModal } from './AnnouncementDetailModal';
 
@@ -20,10 +24,24 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
 }) => {
   const [isOpen, setIsOpen] = useState(true);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<SchoolAnnouncement | null>(null);
-  const announcements = getStoredAnnouncements();
+  const [announcements, setAnnouncements] = useState<SchoolAnnouncement[]>(() =>
+    getStoredAnnouncements()
+  );
 
-  // Filter if needed
+  useEffect(() => {
+    const refresh = () => setAnnouncements(getStoredAnnouncements());
+    void fetchUnifiedAnnouncements().then(refresh).catch(() => {});
+    window.addEventListener(ANNOUNCEMENTS_UPDATED_EVENT, refresh);
+    window.addEventListener('sigre-data-synced', refresh);
+    return () => {
+      window.removeEventListener(ANNOUNCEMENTS_UPDATED_EVENT, refresh);
+      window.removeEventListener('sigre-data-synced', refresh);
+    };
+  }, []);
+
+  // Filter non-archived notices matching requested demand type
   const displayAds = announcements.filter((ad) => {
+    if ((ad as any).status === 'arquivado') return false;
     if (!filterType) return true;
     return ad.demandType === filterType || ad.demandType === 'geral';
   });
@@ -34,7 +52,6 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
   const expiredCount = displayAds.filter((a) => isAnnouncementExpired(a)).length;
 
   const handleCardClick = (ad: SchoolAnnouncement) => {
-    // Open detailed reading modal
     setSelectedAnnouncement(ad);
   };
 
@@ -42,8 +59,8 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
     <>
       <div className={`bg-[#FFFFFF] rounded-[28px] shadow-[var(--shadow-soft-card)] border border-[#E8E8ED] p-4 sm:p-5 ${className}`}>
         {/* Header with toggle */}
-        <div 
-          className="flex items-center justify-between gap-3 cursor-pointer select-none" 
+        <div
+          className="flex items-center justify-between gap-3 cursor-pointer select-none"
           onClick={() => setIsOpen(!isOpen)}
         >
           <div className="flex items-center gap-3">
@@ -54,7 +71,7 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
               <h4 className="text-xs sm:text-sm font-bold text-[#232529]">
                 {title}
               </h4>
-              <p className="text-[11px] text-[#6E6E73] mt-0.5">
+              <p className="text-[11px] text-[#6E6E73] mt-0.5 tabular-nums">
                 {activeCount} edital(is) em prazo regular, {expiredCount} prazo(s) encerrado(s)
               </p>
             </div>

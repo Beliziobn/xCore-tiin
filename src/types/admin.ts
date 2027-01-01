@@ -6,22 +6,41 @@ export type DemandPriority = 'normal' | 'alta' | 'urgente';
 
 export type DemandAudience = 'directores' | 'professores' | 'encarregados';
 
+export interface AnnouncementSchoolReceipt {
+  schoolKey: string;
+  schoolId?: string;
+  schoolName: string;
+  status: 'em_curso' | 'concluido';
+  updatedByEmail?: string;
+  updatedByName?: string;
+  updatedAt: string;
+}
+
 export interface DemandEditalItem {
   id: string;
   referenceCode: string; // ex: EDITAL-2026-4812 ou DEM-2026-1093
   kind: DemandKind;
+  demandType?: 'geral' | 'notas' | 'matriculas';
   title: string;
   description: string;
+  headline?: string;
   status: DemandStatus;
   priority: DemandPriority;
   targetSchoolIds: string[]; // vazio = todas as escolas
   targetSchoolNames: string[]; // vazio = todas as escolas
   targetAudiences: DemandAudience[]; // default: ['directores', 'professores']
   dueDate?: string; // ISO YYYY-MM-DD
+  expirationDate?: string; // ISO date-time string para bloqueio automático de prazos
+  publishToBroadcast?: boolean;
+  schoolReceipts?: Record<string, AnnouncementSchoolReceipt>;
+  ctaText?: string;
+  badgeText?: string;
   issuedBy: string;
   issuedByRole?: string;
+  createdBy?: string;
   createdAt: string;
   updatedAt: string;
+  _updatedAt?: number;
 }
 
 export interface PublicPortalSchoolUnit {

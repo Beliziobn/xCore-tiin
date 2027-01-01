@@ -41,6 +41,8 @@ export interface ChatConversationAccessContext {
 
 export const SUPPORT_CHANNEL_PREFIX = 'support-';
 export const SUPPORT_CHANNEL_TITLE = 'Suporte Técnico SIGRE';
+export const BROADCAST_CONVERSATION_ID = 'sigre_chat_broadcast_official';
+export const BROADCAST_CHANNEL_TITLE = 'Comunicados Oficiais DME';
 export const DME_TEACHER_REPLY_BLOCKED_NOTICE =
   'Apenas Directores e Subdirectores podem responder diretamente à Direcção Municipal. Para ajuda, utilize o Suporte Técnico.';
 export const BROADCAST_READ_ONLY_NOTICE =

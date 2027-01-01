@@ -2,14 +2,19 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DemandAudience, DemandEditalItem, DemandKind, DemandPriority, DemandStatus } from '../../../types/admin';
 import { AdminDemandsTab } from '../../admin/AdminPeopleAndDemandsTabs';
 import { buildDemandsAuthHeaders } from '../../admin/adminUi';
-import type { UserAccount } from '../../../types';
+import type { SchoolDemandType, UserAccount } from '../../../types';
 import { getAdminCargoProfile, hasCargoCapability } from '../../../utils/roleCargoService';
 import {
-  fetchDemandsWithShield,
-  getCachedDemandsList,
-  invalidateDemandsCache,
-  setCachedDemandsList,
-} from '../../../utils/dbCommunicationShield';
+  ANNOUNCEMENTS_UPDATED_EVENT,
+  deleteUnifiedAnnouncement,
+  fetchUnifiedAnnouncements,
+  publishUnifiedAnnouncement,
+  readUnifiedAnnouncementsCache,
+  updateUnifiedAnnouncementStatus,
+  type UnifiedAnnouncementActor,
+} from '../../../services/announcementsUnifiedService';
+import { isExpressApiAvailable } from '../../../utils/apiAvailability';
+import { invalidateDemandsCache } from '../../../utils/dbCommunicationShield';
 
 interface AdminAnnouncementsPageProps {
   onOpenGetStarted?: () => void;
@@ -33,23 +38,32 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
   currentUser = null,
 }) => {
   const canManageNotices = !currentUser || hasCargoCapability(currentUser, 'canManageNotices');
-  const noticeCargoLabel = currentUser ? (currentUser.cargoTitle || getAdminCargoProfile(currentUser).shortLabel) : undefined;
-  const demandsScopeKey = useMemo(
-    () => `admin:${(currentUserEmail || 'anon').toLowerCase()}:${currentUserRole}`,
-    [currentUserEmail, currentUserRole]
-  );
-  const initialDemandsCache = useMemo(
-    () => getCachedDemandsList<DemandEditalItem>(demandsScopeKey),
-    [demandsScopeKey]
-  );
-  const [demands, setDemands] = useState<DemandEditalItem[]>(() =>
-    initialDemandsCache.hit ? initialDemandsCache.items : []
-  );
+  const noticeCargoLabel = currentUser
+    ? currentUser.cargoTitle || getAdminCargoProfile(currentUser).shortLabel
+    : undefined;
+
+  const [demands, setDemands] = useState<DemandEditalItem[]>(() => readUnifiedAnnouncementsCache());
   const [fallbackSchools, setFallbackSchools] = useState<Array<{ id: string; name: string }>>([]);
-  const [isLoading, setIsLoading] = useState(() => !initialDemandsCache.hit);
+  const [isLoading, setIsLoading] = useState(() => readUnifiedAnnouncementsCache().length === 0);
+
+  const actor: UnifiedAnnouncementActor = useMemo(
+    () => ({
+      id: currentUser?.id || currentUserEmail || 'dme-admin',
+      name: currentUserName || currentUser?.name || currentUserEmail || 'Dr. Manuel Augusto Quissanga',
+      email: currentUserEmail || currentUser?.email,
+      role: currentUserRole || currentUser?.role || 'admin',
+      scope: currentUser?.scope || 'administracao',
+      adminRole: currentUser?.adminRole,
+      adminStaffRole: currentUser?.adminStaffRole,
+      cargoTitle: noticeCargoLabel || currentUser?.cargoTitle,
+      avatarUrl: currentUser?.avatarUrl,
+    }),
+    [currentUser, currentUserEmail, currentUserName, currentUserRole, noticeCargoLabel]
+  );
 
   useEffect(() => {
     if (Array.isArray(availableSchools) && availableSchools.length > 0) return;
+    if (!isExpressApiAvailable()) return;
     fetch('/api/public/portal-config')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -71,7 +85,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-AO'));
   }, [availableSchools, fallbackSchools]);
 
-  const getHeaders = useCallback(async () => {
+  const getOptionalExpressHeaders = useCallback(async () => {
     let token: string | undefined;
     try {
       const { auth } = await import('../../../firebase');
@@ -79,7 +93,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
         token = await auth.currentUser.getIdToken();
       }
     } catch {
-      // fallback dev headers when auth is unavailable
+      // ignore offline auth token fallback
     }
     const headers = buildDemandsAuthHeaders({
       email: currentUserEmail,
@@ -93,43 +107,38 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
     return headers;
   }, [currentUserEmail, currentUserRole, currentUser?.adminStaffRole, currentUser?.adminRole]);
 
-  const fetchDemands = useCallback(async (force: boolean = false) => {
-    const cached = getCachedDemandsList<DemandEditalItem>(demandsScopeKey);
-    if (cached.hit && cached.items.length > 0) {
-      setDemands(cached.items);
+  const loadDemands = useCallback(async () => {
+    const local = readUnifiedAnnouncementsCache();
+    if (local.length > 0) {
+      setDemands(local);
       setIsLoading(false);
-      if (!force && cached.fresh) return;
-    } else {
-      setIsLoading(true);
     }
     try {
-      const items = await fetchDemandsWithShield<DemandEditalItem>(
-        demandsScopeKey,
-        async () => {
-          const headers = await getHeaders();
-          const resp = await fetch('/api/demands', { headers });
-          if (!resp.ok) return null;
-          const data = await resp.json();
-          return Array.isArray(data?.items) ? data.items : null;
-        },
-        { force }
-      );
-      if (Array.isArray(items)) {
-        setDemands(items);
-      }
+      const list = await fetchUnifiedAnnouncements({ role: 'admin' });
+      setDemands(list);
     } catch {
-      // keep existing state on transient offline error
+      // mantém estado local se offline
     } finally {
       setIsLoading(false);
     }
-  }, [demandsScopeKey, getHeaders]);
+  }, []);
 
   useEffect(() => {
-    void fetchDemands(false);
-  }, [fetchDemands]);
+    void loadDemands();
+    const onRealtimeUpdate = () => {
+      setDemands(readUnifiedAnnouncementsCache());
+    };
+    window.addEventListener(ANNOUNCEMENTS_UPDATED_EVENT, onRealtimeUpdate);
+    window.addEventListener('sigre-data-synced', onRealtimeUpdate);
+    return () => {
+      window.removeEventListener(ANNOUNCEMENTS_UPDATED_EVENT, onRealtimeUpdate);
+      window.removeEventListener('sigre-data-synced', onRealtimeUpdate);
+    };
+  }, [loadDemands]);
 
   const handleCreateDemand = async (payload: {
     kind: DemandKind;
+    demandType?: SchoolDemandType;
     title: string;
     description: string;
     priority: DemandPriority;
@@ -137,32 +146,34 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
     targetSchoolNames: string[];
     targetAudiences: DemandAudience[];
     dueDate?: string;
+    publishToBroadcast?: boolean;
     issuedBy?: string;
   }) => {
     if (!canManageNotices) {
       return { ok: false, error: 'O seu cargo não tem permissão para publicar comunicados ou editais.' };
     }
     try {
-      const headers = await getHeaders();
-      const resp = await fetch('/api/admin/demands', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data?.item) {
-        return { ok: false, error: data?.error || 'Não foi possível publicar o anúncio.' };
+      const created = await publishUnifiedAnnouncement(payload, actor);
+      setDemands((prev) => [created, ...prev.filter((d) => d.id !== created.id)]);
+      invalidateDemandsCache();
+
+      // Espelho opcional best-effort para servidor Express local (nunca bloqueia Web/APK/EXE)
+      if (isExpressApiAvailable()) {
+        void getOptionalExpressHeaders()
+          .then((headers) =>
+            fetch('/api/admin/demands', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(created),
+            })
+          )
+          .catch(() => {});
       }
-      setDemands((prev) => {
-        const next = [data.item, ...prev];
-        invalidateDemandsCache();
-        setCachedDemandsList(demandsScopeKey, next);
-        return next;
-      });
-      showToast?.(`Publicado ${data.item.referenceCode}`);
-      return { ok: true, item: data.item };
-    } catch {
-      return { ok: false, error: 'Erro de comunicação ao publicar o anúncio.' };
+
+      showToast?.(`Publicado ${created.referenceCode}`);
+      return { ok: true, item: created };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Erro ao publicar comunicado no Supabase.' };
     }
   };
 
@@ -171,25 +182,24 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
       return { ok: false, error: 'O seu cargo não tem permissão para alterar comunicados ou editais.' };
     }
     try {
-      const headers = await getHeaders();
-      const resp = await fetch(`/api/admin/demands/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({ status }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data?.item) {
-        return { ok: false, error: data?.error || 'Não foi possível actualizar o estado.' };
+      const updated = await updateUnifiedAnnouncementStatus(id, status, actor);
+      setDemands((prev) => prev.map((item) => (item.id === id ? updated : item)));
+      invalidateDemandsCache();
+
+      if (isExpressApiAvailable()) {
+        void getOptionalExpressHeaders()
+          .then((headers) =>
+            fetch(`/api/admin/demands/${encodeURIComponent(id)}`, {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({ status }),
+            })
+          )
+          .catch(() => {});
       }
-      setDemands((prev) => {
-        const next = prev.map((item) => (item.id === id ? data.item : item));
-        invalidateDemandsCache();
-        setCachedDemandsList(demandsScopeKey, next);
-        return next;
-      });
       return { ok: true };
-    } catch {
-      return { ok: false, error: 'Erro de comunicação ao actualizar o estado.' };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Não foi possível actualizar o estado.' };
     }
   };
 
@@ -198,24 +208,23 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
       return { ok: false, error: 'O seu cargo não tem permissão para eliminar comunicados ou editais.' };
     }
     try {
-      const headers = await getHeaders();
-      const resp = await fetch(`/api/admin/demands/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers,
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        return { ok: false, error: data?.error || 'Não foi possível eliminar o anúncio.' };
+      await deleteUnifiedAnnouncement(id, actor);
+      setDemands((prev) => prev.filter((item) => item.id !== id));
+      invalidateDemandsCache();
+
+      if (isExpressApiAvailable()) {
+        void getOptionalExpressHeaders()
+          .then((headers) =>
+            fetch(`/api/admin/demands/${encodeURIComponent(id)}`, {
+              method: 'DELETE',
+              headers,
+            })
+          )
+          .catch(() => {});
       }
-      setDemands((prev) => {
-        const next = prev.filter((item) => item.id !== id);
-        invalidateDemandsCache();
-        setCachedDemandsList(demandsScopeKey, next);
-        return next;
-      });
       return { ok: true };
-    } catch {
-      return { ok: false, error: 'Erro de comunicação ao eliminar o anúncio.' };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Não foi possível eliminar o anúncio.' };
     }
   };
 
@@ -225,7 +234,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
         demands={demands}
         schools={schools}
         isLoading={isLoading}
-        issuedBy={currentUserName || currentUserEmail || 'Dr. Manuel Augusto Quissanga'}
+        issuedBy={actor.name}
         onCreateDemand={handleCreateDemand}
         onUpdateDemandStatus={handleUpdateDemandStatus}
         onDeleteDemand={handleDeleteDemand}

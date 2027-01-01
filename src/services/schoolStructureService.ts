@@ -190,6 +190,12 @@ function normCompare(value?: string): string {
     .trim();
 }
 
+function normClasseCompare(value?: string): string {
+  const clean = String(value || '').trim();
+  if (!clean) return '';
+  return normCompare(normalizeClasseName(clean) || clean);
+}
+
 export function normalizeTurno(raw?: string): RealTurno {
   const low = String(raw || '')
     .normalize('NFD')
@@ -273,21 +279,35 @@ export function parseTeacherTurmaReference(
   let extractedClass = gc;
   let extractedDesig = tm;
 
-  // Padrões como "1ª A", "1.ª Classe - A", "4ª Classe B", "7ªC"
-  const compactMatch = gc.match(
-    /^(\d{1,2})\s*\.?\s*[ªa°]?\s*(?:classe)?\s*[-–—/ ]+\s*(?:turma\s+)?([A-Za-z0-9]{1,3}|[ÚU]nica)$/i
-  );
-  if (compactMatch) {
-    extractedClass = `${compactMatch[1]}.ª Classe`;
-    if (!extractedDesig || invalidPattern.test(extractedDesig)) {
-      extractedDesig = compactMatch[2];
+  const isSpecialStageOrModule = /\b(praeer|praaer|etapa|m[oó]dulo|eja)\b/i.test(gc);
+  if (isSpecialStageOrModule) {
+    const endsWithStageNumber = /\b(?:etapa|m[oó]dulo)\s*[1-3]$/i.test(gc);
+    const specialTurmaMatch = gc.match(
+      /^(.+?)\s*[-–—/ ]+\s*(?:turma\s+)?([A-Fa-f1-6]|[ÚU]nica)$/i
+    );
+    if (specialTurmaMatch && !endsWithStageNumber) {
+      extractedClass = specialTurmaMatch[1].trim();
+      if (!extractedDesig || invalidPattern.test(extractedDesig)) {
+        extractedDesig = specialTurmaMatch[2];
+      }
     }
   } else {
-    const gluedMatch = gc.match(/^(\d{1,2})\s*\.?\s*[ªa°]\s*([A-F])$/i);
-    if (gluedMatch) {
-      extractedClass = `${gluedMatch[1]}.ª Classe`;
+    // Padrões como "1ª A", "1.ª Classe - A", "4ª Classe B", "7ªC"
+    const compactMatch = gc.match(
+      /^(\d{1,2})\s*\.?\s*[ªa°]?\s*(?:classe)?\s*[-–—/ ]+\s*(?:turma\s+)?([A-Za-z0-9]{1,3}|[ÚU]nica)$/i
+    );
+    if (compactMatch) {
+      extractedClass = `${compactMatch[1]}.ª Classe`;
       if (!extractedDesig || invalidPattern.test(extractedDesig)) {
-        extractedDesig = gluedMatch[2];
+        extractedDesig = compactMatch[2];
+      }
+    } else {
+      const gluedMatch = gc.match(/^(\d{1,2})\s*\.?\s*[ªa°]\s*([A-F])$/i);
+      if (gluedMatch) {
+        extractedClass = `${gluedMatch[1]}.ª Classe`;
+        if (!extractedDesig || invalidPattern.test(extractedDesig)) {
+          extractedDesig = gluedMatch[2];
+        }
       }
     }
   }
@@ -352,7 +372,7 @@ export function buildTurmaIdentityKey(params: {
   const schoolKey = normSlug(params.schoolId || params.schoolName || 'escola');
   const anoKey = normSlug(params.anoLectivo || DEFAULT_ANO_LECTIVO);
   const modKey = normSlug(params.modalidade || inferModalidadeFromClasse(params.classe));
-  const clsKey = normCompare(params.classe);
+  const clsKey = normClasseCompare(params.classe);
   const cursoKey = normCompare(params.curso || '');
   const desigKey = normCompare(normalizeDesignacao(params.designacao));
   const turnoKey = normSlug(normalizeTurno(params.turno));
@@ -1141,7 +1161,7 @@ export function getNextLogicalTurmaDesignacao(params: {
   const allTurmas =
     params.turmasPool ?? getCachedRealTurmas(params.schoolId, params.schoolName, anoLectivo);
 
-  const targetClassNorm = params.classe ? normCompare(params.classe) : '';
+  const targetClassNorm = params.classe ? normClasseCompare(params.classe) : '';
   const targetCursoNorm = params.curso ? normCompare(params.curso) : '';
   const targetRegime56 = resolveExplicitRegimeFor56({
     classe: params.classe,
@@ -1152,9 +1172,9 @@ export function getNextLogicalTurmaDesignacao(params: {
   const existingForClass = allTurmas.filter((t) => {
     if (t.status === 'Inativa') return false;
     if (params.modalidade && t.modalidade && t.modalidade !== params.modalidade) {
-      if (!targetClassNorm || normCompare(t.classe) !== targetClassNorm) return false;
+      if (!targetClassNorm || normClasseCompare(t.classe) !== targetClassNorm) return false;
     }
-    if (targetClassNorm && normCompare(t.classe) !== targetClassNorm) return false;
+    if (targetClassNorm && normClasseCompare(t.classe) !== targetClassNorm) return false;
     if (targetCursoNorm && t.curso && normCompare(t.curso) !== targetCursoNorm) return false;
     if (targetRegime56 && resolveTurmaOwnRegime(t) !== targetRegime56) return false;
     return true;
@@ -1938,7 +1958,7 @@ export function getRealTurmasWithOccupancy(params: {
   const allTurmas =
     params.turmasPool ?? getCachedRealTurmas(params.schoolId, params.schoolName, anoLectivo);
 
-  const targetClassNorm = params.classe ? normCompare(params.classe) : '';
+  const targetClassNorm = params.classe ? normClasseCompare(params.classe) : '';
   const targetCursoNorm = params.curso ? normCompare(params.curso) : '';
   const targetRegime56 = params.classe
     ? resolveExplicitRegimeFor56({
@@ -1952,9 +1972,9 @@ export function getRealTurmasWithOccupancy(params: {
     if (t.status === 'Inativa') return false;
     if (params.modalidade && t.modalidade && t.modalidade !== params.modalidade) {
       // Tolerar diferença de modalidade apenas quando a classe bate exacto (ex.: turmas reconciliadas)
-      if (!targetClassNorm || normCompare(t.classe) !== targetClassNorm) return false;
+      if (!targetClassNorm || normClasseCompare(t.classe) !== targetClassNorm) return false;
     }
-    if (targetClassNorm && normCompare(t.classe) !== targetClassNorm) return false;
+    if (targetClassNorm && normClasseCompare(t.classe) !== targetClassNorm) return false;
     if (targetCursoNorm && t.curso && normCompare(t.curso) !== targetCursoNorm) return false;
     if (targetRegime56 && resolveTurmaOwnRegime(t) !== targetRegime56) return false;
     return true;
@@ -2003,7 +2023,7 @@ export function getRealTurmasWithOccupancy(params: {
       countByTurmaId.set(stTurmaId, (countByTurmaId.get(stTurmaId) || 0) + 1);
       continue;
     }
-    const stCls = normCompare(st.classeEtapaModulo || st.classe || st.gradeClass || '');
+    const stCls = normClasseCompare(st.classeEtapaModulo || st.classe || st.gradeClass || '');
     const stDesig = normCompare(normalizeDesignacao(st.turma || st.registrationData?.turma || ''));
     if (!stCls || !stDesig) continue;
     const baseKey = `${stCls}::${stDesig}`;
@@ -2028,7 +2048,7 @@ export function getRealTurmasWithOccupancy(params: {
       ? { ...turma, salaNome: room.nome }
       : turma;
 
-    const baseKey = `${normCompare(turma.classe)}::${normCompare(turma.designacao)}`;
+    const baseKey = `${normClasseCompare(turma.classe)}::${normCompare(turma.designacao)}`;
     const turmaRegime = isFifthOrSixthClass(turma.classe) ? resolveTurmaOwnRegime(turma) : 'ANY';
     const allowAnyFallback =
       turmaRegime === 'ANY' ||

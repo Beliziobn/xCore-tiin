@@ -201,7 +201,7 @@ import { setActiveNotificationUserId } from './utils/notificationsCenter';
 import { initSmoothScroll, scrollToTop, refreshScrollReveals } from './utils/scrollManager';
 import type { SchoolMember } from './components/ui/school-team-section';
 import { canUserAccessView, getOwnProfileViewForUser } from './utils/authGuard';
-import { normalizeUserCargoFields, resolveEffectiveSessionConfig } from './utils/roleCargoService';
+import { inferSchoolStaffRole, normalizeUserCargoFields, resolveEffectiveSessionConfig } from './utils/roleCargoService';
 import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
 import { lazyWithChunkRetry, scheduleIdleLocalStorageWrite } from './utils/runtimeRecovery';
 import { logoutGoogle } from './utils/googleAuth';
@@ -2233,6 +2233,8 @@ export default function App() {
           scheduleMirrorEventDispatch('sigre-attendance-updated', { table });
         } else if (table === 'attendance_notes') {
           scheduleMirrorEventDispatch('sigre-absence-reports-updated', normalizedRow);
+        } else if (table === 'announcements' || table === 'announcement_receipts') {
+          scheduleMirrorEventDispatch('sigre-announcements-updated', normalizedRow);
         }
         scheduleMirrorEventDispatch('sigre-data-synced');
       } catch {
@@ -5927,13 +5929,19 @@ export default function App() {
       currentView === 'comunicados'
     ) {
       const isTeacherViewer = currentUser?.role === 'professor' || currentView === 'professor-comunicados';
+      const schoolCargo = currentUser ? inferSchoolStaffRole(currentUser) : 'diretor_geral';
+      const canConfirm = !isTeacherViewer && schoolCargo !== 'coordenador_pedagogico';
       return (
         <SchoolAnnouncementsPage
           viewerRole={isTeacherViewer ? 'professor' : 'diretor'}
           schoolId={currentUser?.schoolId}
           schoolName={currentUser?.schoolName}
           userEmail={currentUser?.email}
+          currentUserName={currentUser?.name}
           teacherId={currentUser?.id || currentUser?.email}
+          canConfirmCompliance={canConfirm}
+          onNavigateToSection={(targetView) => navigateInstant(targetView)}
+          showToast={showToast}
         />
       );
     }

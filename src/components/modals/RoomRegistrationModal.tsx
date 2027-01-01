@@ -80,7 +80,7 @@ function getClassesForModalidade(modKey: StudentModalidadeKey): string[] {
     return base.includes('Iniciação') ? base : ['Iniciação', ...base];
   }
   if (modKey === 'praeer') {
-    return ['Etapa 1', 'Etapa 2', 'Etapa 3', 'Módulo 1', 'Módulo 2', 'Módulo 3'];
+    return ['1.ª Etapa', '2.ª Etapa', '3.ª Etapa'];
   }
   if (modKey === 'primario_adultos') {
     return ['Módulo 1', 'Módulo 2', 'Módulo 3'];

@@ -99,9 +99,9 @@ const SECONDARY_GRADES = [
   '12ª Classe',
 ];
 const SPECIAL_GRADES = [
-  'PRAEER - Etapa 1',
-  'PRAEER - Etapa 2',
-  'PRAEER - Etapa 3',
+  'PRAEER Etapa 1',
+  'PRAEER Etapa 2',
+  'PRAEER Etapa 3',
 ];
 const ALL_GRADES = [...PRIMARY_GRADES, ...COADJUVADA_GRADES, ...SECONDARY_GRADES, ...SPECIAL_GRADES];
 const TURMA_PRESETS = ['Turma A', 'Turma B', 'Turma C', 'Turma D', 'Turma Única'];
@@ -121,10 +121,12 @@ const ROOM_PRESETS = [
 ];
 
 function isPrimaryGrade(grade: string): boolean {
+  const norm = normalizeClasseName(grade);
   return (
-    PRIMARY_GRADES.includes(grade) ||
-    COADJUVADA_GRADES.includes(grade) ||
-    SPECIAL_GRADES.includes(grade)
+    PRIMARY_GRADES.includes(norm) ||
+    COADJUVADA_GRADES.includes(norm) ||
+    SPECIAL_GRADES.includes(norm) ||
+    /praeer|praaer|etapa/i.test(String(grade || ''))
   );
 }
 
@@ -496,16 +498,21 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       );
       setAssignedTurmas(initialAssignments);
 
+      const normalizedPrimaryGrade = primaryAsg?.gradeClass
+        ? normalizeClasseName(primaryAsg.gradeClass)
+        : '';
       const preferredGrade =
-        primaryAsg?.gradeClass && ALL_GRADES.includes(primaryAsg.gradeClass)
-          ? primaryAsg.gradeClass
-          : '1ª Classe';
+        normalizedPrimaryGrade && ALL_GRADES.includes(normalizedPrimaryGrade)
+          ? normalizedPrimaryGrade
+          : primaryAsg?.gradeClass && ALL_GRADES.includes(primaryAsg.gradeClass)
+            ? primaryAsg.gradeClass
+            : '1ª Classe';
 
       if (COADJUVADA_GRADES.includes(preferredGrade)) {
         setGradeGroup('coadjuvada');
       } else if (SECONDARY_GRADES.includes(preferredGrade)) {
         setGradeGroup('secundario');
-      } else if (SPECIAL_GRADES.includes(preferredGrade)) {
+      } else if (SPECIAL_GRADES.includes(preferredGrade) || /praeer|praaer|etapa/i.test(preferredGrade)) {
         setGradeGroup('praeer');
       } else {
         setGradeGroup('primario');

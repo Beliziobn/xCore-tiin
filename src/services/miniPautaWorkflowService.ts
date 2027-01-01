@@ -103,7 +103,9 @@ export type OperationalNotificationType =
   | 'mini_pauta_aprovada'
   | 'relatorio_faltas_submetido'
   | 'relatorio_faltas_homologado'
-  | 'relatorio_faltas_devolvido';
+  | 'relatorio_faltas_devolvido'
+  | 'comunicado_dme'
+  | 'comunicado_cumprido';
 
 export interface OperationalNotificationRecord {
   id: string;
@@ -476,7 +478,12 @@ export function getOperationalNotificationsForUser(
   const isProfessor = user.role === 'professor';
 
   return all.filter((n) => {
-    if (user.schoolName && n.schoolName) {
+    const isNetworkWideNotice =
+      !n.schoolName ||
+      n.schoolName.trim().toLowerCase() === 'todas as escolas' ||
+      n.schoolName.trim().toLowerCase() === 'rede municipal';
+
+    if (!isNetworkWideNotice && user.schoolName && n.schoolName) {
       const sameSchool =
         (user.schoolId && n.schoolId && user.schoolId === n.schoolId) ||
         areSameCanonicalSchool({ name: n.schoolName }, { name: user.schoolName });
@@ -486,7 +493,10 @@ export function getOperationalNotificationsForUser(
       return user.role === 'admin';
     }
     if (n.roleDestino === 'diretor') {
-      return isLeadership;
+      if (n.tipo === 'comunicado_dme') {
+        return user.role === 'diretor';
+      }
+      return user.role === 'diretor' && isLeadership;
     }
     if (n.roleDestino === 'professor') {
       if (!isProfessor) return false;

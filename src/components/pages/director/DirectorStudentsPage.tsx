@@ -292,8 +292,19 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = React.m
     return Array.from(map.values());
   }, [detailedStudents, students, activeDirectorSchool, availableSchools]);
 
+  const [announcementTick, setAnnouncementTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setAnnouncementTick((t) => t + 1);
+    window.addEventListener('sigre-announcements-updated', bump);
+    window.addEventListener('sigre-data-synced', bump);
+    return () => {
+      window.removeEventListener('sigre-announcements-updated', bump);
+      window.removeEventListener('sigre-data-synced', bump);
+    };
+  }, []);
+
   // Check demand status for matriculas
-  const demandStatus = useMemo(() => getDemandStatus('matriculas'), []);
+  const demandStatus = useMemo(() => getDemandStatus('matriculas'), [announcementTick]);
 
   // Merge detailedStudents belonging to this school with director students, strictly isolated to activeDirectorSchool (O(N) using Map + Set)
   const schoolScopedStudents = useMemo(() => {

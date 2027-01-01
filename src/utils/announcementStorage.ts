@@ -206,8 +206,12 @@ export function getDemandStatus(demandType: SchoolDemandType): {
   formattedExpirationDate?: string;
   message?: string;
 } {
-  const announcements = getStoredAnnouncements();
-  const relevant = announcements.filter((a) => a.demandType === demandType || a.demandType === 'geral');
+  const announcements = getStoredAnnouncements().filter(
+    (a) => (a as any).status !== 'arquivado'
+  );
+  const relevant = announcements.filter((a) =>
+    demandType === 'geral' ? a.demandType === 'geral' : a.demandType === demandType
+  );
 
   if (relevant.length === 0) {
     // If no announcement was ever created for this demand, default to allowed

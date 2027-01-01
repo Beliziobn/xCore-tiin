@@ -134,7 +134,7 @@ const getDynamicEtapasForModality = (
   baseOptions: string[]
 ): string[] => {
   if (modalityKey === 'praeer') {
-    return ['Etapa 1', 'Etapa 2', 'Etapa 3', 'Módulo 1', 'Módulo 2', 'Módulo 3'];
+    return ['1.ª Etapa', '2.ª Etapa', '3.ª Etapa'];
   }
   if (modalityKey === 'ciclo1_adultos_eja') {
     return ['1.º ano do EJA', '2.º ano do EJA'];

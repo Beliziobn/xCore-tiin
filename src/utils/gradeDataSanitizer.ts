@@ -692,14 +692,19 @@ export function normalizeOperationalNotification(raw: unknown): OperationalNotif
     'mini_pauta_devolvida',
     'mini_pauta_reenviada',
     'mini_pauta_aprovada',
+    'relatorio_faltas_submetido',
+    'relatorio_faltas_homologado',
+    'relatorio_faltas_devolvido',
+    'comunicado_dme',
+    'comunicado_cumprido',
   ]);
   const tipo: OperationalNotificationType = validTypes.has(tipoRaw as OperationalNotificationType)
     ? (tipoRaw as OperationalNotificationType)
     : 'mini_pauta_submetida';
 
   const roleRaw = safeTrim(obj.roleDestino ?? obj.role_destino, 'diretor').toLowerCase();
-  const roleDestino: 'diretor' | 'professor' =
-    roleRaw === 'professor' ? 'professor' : 'diretor';
+  const roleDestino: 'admin' | 'diretor' | 'professor' =
+    roleRaw === 'admin' ? 'admin' : roleRaw === 'professor' ? 'professor' : 'diretor';
 
   const nowIso = new Date().toISOString();
   const createdAt = safeTrim(obj.createdAt ?? obj.created_at, nowIso);

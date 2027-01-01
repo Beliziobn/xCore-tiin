@@ -4,18 +4,25 @@ import type { DemandEditalItem, DemandStatus } from '../../types/admin';
 import { SchoolAnnouncementsReadingRoom } from '../admin/SchoolAnnouncementsReadingRoom';
 import { buildDemandsAuthHeaders } from '../admin/adminUi';
 import {
-  fetchDemandsWithShield,
-  getCachedDemandsList,
-  invalidateDemandsCache,
-  setCachedDemandsList,
-} from '../../utils/dbCommunicationShield';
+  ANNOUNCEMENTS_UPDATED_EVENT,
+  fetchUnifiedAnnouncements,
+  filterUnifiedDemandsForActor,
+  readUnifiedAnnouncementsCache,
+  updateUnifiedAnnouncementStatus,
+  type UnifiedAnnouncementActor,
+} from '../../services/announcementsUnifiedService';
+import { isExpressApiAvailable } from '../../utils/apiAvailability';
+import { invalidateDemandsCache } from '../../utils/dbCommunicationShield';
 
 export interface SchoolAnnouncementsPageProps {
   viewerRole: 'diretor' | 'professor';
   schoolId?: string;
   schoolName?: string;
   userEmail?: string;
+  currentUserName?: string;
   teacherId?: string;
+  canConfirmCompliance?: boolean;
+  onNavigateToSection?: (view: string) => void;
   showToast?: (message: string) => void;
 }
 
@@ -24,20 +31,35 @@ export const SchoolAnnouncementsPage: React.FC<SchoolAnnouncementsPageProps> = (
   schoolId,
   schoolName,
   userEmail,
+  currentUserName,
   teacherId,
+  canConfirmCompliance,
+  onNavigateToSection,
   showToast,
 }) => {
-  const scopeKey = useMemo(
-    () => `school:${viewerRole}:${schoolId || schoolName || 'all'}:${(userEmail || '').toLowerCase()}`,
-    [viewerRole, schoolId, schoolName, userEmail]
-  );
-  const initialCache = useMemo(() => getCachedDemandsList<DemandEditalItem>(scopeKey), [scopeKey]);
   const [demands, setDemands] = useState<DemandEditalItem[]>(() =>
-    initialCache.hit ? initialCache.items : []
+    filterUnifiedDemandsForActor(readUnifiedAnnouncementsCache(), {
+      role: viewerRole,
+      schoolId,
+      schoolName,
+    })
   );
-  const [loading, setLoading] = useState(() => !initialCache.hit);
+  const [loading, setLoading] = useState(() => demands.length === 0);
 
-  const getHeaders = useCallback(async () => {
+  const actor: UnifiedAnnouncementActor = useMemo(
+    () => ({
+      id: teacherId || userEmail || schoolId || viewerRole,
+      name: currentUserName || userEmail || (viewerRole === 'diretor' ? 'Direcção Escolar' : 'Docente'),
+      email: userEmail,
+      role: viewerRole,
+      scope: 'escola',
+      schoolId,
+      schoolName,
+    }),
+    [teacherId, userEmail, schoolId, schoolName, viewerRole, currentUserName]
+  );
+
+  const getOptionalExpressHeaders = useCallback(async () => {
     let token: string | undefined;
     try {
       const { auth } = await import('../../firebase');
@@ -45,7 +67,7 @@ export const SchoolAnnouncementsPage: React.FC<SchoolAnnouncementsPageProps> = (
         token = await auth.currentUser.getIdToken();
       }
     } catch {
-      // dev fallback headers
+      // fallback offline
     }
     return buildDemandsAuthHeaders({
       email: userEmail,
@@ -56,65 +78,95 @@ export const SchoolAnnouncementsPage: React.FC<SchoolAnnouncementsPageProps> = (
     });
   }, [userEmail, viewerRole, schoolId, schoolName]);
 
-  const fetchDemands = useCallback(async (force: boolean = false) => {
-    const cached = getCachedDemandsList<DemandEditalItem>(scopeKey);
-    if (cached.hit && cached.items.length > 0) {
-      setDemands(cached.items);
+  const loadDemands = useCallback(async () => {
+    const localFiltered = filterUnifiedDemandsForActor(readUnifiedAnnouncementsCache(), {
+      role: viewerRole,
+      schoolId,
+      schoolName,
+    });
+    if (localFiltered.length > 0) {
+      setDemands(localFiltered);
       setLoading(false);
-      if (!force && cached.fresh) return;
-    } else {
-      setLoading(true);
     }
     try {
-      const items = await fetchDemandsWithShield<DemandEditalItem>(
-        scopeKey,
-        async () => {
-          const headers = await getHeaders();
-          const resp = await fetch('/api/demands', { headers });
-          if (!resp.ok) return null;
-          const data = await resp.json();
-          return Array.isArray(data?.items) ? data.items : null;
-        },
-        { force }
-      );
-      if (Array.isArray(items)) {
-        setDemands(items);
-      }
+      const items = await fetchUnifiedAnnouncements({
+        role: viewerRole,
+        schoolId,
+        schoolName,
+      });
+      setDemands(items);
     } catch {
-      // keep existing state offline
+      // mantém cache local offline
     } finally {
       setLoading(false);
     }
-  }, [scopeKey, getHeaders]);
+  }, [viewerRole, schoolId, schoolName]);
 
   useEffect(() => {
-    void fetchDemands(false);
-  }, [fetchDemands]);
+    void loadDemands();
+    const onRealtimeUpdate = () => {
+      setDemands(
+        filterUnifiedDemandsForActor(readUnifiedAnnouncementsCache(), {
+          role: viewerRole,
+          schoolId,
+          schoolName,
+        })
+      );
+    };
+    window.addEventListener(ANNOUNCEMENTS_UPDATED_EVENT, onRealtimeUpdate);
+    window.addEventListener('sigre-data-synced', onRealtimeUpdate);
+    return () => {
+      window.removeEventListener(ANNOUNCEMENTS_UPDATED_EVENT, onRealtimeUpdate);
+      window.removeEventListener('sigre-data-synced', onRealtimeUpdate);
+    };
+  }, [loadDemands, viewerRole, schoolId, schoolName]);
+
+  const canConfirm =
+    typeof canConfirmCompliance === 'boolean' ? canConfirmCompliance : viewerRole === 'diretor';
 
   const handleUpdateStatus = async (id: string, status: DemandStatus) => {
+    if (!canConfirm) {
+      showToast?.('Apenas a Direcção da Escola pode confirmar o cumprimento.');
+      return { ok: false, error: 'Perfil apenas de leitura.' };
+    }
     try {
-      const headers = await getHeaders();
-      const resp = await fetch(`/api/admin/demands/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({ status }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data?.item) {
-        showToast?.(data?.error || 'Não foi possível actualizar o estado.');
-        return { ok: false, error: data?.error };
+      const updated = await updateUnifiedAnnouncementStatus(id, status, actor);
+      setDemands((prev) => prev.map((item) => (item.id === id ? updated : item)));
+      invalidateDemandsCache();
+
+      if (isExpressApiAvailable()) {
+        void getOptionalExpressHeaders()
+          .then((headers) =>
+            fetch(`/api/admin/demands/${encodeURIComponent(id)}`, {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({ status }),
+            })
+          )
+          .catch(() => {});
       }
-      setDemands((prev) => {
-        const next = prev.map((item) => (item.id === id ? data.item : item));
-        invalidateDemandsCache();
-        setCachedDemandsList(scopeKey, next);
-        return next;
-      });
-      showToast?.('Estado de cumprimento actualizado.');
+
+      showToast?.(
+        status === 'concluido'
+          ? 'Cumprimento da escola confirmado e enviado à DME.'
+          : 'Conhecimento registado com sucesso.'
+      );
       return { ok: true };
-    } catch {
-      showToast?.('Erro de comunicação ao actualizar estado.');
-      return { ok: false, error: 'Erro de comunicação.' };
+    } catch (err: any) {
+      const msg = err?.message || 'Erro de comunicação ao actualizar estado.';
+      showToast?.(msg);
+      return { ok: false, error: msg };
+    }
+  };
+
+  const handleQuickNavigate = (demandType: 'notas' | 'matriculas') => {
+    if (!onNavigateToSection) return;
+    if (demandType === 'notas') {
+      onNavigateToSection(viewerRole === 'professor' ? 'professor-turma' : 'diretor-pautas');
+      return;
+    }
+    if (demandType === 'matriculas') {
+      onNavigateToSection(viewerRole === 'professor' ? 'professor-turma' : 'diretor-inscricoes');
     }
   };
 
@@ -132,9 +184,12 @@ export const SchoolAnnouncementsPage: React.FC<SchoolAnnouncementsPageProps> = (
       <SchoolAnnouncementsReadingRoom
         demands={demands}
         viewerRole={viewerRole}
+        schoolId={schoolId}
         schoolName={schoolName}
         teacherId={teacherId}
-        onUpdateStatus={viewerRole === 'diretor' ? handleUpdateStatus : undefined}
+        canConfirmCompliance={canConfirm}
+        onUpdateStatus={canConfirm ? handleUpdateStatus : undefined}
+        onQuickNavigate={onNavigateToSection ? handleQuickNavigate : undefined}
       />
     </div>
   );

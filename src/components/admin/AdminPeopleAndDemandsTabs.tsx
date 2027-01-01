@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { FileDown, FileText, Loader2, Megaphone, Search, Trash2, X } from 'lucide-react';
-import type { DemandAudience, DemandEditalItem, DemandKind, DemandPriority, DemandStatus } from '../../types/admin';
+import type { AnnouncementSchoolReceipt, DemandAudience, DemandEditalItem, DemandKind, DemandPriority, DemandStatus } from '../../types/admin';
+import type { SchoolDemandType } from '../../types';
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
@@ -19,6 +20,7 @@ export interface AdminDemandsTabProps {
   issuedBy?: string;
   onCreateDemand: (payload: {
     kind: DemandKind;
+    demandType?: SchoolDemandType;
     title: string;
     description: string;
     priority: DemandPriority;
@@ -26,6 +28,7 @@ export interface AdminDemandsTabProps {
     targetSchoolNames: string[];
     targetAudiences: DemandAudience[];
     dueDate?: string;
+    publishToBroadcast?: boolean;
     issuedBy?: string;
   }) => Promise<{ ok: boolean; error?: string; item?: DemandEditalItem }>;
   onUpdateDemandStatus: (id: string, status: DemandStatus) => Promise<{ ok: boolean; error?: string }>;
@@ -248,6 +251,10 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
               <div className="lg:col-span-5 rounded-[22px] bg-white border border-black/[0.08] overflow-hidden divide-y divide-black/[0.06]">
                 {filteredDemands.map((item) => {
                   const active = selectedItem?.id === item.id;
+                  const receiptsList: AnnouncementSchoolReceipt[] = item.schoolReceipts
+                    ? Object.values(item.schoolReceipts)
+                    : [];
+                  const completedCount = receiptsList.filter((r) => r.status === 'concluido').length;
                   return (
                     <button
                       key={item.id}
@@ -277,7 +284,11 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                       </p>
                       <div className="flex items-center justify-between gap-2 mt-2 text-[11px] text-[#6E6E73]">
                         <span className="truncate">{formatTargetSchoolsLabel(item.targetSchoolNames)}</span>
-                        <span className="shrink-0 font-semibold text-[#232529]">{STATUS_LABELS[item.status]}</span>
+                        <span className="shrink-0 font-semibold text-[#232529] tabular-nums">
+                          {completedCount > 0
+                            ? `${STATUS_LABELS[item.status]} · ${completedCount} esc.`
+                            : STATUS_LABELS[item.status]}
+                        </span>
                       </div>
                     </button>
                   );
@@ -341,6 +352,48 @@ export const AdminDemandsTab: React.FC<AdminDemandsTabProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {selectedItem.schoolReceipts && Object.keys(selectedItem.schoolReceipts).length > 0 && (() => {
+                    const receiptRows: AnnouncementSchoolReceipt[] = Object.values(selectedItem.schoolReceipts || {});
+                    return (
+                      <div className="rounded-[20px] bg-[#FAFAFC] border border-black/[0.06] px-4 py-3 space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-[#232529]">
+                            Confirmações das Escolas
+                          </span>
+                          <span className="text-[#6E6E73] tabular-nums">
+                            {receiptRows.filter((r) => r.status === 'concluido').length} cumpridas ·{' '}
+                            {receiptRows.filter((r) => r.status === 'em_curso').length} em curso
+                          </span>
+                        </div>
+                        <div className="divide-y divide-black/[0.05]">
+                          {receiptRows
+                            .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+                            .map((receipt) => (
+                              <div
+                                key={receipt.schoolKey}
+                                className="py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                              >
+                                <span className="font-medium text-[#232529] truncate">
+                                  {receipt.schoolName}
+                                </span>
+                                <span className="text-[11px] text-[#6E6E73] tabular-nums">
+                                  <span
+                                    className={`font-semibold ${
+                                      receipt.status === 'concluido' ? 'text-[#232529]' : 'text-[#f75142]'
+                                    }`}
+                                  >
+                                    {STATUS_LABELS[receipt.status]}
+                                  </span>
+                                  {receipt.updatedByName ? ` · ${receipt.updatedByName}` : ''}
+                                  {` · ${formatDatePt(receipt.updatedAt)}`}
+                                </span>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <OfficialAnnouncementA4Sheet
                     kind={selectedItem.kind}

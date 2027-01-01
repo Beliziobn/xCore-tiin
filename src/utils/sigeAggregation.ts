@@ -560,7 +560,7 @@ export function buildSigeConsolidadoRows(report: SigeAggregatedReport): Record<s
     },
     {
       'SUBSISTEMA / NÍVEL DE ENSINO': '3. Ensino Primário - PRAEER',
-      'DETALHE / ABRANGÊNCIA': 'Módulos 1, 2 e 3 (Programa de Recuperação e Aceleração Escolar)',
+      'DETALHE / ABRANGÊNCIA': 'Etapas 1, 2 e 3 (Programa de Recuperação e Aceleração Escolar)',
       'NATUREZA': 'Pública',
       'ALUNOS MATRICULADOS (MF)': praeerMF,
       'ALUNOS MATRICULADOS (F)': praeerF,

@@ -43,13 +43,18 @@ export class GlobalErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    console.error('[SIGRE GlobalErrorBoundary] Exceção capturada:', error, errorInfo);
+    const recoverableChunk = isChunkOrModuleLoadError(error);
+    if (recoverableChunk) {
+      console.warn('[SIGRE GlobalErrorBoundary] Módulo desatualizado detectado, a recarregar:', error.message);
+    } else {
+      console.error('[SIGRE GlobalErrorBoundary] Exceção capturada:', error, errorInfo);
+    }
     this.setState({
       errorInfo: errorInfo?.componentStack ? errorInfo.componentStack.slice(0, 500) : '',
     });
 
     // Se for erro de chunk desatualizado após deploy (Cloudflare Workers / browser cache), tenta recarregar automaticamente 1 vez
-    if (isChunkOrModuleLoadError(error)) {
+    if (recoverableChunk) {
       triggerControlledCacheBustingReload(error.message || 'ErrorBoundary ChunkLoadError');
     }
   }

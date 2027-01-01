@@ -63,7 +63,7 @@ export function getCurricularSubjects(
 
   // PRAEER Etapa 1, 2 e 3 (Recuperação do Atraso Escolar — MED Angola)
   if (norm.includes('praeer') || norm.includes('praaer') || norm.includes('etapa')) {
-    if (norm.includes('3')) {
+    if (/(?:\b3\b|3\s*[.ªaºo]|etapa\s*3|\biii\b)/i.test(norm)) {
       return [
         { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
         { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },

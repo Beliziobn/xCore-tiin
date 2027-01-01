@@ -443,22 +443,34 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           setVagasBadgeCount(0);
         }
 
-        // 5. Notificações operacionais persistentes (fluxo de Mini-Pautas)
+        // 5. Notificações operacionais persistentes (Mini-Pautas e Comunicados DME)
         const opNotifs = getOperationalNotificationsForUser(currentUser);
         opNotifs.slice(0, 15).forEach((op: OperationalNotificationRecord) => {
-          const targetPage =
-            op.tipo === 'mini_pauta_devolvida' || op.tipo === 'mini_pauta_aprovada'
-              ? 'minha-turma'
-              : 'diretor-pautas';
+          let targetPage = 'diretor-pautas';
+          let actionLabel = 'Abrir mini-pauta';
+          let notifType: NotificationItem['type'] = op.tipo === 'mini_pauta_devolvida' ? 'alert' : 'academic';
+
+          if (op.tipo === 'comunicado_dme') {
+            targetPage = op.roleDestino === 'professor' ? 'professor-comunicados' : 'diretor-comunicados';
+            actionLabel = 'Ler comunicado';
+            notifType = 'alert';
+          } else if (op.tipo === 'comunicado_cumprido') {
+            targetPage = 'admin-anuncios';
+            actionLabel = 'Ver cumprimento';
+            notifType = 'academic';
+          } else if (op.tipo === 'mini_pauta_devolvida' || op.tipo === 'mini_pauta_aprovada') {
+            targetPage = 'minha-turma';
+          }
+
           const opItem: NotificationItem & { operationalRecord?: OperationalNotificationRecord } = {
             id: `op-notif-${op.id}`,
             title: op.titulo,
             message: op.mensagem,
             time: formatWorkflowDateTime(op.createdAt),
             read: Boolean(op.lida),
-            type: op.tipo === 'mini_pauta_devolvida' ? 'alert' : 'academic',
+            type: notifType,
             targetPage,
-            actionLabel: 'Abrir mini-pauta',
+            actionLabel,
             operationalRecord: op,
           };
           if (!dynamicNotifs.some((d) => d.id === opItem.id)) {
@@ -694,6 +706,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     window.addEventListener('sigre-push-notification', handlePushNotif);
     window.addEventListener('sigre-operational-notifications-updated', updateVagasWorkflow);
     window.addEventListener('sigre-minipauta-workflow-updated', updateVagasWorkflow);
+    window.addEventListener('sigre-announcements-updated', scheduleNotifRebuild);
     if (currentUser?.id) {
       void syncOperationalNotificationsFromSupabase().then(() => {
         scheduleNotifRebuild();
@@ -711,6 +724,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       window.removeEventListener('sigre-push-notification', handlePushNotif);
       window.removeEventListener('sigre-operational-notifications-updated', updateVagasWorkflow);
       window.removeEventListener('sigre-minipauta-workflow-updated', updateVagasWorkflow);
+      window.removeEventListener('sigre-announcements-updated', scheduleNotifRebuild);
     };
   }, [activeRole, unreadChatCount, currentUser?.id, currentUser?.email, currentUser?.role, currentUser?.status, currentUser?.schoolName, currentUser?.schoolId]);
 
@@ -925,14 +939,16 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     const opRec = (item as any).operationalRecord as OperationalNotificationRecord | undefined;
     if (opRec) {
       void markOperationalNotificationRead(opRec.id);
-      setPendingMiniPautaDeepLink({
-        miniPautaId: opRec.entidadeId,
-        classe: opRec.classe,
-        turma: opRec.turma,
-        disciplina: opRec.disciplina,
-        trimestre: opRec.trimestre,
-        schoolName: opRec.schoolName,
-      });
+      if (opRec.classe && opRec.turma) {
+        setPendingMiniPautaDeepLink({
+          miniPautaId: opRec.entidadeId,
+          classe: opRec.classe,
+          turma: opRec.turma,
+          disciplina: opRec.disciplina,
+          trimestre: opRec.trimestre,
+          schoolName: opRec.schoolName,
+        });
+      }
     }
     setNotifications((prev) =>
       prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))

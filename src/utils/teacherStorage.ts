@@ -2903,13 +2903,14 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
     );
     if (existingClsIdx < 0) {
       const turmasArr = Array.from(info.turmas).sort();
+      const normCatCls = normalizeClasseName(clsName) || clsName;
       const newCls: DirectorClass = {
-        id: `${schoolSlug}-cls-${slugifySchoolKey(clsName)}`,
-        name: clsName,
+        id: `${schoolSlug}-cls-${slugifySchoolKey(normCatCls)}`,
+        name: normCatCls,
         schoolName: hasRealSchool ? cleanSchool : undefined,
-        category: clsName.startsWith('Módulo')
+        category: normCatCls.startsWith('Módulo')
           ? 'modulo'
-          : clsName.startsWith('PRAEER')
+          : normCatCls.startsWith('PRAEER')
             ? 'praeer'
             : 'regular',
         period: info.turno || 'Manhã',
@@ -3370,14 +3371,15 @@ export function distributeTeacherTurmas(
             normalizeClasseName(c.name) === normalizeClasseName(asg.gradeClass)
         );
         if (!existsCls) {
+          const normAsgCls = normalizeClasseName(asg.gradeClass) || asg.gradeClass;
           const newCls: DirectorClass = {
-            id: `${schoolSlug}-cls-${slugifySchoolKey(asg.gradeClass)}`,
-            name: normalizeClasseName(asg.gradeClass) || asg.gradeClass,
+            id: `${schoolSlug}-cls-${slugifySchoolKey(normAsgCls)}`,
+            name: normAsgCls,
             schoolName:
               resolvedSchoolForClasses && !isPlaceholderSchoolName(resolvedSchoolForClasses) ? resolvedSchoolForClasses : undefined,
-            category: asg.gradeClass.startsWith('Módulo')
+            category: normAsgCls.startsWith('Módulo')
               ? 'modulo'
-              : asg.gradeClass.startsWith('PRAEER')
+              : normAsgCls.startsWith('PRAEER')
                 ? 'praeer'
                 : 'regular',
             period: asg.shift || 'Manhã',

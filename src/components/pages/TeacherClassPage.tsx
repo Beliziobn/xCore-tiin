@@ -1545,8 +1545,18 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = React.memo(({
     setEditingStudent(null);
   };
 
-  // Announcements list from local storage
-  const announcements = useMemo(() => getStoredAnnouncements(), []);
+  // Announcements list synced in real time
+  const [announcementTick, setAnnouncementTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setAnnouncementTick((t) => t + 1);
+    window.addEventListener('sigre-announcements-updated', bump);
+    window.addEventListener('sigre-data-synced', bump);
+    return () => {
+      window.removeEventListener('sigre-announcements-updated', bump);
+      window.removeEventListener('sigre-data-synced', bump);
+    };
+  }, []);
+  const announcements = useMemo(() => getStoredAnnouncements(), [announcementTick]);
   const activeAnnouncements = useMemo(() => announcements.filter(a => !isAnnouncementExpired(a)), [announcements]);
   const expiredAnnouncements = useMemo(() => announcements.filter(a => isAnnouncementExpired(a)), [announcements]);
   const [announcementsTab, setAnnouncementsTab] = useState<'ativos' | 'encerrados'>('ativos');

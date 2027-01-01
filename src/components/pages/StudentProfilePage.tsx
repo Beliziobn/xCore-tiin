@@ -1388,9 +1388,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   Pauta de Avaliação Curricular
                 </span>
                 <span className="text-[11px] font-semibold text-[#1F1F1F] bg-white border border-[#E1E3E8] px-2.5 py-0.5 rounded-full max-w-full break-words">
-                  {activeRegime === 'primario_1_6' && '2ª, 5ª e 6ª Classe, Escala Quantitativa 0 a 10 (Positiva ≥ 5)'}
+                  {activeRegime === 'primario_1_6' && '2ª a 6ª Classe / PRAEER (Etapas 1–3), Escala Quantitativa 0 a 10 (Positiva ≥ 5)'}
                   {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe, Escala 0 a 20 (Positiva ≥ 10)'}
-                  {activeRegime === 'iniciacao' && 'Pré-Escolar, 1ª, 3ª e 4ª Classe, Qualitativa (Anexo I)'}
+                  {activeRegime === 'iniciacao' && 'Pré-Escolar e 1ª Classe, Qualitativa + 0 a 10 (Anexo I)'}
                 </span>
               </div>
 
@@ -1423,9 +1423,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     className="flex-1 min-w-0 max-w-full text-[16px] md:text-xs font-bold text-[#1F1F1F] bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-1 md:py-0.5 pr-1 truncate"
                     title="Alterar regime avaliativo"
                   >
-                    <option value="iniciacao">Pré-Escolar, 1ª, 3ª e 4ª Classe (Qualitativa Anexo I)</option>
-                    <option value="primario_1_6">2ª, 5ª e 6ª Classe / PRAEER Etapa 3 (0 a 10)</option>
-                    <option value="secundario_7_9">7ª a 13ª Classe e Módulos 1 a 3 (0 a 20)</option>
+                    <option value="iniciacao">Pré-Escolar e 1ª Classe (Qualitativa Anexo I)</option>
+                    <option value="primario_1_6">2ª a 6ª Classe / PRAEER Etapas 1 a 3 (0 a 10)</option>
+                    <option value="secundario_7_9">7ª a 13ª Classe e EJA (0 a 20)</option>
                   </select>
                 </div>
               </div>

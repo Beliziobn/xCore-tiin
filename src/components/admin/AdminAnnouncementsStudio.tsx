@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Check, ChevronDown, Loader2, Search, Sparkles, X } from 'lucide-react';
 import type { DemandAudience, DemandEditalItem, DemandKind, DemandPriority } from '../../types/admin';
+import type { SchoolDemandType } from '../../types';
 import { ANGOLA_EMBLEM_ASSET_URL } from '../../utils/angolaEmblem';
 import {
   INSTITUTIONAL_ARTICLE_QUICK_EXAMPLES,
@@ -228,6 +229,7 @@ interface AdminAnnouncementsStudioProps {
   issuedBy?: string;
   onPublish: (payload: {
     kind: DemandKind;
+    demandType?: SchoolDemandType;
     title: string;
     description: string;
     priority: DemandPriority;
@@ -235,6 +237,7 @@ interface AdminAnnouncementsStudioProps {
     targetSchoolNames: string[];
     targetAudiences: DemandAudience[];
     dueDate?: string;
+    publishToBroadcast?: boolean;
     issuedBy?: string;
   }) => Promise<{ ok: boolean; error?: string; item?: DemandEditalItem }>;
   onPublishedSuccess?: (item: DemandEditalItem) => void;
@@ -247,12 +250,14 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
   onPublishedSuccess,
 }) => {
   const [kind, setKind] = useState<DemandKind>('edital');
+  const [demandType, setDemandType] = useState<SchoolDemandType>('geral');
   const [priority, setPriority] = useState<DemandPriority>('normal');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [audiences, setAudiences] = useState<DemandAudience[]>(['directores', 'professores']);
   const [selectedSchoolIds, setSelectedSchoolIds] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState('');
+  const [publishToBroadcast, setPublishToBroadcast] = useState(true);
   const [activeField, setActiveField] = useState<OfficialAnnouncementA4SheetProps['activeField']>(null);
 
   const [schoolPopoverOpen, setSchoolPopoverOpen] = useState(false);
@@ -351,6 +356,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
     try {
       const res = await onPublish({
         kind,
+        demandType,
         title: title.trim(),
         description: description.trim(),
         priority,
@@ -358,6 +364,7 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
         targetSchoolNames: selectedSchoolNames,
         targetAudiences: audiences,
         dueDate: dueDate || undefined,
+        publishToBroadcast,
         issuedBy,
       });
       if (!res.ok) {
@@ -369,6 +376,8 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
       setDueDate('');
       setSelectedSchoolIds([]);
       setPriority('normal');
+      setDemandType('geral');
+      setPublishToBroadcast(true);
       setAudiences(['directores', 'professores']);
       setActiveField(null);
       if (res.item && onPublishedSuccess) {
@@ -698,6 +707,43 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
             </div>
           </div>
 
+          {/* Regra de Prazo Operacional (Banners & Bloqueio de Notas/Matrículas) */}
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-[#232529]">
+              Finalidade / Prazo no Sistema
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {([
+                { id: 'geral', label: 'Geral' },
+                { id: 'notas', label: 'Lançar Notas' },
+                { id: 'matriculas', label: 'Matrículas' },
+              ] as Array<{ id: SchoolDemandType; label: string }>).map((opt) => {
+                const active = demandType === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDemandType(opt.id)}
+                    className={`h-9 px-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer truncate ${
+                      active
+                        ? 'bg-[#F5F5F7] border-black/[0.16] text-[#232529]'
+                        : 'bg-white border-black/[0.08] text-[#6E6E73] hover:text-[#232529] hover:border-black/[0.16]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[#6E6E73] leading-snug">
+              {demandType === 'notas'
+                ? 'Sincroniza o prazo de lançamento de notas nas pautas e mostra aviso em destaque.'
+                : demandType === 'matriculas'
+                  ? 'Sincroniza o prazo oficial de matrículas e confirmações nas escolas.'
+                  : 'Comunicado institucional geral exibido nos avisos e na sala de leitura.'}
+            </p>
+          </div>
+
           {/* Identificação automática do termo e artigo para o destinatário escolhido */}
           <div className="rounded-xl bg-[#FAFAFC] border border-black/[0.06] px-3.5 py-2.5 space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -715,6 +761,21 @@ export const AdminAnnouncementsStudio: React.FC<AdminAnnouncementsStudioProps> =
               {targetAddress.grammarHint}
             </p>
           </div>
+
+          <label className="flex items-start gap-2.5 rounded-xl bg-[#FAFAFC] border border-black/[0.06] px-3.5 py-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={publishToBroadcast}
+              onChange={(e) => setPublishToBroadcast(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded accent-[#f75142] cursor-pointer"
+            />
+            <span className="text-xs text-[#232529] leading-snug">
+              <strong className="font-semibold block">Espelhar no Canal Comunicados Oficiais DME</strong>
+              <span className="text-[11px] text-[#6E6E73]">
+                Envia cópia automática em tempo real para o bate-papo institucional (só leitura para escolas).
+              </span>
+            </span>
+          </label>
 
           {errorMsg && (
             <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-xl bg-[#fff3f1] border border-[#f75142]/25 text-xs text-[#c83a2d]">

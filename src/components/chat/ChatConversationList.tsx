@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   HelpCircle,
   Home,
+  Megaphone,
   Menu,
   MessageCircle,
   Phone,
@@ -174,7 +175,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
   const visibleConversations = useMemo(() => {
     return conversations.filter((c) => {
       if (isDme && c.type === 'support' && c.id !== ownSupportId) return false;
-      const isArchived = c.id !== ownSupportId && archivedSet.has(c.id);
+      const isArchived = c.id !== ownSupportId && c.type !== 'broadcast' && archivedSet.has(c.id);
 
       if (drawerFilter === 'archived') {
         if (!isArchived) return false;
@@ -323,6 +324,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
   const renderConversationRow = (conv: ChatConversationRecord) => {
     const isSelected = conv.id === activeConversationId;
     const isPinnedSupport = conv.id === ownSupportId;
+    const isBroadcast = conv.type === 'broadcast';
     const isSupport = conv.type === 'support';
     const hasUnread = conv.unreadCount > 0;
     const isArchived = archivedSet.has(conv.id);
@@ -340,7 +342,11 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
           className="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left"
         >
           <div className="relative shrink-0">
-            {isSupport && !isDme ? (
+            {isBroadcast ? (
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#232529] text-white shadow-xs">
+                <Megaphone className="h-5 w-5" />
+              </div>
+            ) : isSupport && !isDme ? (
               <div
                 className={`flex h-12 w-12 items-center justify-center rounded-full ${accentBg} text-white shadow-xs`}
               >
@@ -367,7 +373,7 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
               </div>
             )}
 
-            {isPinnedSupport && (
+            {(isPinnedSupport || isBroadcast) && (
               <span
                 className={`absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-white ${accentText} shadow-xs border border-slate-200`}
               >
@@ -416,8 +422,8 @@ export const ChatConversationList: React.FC<ChatConversationListProps> = ({
           </div>
         </button>
 
-        {/* Acção rápida Arquivar / Desarquivar (nunca no Suporte fixado) */}
-        {!isPinnedSupport && (
+        {/* Acção rápida Arquivar / Desarquivar (nunca nos canais fixados) */}
+        {!isPinnedSupport && !isBroadcast && (
           <button
             type="button"
             onClick={(e) => {

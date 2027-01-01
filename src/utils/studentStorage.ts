@@ -165,7 +165,7 @@ export const STUDENT_MODALITIES_CATALOG: StudentModalityConfig[] = [
     categoryName: 'PRAEER',
     description: 'Programa de Aceleração Escolar e Recuperação de Atraso',
     isSpecialEducation: false,
-    etapasOuClasses: ['Etapa 1', 'Etapa 2', 'Etapa 3'],
+    etapasOuClasses: ['1.ª Etapa', '2.ª Etapa', '3.ª Etapa'],
     agePresets: [
       '7 anos',
       '8 anos',
@@ -410,9 +410,9 @@ export function calculateSuggestedClassForAgeAndModality(
       return '6.ª Classe';
 
     case 'praeer':
-      if (numericAge <= 9) return 'Etapa 1';
-      if (numericAge <= 11) return 'Etapa 2';
-      return 'Etapa 3';
+      if (numericAge <= 9) return '1.ª Etapa';
+      if (numericAge <= 11) return '2.ª Etapa';
+      return '3.ª Etapa';
 
     case 'primario_adultos':
       if (numericAge <= 17) return 'Módulo 1';

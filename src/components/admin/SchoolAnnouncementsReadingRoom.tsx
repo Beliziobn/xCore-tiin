@@ -20,14 +20,18 @@ import {
   formatDatePt,
   slugifyKey,
 } from './adminUi';
+import { resolveEffectiveStatusForSchool } from '../../services/announcementsUnifiedService';
 import { OfficialAnnouncementA4Sheet } from './AdminAnnouncementsStudio';
 
 export interface SchoolAnnouncementsReadingRoomProps {
   demands: DemandEditalItem[];
   viewerRole: 'diretor' | 'professor';
+  schoolId?: string;
   schoolName?: string;
   teacherId?: string;
+  canConfirmCompliance?: boolean;
   onUpdateStatus?: (id: string, status: DemandStatus) => Promise<{ ok: boolean; error?: string }>;
+  onQuickNavigate?: (demandType: 'notas' | 'matriculas') => void;
 }
 
 const FONT_SCALES = [0.9, 1, 1.12] as const;
@@ -35,10 +39,15 @@ const FONT_SCALES = [0.9, 1, 1.12] as const;
 export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReadingRoomProps> = ({
   demands,
   viewerRole,
+  schoolId,
   schoolName,
   teacherId,
+  canConfirmCompliance,
   onUpdateStatus,
+  onQuickNavigate,
 }) => {
+  const canDirectorConfirm =
+    typeof canConfirmCompliance === 'boolean' ? canConfirmCompliance : viewerRole === 'diretor';
   const storageKey = useMemo(() => {
     if (viewerRole === 'professor') {
       return `sigre_teacher_read_announcements_v1_${slugifyKey(teacherId || 'docente')}`;
@@ -107,6 +116,9 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
   }, [demands.length]);
 
   const current = demands[selectedIndex] || null;
+  const effectiveStatus = current
+    ? resolveEffectiveStatusForSchool(current, schoolId, schoolName)
+    : 'aberto';
   const isCurrentRead = current ? readIds.includes(current.id) : false;
 
   const toggleRead = (id: string) => {
@@ -295,7 +307,9 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
                   </p>
                   <p className="text-[11px] text-[#6E6E73] mt-1.5 flex items-center justify-between">
                     <span>{item.priority === 'urgente' ? 'Urgente' : item.kind === 'edital' ? 'Edital' : 'Demanda'}</span>
-                    <span className="font-semibold text-[#232529]">{STATUS_LABELS[item.status]}</span>
+                    <span className="font-semibold text-[#232529]">
+                      {STATUS_LABELS[resolveEffectiveStatusForSchool(item, schoolId, schoolName)]}
+                    </span>
                   </p>
                 </button>
               );
@@ -332,18 +346,31 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
                   <p className="text-[11px] font-medium text-[#6E6E73]">Estado de Cumprimento</p>
                   <p
                     className={`text-sm font-bold ${
-                      current.status === 'concluido' ? 'text-[#232529]' : 'text-[#f75142]'
+                      effectiveStatus === 'concluido' ? 'text-[#232529]' : 'text-[#f75142]'
                     }`}
                   >
-                    {STATUS_LABELS[current.status]}
+                    {STATUS_LABELS[effectiveStatus]}
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {viewerRole === 'diretor' && onUpdateStatus ? (
+                {onQuickNavigate &&
+                  (current.demandType === 'notas' || current.demandType === 'matriculas') && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickNavigate(current.demandType as 'notas' | 'matriculas')}
+                      className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-black/[0.1] bg-white hover:bg-[#F5F5F7] text-xs sm:text-sm font-semibold text-[#232529] transition-colors cursor-pointer"
+                    >
+                      <span>
+                        {current.demandType === 'notas' ? 'Lançar notas agora' : 'Aceder a Matrículas'}
+                      </span>
+                    </button>
+                  )}
+
+                {canDirectorConfirm && onUpdateStatus ? (
                   <>
-                    {current.status === 'aberto' && (
+                    {effectiveStatus === 'aberto' && (
                       <button
                         type="button"
                         disabled={updatingStatus}
@@ -355,7 +382,7 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
                       </button>
                     )}
 
-                    {current.status !== 'concluido' ? (
+                    {effectiveStatus !== 'concluido' ? (
                       <button
                         type="button"
                         disabled={updatingStatus}
@@ -369,7 +396,7 @@ export const SchoolAnnouncementsReadingRoom: React.FC<SchoolAnnouncementsReading
                       <button
                         type="button"
                         disabled={updatingStatus}
-                        onClick={() => void handleStatusUpdate('aberto')}
+                        onClick={() => void handleStatusUpdate('em_curso')}
                         className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full border border-black/[0.1] bg-white hover:bg-[#F5F5F7] text-xs sm:text-sm font-semibold text-[#232529] transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
